@@ -934,6 +934,14 @@ export const messages = {
     en: 'The engine did not confirm the thinking change. Try again when the connection is restored.',
   },
   'conversation.scope': { fr: 'Réglage propre à cette conversation', en: 'Setting for this conversation' },
+  'conversation.settingTargetChanged': {
+    fr: 'La conversation a changé. Rouvrez le sélecteur de modèle.',
+    en: 'The conversation changed. Open the model picker again.',
+  },
+  'conversation.settingBusy': {
+    fr: 'Le réglage n’a pas été enregistré. Réessayez à la fin de l’opération en cours.',
+    en: 'The setting was not saved. Try again when the current operation finishes.',
+  },
   'conversation.thinkingNextCall': {
     fr: 'S’applique aux prochains appels du modèle, sans interrompre l’agent',
     en: 'Applies to the next model calls without interrupting the agent',
@@ -4733,6 +4741,10 @@ export const messages = {
     fr: 'Le message dépasse 200 000 caractères.',
     en: 'The message exceeds 200,000 characters.',
   },
+  'server.retired_provider': {
+    fr: 'Ce fournisseur a été retiré. L’historique reste lisible. Ouvrez une nouvelle conversation avec un modèle du moteur Prime Agent.',
+    en: 'Retired provider: start a new session with a native model.',
+  },
   'server.modele_invalide': {
     fr: 'Modèle invalide.',
     en: 'Invalid model.',
@@ -6390,6 +6402,10 @@ export const messages = {
   'agents.activityMinutes': {
     fr: 'Dernière activité il y a {value} min',
     en: 'Last activity {value} min ago',
+  },
+  'agents.progressStale': {
+    fr: 'Aucune nouvelle progression signalée depuis {minutes} min',
+    en: 'No new progress reported for {minutes} min',
   },
   'ui.defaut_du_moteur': { fr: 'Défaut du moteur', en: 'Engine default' },
   'ui.modele_natif_sinon_parent': {

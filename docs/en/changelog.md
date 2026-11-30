@@ -4,6 +4,17 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.4.12-beta.5 — local prerelease
+
+- **Google API only**: Gemini models use the Google provider with an API key through the Prime Agent engine. No CLI and no profile deletion: the local-beta subscription connector is removed.
+- **Old histories read-only**: `gemini/...` sessions stay readable, but any native resume is rejected (`retired_provider`) with no fallback and no writes. Start a new conversation with a native model.
+- **Half-screen toolbar and dock resizing**: the model/effort toolbar keeps a readable row at half-window width; separator drags and resize notifications are coalesced per frame.
+- **Agents panel:** After five observed minutes without a changed progress note, the agent card displays a warning. Click the card to inspect its history. The warning does not stop or restart the agent.
+
+## 4.4.12-beta.2
+
+- **Model picker**: with two conversations open, changing the layout or refreshing the model list could show the other conversation’s model. The picker now saves to the displayed conversation and keeps the choice after reload.
+
 ## 4.4.11
 
 - **Gemini 4**: the Google provider now includes Neon, Carbon and Hydrogen with a Gemini API key. Your default model does not change. Google AI Pro and Ultra quotas in AI Studio do not apply to API calls made by Prime Agent Studio. Hydrogen has a quota-limited free API tier; Neon and Carbon require a paid API project.

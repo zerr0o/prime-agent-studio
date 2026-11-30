@@ -741,6 +741,19 @@
 .inspector-agent-activity {
   display: block;
 }
+/* Overdue progress: calm inline warning only, never a toast or blockage verdict. */
+.inspector-agent-stale {
+  display: block;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--warning, #b68a46);
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 4px 8px;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 /* Multi-instance scoped aliases (tool tabs). Clones carry unique element IDs
  * plus data-panel-id='<original-id>' (parent clonePanelScope). The aliases

@@ -743,13 +743,13 @@ export function createDocking({
         node.scrollTop = top;
       }
   }
-  function setSplitStyle(node, ratio) {
+  function setSplitStyle(node, ratio, cachedSplitter = null) {
     // Sub-unit fr weights leave unused space when the other track hits its minimum.
     // Percentage weights keep each remaining flexible track above 1fr.
+    // The drag path caches the splitter once; other callers keep the lookup.
     node.style.setProperty('--dock-first', `${ratio * 100}fr`);
     node.style.setProperty('--dock-second', `${(1 - ratio) * 100}fr`);
-    node
-      .querySelector(':scope > .dock-splitter')
+    (cachedSplitter || node.querySelector(':scope > .dock-splitter'))
       .setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
   }
   function focusTab(panel) {
@@ -1140,16 +1140,31 @@ export function createDocking({
     grip.focus({ preventScroll: true });
     const rect = node.getBoundingClientRect();
     const initial = parseFloat(node.style.getPropertyValue('--dock-first')) / 100;
-    let ratio = initial;
+    // Cache the grip lookup once; pointermove can fire faster than frames.
+    const splitter = node.querySelector(':scope > .dock-splitter');
+    let pendingRatio = initial;
+    let paintQueued = false;
+    let paintId = 0;
+    const paint = () => {
+      paintQueued = false;
+      paintId = 0;
+      setSplitStyle(node, pendingRatio, splitter);
+    };
     const stop = (commitChange) => {
+      if (paintId) cancelAnimationFrame(paintId);
+      paintQueued = false;
+      paintId = 0;
       resizing = null;
       grip.onpointermove = grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = null;
       if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
       host.classList.remove('is-resizing');
       if (commitChange) {
-        layout = resizeSplit(layout, model.id, ratio);
+        // Flush the latest pointer position synchronously so the committed
+        // geometry and persisted ratio match the release point exactly.
+        setSplitStyle(node, pendingRatio, splitter);
+        layout = resizeSplit(layout, model.id, pendingRatio);
         persist();
-      } else setSplitStyle(node, initial);
+      } else setSplitStyle(node, initial, splitter);
     };
     resizing = { cancel: () => stop(false) };
     host.classList.add('is-resizing');
@@ -1160,8 +1175,10 @@ export function createDocking({
         model.dir === 'row'
           ? (move.clientX - rect.left) / rect.width
           : (move.clientY - rect.top) / rect.height;
-      ratio = Math.max(MIN_RATIO, Math.min(MAX_RATIO, value));
-      setSplitStyle(node, ratio);
+      pendingRatio = Math.max(MIN_RATIO, Math.min(MAX_RATIO, value));
+      if (paintQueued) return;
+      paintQueued = true;
+      paintId = requestAnimationFrame(paint);
     };
     grip.onpointerup = () => stop(true);
     grip.onpointercancel = grip.onlostpointercapture = () => stop(false);
@@ -1383,8 +1400,18 @@ export function createDocking({
   document.addEventListener('keydown', escape, true);
   viewport.addEventListener('change', updateViewport);
   // The composer can become narrow without a window resize.
+  // Window snap/drag to half screen fires the observer per panel per frame;
+  // coalesce to one onResize per frame. The visibility check re-runs at paint
+  // time so a mid-frame close still skips the heavy composer refresh.
+  let resizeQueued = false;
   const resizeObserver = new ResizeObserver(() => {
-    if (active && visiblePanels().some(isConversationPanel)) onResize?.();
+    if (!active || resizeQueued) return;
+    if (!visiblePanels().some(isConversationPanel)) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => {
+      resizeQueued = false;
+      if (active && visiblePanels().some(isConversationPanel)) onResize?.();
+    });
   });
   for (const id of panelIds().filter(isConversationPanel)) resizeObserver.observe(panels[id]);
   onLanguageChange(() => {

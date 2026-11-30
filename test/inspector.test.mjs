@@ -242,6 +242,41 @@ test('agent hierarchy reads only rooted native edges and overlays live activity 
   assert.equal(agentStatus({ isCompacting: true, isStreaming: true }), 'compacting');
 });
 
+test('only continuous live observation without a new explicit note triggers a progress warning', async () => {
+  const root = { id: 'root-progress', cwd: '/fixture', file: '/fixture/root.jsonl', messages: [] };
+  let now = 0, online = true, runId = 'run-1';
+  const child = { id: 'worker', status: 'running', activity: { kind: 'executing' }, progressNote: 'Started' };
+  const inspector = createSessionInspector({
+    store: { findProject: async () => ({ cwd: root.cwd }), history: async () => root },
+    agentHome: '/fixture/agent', sessionDir: '/fixture/sessions', readEdges: async () => [],
+    getRun: () => ({ id: runId, status: 'running' }), progressClock: () => now,
+    getClient: () => ({ getInspector: async () => online ? { state: {}, children: [child] } : null }),
+  });
+  async function sample(ms = 0) {
+    now += ms;
+    inspector.invalidate(root.id);
+    return (await inspector.inspect(root.cwd, root.id)).agents.find((row) => row.id === child.id);
+  }
+  assert.equal((await sample()).progressOverdue, false);
+  for (let i = 1; i <= 30; i++) {
+    child.toolUseCount = i; child.lastActivityAt = now;
+    assert.equal((await sample(10000)).progressOverdue, i === 30);
+  }
+  assert.equal((await sample()).progressAgeMinutes, 5);
+  child.progressNote = 'Finished checking A';
+  assert.equal((await sample()).progressAgeMinutes, 0);
+  assert.equal((await sample(240000)).progressAgeMinutes, 0, 'long hidden/asleep interval does not count');
+  for (let i = 0; i < 12; i++) {
+    if (i % 4 === 0) child.progressNote = `Verified checkpoint ${i}`;
+    assert.equal((await sample(30000)).progressOverdue, false, 'long task that reports progress');
+  }
+  online = false; assert.equal(await sample(), undefined);
+  online = true; assert.equal((await sample()).progressAgeMinutes, 0);
+  runId = 'run-2'; assert.equal((await sample(20000)).progressAgeMinutes, 0);
+  child.status = 'done'; child.activity = undefined;
+  assert.equal((await sample()).progressOverdue, undefined);
+});
+
 test('0.9.5 child progress uses native monotonic age and never marks an executing tool stale', async () => {
   const root = { id: 'root-progress', cwd: '/fixture', file: '/fixture/session.jsonl', messages: [] };
   async function project(child) {

@@ -1295,6 +1295,18 @@ export function createInspector({
         );
         card.append(activity);
       }
+      // Live overdue only: bounded server DTO carries progressAgeMinutes/progressOverdue
+      // for a continuously observed running child. Never derived here, never a
+      // blockage verdict, never a toast. Card click still offers inspect.
+      if (agent.progressOverdue === true && Number.isFinite(agent.progressAgeMinutes)) {
+        const stale = node('span', 'inspector-agent-stale', () =>
+          tr('agents.progressStale', {
+            minutes: Math.max(0, Math.floor(agent.progressAgeMinutes)),
+          }),
+        );
+        stale.setAttribute('role', 'status');
+        card.append(stale);
+      }
       if (agent.preview || translateKnown(agent.error))
         card.append(
           node('span', 'inspector-agent-preview', () => translateKnown(agent.error) || agent.preview),

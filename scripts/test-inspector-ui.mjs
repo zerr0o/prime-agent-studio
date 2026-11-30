@@ -523,6 +523,81 @@ try {
     controlGateway.closeAllConnections();
     await new Promise((done) => controlGateway.close(done));
   }
+  // Progress-stale alert: live overdue DTO shows a calm inline warning, cleared and
+  // normal long tasks show none. Fixture-only /api/inspector route patch on top of
+  // the real isolated server: no prod profiles, build, install or publication.
+  // Each headless expect stays well under the 90s command deadline.
+  {
+    const staleCtx = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
+    await staleCtx.addInitScript(() => {
+      localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
+    });
+    const stalePage = await staleCtx.newPage();
+    stalePage.setDefaultTimeout(10000);
+    stalePage.on('pageerror', (error) => errors.push(error.message));
+    let staleMode = 'overdue';
+    await staleCtx.route('**/api/inspector?*', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      const target = json?.agents?.find((agent) => agent.id === childId);
+      if (target) {
+        delete target.progressAgeMinutes;
+        delete target.progressOverdue;
+        if (staleMode === 'overdue') {
+          target.progressAgeMinutes = 7;
+          target.progressOverdue = true;
+        } else if (staleMode === 'cleared') {
+          target.progressAgeMinutes = 0;
+          target.progressOverdue = false;
+          target.progressNote = 'Nouvelle progression apr\u00e8s attente.';
+        } else if (staleMode === 'normal-long') {
+          target.activity = { kind: 'waiting' };
+          target.activityStaleMs = 600000;
+        }
+      }
+      if (staleMode === 'unavailable') json.live = false;
+      await route.fulfill({ json });
+    });
+    await stalePage.goto(local);
+    await stalePage.locator('#session-list .session-select').first().click();
+    await stalePage.locator('#inspector-tab-agents').click();
+    await expect(stalePage.locator('.inspector-agent')).toHaveCount(3);
+    const staleCard = stalePage.locator(`[data-agent-id="${childId}"]`);
+    const staleAlert = staleCard.locator('.inspector-agent-stale');
+    await expect(staleAlert).toHaveAttribute('role', 'status');
+    await expect(staleAlert).toContainText('Aucune nouvelle progression signal\u00e9e depuis 7 min');
+    await expect(staleCard.locator('.inspector-agent-activity')).toContainText('Derni\u00e8re activit\u00e9');
+    await expect(staleCard).not.toContainText(/bloqu/i);
+    await expect(staleCard).not.toContainText(/blocked/i);
+    await expect(stalePage.locator('#toasts')).not.toContainText('Aucune nouvelle progression');
+    await staleCard.click();
+    const staleViewer = stalePage.locator('.inspector-viewer[data-inspector-unit="agents"]');
+    await expect(staleViewer.locator('.inspector-view-body')).toContainText('Navigation et composants');
+    await stalePage.keyboard.press('Escape');
+    await stalePage.evaluate(async () => {
+      const language = await import('/public/i18n.js');
+      language.setLanguage('en');
+    });
+    await expect(staleAlert).toContainText('No new progress reported for 7 min');
+    await stalePage.evaluate(async () => {
+      const language = await import('/public/i18n.js');
+      language.setLanguage('fr');
+    });
+    staleMode = 'cleared';
+    await stalePage.locator('#refresh-agents').click();
+    await expect(stalePage.locator(`[data-agent-id="${childId}"] .inspector-agent-stale`)).toHaveCount(0);
+    staleMode = 'normal-long';
+    await stalePage.locator('#refresh-agents').click();
+    await expect(stalePage.locator(`[data-agent-id="${childId}"] .inspector-agent-stale`)).toHaveCount(0);
+    await expect(
+      stalePage.locator(`[data-agent-id="${childId}"] .inspector-agent-activity`),
+    ).toContainText('il y a');
+    staleMode = 'unavailable';
+    await stalePage.locator('#refresh-agents').click();
+    await expect(stalePage.locator(`[data-agent-id="${childId}"] .inspector-agent-stale`)).toHaveCount(0);
+    await stalePage.screenshot({ path: 'test-results/inspector-progress-stale.png', animations: 'disabled' });
+    await staleCtx.close();
+  }
   assert.equal(starts, 1);
   assert.equal(cancellations, 0);
   assert.ok(liveReads >= 1);

@@ -875,13 +875,13 @@ function restoreGenerationSettings(history = session(), run = activeRun()) {
 // persist/paint ONLY that binding — never convViews.focused(), never the
 // host column. A rebind mid-PATCH (same view, new session) fails the token
 // check and repaints nothing. Callers pass explicit views: dynamic controls
-// pass their view, primary controls pass the primary view, /effort passes
+// pass their view, host controls pass the host’s current owner, /effort passes
 // nothing (focused view intended).
 async function saveGenerationSettings(patch, view = null) {
   const origin = view || convViews?.focused() || null;
   const originToken = origin?.token;
   const id = originSessionId(origin, state.sessionId);
-  const cwd = origin?.projectCwd || state.projectCwd;
+  const cwd = origin?.execCwd || origin?.projectCwd || state.execCwd || state.projectCwd;
   const previous = origin ? { ...tripleForView(origin) } : { ...selectedGeneration };
   if (
     state.readOnly ||
@@ -890,11 +890,13 @@ async function saveGenerationSettings(patch, view = null) {
     generationPending.has(id)
   ) {
     restoreGenerationSettings();
+    toast(() => tr(state.readOnly ? 'ui.lecture_seule' : 'conversation.settingBusy'), true);
     return;
   }
   const run = origin ? runForView(origin) : activeRun();
   if (isRunning(run) && ('model' in patch || 'allowQuestions' in patch || 'sharedMemories' in patch || !id || run.status !== 'running')) {
     restoreGenerationSettings();
+    toast(() => tr('server.cette_session_travaille_deja'), true);
     return;
   }
   // Binding guard: the view must still hold the captured binding. Session and
@@ -962,17 +964,6 @@ function setSelectedModel(value, persist = false, render = true, view = null) {
   const targetUnits = target && (convViews.isFocused(target.id) ? convViews.liveUnits(target) : target.units);
   const nodes =
     live && target && target.id !== PRIMARY_VIEW_ID && targetUnits?.nodes ? targetUnits.nodes : hostComposerNodes();
-  // No primary fallback: a dynamic pane without its own hidden select simply
-  // skips option bookkeeping (its picker resolves through the triple).
-  const select = nodes.modelSelect;
-  if (select) {
-    if (id && ![...select.options].some((option) => option.value === id)) {
-      const option = el('option', '', () => id);
-      option.value = id;
-      select.append(option);
-    }
-    select.value = id;
-  }
   paintModelControl(nodes, id);
   if (persist) void saveGenerationSettings({ model: id }, view || undefined);
   if (render && $('model-dialog').open) renderModelList();
@@ -1314,12 +1305,13 @@ function toggleModelFavorite(id) {
   renderModelList({ focusFavorite: state.modelFavoritesOnly && removing ? undefined : id });
   if (state.modelFavoritesOnly && removing) requestAnimationFrame(() => $('model-favorites-filter').focus());
 }
+// Docked, the host column belongs to primary. In classic/mobile it edits
+// the focused conversation, which may still be a secondary tab after a resize.
+function hostComposerView() {
+  return convViews?.isDocked() ? convViews.byId(PRIMARY_VIEW_ID) : convViews?.focused();
+}
 function openModelDialog() {
-  openModelPicker({
-    button: $('model-picker-button'),
-    value: $('model-select').value,
-    onSelect: (id) => setSelectedModel(id, true, true, convViews?.byId(PRIMARY_VIEW_ID) || undefined),
-  });
+  openModelDialogFor(hostComposerView());
 }
 function openModelPicker(target) {
   if (target.button.disabled || target.button.matches(':disabled')) return;
@@ -3374,10 +3366,17 @@ function ensureViewUnits(view) {
 // opened it; selection persists through the shared generation flow, then the
 // pane button repaints from the triple.
 function openModelDialogFor(view) {
+  const token = view?.token;
   openModelPicker({
-    button: view?.units?.nodes?.modelBtn || $('model-picker-button'),
-    value: modelForView(view),
-    onSelect: (id) => setSelectedModel(id, true, true, view || undefined),
+    button: convViews?.liveUnits(view)?.nodes.modelBtn || $('model-picker-button'),
+    value: view ? tripleForView(view).model : $('model-select').value,
+    onSelect: (id) => {
+      if (view && (convViews.byId(view.id) !== view || view.token !== token)) {
+        toast(() => tr('conversation.settingTargetChanged'), true);
+        return;
+      }
+      setSelectedModel(id, true, true, view);
+    },
   });
 }
 // Writes a triple into a control set (host refs or per-view unit refs —
@@ -3393,6 +3392,15 @@ function writeTripleToNodes(nodes, triple) {
 }
 function paintModelControl(nodes, id) {
   if (!nodes?.modelBtn) return;
+  const select = nodes.modelSelect;
+  if (select) {
+    if (id && ![...select.options].some((option) => option.value === id)) {
+      const option = el('option', '', () => id);
+      option.value = id;
+      select.append(option);
+    }
+    select.value = id;
+  }
   const name = modelDisplayName(id);
   const model = state.models.find((item) => item.id === id);
   const provider =
@@ -3412,7 +3420,7 @@ function paintModelControl(nodes, id) {
 function paintViewModelButton(view) {
   const nodes = view?.units?.nodes;
   if (!nodes) return;
-  paintModelControl(nodes, modelForView(view));
+  paintModelControl(nodes, tripleForView(view).model);
 }
 function focusedUnits() {
   return convViews?.focused()?.units || null;
@@ -4741,7 +4749,7 @@ function updateModelsAfterConfiguration(data, removedId = '') {
   const selected = $('model-select').value;
   populateModels(data.catalog);
   if (selected && selected !== removedId && state.models.some((model) => model.id === selected))
-    setSelectedModel(selected);
+    setSelectedModel(selected, false, true, hostComposerView());
   renderModelDefaults();
 }
 function renderModelDefaults() {
@@ -4988,7 +4996,7 @@ function populateModels(catalog, { preserveSelection = false } = {}) {
     item.disabled = model.availability === 'unavailable';
     groups.get(model.provider).append(item);
   }
-  if (preserveSelection) setSelectedModel(selected, false, false);
+  if (preserveSelection) setSelectedModel(selected, false, false, hostComposerView());
   else restoreGenerationSettings();
   if (preserveSelection) $('thinking-select').value = thinking;
   if ($('model-dialog').open) renderModelList({ preserveFocus: true });
@@ -6478,6 +6486,7 @@ dockingUI = createDocking({
   },
   onChange: ({ active, visiblePanels }) => {
     syncDockingState();
+    const modeChanged = convViews && convViews.isDocked() !== active;
     convViews?.setDocked(active, visiblePanels);
     if (active && convViews) {
       for (const id of visiblePanels) {
@@ -6485,6 +6494,7 @@ dockingUI = createDocking({
         if (pane) ensureViewUnits(pane);
       }
     }
+    if (modeChanged && state.initialized) restoreGenerationSettings();
     // Split inspector tabs live outside #details-panel while docked; the empty
     // classic home stays hidden until undock restores it via prefs.details.
     if (active && hasInspectorSplit()) $('details-panel').hidden = true;
@@ -6511,7 +6521,7 @@ archivesUI = createProjectArchives({
     projects: state.projects,
   }),
   refreshOverview,
-  openModelPicker: () => openModelDialog(),
+  openModelPicker: () => openModelDialogFor(convViews?.focused()),
 });
 worktreesUI = createWorktreesUI({
   api,
@@ -6571,7 +6581,7 @@ async function commandsAction(name, args) {
       $('open-mcp-settings').click();
       break;
     case 'model':
-      openModelDialog();
+      openModelDialogFor(convViews?.focused());
       if (args) {
         $('model-search').value = args;
         renderModelList();
@@ -6836,7 +6846,7 @@ $('composer').oninput = () => {
 $('composer').onkeydown = handleComposerEnter;
 $('model-picker-button').onclick = openModelDialog;
 $('model-refresh').onclick = () => void refreshModelCatalog({ force: true, manual: true });
-$('model-select').onchange = () => setSelectedModel($('model-select').value, true);
+$('model-select').onchange = () => setSelectedModel($('model-select').value, true, true, hostComposerView());
 $('model-search').oninput = () => renderModelList();
 $('model-favorites-filter').onclick = () => {
   state.modelFavoritesOnly = !state.modelFavoritesOnly;
@@ -6892,19 +6902,19 @@ $('model-dialog').addEventListener('keydown', (event) => {
 $('thinking-select').onchange = () => {
   void saveGenerationSettings(
     { thinking: $('thinking-select').value },
-    convViews?.byId(PRIMARY_VIEW_ID) || undefined,
+    hostComposerView(),
   );
 };
 createPasskeySettings({ getContext: () => ({ remote: state.remote, readOnly: state.readOnly }) });
 $('allow-questions').onchange = () =>
   void saveGenerationSettings(
     { allowQuestions: $('allow-questions').checked },
-    convViews?.byId(PRIMARY_VIEW_ID) || undefined,
+    hostComposerView(),
   );
 $('allow-shared-memories').onchange = () =>
   void saveGenerationSettings(
     { sharedMemories: $('allow-shared-memories').checked },
-    convViews?.byId(PRIMARY_VIEW_ID) || undefined,
+    hostComposerView(),
   );
 questionsUI = makeQuestions(convViews.byId(PRIMARY_VIEW_ID), $('interactive-questions'));
 $('enter-to-send').onchange = (e) => {
@@ -7031,7 +7041,7 @@ onLanguageChange(() => {
     hideComponentsUpdateBanner();
   setConnection(state.online);
   renderNavigation();
-  setSelectedModel($('model-select').value);
+  setSelectedModel($('model-select').value, false, true, hostComposerView());
   renderModelDefaults();
   resizeComposer();
 });

@@ -18,6 +18,8 @@ La reprise copie les projets, les réglages des sous-agents, les pièces jointes
 
 Les préférences visuelles et brouillons du navigateur ne sont pas copiés : la fenêtre Tauri dispose de son propre stockage, partagé entre ses ouvertures.
 
+**Modèles Gemini :** configurez une clé API dans **Paramètres → Modèles → Connexions → Google**. Dans le sélecteur de conversation, choisissez ensuite un modèle du fournisseur Google. Les messages et les skills passent par le moteur Prime Agent. Google fonctionne via API uniquement, sans CLI ni suppression de profil. Les anciennes sessions `gemini/...` restent lisibles mais ne redémarrent pas : ouvrez une nouvelle conversation avec un modèle natif.
+
 ## Préparation, réparation et compatibilité
 
 **Préférences → Mise à jour** regroupe la vérification, la mise à jour, la réparation et le redémarrage. **Système → Composants du Studio**, le menu près de l’horloge et `--settings` ouvrent la même surface. Il n’y a qu’une fenêtre native : si le serveur ne répond plus ou utilise une ancienne interface, cette fenêtre affiche les contrôles locaux de récupération. Les versions, chemins et journaux sont dans les détails repliés.
@@ -57,6 +59,7 @@ La liste des conversations s’affiche sans attendre la vérification du moteur 
 ## Fenêtre et arrière-plan
 
 - **Fermer la fenêtre** la masque et conserve l’icône près de l’horloge. Les agents, le serveur et les accès mobiles continuent.
+- **Panneau Agents :** Après cinq minutes de suivi sans nouvelle note de progression, une alerte apparaît sur la carte du sous-agent. Un clic ouvre son historique. L’alerte ne l’arrête pas et ne le relance pas.
 - La fenêtre se rouvre là où vous l’avez laissée : même position, même taille, agrandie ou non, y compris après un redémarrage. Une fenêtre plus grande que son écran est réduite pour y tenir, et une fenêtre restée sur un écran débranché revient sur l’écran principal.
 - Un clic sur cette icône ou un nouveau lancement du raccourci retrouve la même fenêtre.
 - Le menu de l’icône propose **Ouvrir le Studio**, **Préférences du Studio** et **Quitter l’application**. Quitter arrête d’abord le serveur Studio vérifié, puis ferme l’application. Une confirmation est demandée si des agents ou une opération travaillent. Si l’arrêt échoue, l’application reste ouverte et affiche la cause.
@@ -71,7 +74,7 @@ Un raccourci Windows peut utiliser l’argument `--settings` pour ouvrir directe
 
 ## Espace modulable — 4.3.0
 
-**Depuis la version 4.3.0, le mode est activé par défaut sur grand écran (plus de 1080 px).** Un choix déjà enregistré reste prioritaire. **Agencement → Espace modulable** permet de revenir au mode classique. Déplacez les onglets au centre d’une zone pour les regrouper, sur un bord pour créer une séparation, ou entre deux onglets pour les réordonner. Faites glisser les séparateurs pour redimensionner les panneaux.
+**Depuis la version 4.3.0, le mode est activé par défaut sur grand écran (plus de 1080 px).** Un choix déjà enregistré reste prioritaire. **Agencement → Espace modulable** permet de revenir au mode classique. Déplacez les onglets au centre d’une zone pour les regrouper, sur un bord pour créer une séparation, ou entre deux onglets pour les réordonner. Faites glisser les séparateurs pour redimensionner les panneaux. En demi-fenêtre, la barre d’outils modèle/effort garde une ligne lisible ; le glisser des séparateurs et les redimensionnements sont regroupés image par image.
 
 - **Ajouter un onglet :** utilisez le clic droit sur une barre d’onglets ou son bouton **⋯**. Le sélecteur de conversation permet de choisir un projet, une session existante, un brouillon rangé ou une conversation vide. Ajouter un outil rouvre son panneau principal si aucun exemplaire n’est affiché ; sinon, cela crée un nouvel exemplaire.
 - **Conversations multiples :** jusqu’à seize panneaux de conversation peuvent être ouverts. Chaque panneau garde ses messages, son éditeur, ses contrôles de modèle, son brouillon et ses pièces jointes. Le bouton **Nouvelle conversation** et **Ctrl+N** ouvrent un onglet distinct en mode modulable. En mode classique ou mobile, ils utilisent la surface de conversation actuelle. Fermer un onglet ne supprime pas son contenu et n’arrête pas son exécution.

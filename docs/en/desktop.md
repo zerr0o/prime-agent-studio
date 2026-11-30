@@ -18,6 +18,8 @@ Migration copies projects, subagent defaults, attachments and remote access sett
 
 Browser appearance preferences and drafts are not copied: the Tauri window has its own persistent storage.
 
+**Gemini models:** configure an API key under **Settings → Models → Connections → Google**. In the conversation model picker, choose a model from Google. Messages and skills use the Prime Agent engine. Google works API-only, with no CLI and no profile deletion. Old `gemini/...` sessions stay readable but do not resume: start a new conversation with a native model.
+
 ## Preparation, repair and compatibility
 
 **Preferences → Updates** groups checking, updating, repair and restart. **System → Studio components**, the tray menu and `--settings` open the same surface. There is only one native window: if the server is unavailable or uses an older interface, that window shows local recovery controls. Versions, paths and logs are in collapsed technical details.
@@ -57,6 +59,7 @@ The conversation list appears without waiting for the engine check or model cata
 ## Window and background work
 
 - **Closing the window** hides it and keeps the icon near the clock. Agents, the server and mobile access continue.
+- **Agents panel:** After five observed minutes without a changed progress note, the agent card displays a warning. Click the card to inspect its history. The warning does not stop or restart the agent.
 - The window reopens where you left it: same position, size and maximized state, even after a restart. A window larger than its screen is resized to fit, and a window left on a disconnected screen returns to the main screen.
 - Clicking this icon or launching the shortcut again brings back the same window.
 - The icon’s menu offers **Open Studio**, **Studio preferences** and **Quit application**. Quitting first stops the verified Studio server, then closes the application. Active agents or operations require confirmation. If stopping fails, the application stays open and shows the reason.
@@ -71,7 +74,7 @@ A Windows shortcut can use the `--settings` argument to open application setting
 
 ## Dockable workspace — 4.3.0
 
-**Since version 4.3.0, this mode is on by default on wide screens (over 1080 px).** An existing saved choice takes priority. Use **Layout → Dockable workspace** to return to classic mode. Drop a tab in the center of a region to group it, on an edge to split it, or between tabs to reorder it. Drag separators to resize panels.
+**Since version 4.3.0, this mode is on by default on wide screens (over 1080 px).** An existing saved choice takes priority. Use **Layout → Dockable workspace** to return to classic mode. Drop a tab in the center of a region to group it, on an edge to split it, or between tabs to reorder it. Drag separators to resize panels. At half-window width, the model/effort toolbar keeps a readable row; separator drags and resizes are coalesced per frame.
 
 - **Add a tab:** right-click a tab strip or use its **⋯** button. The conversation picker offers a project, an existing session, a parked draft or an empty conversation. Adding a tool reopens its primary panel when no instance is displayed; otherwise, it creates another instance.
 - **Multiple conversations:** up to sixteen conversation panels can be open. Each keeps its messages, full editor, model controls, draft and attachments. **New conversation** and **Ctrl+N** open a separate tab in dockable mode. Classic and mobile mode use the current conversation surface. Closing a tab neither deletes its content nor stops its run.

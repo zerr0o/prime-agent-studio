@@ -503,6 +503,102 @@ try {
   await raceShared.unroute('**/api/conversation-settings');
   await raceShared.context().close();
   checks.push('Switching sessions while a sharedMemories save is in flight never leaks the pending value.');
+  // Model picker secondary coverage: real clicks + PATCH id + reopen + reload.
+  // Docked secondary keeps its own full id across a delayed catalog; classic
+  // with the secondary still focused PATCHes that id (not the primary). No runs
+  // start and histories/primary stay unchanged except the focused PATCH.
+  const betaPaneModelValue = (page) =>
+    betaPanel(page).evaluate((el) => el.querySelector('[data-cvw="model-select"]')?.value ?? null);
+  const dialogCheckedModel = (page) => page.locator('.model-row.selected').getAttribute('data-model-id');
+  const historyModel = async (id) =>
+    (await (await fetch(url + `/api/history?id=${id}`)).json()).generationSettings?.model ?? null;
+  assert.equal((await patch({ id: 'alpha', cwd, settings: { model: 'fixture/a' } })).status, 200);
+  assert.equal((await patch({ id: 'beta', cwd, settings: { model: 'fixture/b' } })).status, 200);
+  {
+    const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
+    await context.addInitScript(
+      ({ cwd }) => {
+        localStorage.setItem(
+          'prime-studio.selection',
+          JSON.stringify({ cwd, sessionId: 'alpha', projectOverview: false }),
+        );
+        localStorage.setItem('prime-studio.language', 'fr');
+        try {
+          localStorage.removeItem('prime-studio.docking.conversations');
+        } catch {}
+      },
+      { cwd },
+    );
+    const pickerPage = await context.newPage();
+    pickerPage.on('pageerror', (event) => errors.push(String(event?.message || event)));
+    try {
+      await pickerPage.goto(url);
+      await expect(pickerPage.locator('#thinking-select')).toBeEnabled();
+      await select(pickerPage, 'alpha');
+      await select(pickerPage, 'beta');
+      await betaPanel(pickerPage).locator('[data-cvw="composer"]').click();
+      // Delayed catalog while the secondary stays focused: the pane keeps its
+      // own full id instead of snapping to the host/primary value.
+      let releaseModels;
+      const modelsGate = new Promise((resolve) => {
+        releaseModels = resolve;
+      });
+      releases.push(releaseModels);
+      await pickerPage.route('**/api/models*', async (route) => {
+        await modelsGate;
+        await route.continue();
+      });
+      await betaPanel(pickerPage).locator('button.model-picker-button').click();
+      await expect(pickerPage.locator('.model-row.selected')).toBeVisible();
+      assert.equal(await dialogCheckedModel(pickerPage), 'fixture/b');
+      releaseModels();
+      await pickerPage.waitForResponse((response) => response.url().includes('/api/models'));
+      await pickerPage.unroute('**/api/models*');
+      await expect.poll(() => betaPaneModelValue(pickerPage), { timeout: 10000 }).toBe('fixture/b');
+      assert.equal(await pickerPage.locator('#model-select').inputValue(), 'fixture/a');
+      await pickerPage.keyboard.press('Escape');
+      // Classic after dock with the secondary still focused: the host dialog
+      // targets the focused conversation (beta), not the primary.
+      await pickerPage.setViewportSize({ width: 390, height: 960 });
+      await expect(pickerPage.locator('#model-select')).toBeEnabled();
+      await expect.poll(() => pickerPage.locator('#model-select').inputValue(), { timeout: 10000 }).toBe('fixture/b');
+      const startsBefore = starts.length;
+      const alphaBefore = await historyModel('alpha');
+      const betaBefore = await historyModel('beta');
+      assert.equal(alphaBefore, 'fixture/a');
+      assert.equal(betaBefore, 'fixture/b');
+      await pickerPage.locator('#model-picker-button').click();
+      await expect(pickerPage.locator('.model-row.selected')).toBeVisible();
+      assert.equal(await dialogCheckedModel(pickerPage), 'fixture/b');
+      const save = pickerPage.waitForResponse((response) => response.url().endsWith('/api/conversation-settings'));
+      await pickerPage.locator('.model-choice[data-model-id="fixture/a"]').click();
+      const saved = await save;
+      assert.equal(saved.request().postDataJSON()?.id, 'beta');
+      assert.equal(saved.request().postDataJSON()?.settings?.model, 'fixture/a');
+      assert.equal(starts.length, startsBefore, 'model change never starts a run');
+      await expect(pickerPage.locator('#stop-button')).toBeHidden();
+      assert.equal(await historyModel('alpha'), 'fixture/a', 'primary history unchanged');
+      assert.equal(await historyModel('beta'), 'fixture/a', 'focused history updated');
+      await pickerPage.locator('#model-picker-button').click();
+      await expect(pickerPage.locator('.model-row.selected')).toBeVisible();
+      assert.equal(await dialogCheckedModel(pickerPage), 'fixture/a');
+      await pickerPage.keyboard.press('Escape');
+      await pickerPage.reload();
+      await expect(pickerPage.locator('#model-select')).toBeEnabled();
+      await expect.poll(() => pickerPage.locator('#model-select').inputValue(), { timeout: 10000 }).toBe('fixture/a');
+      assert.equal(await historyModel('alpha'), 'fixture/a');
+      assert.equal(await historyModel('beta'), 'fixture/a');
+      await pickerPage.locator('#model-picker-button').click();
+      await expect(pickerPage.locator('.model-row.selected')).toBeVisible();
+      assert.equal(await dialogCheckedModel(pickerPage), 'fixture/a');
+      await pickerPage.keyboard.press('Escape');
+    } finally {
+      await context.close();
+      await patch({ id: 'alpha', cwd, settings: { model: 'fixture/a' } });
+      await patch({ id: 'beta', cwd, settings: { model: 'fixture/b' } });
+    }
+  }
+  checks.push('Secondary model picker keeps its full id across delayed catalog and classic-after-dock (PATCH id + reopen + reload, no run, primary/history intact).');
   // One horizontal permissions row: Questions, Mémoires/Memories and Computer
   // Use share a single row on narrow viewports (French and English, static and
   // docked dynamic), with no clipping or horizontal overflow, while desktop
@@ -628,15 +724,15 @@ try {
     const docked = await pageFor(1440);
     await docked.locator('#new-session').click();
     await expect(docked.locator('[data-cvw="allow-shared-memories"]:visible')).toBeEnabled();
-    assert.equal(
-      await docked.evaluate(() => {
-        const input = document.querySelector('[data-cvw="allow-shared-memories"]');
-        const wrap = input ? input.closest('.composer-permissions') : null;
-        return wrap ? getComputedStyle(wrap).display : 'missing';
-      }),
-      'contents',
-      'wide dynamic wrapper stays display:contents',
-    );
+    // The viewport is wide, but the docked toolbar shares that space with other panels.
+    // Test the usable controls, not an implementation detail of its layout.
+    const paneTools = docked.locator('.cv-composer-form .composer-toolbar:visible').first();
+    const paneModel = paneTools.locator('.model-picker-button');
+    await expect(paneModel).toBeVisible();
+    assert.ok((await paneModel.locator('.model-picker-name').boundingBox()).width >= 80, 'docked model name is readable');
+    await paneModel.click();
+    await expect(docked.locator('#model-dialog')).toBeVisible();
+    await docked.keyboard.press('Escape');
     await docked.evaluate(() => {
       const input = document.querySelector('[data-cvw="allow-shared-memories"]');
       const frame = input ? input.closest('.dock-panel-frame') : null;
@@ -660,6 +756,8 @@ try {
     // (a <=800px dock pane still shows short labels at wide viewports).
     const desktop = await pageFor(1440);
     const semantics = await desktop.evaluate(() => ({
+      toolbarWidth: document.querySelector('#composer-form .composer-toolbar').clientWidth,
+      modelWidth: document.getElementById('model-picker-label').getBoundingClientRect().width,
       wrap: getComputedStyle(document.querySelector('#composer-form .composer-permissions')).display,
       labels: ['allow-questions', 'allow-shared-memories', 'allow-computer-use'].map((id) => {
         const label = document.getElementById(id)?.closest('label');
@@ -673,7 +771,12 @@ try {
         };
       }),
     }));
-    assert.equal(semantics.wrap, 'contents');
+    if (semantics.toolbarWidth > 920) assert.equal(semantics.wrap, 'contents');
+    else {
+      assert.ok(semantics.toolbarWidth >= 450);
+      assert.equal(semantics.wrap, 'flex', 'half-screen permissions leave room for the model name');
+      assert.ok(semantics.modelWidth >= 80, 'half-screen model name remains readable');
+    }
     assert.deepEqual(
       semantics.labels.map((label) => label.fullText),
       ['Autoriser les questions', 'Injecter les mémoires partagées', 'Autoriser le Computer Use'],
@@ -689,7 +792,7 @@ try {
         'exactly one label variant visible',
       );
     await desktop.context().close();
-    checks.push('Desktop keeps a display:contents wrapper with unchanged permission labels.');
+    checks.push('Desktop permissions adapt to the toolbar width with unchanged accessible labels.');
   }
   assert.deepEqual(errors, []);
   await writeFile(

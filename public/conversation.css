@@ -428,6 +428,37 @@
     display: inline;
   }
 }
+/* The toolbar can be much narrower than the window (sidebar, dock or OS scale).
+   Reserve a readable model/effort row before the permission labels squeeze it. */
+#composer-form .composer-toolbar,
+.cv-composer-form .composer-toolbar {
+  container: composer-tools / inline-size;
+}
+@container composer-tools (min-width: 450px) and (max-width: 920px) {
+  :is(#composer-form, .cv-composer-form) .model-controls {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(95px, 120px);
+    justify-content: start;
+    gap: 3px 10px;
+  }
+  :is(#composer-form, .cv-composer-form) .model-controls :is(.model-icon, .control-separator) { display: none; }
+  :is(#composer-form, .cv-composer-form) .model-controls .model-picker-button {
+    grid-area: 1 / 1;
+    width: clamp(130px, 35cqw, 220px);
+    max-width: 100%;
+  }
+  :is(#composer-form, .cv-composer-form) .model-controls :is(#thinking-select, [data-cvw='thinking']) {
+    grid-area: 1 / 2;
+    width: 100%;
+  }
+  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions {
+    display: flex;
+    grid-column: 1 / -1;
+    gap: 4px 10px;
+  }
+  :is(#composer-form, .cv-composer-form) .composer-permissions .toggle-full { display: none; }
+  :is(#composer-form, .cv-composer-form) .composer-permissions .toggle-short { display: inline; }
+}
 /* Very narrow screens: narrower attach buttons leave the textarea wide
    enough for the long placeholder in two lines instead of three. */
 @media (max-width: 400px) {

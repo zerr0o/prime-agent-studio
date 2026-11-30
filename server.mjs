@@ -74,6 +74,21 @@ import { forgetGitHead } from './lib/git-head.mjs';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const OPENAPI_DOCUMENT = JSON.stringify(generateOpenApi(), null, 2) + '\n';
 const VERSION = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version;
+// Retired external providers (removed subscription engines, e.g. the Gemini
+// subscription). Old JSONL transcripts stay readable via store.history, but
+// starting a native run on a retired model id (gemini/...: never the native
+// google/... ids) or resuming a session whose header names a retired provider
+// is rejected with no fallback and no writes.
+const RETIRED_PROVIDER_IDS = new Set(['gemini']);
+function isRetiredProviderModel(id) {
+  if (typeof id !== 'string' || !id) return false;
+  return RETIRED_PROVIDER_IDS.has(id.split('/', 1)[0].toLowerCase());
+}
+function retiredProviderError() {
+  const error = new HttpError(410, 'Retired provider: start a new session with a native model.');
+  error.code = 'retired_provider';
+  return error;
+}
 // highlight.js extra languages: explicit allowlist only, never an arbitrary
 // path. Mirrors HIGHLIGHT_EXTRA_LANGUAGES in public/code-highlight.js.
 const HLJS_EXTRA_FILES = {
@@ -1167,6 +1182,9 @@ export function createApp(options = {}) {
       (typeof body.model !== 'string' || body.model.length > 300 || /[\r\n\0]/.test(body.model))
     )
       throw new HttpError(400, tr('server.modele_invalide'));
+    // Retired external-only model ids (gemini/...): reject before any gate,
+    // fallback or write. Native google/... ids are unaffected.
+    if (isRetiredProviderModel(body.model)) throw retiredProviderError();
     if (
       body.thinking != null &&
       body.thinking !== '' &&
@@ -1183,6 +1201,11 @@ export function createApp(options = {}) {
       existing = await store.history(body.sessionId);
       if (!existing.cwd || cwdKey(cwd) !== cwdKey(existing.cwd))
         throw new HttpError(409, tr('server.cette_session_appartient_a_un_autre_dossier'));
+      // Retired external transcripts stay readable, but a native resume of a
+      // retired session (stored model or JSONL header) is rejected before any
+      // binding, gate or write — even when no gemini model is sent.
+      if (isRetiredProviderModel(existing.model) || RETIRED_PROVIDER_IDS.has(existing.sourceProvider))
+        throw retiredProviderError();
     }
     if (worktreeAuth && existing?.id) {
       await store.bindSessionWorktree({
@@ -1220,6 +1243,9 @@ export function createApp(options = {}) {
     const globals = await studioPreferences().catch(() => null);
     const selectedModel =
       (pastudioResolved ?? body.model ?? settings?.model ?? existing?.model) || catalog.default?.model;
+    // Belt and braces: a retired id from settings or imports must never fall
+    // back to the native default on the same session.
+    if (isRetiredProviderModel(selectedModel)) throw retiredProviderError();
     const selectedThinking =
       (body.thinking ?? settings?.thinking ?? existing?.thinking) || catalog.default?.thinking;
     if (body.allowQuestions !== undefined && typeof body.allowQuestions !== 'boolean')
