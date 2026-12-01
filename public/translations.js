@@ -33,12 +33,8 @@ export const messages = {
   "contextDetails.reasonPending": {"fr": "Compactage déjà demandé…", "en": "Compaction already requested…"},
   "contextDetails.reasonStale": {"fr": "La conversation a changé — rouvrez les détails.", "en": "Conversation changed — reopen details."},
   "contextDetails.openDetails": {"fr": "Ouvrir les détails du contexte", "en": "Open context details"},
-  "navigation.back": {"fr": "Retour", "en": "Back"},
-  "navigation.forward": {"fr": "Suivant", "en": "Forward"},
   "navigation.back_aria": {"fr": "Conversation précédente", "en": "Previous conversation"},
   "navigation.forward_aria": {"fr": "Conversation suivante", "en": "Next conversation"},
-  "navigation.back_disabled": {"fr": "Aucune conversation précédente", "en": "No previous conversation"},
-  "navigation.forward_disabled": {"fr": "Aucune conversation suivante", "en": "No next conversation"},
   "navigation.target_missing": {"fr": "Cette conversation n’est plus disponible.", "en": "That conversation is no longer available."},
   "navigation.limit_reached": {"fr": "Limite d’onglets atteinte : navigation annulée.", "en": "Tab limit reached: navigation cancelled."},
   "ui.stop_reponse_tronquee": {"fr": "Réponse tronquée : la limite de longueur a été atteinte.", "en": "Response cut off: the length limit was reached."},
@@ -308,13 +304,9 @@ export const messages = {
     en: 'Conversation list is full ({count}): every closed conversation still holds an unsent draft or attachment. Reopen one from the Add Tab menu, then send or clear it.',
     fr: 'Liste de conversations pleine ({count}) : chaque conversation fermée contient encore un brouillon ou une pièce jointe non envoyés. Rouvrez-en une depuis le menu Ajouter un onglet, puis envoyez-la ou videz-la.',
   },
-  'conversation_view.edit_here': { en: 'Edit here', fr: 'Modifier ici' },
-  'conversation_view.edit_in_conversation': { en: 'Edit in {title}', fr: 'Modifier dans {title}' },
-  'conversation_view.draft_preview': { en: 'Draft: {draft}', fr: 'Brouillon : {draft}' },
   'conversation_view.new_badge': { en: 'new', fr: 'nouveau' },
   'conversation_view.running_badge': { en: 'running', fr: 'en cours' },
   'conversation_view.questions_badge': { en: 'questions', fr: 'questions' },
-  'conversation_view.attachments_badge': { en: '{count} file(s)', fr: '{count} fichier(s)' },
   'conversation_view.agent_working': { en: 'Agent working…', fr: 'L’agent travaille…' },
   'conversation_view.loading_session': { en: 'Loading session…', fr: 'Chargement de la session…' },
   'conversation_window.load_older': { en: 'Load older messages', fr: 'Charger les messages précédents' },
@@ -1065,10 +1057,6 @@ export const messages = {
   },
   'updates.app_version': { fr: 'Application installée', en: 'Installed application' },
   'updates.server_version': { fr: 'Serveur en cours', en: 'Running server' },
-  'updates.idle': {
-    fr: 'Recherchez les nouvelles versions publiées sur GitHub.',
-    en: 'Check for new versions published on GitHub.',
-  },
   'updates.check': { fr: 'Vérifier les mises à jour', en: 'Check for updates' },
   'updates.checking': { fr: 'Recherche d’une nouvelle version…', en: 'Checking for a new version…' },
   'updates.available_footer': { fr: 'Mise à jour disponible', en: 'Update available' },
@@ -1082,28 +1070,6 @@ export const messages = {
   },
   'updates.available': { fr: 'La version {version} est disponible.', en: 'Version {version} is available.' },
   'updates.notes': { fr: 'Nouveautés de cette version', en: 'What’s new' },
-  'updates.install': { fr: 'Installer et relancer', en: 'Install and relaunch' },
-  'updates.restart_after': {
-    fr: 'Redémarrer le serveur après l’installation',
-    en: 'Restart the server after installation',
-  },
-  'updates.restart_after_note': {
-    fr: 'S’il reste des agents en cours, le serveur attendra votre confirmation.',
-    en: 'If agents are still running, the server will wait for your confirmation.',
-  },
-  'updates.server_title': { fr: 'Serveur du Studio', en: 'Studio server' },
-  'updates.pending': {
-    fr: 'La version installée sera appliquée au prochain redémarrage du serveur.',
-    en: 'The installed version will take effect when the server restarts.',
-  },
-  'updates.server_current': {
-    fr: 'Le serveur utilise la version installée de l’application.',
-    en: 'The server is using the installed application version.',
-  },
-  'updates.unmanaged': {
-    fr: 'L’identité du serveur n’a pas pu être vérifiée. Consultez les détails avant de réessayer.',
-    en: 'The server identity could not be verified. Check the details before retrying.',
-  },
   'updates.agents': {
     fr: {
       one: '{count} exécution en cours. Un redémarrage peut l’interrompre.',
@@ -1116,57 +1082,11 @@ export const messages = {
   },
   'updates.no_agents': { fr: 'Aucune exécution en cours dans le Studio.', en: 'No active runs in Studio.' },
   'updates.stopped': { fr: 'Arrêté', en: 'Stopped' },
-  'updates.stopped_note': {
-    fr: 'Démarrez le serveur avec la version installée.',
-    en: 'Start the server with the installed version.',
-  },
-  'updates.restart': { fr: 'Redémarrer le serveur', en: 'Restart server' },
-  'updates.restarting': {
-    fr: 'Redémarrage du serveur… La connexion va se rétablir.',
-    en: 'Restarting the server… The connection will be restored.',
-  },
   'updates.restarted': {
     fr: 'Le serveur a redémarré avec la version installée.',
     en: 'The server restarted with the installed version.',
   },
-  'updates.agents_changed': {
-    fr: 'Une exécution a démarré entre-temps. Le serveur a été conservé ; cliquez à nouveau pour confirmer son redémarrage.',
-    en: 'A run started in the meantime. The server was kept running; click again to confirm a restart.',
-  },
   'updates.cancel': { fr: 'Annuler', en: 'Cancel' },
-  'updates.interrupt_title': {
-    fr: 'Redémarrer malgré les agents en cours ?',
-    en: 'Restart while agents are running?',
-  },
-  'updates.interrupt_note': {
-    fr: {
-      one: '{count} exécution est en cours. Le redémarrage peut l’interrompre et déconnectera temporairement vos appareils. Les projets et l’historique enregistré seront conservés.',
-      other:
-        '{count} exécutions sont en cours. Le redémarrage peut les interrompre et déconnectera temporairement vos appareils. Les projets et l’historique enregistré seront conservés.',
-    },
-    en: {
-      one: '{count} run is active. Restarting may interrupt it and will temporarily disconnect your devices. Projects and saved history will be preserved.',
-      other:
-        '{count} runs are active. Restarting may interrupt them and will temporarily disconnect your devices. Projects and saved history will be preserved.',
-    },
-  },
-  'updates.interrupt': { fr: 'Redémarrer quand même', en: 'Restart anyway' },
-  'updates.install_busy_title': {
-    fr: 'Installer pendant que les agents travaillent ?',
-    en: 'Install while agents are working?',
-  },
-  'updates.install_busy_note': {
-    fr: {
-      one: '{count} exécution est en cours. L’application se relancera ; le serveur et son agent continueront. Si un agent travaille encore après l’installation, vous devrez confirmer le redémarrage du serveur.',
-      other:
-        '{count} exécutions sont en cours. L’application se relancera ; le serveur et ses agents continueront. Si des agents travaillent encore après l’installation, vous devrez confirmer le redémarrage du serveur.',
-    },
-    en: {
-      one: '{count} run is active. The application will relaunch; the server and its agent will continue. If an agent is still working after installation, you must confirm the server restart.',
-      other:
-        '{count} runs are active. The application will relaunch; the server and its agents will continue. If agents are still working after installation, you must confirm the server restart.',
-    },
-  },
   'updates.downloading': { fr: 'Téléchargement de la mise à jour…', en: 'Downloading the update…' },
   'updates.verifying': { fr: 'Vérification de la signature…', en: 'Verifying the signature…' },
   'updates.installing': {
@@ -1515,10 +1435,6 @@ export const messages = {
   'settings.copy_link': { fr: 'Copier le lien', en: 'Copy link' },
   'settings.qr': { fr: 'QR code', en: 'QR code' },
   'settings.qr_title': { fr: 'Connecter un appareil', en: 'Connect a device' },
-  'settings.qr_scan': {
-    fr: 'Scannez avec votre téléphone connecté à {network}.',
-    en: 'Scan with your phone connected to {network}.',
-  },
   'settings.qr_note': {
     fr: 'Le QR code contient uniquement le lien. Votre code PIN sera demandé à la connexion.',
     en: 'The QR code contains only the link. Your PIN will be requested when connecting.',
@@ -1787,14 +1703,6 @@ export const messages = {
     fr: '· contrôle complet',
     en: '· full control',
   },
-  'ui.sessions_sur_le_pc_connecte': {
-    fr: 'Sessions sur le PC connecté',
-    en: 'Sessions on the connected PC',
-  },
-  'ui.sessions_sur_ce_pc': {
-    fr: 'Sessions sur ce PC',
-    en: 'Sessions on this PC',
-  },
   'ui.aller_a_la_conversation': {
     fr: 'Aller à la conversation',
     en: 'Skip to conversation',
@@ -1859,10 +1767,6 @@ export const messages = {
     fr: 'Options du projet {value1}',
     en: 'Options for project {value1}',
   },
-  'ui.aucun_projet_a_consulter_pour_le_moment': {
-    fr: 'Aucun projet à consulter pour le moment.',
-    en: 'No projects to view yet.',
-  },
   'ui.vos_projets_au_meme_endroit': {
     fr: 'Vos projets, au même endroit. ',
     en: 'Your projects, in one place. ',
@@ -1883,22 +1787,6 @@ export const messages = {
     fr: 'Épinglées',
     en: 'Pinned',
   },
-  'ui.aujourd_hui': {
-    fr: 'Aujourd’hui',
-    en: 'Today',
-  },
-  'ui.cette_semaine': {
-    fr: 'Cette semaine',
-    en: 'This week',
-  },
-  'ui.ce_mois_ci': {
-    fr: 'Ce mois-ci',
-    en: 'This month',
-  },
-  'ui.plus_anciennes': {
-    fr: 'Plus anciennes',
-    en: 'Older',
-  },
   'ui.sessions_archivees': {
     fr: 'SESSIONS ARCHIVÉES',
     en: 'ARCHIVED SESSIONS',
@@ -1906,10 +1794,6 @@ export const messages = {
   'ui.resultats_de_recherche': {
     fr: 'RÉSULTATS DE RECHERCHE',
     en: 'SEARCH RESULTS',
-  },
-  'ui.sessions_recentes': {
-    fr: 'SESSIONS RÉCENTES',
-    en: 'RECENT SESSIONS',
   },
   'ui.afficher_les_sessions_recentes': {
     fr: 'Afficher les sessions récentes',
@@ -1938,14 +1822,6 @@ export const messages = {
   'ui.aucune_session_archivee': {
     fr: 'Aucune session archivée.',
     en: 'No archived sessions.',
-  },
-  'ui.aucune_session_a_consulter_dans_ce_projet_pour_le_moment': {
-    fr: 'Aucune session à consulter dans ce projet pour le moment.',
-    en: 'No sessions to view in this project yet.',
-  },
-  'ui.vos_conversations_apparaitront_ici_commencez_une_nouvelle_session': {
-    fr: 'Vos conversations apparaîtront ici. Commencez une nouvelle session.',
-    en: 'Your conversations will appear here. Start a new session.',
   },
   'ui.aller_aux_sessions_du_projet': {
     fr: 'Aller aux sessions du projet',
@@ -2019,17 +1895,9 @@ export const messages = {
     fr: 'Consultation des sessions',
     en: 'Session viewer',
   },
-  'ui.vos_projets': {
-    fr: 'Vos projets',
-    en: 'Your projects',
-  },
   'ui.votre_prochain_projet': {
     fr: 'Votre prochain projet',
     en: 'Your next project',
-  },
-  'ui.les_projets_du_studio_sont_accessibles_depuis_le_menu': {
-    fr: 'Les projets du Studio sont accessibles depuis le menu.',
-    en: 'Studio projects are available from the menu.',
   },
   'ui.connectez_un_dossier_local_pour_donner_du_contexte_a_votre_agent': {
     fr: 'Connectez un dossier local pour donner du contexte à votre agent.',
@@ -2171,10 +2039,6 @@ export const messages = {
     fr: 'Compte Codex non lié — liez votre compte (OAuth) dans Fournisseurs pour voir le quota. Aucune consultation automatique.',
     en: 'Codex account not linked — link your account (OAuth) in Providers to see quota. No automatic check.',
   },
-  'ui.session_quota_remote': {
-    fr: 'Quota indisponible depuis l’accès à distance (local uniquement).',
-    en: 'Quota unavailable from remote access (local only).',
-  },
   'ui.session_quota_auth': {
     fr: 'Quota indisponible — reconnectez votre compte Codex.',
     en: 'Quota unavailable — reconnect your Codex account.',
@@ -2190,10 +2054,6 @@ export const messages = {
   'ui.session_context_note': {
     fr: 'Contexte actuel / fenêtre du modèle — pas le total cumulé.',
     en: 'Current context / model window — not cumulative total.',
-  },
-  'ui.session_context_unavailable': {
-    fr: 'Contexte indisponible pour le moment.',
-    en: 'Context unavailable for now.',
   },
   'ui.session_context_idle': {
     fr: 'Disponible pendant une session active.',
@@ -2698,10 +2558,6 @@ export const messages = {
     fr: 'Pièces jointes',
     en: 'Attachments',
   },
-  'ui.stockage_des_pieces_jointes_indisponible': {
-    fr: 'Stockage des pièces jointes indisponible.',
-    en: 'Attachment storage unavailable.',
-  },
   'ui.les_pieces_jointes_restent_dans_cet_onglet_leur_sauvegarde_locale': {
     fr: 'Les pièces jointes restent dans cet onglet ; leur sauvegarde locale est indisponible.',
     en: 'Attachments will remain in this tab; local saving is unavailable.',
@@ -2810,25 +2666,13 @@ export const messages = {
     fr: 'CONSOMMATION DE LA SESSION',
     en: 'SESSION USAGE',
   },
-  'ui.tokens_entrants': {
-    fr: 'Tokens entrants',
-    en: 'Input tokens',
-  },
   'ui.tokens_sortants': {
     fr: 'Tokens sortants',
     en: 'Output tokens',
   },
-  'ui.tokens_en_cache': {
-    fr: 'Tokens en cache',
-    en: 'Cached tokens',
-  },
   'ui.cout_estime': {
     fr: 'Coût estimé',
     en: 'Estimated cost',
-  },
-  'ui.donnees_du_moteur_pour_cet_agent_le_cout_indique_ne_represente_pa': {
-    fr: 'Données du moteur pour cet agent. Le coût indiqué ne représente pas la facturation de votre abonnement.',
-    en: 'Engine data for this agent. The displayed cost does not represent your subscription billing.',
   },
   'ui.ouvrez_une_session_pour_retrouver_son_agent_et_ses_delegations': {
     fr: 'Ouvrez une session pour retrouver son agent et ses délégations.',
@@ -3783,18 +3627,6 @@ export const messages = {
     fr: 'Valeurs par défaut pour tous les projets. Les réglages propres à un projet se trouvent dans l’onglet Agents d’une session. Les choix explicites restent prioritaires ; les sous-agents déjà créés conservent leurs réglages.',
     en: 'Defaults for all projects. Project-specific settings are in the Agents tab of a session. Explicit choices take priority; existing subagents keep their settings.',
   },
-  'ui.modele_parent': {
-    fr: 'Modèle parent',
-    en: 'Parent model',
-  },
-  'ui.heriter_du_parent': {
-    fr: 'Hériter du parent',
-    en: 'Inherit from parent',
-  },
-  'ui.utiliser_le_modele_de_l_agent_parent': {
-    fr: 'Utiliser le modèle de l’agent parent',
-    en: 'Use the parent agent’s model',
-  },
   'ui.modele_des_sous_agents': {
     fr: 'Modèle des sous-agents. {value1}{value2}',
     en: 'Subagent model. {value1}{value2}',
@@ -3842,14 +3674,6 @@ export const messages = {
   'ui.modele_des_sous_agents_2': {
     fr: 'Modèle des sous-agents',
     en: 'Subagent model',
-  },
-  'ui.heriter_du_modele_parent': {
-    fr: 'Hériter du modèle parent',
-    en: 'Inherit parent model',
-  },
-  'ui.utiliser_le_modele_de_l_agent_qui_delegue': {
-    fr: 'Utiliser le modèle de l’agent qui délègue',
-    en: 'Use the delegating agent’s model',
   },
   'ui.espace_de_travail_2': {
     fr: 'ESPACE DE TRAVAIL',
@@ -3999,14 +3823,6 @@ export const messages = {
     fr: 'EN COURS',
     en: 'RUNNING',
   },
-  'ui.le_terminal_en_toute_discretion': {
-    fr: 'Le terminal, en toute discrétion.',
-    en: 'The terminal, quietly in the background.',
-  },
-  'ui.prime_agent_s_execute_en_arriere_plan_retrouvez_ses_actions_et_se': {
-    fr: 'Prime Agent s’exécute en arrière-plan. Retrouvez ses actions et ses résultats dans la conversation.',
-    en: 'Prime Agent runs in the background. Follow its actions and results in the conversation.',
-  },
   'ui.fichiers_du_projet': {
     fr: 'Fichiers du projet',
     en: 'Project files',
@@ -4091,14 +3907,6 @@ export const messages = {
     fr: 'Rechercher un modèle',
     en: 'Search models',
   },
-  'ui.faites_comme_chez_vous': {
-    fr: 'Faites comme chez vous.',
-    en: 'Make yourself at home.',
-  },
-  'ui.personnalisez_votre_espace_de_travail': {
-    fr: 'Personnalisez votre espace de travail.',
-    en: 'Personalize your workspace.',
-  },
   'ui.apparence': {
     fr: 'Apparence',
     en: 'Appearance',
@@ -4162,14 +3970,6 @@ export const messages = {
   'ui.gerer_les_mcp': {
     fr: 'Gérer les MCP',
     en: 'Manage MCPs',
-  },
-  'ui.acces_mobile': {
-    fr: 'Accès mobile',
-    en: 'Mobile access',
-  },
-  'ui.modifiez_le_code_pin_de_connexion_a_distance': {
-    fr: 'Modifiez le code PIN de connexion à distance.',
-    en: 'Change the remote sign-in PIN.',
   },
   'ui.interface_locale_pour_prime_agent': {
     fr: 'Interface locale pour Prime Agent',
@@ -4530,10 +4330,6 @@ export const messages = {
   'agents.global': {
     fr: 'Globaux',
     en: 'Global',
-  },
-  'mcp.transport': {
-    fr: 'Transport',
-    en: 'Transport',
   },
   'mcp.auth': {
     fr: 'Authentification',
@@ -5733,10 +5529,6 @@ export const messages = {
     fr: 'Votre jeton secret',
     en: 'Your secret token',
   },
-  'example.mcpCwd': {
-    fr: 'C:\\mes-outils',
-    en: 'C:\\my-tools',
-  },
   'example.mcpHeaders': {
     fr: '{"X-Service": "valeur"}',
     en: '{"X-Service": "value"}',
@@ -5784,14 +5576,6 @@ export const messages = {
   'server.route_introuvable': {
     fr: 'Route introuvable.',
     en: 'Route not found.',
-  },
-  'server.port_mobile_invalide': {
-    fr: 'Port mobile invalide.',
-    en: 'Invalid mobile access port.',
-  },
-  'server.port_de_passerelle_invalide': {
-    fr: 'Port de passerelle invalide.',
-    en: 'Invalid gateway port.',
   },
   'server.contexte_optimise': {
     fr: 'Contexte optimisé.',
@@ -6437,13 +6221,7 @@ export const messages = {
   },
   'components.title': { fr: 'Composants Prime Agent', en: 'Prime Agent components' },
   'components.prep_title': { fr: 'Préparation', en: 'Preparation' },
-  'components.activation_title': { fr: 'Activation', en: 'Activation' },
-  'components.check': { fr: 'Vérifier', en: 'Check' },
-  'components.install': { fr: 'Installer la version requise', en: 'Install required version' },
-  'components.cancel': { fr: 'Annuler', en: 'Cancel' },
-  'components.apply': { fr: 'Activer sans interrompre', en: 'Activate without interrupting' },
   'components.show_details': { fr: 'Détails', en: 'Details' },
-  'components.hide_details': { fr: 'Masquer les détails', en: 'Hide details' },
   'components.name_engine': { fr: 'Prime Agent', en: 'Prime Agent' },
   'components.name_uv': { fr: 'uv', en: 'uv' },
   'components.name_python': { fr: 'Python', en: 'Python' },
@@ -6451,41 +6229,6 @@ export const messages = {
   'components.name_npm': { fr: 'npm', en: 'npm' },
   'components.name_bash': { fr: 'Git Bash', en: 'Git Bash' },
   'components.name_studio': { fr: 'Studio', en: 'Studio' },
-  'components.recommendation_check': {
-    fr: 'Vérifiez les composants pour voir la version requise.',
-    en: 'Check components to see the required version.',
-  },
-  'components.recommendation_update': {
-    fr: 'Moteur {installed} installé, version {required} requise. Installez la version proposée après accord explicite.',
-    en: 'Engine {installed} installed, version {required} required. Install the proposed version after explicit approval.',
-  },
-  'components.recommendation_required': {
-    fr: 'Cette version du Studio nécessite le moteur {required}. L’installation demande votre accord explicite.',
-    en: 'This Studio version requires engine {required}. Installation needs your explicit approval.',
-  },
-  'components.recommendation_current': {
-    fr: 'Moteur {required} prêt.',
-    en: 'Engine {required} ready.',
-  },
-  'components.status_checking': {
-    fr: 'Lecture de l’état des composants…',
-    en: 'Reading component status…',
-  },
-  'components.status_diagnosing': { fr: 'Vérification des composants…', en: 'Checking components…' },
-  'components.status_installing': { fr: 'Préparation des composants…', en: 'Preparing components…' },
-  'components.status_applying': {
-    fr: 'Activation sans interruption…',
-    en: 'Activating without interruption…',
-  },
-  'components.status_ready': { fr: 'Composants prêts.', en: 'Components ready.' },
-  'components.status_not_ready': {
-    fr: 'Des composants demandent votre attention ci-dessous.',
-    en: 'Some components need your attention below.',
-  },
-  'components.status_idle': {
-    fr: 'Vérifiez les composants pour voir la version requise.',
-    en: 'Check components to see the required version.',
-  },
   'components.state_ready': { fr: 'Validé', en: 'Validated' },
   'components.state_missing': { fr: 'Manquant', en: 'Missing' },
   'components.state_error': { fr: 'À configurer', en: 'Needs setup' },
@@ -6510,31 +6253,7 @@ export const messages = {
   },
   'components.stage_error': { fr: 'Échec', en: 'Failed' },
   'components.progress_bytes': { fr: 'octets reçus', en: 'bytes received' },
-  'components.activation_hint': {
-    fr: 'La préparation et l’activation sont séparées. L’activation ne force jamais l’arrêt des agents.',
-    en: 'Preparation and activation are separate. Activation never force-stops agents.',
-  },
-  'components.activation_deferred': {
-    fr: 'Préparation enregistrée. Activation différée : attendez la fin des agents puis utilisez Activer sans interrompre. Un serveur externe doit être arrêté depuis son lanceur.',
-    en: 'Preparation saved. Activation deferred: wait for agents to finish, then use Activate without interrupting. Stop an external server through its own launcher.',
-  },
-  'components.activation_active': {
-    fr: 'Activation appliquée. Le serveur utilise la version installée.',
-    en: 'Activation applied. The server is using the installed version.',
-  },
   'components.activation_failed': { fr: 'L’activation n’a pas abouti.', en: 'Activation did not complete.' },
-  'components.activation_busy': {
-    fr: '{count} exécution en cours. L’activation attendra leur fin et ne les interrompra pas.',
-    en: '{count} active run. Activation will wait and will not interrupt it.',
-  },
-  'components.activation_restart_needed': {
-    fr: 'Un redémarrage doux est nécessaire pour utiliser la version installée. Il n’interrompra pas les agents en cours.',
-    en: 'A gentle restart is needed to use the installed version. It will not interrupt running agents.',
-  },
-  'components.server_version': { fr: 'Serveur Studio : {version}', en: 'Studio server: {version}' },
-  'components.active_engine': { fr: 'Moteur actif : {version}', en: 'Active engine: {version}' },
-  'components.server_busy': { fr: '{count} exécution en cours', en: '{count} active run' },
-  'components.server_idle': { fr: 'Aucune exécution en cours.', en: 'No active runs.' },
   'components.error_validation_failed': {
     fr: 'La validation des composants n’a pas abouti. Vérifiez l’état ci-dessus puis réessayez.',
     en: 'Component validation did not complete. Check the status above, then try again.',
@@ -6722,7 +6441,6 @@ export const messages = {
   'worktrees.etat_propre': { fr: 'Propre', en: 'Clean' },
   'worktrees.etat_modifie': { fr: 'Modifications non commitées', en: 'Uncommitted changes' },
   'worktrees.fichiers_modifies': { fr: 'Fichiers du diff', en: 'Diff files' },
-  'worktrees.apercu_modifs': { fr: 'Aperçu du diff', en: 'Diff preview' },
   'worktrees.apercu_tronque': {
     fr: 'Aperçu tronqué, borné à des fins de lecture.',
     en: 'Preview truncated, bounded for reading.',
@@ -6895,7 +6613,6 @@ export const messages = {
     fr: 'Nettoyage incomplet. Utilisez Arrêter Computer Use pour réessayer.',
     en: 'Cleanup incomplete. Use Stop Computer Use to retry.',
   },
-  'computer.toolsTitle': { fr: 'Computer Use', en: 'Computer Use' },
   'computer.toolsNote': {
     fr: 'Autorisation par conversation : permet au processus délégué de voir l’écran et d’utiliser la souris et le clavier. Ne change pas le modèle principal. Plusieurs conversations peuvent être autorisées ; le contrôleur reste vide jusqu’à ce qu’un processus agisse. Arrêt global explicite.',
     en: 'Per-conversation permission: lets the delegated child view the screen and use the mouse and keyboard. It never changes the main model. Several conversations may stay allowed; the controller stays empty until a child acts. Stopping is always explicit.',
@@ -7018,7 +6735,6 @@ export const messages = {
     fr: 'Un agent travaille dans ce projet : attendez la fin de son tour.',
     en: 'An agent is working in this project: wait for its turn to end.',
   },
-  'git.panel_branch': { fr: 'Branche', en: 'Branch' },
   'git.panel_branches': { fr: 'Branches', en: 'Branches' },
   'git.panel_local': { fr: 'Locales', en: 'Local' },
   'git.panel_remote_only': { fr: 'Distantes', en: 'Remote' },
@@ -7110,18 +6826,12 @@ export const messages = {
     fr: 'Aucun modèle utilisable. Connectez un fournisseur ou définissez un modèle par défaut.',
     en: 'No usable model. Connect a provider or set a default model.',
   },
-  'git.suggest_empty': {
-    fr: 'Sélectionnez au moins un fichier modifié.',
-    en: 'Select at least one changed file.',
-  },
   'git.panel_busy': {
     fr: 'Une opération Git est en cours — réessayez après sa fin.',
     en: 'A Git operation is in flight — retry once it finishes.',
   },
   'files.worktrees_tab': { fr: 'Worktrees', en: 'Worktrees' },
-  'files.context_switch': { fr: 'Changer', en: 'Switch' },
   'files.context_reset': { fr: 'Revenir au projet', en: 'Back to project' },
-  'files.open_in_viewer': { fr: 'Ouvrir dans la visionneuse', en: 'Open in viewer' },
   'files.history_search': { fr: 'Rechercher dans les commits chargés…', en: 'Search loaded commits…' },
   'files.history_tags_title': {
     fr: 'Filtre les tags des commits chargés',
@@ -7149,14 +6859,6 @@ export const messages = {
   },
   'files.history_retry': { fr: 'Réessayer', en: 'Retry' },
   'files.changed_files': { fr: 'Fichiers modifiés', en: 'Changed files' },
-  'files.stats': {
-    fr: '{files} fichiers · +{additions} −{deletions}',
-    en: '{files} files · +{additions} −{deletions}',
-  },
-  'files.history_diff_error': {
-    fr: 'Le diff n’a pas pu être chargé.',
-    en: 'The diff could not be loaded.',
-  },
   'files.history_binary': {
     fr: 'Fichier binaire — aperçu indisponible.',
     en: 'Binary file — preview unavailable.',
@@ -7166,12 +6868,6 @@ export const messages = {
     en: 'Diff truncated — open the viewer for the rest.',
   },
   'files.diff_empty': { fr: 'Aucun diff disponible.', en: 'No diff available.' },
-  'files.select_file_for_diff': {
-    fr: 'Sélectionnez un fichier pour voir le diff.',
-    en: 'Select a file to view the diff.',
-  },
-  'files.expand': { fr: 'Agrandir', en: 'Expand' },
-  'files.open_diff': { fr: 'Voir le diff', en: 'View diff' },
   'files.worktrees_load_error': {
     fr: 'La liste des worktrees n’a pas pu être chargée.',
     en: 'The worktree list could not be loaded.',
@@ -7278,10 +6974,6 @@ export const messages = {
     fr: 'Dossier des conflits ouvert sur le PC.',
     en: 'Conflicts folder opened on the PC.',
   },
-  'sync.err_roadmap': {
-    fr: 'Roadmap non synchronisée : {value1}',
-    en: 'Roadmap not synced: {value1}',
-  },
   'roadmap.color': { fr: 'Couleur du plan', en: 'Plan color' },
   'roadmap.color_default': { fr: 'Par défaut', en: 'Default' },
   'roadmap.color_teal': { fr: 'Sarcelle', en: 'Teal' },
@@ -7289,7 +6981,6 @@ export const messages = {
   'roadmap.color_indigo': { fr: 'Indigo', en: 'Indigo' },
   'roadmap.color_lime': { fr: 'Citron vert', en: 'Lime' },
   'roadmap.color_orange': { fr: 'Orange', en: 'Orange' },
-  'roadmap.color_updated': { fr: 'Couleur du plan mise à jour.', en: 'Plan color updated.' },
   'sync.save_test': { fr: 'Enregistrer et tester', en: 'Save and test' },
   'sync.run_now': { fr: 'Synchroniser maintenant', en: 'Sync now' },
   'sync.forget': { fr: 'Oublier la configuration', en: 'Forget configuration' },

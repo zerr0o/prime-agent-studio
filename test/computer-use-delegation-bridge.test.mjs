@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { createComputerUseManager } from '../lib/computer-use.mjs';
 import { createComputerUseBridge } from '../lib/computer-use-bridge.mjs';
+import { fakeDriver } from './helpers.mjs';
 
 // Delegation bridge: permission only via enable/noteRunStarted, exact native
 // child holds the desktop. No real desktop, no paid API, fake driver only.
@@ -64,38 +65,6 @@ function legitIdentity(overrides = {}) {
     sessionId: CHILD_SESSION,
     ...overrides,
   };
-}
-
-function fakeDriver(hooks = {}) {
-  const calls = [];
-  const driver = {
-    calls,
-    stopped: [],
-    async request(command) {
-      calls.push(command);
-      if (hooks.onRequest) return hooks.onRequest(command, calls);
-      if (command.method === 'status')
-        return { supported: true, platform: 'win32', hotkey: 'Ctrl+Alt+Shift+F10' };
-      if (command.method === 'windows') return { windows: [] };
-      if (command.method === 'observe')
-        return {
-          image: { data: IMAGE, mimeType: 'image/png' },
-          frame: {
-            width: 800,
-            height: 600,
-            bounds: { x: 0, y: 0, width: 1600, height: 1200 },
-            capturedAt: '2026-09-22T00:00:00.000Z',
-          },
-        };
-      if (command.method === 'act') return { executed: command.params.actions.length };
-      throw new Error(`unexpected ${command.method}`);
-    },
-    async stop(reason) {
-      driver.stopped.push(reason || 'user');
-    },
-    async close() {},
-  };
-  return driver;
 }
 
 async function fixture(t, { driver = fakeDriver(), current = legitChild() } = {}) {

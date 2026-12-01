@@ -3,88 +3,85 @@
 // Isolated fixture transcripts and an inert runtime; never reads user sessions.
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 
 const out = process.argv[2] || 'test-results';
-const temp = await mkdtemp(join(tmpdir(), 'prime-agent-history-'));
-const cwd = join(temp, 'Atelier'),
-  agentHome = join(temp, 'agent'),
-  sessionDir = join(agentHome, 'sessions');
-await mkdir(cwd);
-await mkdir(sessionDir, { recursive: true });
-await mkdir(out, { recursive: true });
 const rootId = 'history-root',
   childId = 'history-child';
-const rootFile = join(sessionDir, 'root.jsonl');
-const childFile = join(agentHome, 'session-artifacts', rootId, 'worker', 'child.jsonl');
-const at = (n) => new Date(Date.UTC(2026, 9, 22, 9, 0, n)).toISOString();
-let seq = 0;
-const entry = (message) => ({ type: 'message', id: `m${++seq}`, parentId: seq > 1 ? `m${seq - 1}` : null, timestamp: at(seq), message });
-const assistant = (content) => entry({ role: 'assistant', model: 'claude-opus-4-5', provider: 'anthropic', content });
-const call = (id, code) => assistant([{ type: 'toolCall', id, name: 'ipython', arguments: { code } }]);
-const result = (id, text, isError = false) =>
-  entry({ role: 'toolResult', toolCallId: id, toolName: 'ipython', content: [{ type: 'text', text }], isError });
-const rows = [{ type: 'session', id: 'child-session', cwd, timestamp: at(0), version: 3 }];
-rows.push(entry({ role: 'user', content: 'Corriger le gel du menu Préférences et clarifier l’installation.' }));
-for (let i = 1; i <= 6; i++) rows.push(call(`a${i}`, `print(step_${i})`), result(`a${i}`, `résultat ${i}`));
-rows.push(assistant([{ type: 'text', text: 'Bug reproduit : la fenêtre modale reste invisible.' }]));
-rows.push(
-  assistant([
-    { type: 'thinking', thinking: 'Il faut passer par le hook de la page.' },
-    { type: 'toolCall', id: 'b1', name: 'ipython', arguments: { code: 'edit()' } },
-  ]),
-  result('b1', 'ok'),
-);
-for (let i = 2; i <= 9; i++) rows.push(call(`b${i}`, `check(${i})`), result(`b${i}`, i === 5 ? 'Traceback' : 'ok', i === 5));
-for (let r = 1; r <= 5; r++) {
-  rows.push(assistant([{ type: 'text', text: `Point d’étape ${r} : vérifications en cours sur le lanceur et les Préférences.` }]));
-  for (let i = 1; i <= 3; i++) rows.push(call(`c${r}${i}`, `run(${i})`), result(`c${r}${i}`, 'ok'));
-}
-rows.push(assistant([{ type: 'text', text: 'Correctif appliqué et vérifié.\n\nDernier message du sous-agent.' }]));
-for (const [file, lines] of [
-  [
-    rootFile,
-    [
-      { type: 'session', id: rootId, cwd, timestamp: at(0), version: 3 },
-      { type: 'message', id: 'u1', parentId: null, message: { role: 'user', content: 'Lancer le travail' } },
-    ],
-  ],
-  [childFile, rows],
-]) {
-  await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, lines.map(JSON.stringify).join('\n') + '\n');
-}
-const app = createApp({
-  initialCwd: cwd,
-  agentHome,
-  sessionDir,
-  dataDir: join(temp, 'data'),
-  readInspectorEdges: async () => [{ parent: rootFile, child: childFile, childId, name: 'Correctif tray' }],
-  inspectorClient: {
-    async getInspector() {
-      return {
-        state: {},
-        children: [{ id: childId, parentId: rootId, sessionName: 'Correctif tray', status: 'done', model: 'anthropic/claude-opus-4-5' }],
-      };
-    },
-    close() {},
+const fixture = await createIsolatedApp({
+  prefix: 'prime-agent-history-',
+  seed: async ({ cwd, sessionDir, agentHome }) => {
+    const rootFile = join(sessionDir, 'root.jsonl');
+    const childFile = join(agentHome, 'session-artifacts', rootId, 'worker', 'child.jsonl');
+    const at = (n) => new Date(Date.UTC(2026, 9, 22, 9, 0, n)).toISOString();
+    let seq = 0;
+    const entry = (message) => ({ type: 'message', id: `m${++seq}`, parentId: seq > 1 ? `m${seq - 1}` : null, timestamp: at(seq), message });
+    const assistant = (content) => entry({ role: 'assistant', model: 'claude-opus-4-5', provider: 'anthropic', content });
+    const call = (id, code) => assistant([{ type: 'toolCall', id, name: 'ipython', arguments: { code } }]);
+    const result = (id, text, isError = false) =>
+      entry({ role: 'toolResult', toolCallId: id, toolName: 'ipython', content: [{ type: 'text', text }], isError });
+    const rows = [{ type: 'session', id: 'child-session', cwd, timestamp: at(0), version: 3 }];
+    rows.push(entry({ role: 'user', content: 'Corriger le gel du menu Préférences et clarifier l’installation.' }));
+    for (let i = 1; i <= 6; i++) rows.push(call(`a${i}`, `print(step_${i})`), result(`a${i}`, `résultat ${i}`));
+    rows.push(assistant([{ type: 'text', text: 'Bug reproduit : la fenêtre modale reste invisible.' }]));
+    rows.push(
+      assistant([
+        { type: 'thinking', thinking: 'Il faut passer par le hook de la page.' },
+        { type: 'toolCall', id: 'b1', name: 'ipython', arguments: { code: 'edit()' } },
+      ]),
+      result('b1', 'ok'),
+    );
+    for (let i = 2; i <= 9; i++) rows.push(call(`b${i}`, `check(${i})`), result(`b${i}`, i === 5 ? 'Traceback' : 'ok', i === 5));
+    for (let r = 1; r <= 5; r++) {
+      rows.push(assistant([{ type: 'text', text: `Point d’étape ${r} : vérifications en cours sur le lanceur et les Préférences.` }]));
+      for (let i = 1; i <= 3; i++) rows.push(call(`c${r}${i}`, `run(${i})`), result(`c${r}${i}`, 'ok'));
+    }
+    rows.push(assistant([{ type: 'text', text: 'Correctif appliqué et vérifié.\n\nDernier message du sous-agent.' }]));
+    for (const [file, lines] of [
+      [
+        rootFile,
+        [
+          { type: 'session', id: rootId, cwd, timestamp: at(0), version: 3 },
+          { type: 'message', id: 'u1', parentId: null, message: { role: 'user', content: 'Lancer le travail' } },
+        ],
+      ],
+      [childFile, rows],
+    ]) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, lines.map(JSON.stringify).join('\n') + '\n');
+    }
   },
-  runtime: {
-    getStatus: async () => ({ available: true, version: '0.9.8' }),
-    getModels: async () => ({ models: [], default: {} }),
-    start: async () => {
-      throw new Error('inert fixture');
-    },
-    close: async () => {},
+  appOptions: ({ sessionDir, agentHome }) => {
+    const rootFile = join(sessionDir, 'root.jsonl');
+    const childFile = join(agentHome, 'session-artifacts', rootId, 'worker', 'child.jsonl');
+    return {
+      readInspectorEdges: async () => [{ parent: rootFile, child: childFile, childId, name: 'Correctif tray' }],
+      inspectorClient: {
+        async getInspector() {
+          return {
+            state: {},
+            children: [{ id: childId, parentId: rootId, sessionName: 'Correctif tray', status: 'done', model: 'anthropic/claude-opus-4-5' }],
+          };
+        },
+        close() {},
+      },
+      runtime: {
+        getStatus: async () => ({ available: true, version: '0.9.8' }),
+        getModels: async () => ({ models: [], default: {} }),
+        start: async () => {
+          throw new Error('inert fixture');
+        },
+        close: async () => {},
+      },
+      openDirectory: async () => {},
+    };
   },
-  openDirectory: async () => {},
 });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
+await mkdir(out, { recursive: true });
+const { app, url, cwd } = fixture;
 const browser = await launchStudioBrowser();
 try {
   for (const theme of ['dark', 'light']) {
@@ -131,6 +128,5 @@ try {
   console.log('Agent history viewer passed: activity grouped between messages, counts, lazy blocks, opens at the latest message, dark/light.');
 } finally {
   await browser.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

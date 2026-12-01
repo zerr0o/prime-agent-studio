@@ -2804,12 +2804,8 @@ convViews = createConversationViews({
     state.requestId++;
   },
 });
-function nearBottom() {
-  const s = $('conversation-scroll');
-  return s.scrollHeight - s.scrollTop - s.clientHeight < 110;
-}
 // True only at the actual bottom. Follow mode reattaches exclusively here, so even a
-// small upward gesture inside the generous nearBottom() band still detaches.
+// small upward gesture near the bottom still detaches.
 function atConversationBottom() {
   const s = $('conversation-scroll');
   return s.scrollHeight - s.scrollTop - s.clientHeight < 3;
@@ -6796,7 +6792,7 @@ $('scroll-bottom').onclick = () => scrollBottom(true);
 $('conversation-scroll').onscroll = () => {
   if (!conversationVisible()) return;
   const top = $('conversation-scroll').scrollTop;
-  // Any meaningful upward move detaches, even inside the generous nearBottom() band.
+  // Any meaningful upward move detaches, even near the bottom.
   // Only the actual bottom reattaches. Downward moves that stop short keep the current
   // mode, so our own smooth scrollBottom frames are never mistaken for user intent and
   // no gesture listeners or timers are needed.

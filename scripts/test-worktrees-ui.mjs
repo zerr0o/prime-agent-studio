@@ -2,16 +2,16 @@
 // Real createApp server (landed worktree routes + real lib/worktrees.mjs Git
 // service), real temp Git repos, fake no-inference runtime. Ephemeral loopback.
 // Run with: PRIME_STUDIO_TEST_BROWSER=chrome node scripts/test-worktrees-ui.mjs
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
+import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
-import { createApp } from '../server.mjs';
 import { createDefaultLayout } from '../public/docking-layout.js';
 
 const exec = promisify(execFile);
@@ -29,24 +29,14 @@ process.env.GIT_CONFIG_GLOBAL = join(tmpdir(), 'prime-studio-wt-empty-gitconfig'
 process.env.GIT_CONFIG_NOSYSTEM = '1';
 await writeFile(process.env.GIT_CONFIG_GLOBAL, '', { flag: 'w' }).catch(() => {});
 
-const root = await mkdtemp(join(tmpdir(), 'prime-studio-worktrees-ui-'));
-const agentHome = join(root, 'agent');
-const sessionDir = join(root, 'sessions');
-const dataDir = join(root, 'data');
-const src = join(root, 'Atelier');
-await Promise.all([agentHome, sessionDir, dataDir, src].map((path) => mkdir(path, { recursive: true })));
 await mkdir(SHOTS, { recursive: true });
-
-await git(root, ['init', '-b', 'main', 'Atelier']);
-await writeFile(join(src, 'notes.txt'), 'version 1\n');
-await git(src, ['add', 'notes.txt']);
-await git(src, ['commit', '-m', 'initial']);
-await writeFile(join(src, 'scratch-local.txt'), 'local only, never copied\n');
 
 const runs = [];
 const pendingControls = [];
 let holdRuns = false;
-const runtime = {
+const isolated = await createIsolatedApp({
+  prefix: 'prime-studio-worktrees-ui-',
+  runtime: ({ sessionDir }) => ({
   getStatus: async () => ({ available: true, version: 'fixture' }),
   getModels: async () => ({
     models: [{ id: 'fixture/luna', name: 'Luna', provider: 'fixture' }],
@@ -96,12 +86,18 @@ const runtime = {
     return control;
   },
   async close() {},
-};
-
-const app = createApp({ agentHome, sessionDir, dataDir, initialCwd: src, runtime });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
+  }),
+  seed: async ({ temp: root, cwd: src, sessionDir }) => {
+    await git(root, ['init', '-b', 'main', 'Atelier']);
+    await writeFile(join(src, 'notes.txt'), 'version 1\n');
+    await git(src, ['add', 'notes.txt']);
+    await git(src, ['commit', '-m', 'initial']);
+    await writeFile(join(src, 'scratch-local.txt'), 'local only, never copied\n');
+  },
+});
+const { app, url, cwd: src, temp: root } = isolated;
 await app.store.project({ cwd: src, pinned: false }, true);
-const url = `http://127.0.0.1:${app.server.address().port}`;
+
 const errors = [];
 let browser;
 let failed = null;

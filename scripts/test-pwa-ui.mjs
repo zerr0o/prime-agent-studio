@@ -1,7 +1,7 @@
 // Real browser, manifest and service worker; isolated data and no native agent.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioPersistentContext } from './fixtures/browser.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

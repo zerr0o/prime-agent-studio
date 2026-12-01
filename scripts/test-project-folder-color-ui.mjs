@@ -1,5 +1,5 @@
 // Isolated folder-color acceptance: six swatches, per-project tint, persist, reset, keyboard, read-only.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

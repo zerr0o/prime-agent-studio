@@ -1,5 +1,5 @@
 // Isolated browser check for Computer Use toolbar. Fake API only, no live Studio server.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';

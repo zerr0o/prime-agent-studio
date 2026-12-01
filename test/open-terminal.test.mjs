@@ -8,8 +8,7 @@ import { createTerminalOpener } from '../lib/open-terminal.mjs';
 import { createApp } from '../server.mjs';
 import { messages } from '../public/translations.js';
 import { desktopRuntimeScripts } from '../scripts/desktop-runtime-resources.mjs';
-
-const delay = (ms) => new Promise((done) => setTimeout(done, ms));
+import { delay, fakeThrowingRuntime as fakeRuntime } from './helpers.mjs';
 
 test('terminal helper validates the folder before launching anything', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'prime-terminal-'));
@@ -122,20 +121,6 @@ test('terminal translations, menu, and packaged helper stay in sync', async () =
   await readFile(new URL('../scripts/open-terminal.ps1', import.meta.url), 'utf8');
 });
 
-function fakeRuntime() {
-  return {
-    async getStatus() {
-      return { available: true, version: 'fixture', nodeVersion: process.versions.node };
-    },
-    async getModels() {
-      return { models: [], default: {} };
-    },
-    async start() {
-      throw new Error('no runs in this fixture');
-    },
-    async close() {},
-  };
-}
 
 async function fixture(t, extraOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), 'prime-terminal-server-'));

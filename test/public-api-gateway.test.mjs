@@ -6,37 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 import { createPublicApiAccess } from '../lib/public-api-access.mjs';
+import { createTempDir, http } from './helpers.mjs';
 
 const ACCESS_CODE = '49283175';
 const SALT = 'e54d6dd09bb15f7c347b38b671472aa9';
 const CONFIG = { salt: SALT, codeHash: hashAccessCode(ACCESS_CODE, SALT), readOnly: false };
 const PROJECT = `p_${'c'.repeat(32)}`;
 
-async function tempDir(t) {
-  const dir = await mkdtemp(join(tmpdir(), 'prime-api-gateway-'));
-  t.after(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
-  return dir;
-}
-
-function http(port, path, { method = 'GET', headers = {}, body } = {}) {
-  return new Promise((done, reject) => {
-    const req = request({ hostname: '127.0.0.1', port, path, method, headers }, (res) => {
-      let text = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => (text += chunk));
-      res.on('end', () => {
-        let json;
-        try {
-          json = JSON.parse(text);
-        } catch {}
-        done({ status: res.statusCode, headers: res.headers, text, json });
-      });
-      res.on('error', reject);
-    });
-    req.on('error', reject);
-    req.end(body);
-  });
-}
+const tempDir = createTempDir('prime-api-gateway-');
 
 async function startUpstream(t, handler) {
   const server = createServer(handler);

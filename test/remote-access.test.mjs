@@ -7,6 +7,7 @@ import { join, dirname, resolve } from 'node:path';
 import { createRemoteAccess } from '../lib/remote-access.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 import { createApp } from '../server.mjs';
+import { http } from './helpers.mjs';
 const oldCode = '12345678',
   newCode = '01234567';
 const config = () => ({
@@ -35,27 +36,6 @@ async function fixture(t, initial = config()) {
     await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
   return { dataDir, access, cleanup };
-}
-function http(port, path, { method = 'GET', headers = {}, body } = {}) {
-  return new Promise((done, reject) => {
-    const req = request({ hostname: '127.0.0.1', port, path, method, headers }, (res) => {
-      let text = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => {
-        text += chunk;
-      });
-      res.on('error', reject);
-      res.on('end', () => {
-        let json;
-        try {
-          json = JSON.parse(text);
-        } catch {}
-        done({ status: res.statusCode, headers: res.headers, text, json });
-      });
-    });
-    req.on('error', reject);
-    req.end(body);
-  });
 }
 test('PIN rotation stores a salted hash, preserves network configuration and rejects stale or invalid changes', async (t) => {
   const f = await fixture(t);

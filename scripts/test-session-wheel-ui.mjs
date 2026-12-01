@@ -1,6 +1,6 @@
 // Focused UI regression for the Alt-hold radial conversation switcher.
 // Isolated fixture only. No user sessions, network or credentials.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { wait } from './helpers.mjs';
 import { readFile } from 'node:fs/promises';
 
 // Focused scope tests for the Preferences auxiliary UI split:
@@ -258,7 +259,6 @@ function makeStorage() {
   };
 }
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function until(fn) {
   for (let i = 0; i < 100; i++) {
     if (await fn()) return;

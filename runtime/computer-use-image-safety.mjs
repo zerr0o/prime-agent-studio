@@ -35,7 +35,6 @@ export const MAX_IMAGE_DIMENSION = 2000;
 // Conservative byte budget for header sniffing. PNG needs 24 bytes; JPEG SOF
 // markers normally sit in the first kilobytes. 64 KiB coverstroublesome
 // APP/COM-prefixed files while keeping base64 decode bounded.
-const HEADER_BYTES = 64 * 1024;
 const HEADER_B64_CHARS = 87384; // ceil(65536/3)*4, sliced on a 4-char boundary
 
 const COMPUTER_USE_TOOL_NAMES = new Set(['computer_observe', 'computer_act']);

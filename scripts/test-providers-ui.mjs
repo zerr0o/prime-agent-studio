@@ -1,6 +1,6 @@
 // All credentials, settings and sessions are temporary. OAuth UI is simulated;
 // native persistence and HTTP authorization use the real implementation.
-import { chromium, expect as baseExpect } from '@playwright/test';
+import { expect as baseExpect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';

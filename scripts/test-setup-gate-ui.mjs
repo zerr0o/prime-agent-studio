@@ -4,46 +4,13 @@
 // catalogue, real model defaults and subagent defaults stores, real UI.
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 
 const out = process.argv[2] || 'test-results';
 await mkdir(out, { recursive: true });
-const temp = await mkdtemp(join(tmpdir(), 'prime-setup-gate-'));
-const cwd = join(temp, 'Atelier'),
-  sessionDir = join(temp, 'sessions'),
-  dataDir = join(temp, 'data'),
-  agentHome = join(temp, 'agent');
-for (const dir of [cwd, sessionDir, dataDir, agentHome]) await mkdir(dir, { recursive: true });
-// One existing conversation: it keeps the warning banner, never the steps.
-await writeFile(
-  join(sessionDir, 'existing.jsonl'),
-  [
-    { type: 'session', id: 'existing', cwd, version: 3, timestamp: '2026-10-22T09:00:00.000Z' },
-    {
-      type: 'message',
-      id: 'u1',
-      parentId: null,
-      message: { role: 'user', content: 'Conversation existante' },
-    },
-    {
-      type: 'message',
-      id: 'a1',
-      parentId: 'u1',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Réponse.' }],
-        provider: 'anthropic',
-        model: 'x',
-      },
-    },
-  ]
-    .map(JSON.stringify)
-    .join('\n') + '\n',
-);
 
 let connected = false,
   url = '';
@@ -87,11 +54,53 @@ const providerEntry = () => ({
   methods: ['api_key'],
   credentialType: connected ? 'api_key' : undefined,
 });
-const app = createApp({
-  agentHome,
-  sessionDir,
-  dataDir,
-  initialCwd: cwd,
+const fixture = await createIsolatedApp({
+  prefix: 'prime-setup-gate-',
+  runtime: ({ agentHome }) => ({
+    getStatus: async () => ({ available: true, version: 'fixture' }),
+    async getModels() {
+      const settings = JSON.parse(await readFile(join(agentHome, 'settings.json'), 'utf8').catch(() => '{}'));
+      const model =
+        settings.defaultProvider && settings.defaultModel
+          ? `${settings.defaultProvider}/${settings.defaultModel}`
+          : null;
+      return { ...catalog(), default: { model, thinking: 'medium' } };
+    },
+    async start(input) {
+      starts.push(input);
+      throw new Error('inert fixture');
+    },
+    close: async () => {},
+  }),
+  seed: async ({ cwd, sessionDir }) => {
+    // One existing conversation: it keeps the warning banner, never the steps.
+    await writeFile(
+      join(sessionDir, 'existing.jsonl'),
+      [
+        { type: 'session', id: 'existing', cwd, version: 3, timestamp: '2026-10-22T09:00:00.000Z' },
+        {
+          type: 'message',
+          id: 'u1',
+          parentId: null,
+          message: { role: 'user', content: 'Conversation existante' },
+        },
+        {
+          type: 'message',
+          id: 'a1',
+          parentId: 'u1',
+          message: {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'Réponse.' }],
+            provider: 'anthropic',
+            model: 'x',
+          },
+        },
+      ]
+        .map(JSON.stringify)
+        .join('\n') + '\n',
+    );
+  },
+  appOptions: {
   providers: {
     list: async () => ({ providers: [providerEntry()], busy: false }),
     // Like the real provider service, a saved credential invalidates the
@@ -114,25 +123,10 @@ const app = createApp({
     codexUsage: async () => ({}),
     close: async () => {},
   },
-  runtime: {
-    getStatus: async () => ({ available: true, version: 'fixture' }),
-    async getModels() {
-      const settings = JSON.parse(await readFile(join(agentHome, 'settings.json'), 'utf8').catch(() => '{}'));
-      const model =
-        settings.defaultProvider && settings.defaultModel
-          ? `${settings.defaultProvider}/${settings.defaultModel}`
-          : null;
-      return { ...catalog(), default: { model, thinking: 'medium' } };
-    },
-    async start(input) {
-      starts.push(input);
-      throw new Error('inert fixture');
-    },
-    close: async () => {},
   },
 });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-url = `http://127.0.0.1:${app.server.address().port}`;
+const { agentHome, dataDir } = fixture;
+url = fixture.url;
 const browser = await launchStudioBrowser();
 try {
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
@@ -261,6 +255,5 @@ try {
   );
 } finally {
   await browser.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

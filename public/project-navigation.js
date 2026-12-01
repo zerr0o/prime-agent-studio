@@ -6,7 +6,6 @@ const pathKey = (value) =>
     .replaceAll('\\', '/')
     .replace(/\/$/, '')
     .toLowerCase();
-const time = (value) => (typeof value === 'number' ? value : Date.parse(value)) || 0;
 
 export function pendingQuestionCount(run) {
   if (run?.status !== 'running' || !Array.isArray(run.interactions)) return 0;

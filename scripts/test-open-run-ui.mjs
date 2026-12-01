@@ -1,75 +1,67 @@
 // Isolated open/run UI: Ouvrir + Exécuter buttons and the run confirmation dialog.
 // Never opens a real application or runs a real script: openFile/runFile are fakes.
 import assert from 'node:assert/strict';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createApp } from '../server.mjs';
 
 const exec = promisify(execFile);
-const temp = await mkdtemp(join(tmpdir(), 'prime-open-run-ui-'));
-const cwd = join(temp, 'Atelier'),
-  agentHome = join(temp, 'agent'),
-  sessionDir = join(temp, 'sessions');
-await mkdir(cwd, { recursive: true });
-await mkdir(sessionDir, { recursive: true });
-await mkdir('test-results', { recursive: true });
-await mkdir('.local', { recursive: true });
-const git = (...args) => exec('git', ['-C', cwd, ...args], { windowsHide: true });
-await git('init', '-q');
-await git('config', 'user.name', 'Fixture');
-await git('config', 'user.email', 'fixture@example.test');
-await writeFile(join(cwd, 'task.ps1'), 'Write-Host bonjour\n');
-await writeFile(join(cwd, 'notes.md'), '# Notes\n\nDu texte.\n');
-await writeFile(join(cwd, 'settings.reg'), 'Windows Registry Editor Version 5.00\n');
-await git('add', '.');
-await git('commit', '-qm', 'Initial');
-await writeFile(
-  join(sessionDir, 'run-check.jsonl'),
-  [
-    { type: 'session', id: 'run-check', cwd, timestamp: '2026-10-20T00:00:00.000Z', version: 3 },
-    {
-      type: 'message',
-      id: 'm1',
-      parentId: null,
-      message: { role: 'user', content: 'Vérifier les boutons Ouvrir et Exécuter' },
-    },
-  ]
-    .map((value) => JSON.stringify(value))
-    .join('\n') + '\n',
-);
-
 const opened = [];
 const ran = [];
-const app = createApp({
-  openFile: async (path) => {
-    opened.push(path);
-    return { opened: true };
+const fixture = await createIsolatedApp({
+  prefix: 'prime-open-run-ui-',
+  seed: async ({ cwd, sessionDir }) => {
+    const git = (...args) => exec('git', ['-C', cwd, ...args], { windowsHide: true });
+    await git('init', '-q');
+    await git('config', 'user.name', 'Fixture');
+    await git('config', 'user.email', 'fixture@example.test');
+    await writeFile(join(cwd, 'task.ps1'), 'Write-Host bonjour\n');
+    await writeFile(join(cwd, 'notes.md'), '# Notes\n\nDu texte.\n');
+    await writeFile(join(cwd, 'settings.reg'), 'Windows Registry Editor Version 5.00\n');
+    await git('add', '.');
+    await git('commit', '-qm', 'Initial');
+    await writeFile(
+      join(sessionDir, 'run-check.jsonl'),
+      [
+        { type: 'session', id: 'run-check', cwd, timestamp: '2026-10-20T00:00:00.000Z', version: 3 },
+        {
+          type: 'message',
+          id: 'm1',
+          parentId: null,
+          message: { role: 'user', content: 'Vérifier les boutons Ouvrir et Exécuter' },
+        },
+      ]
+        .map((value) => JSON.stringify(value))
+        .join('\n') + '\n',
+    );
   },
-  runFile: async (path) => {
-    ran.push(path);
-    return { ran: true };
-  },
-  initialCwd: cwd,
-  agentHome,
-  sessionDir,
-  dataDir: join(temp, 'data'),
-  runtime: {
-    async getStatus() {
-      return { available: true, version: '0.9.8' };
+  appOptions: {
+    openFile: async (path) => {
+      opened.push(path);
+      return { opened: true };
     },
-    async getModels() {
-      return { models: [], default: {} };
+    runFile: async (path) => {
+      ran.push(path);
+      return { ran: true };
     },
-    async close() {},
+    runtime: {
+      async getStatus() {
+        return { available: true, version: '0.9.8' };
+      },
+      async getModels() {
+        return { models: [], default: {} };
+      },
+      async close() {},
+    },
   },
 });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
+await mkdir('test-results', { recursive: true });
+await mkdir('.local', { recursive: true });
+const { url, cwd } = fixture;
 let browser;
 const errors = [];
 
@@ -138,6 +130,5 @@ try {
   console.log(JSON.stringify({ passed: true, buttons: true, dialog: true, once: ran.length === 1 }));
 } finally {
   await browser?.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  await fixture.close();
 }

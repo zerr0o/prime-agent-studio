@@ -315,13 +315,6 @@ export function highlightCacheKey(language, text) {
 // Small perf counters for tests and the long-conversation measurement.
 // Counts only, no content.
 export const highlightStats = { blocks: 0, cacheHits: 0, skipped: 0, totalMs: 0 };
-export function resetHighlightStats() {
-  highlightStats.blocks = 0;
-  highlightStats.cacheHits = 0;
-  highlightStats.skipped = 0;
-  highlightStats.totalMs = 0;
-}
-
 // --- Browser enhancement (DOM + dynamic import). Never called in node. ---
 
 const lineCache = new Map();

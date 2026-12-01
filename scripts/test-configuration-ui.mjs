@@ -1,4 +1,4 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { createRoadmapFixture } from './fixtures/roadmap.mjs';

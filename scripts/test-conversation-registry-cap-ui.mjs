@@ -6,39 +6,28 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 
 const CONV_KEY = 'prime-studio.docking.conversations';
 const DRAFTS_KEY = 'prime-studio.drafts';
-const temp = await mkdtemp(join(tmpdir(), 'prime-registry-cap-ui-'));
-const cwd = join(temp, 'Atelier');
-for (const dir of [cwd, join(temp, 'sessions'), join(temp, 'data'), join(temp, 'agent')])
-  await mkdir(dir, { recursive: true });
 
-const runtime = {
-  getStatus: async () => ({ available: true, version: 'fixture' }),
-  getModels: async () => ({
-    models: [{ id: 'fixture/cap', name: 'Cap fixture', provider: 'fixture', reasoning: false }],
-    default: { model: 'fixture/cap', thinking: 'off' },
-  }),
-  async start() {
-    throw new Error('no run expected');
+const fixture = await createIsolatedApp({
+  prefix: 'prime-registry-cap-ui-',
+  runtime: {
+    getStatus: async () => ({ available: true, version: 'fixture' }),
+    getModels: async () => ({
+      models: [{ id: 'fixture/cap', name: 'Cap fixture', provider: 'fixture', reasoning: false }],
+      default: { model: 'fixture/cap', thinking: 'off' },
+    }),
+    async start() {
+      throw new Error('no run expected');
+    },
+    async close() {},
   },
-  async close() {},
-};
-const app = createApp({
-  runtime,
-  agentHome: join(temp, 'agent'),
-  sessionDir: join(temp, 'sessions'),
-  dataDir: join(temp, 'data'),
-  initialCwd: cwd,
 });
+const { app, url, cwd } = fixture;
 await app.store.project({ cwd });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
 
 // Primary + 23 closed views = registry full. c1 (oldest) holds an unsent draft.
 function sidecar(draftAll) {
@@ -144,6 +133,5 @@ try {
   console.log('PASS registry cap UI');
 } finally {
   await browser.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

@@ -34,10 +34,6 @@ export function getAllowOutsidePreview() {
   return sharedAllowOutside;
 }
 
-export function isFilePreviewSettingsKnown() {
-  return sharedAllowOutsideKnown;
-}
-
 export function onAllowOutsidePreviewChange(fn) {
   if (typeof fn !== 'function') return () => {};
   sharedAllowOutsideListeners.add(fn);

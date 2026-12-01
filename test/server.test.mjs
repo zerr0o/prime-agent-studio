@@ -9,8 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createApp } from '../server.mjs';
 import { commandCatalog } from '../lib/commands.mjs';
 import { cwdKey } from '../lib/store.mjs';
-
-const delay = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
+import { setTimeout as delay } from 'node:timers/promises';
 
 test('voice routes keep origin protections, read Preferences and never start a model turn', async (t) => {
   const calls = [];

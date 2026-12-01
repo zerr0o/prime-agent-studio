@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, expect as baseExpect } from '@playwright/test';
+import { expect as baseExpect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createApp } from '../server.mjs';
 const expect = baseExpect.configure({ timeout: 10000 });

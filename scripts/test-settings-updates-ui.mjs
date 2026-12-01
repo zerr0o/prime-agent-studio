@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createStabilityFixture } from './fixtures/session-stability.mjs';
 import { mockDesktopUpdates } from './fixtures/desktop-updates.mjs';

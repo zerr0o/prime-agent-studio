@@ -12,10 +12,10 @@
 // Usage: node scripts/test-short-pane-read-ui.mjs [proofOut.json]
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { createDefaultLayout } from '../public/docking-layout.js';
 
 const proofOut =
@@ -29,14 +29,7 @@ function fail(name, detail) {
   proof.phases[name] = { ...(proof.phases[name] || {}), passed: false, detail };
 }
 
-const temp = await mkdtemp(join(tmpdir(), 'prime-short-pane-read-'));
-const cwd = join(temp, 'Atelier');
-const sessionDir = join(temp, 'sessions');
-const agentHome = join(temp, 'agent');
-const dataDir = join(temp, 'data');
-for (const dir of [cwd, sessionDir, agentHome, dataDir]) await mkdir(dir, { recursive: true });
-
-async function seedShort(id, title) {
+async function seedShortSession(sessionDir, cwd, id, title) {
   const at = Date.UTC(2026, 10, 12, 9, 0, 0);
   const records = [{ type: 'session', id, cwd, version: 3, timestamp: new Date(at).toISOString() }];
   const texts = [
@@ -56,7 +49,7 @@ async function seedShort(id, title) {
   });
   await writeFile(join(sessionDir, `${id}.jsonl`), records.map((r) => JSON.stringify(r)).join('\n') + '\n');
 }
-async function seedLong(id, title, minute) {
+async function seedLongSession(sessionDir, cwd, id, title, minute) {
   const at = Date.UTC(2026, 10, 12, 10, minute, 0);
   const records = [{ type: 'session', id, cwd, version: 3, timestamp: new Date(at).toISOString() }];
   let parent = null;
@@ -78,13 +71,6 @@ async function seedLong(id, title, minute) {
   }
   await writeFile(join(sessionDir, `${id}.jsonl`), records.map((r) => JSON.stringify(r)).join('\n') + '\n');
 }
-await seedLong('boot-long', 'Boot longue', 0);
-await seedShort('short-a', 'Courte A');
-await seedLong('long-b', 'Longue B', 5);
-await seedShort('classic-c', 'Classique C');
-await seedShort('short-v', 'Visible courte');
-await seedLong('long-f', 'Focus longue', 8);
-
 const runtime = {
   getStatus: async () => ({ available: true, version: 'fixture' }),
   getModels: async () => ({
@@ -94,10 +80,20 @@ const runtime = {
   async start() { throw new Error('no runs in short-pane-read fixture'); },
   async close() {},
 };
-const app = createApp({ runtime, agentHome, sessionDir, dataDir, initialCwd: cwd });
+const fixture = await createIsolatedApp({
+  prefix: 'prime-short-pane-read-',
+  runtime,
+  seed: async ({ cwd, sessionDir }) => {
+    await seedLongSession(sessionDir, cwd, 'boot-long', 'Boot longue', 0);
+    await seedShortSession(sessionDir, cwd, 'short-a', 'Courte A');
+    await seedLongSession(sessionDir, cwd, 'long-b', 'Longue B', 5);
+    await seedShortSession(sessionDir, cwd, 'classic-c', 'Classique C');
+    await seedShortSession(sessionDir, cwd, 'short-v', 'Visible courte');
+    await seedLongSession(sessionDir, cwd, 'long-f', 'Focus longue', 8);
+  },
+});
+const { app, url, cwd, temp } = fixture;
 await app.store.project({ cwd });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
 proof.meta = { url: 'loopback-only', viewport: { width: 1440, height: 900 }, isolatedFixture: true };
 proof.meta.sourceFocusedPaintAck = await readFile(resolve('public/conversation-views.js'), 'utf-8')
   .then((s) => s.includes('Acknowledge the focused'))

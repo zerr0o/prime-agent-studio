@@ -9,33 +9,16 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { createDefaultLayout } from '../public/docking-layout.js';
 
 const SHOTS = resolve('.local', 'study', 'v448-usability');
 await mkdir(SHOTS, { recursive: true });
 
-const temp = await mkdtemp(join(tmpdir(), 'prime-response-status-'));
-const cwd = join(temp, 'Atelier');
-const sessionDir = join(temp, 'sessions');
-for (const dir of [cwd, sessionDir, join(temp, 'data'), join(temp, 'agent')])
-  await mkdir(dir, { recursive: true });
-// Complete setup so sending is allowed (same as the composer fixture).
-await writeFile(
-  join(temp, 'data', 'subagent-defaults.json'),
-  JSON.stringify({
-    version: 1,
-    revision: 'fixture',
-    global: { model: 'fixture/m', thinking: '' },
-    projects: {},
-  }),
-);
-
 const T = (base, i) => new Date(base + i * 2000).toISOString();
-async function seed(id, records) {
+async function seedSession(sessionDir, cwd, id, records) {
   const base = Date.UTC(2026, 9, 2, 10, 0);
   const rows = [{ type: 'session', id, cwd, version: 3, timestamp: T(base, 0) }];
   let parent = null;
@@ -46,86 +29,6 @@ async function seed(id, records) {
   });
   await writeFile(join(sessionDir, `${id}.jsonl`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
 }
-// Thinking-only length stop: the original bug (notice hid inside collapsed reasoning).
-await seed('stop-length', [
-  ['u', { role: 'user', content: 'Budget overrun case', timestamp: T(0, 1) }],
-  [
-    'a',
-    {
-      role: 'assistant',
-      content: [{ type: 'thinking', thinking: 'Trace interne a garder masquee.' }],
-      stopReason: 'length',
-      timestamp: T(0, 2),
-    },
-  ],
-]);
-// Provider error stop (HTTP wording stays generic per review).
-await seed('stop-error', [
-  ['u', { role: 'user', content: 'Provider error case', timestamp: T(0, 1) }],
-  [
-    'a',
-    {
-      role: 'assistant',
-      content: [{ type: 'text', text: 'Beginning of an answer.' }],
-      stopReason: 'error',
-      errorMessage: 'HTTP 503: overloaded',
-      timestamp: T(0, 2),
-    },
-  ],
-]);
-// Normal tool use + success: no notice at all.
-await seed('stop-tools', [
-  ['u', { role: 'user', content: 'Tool use success case', timestamp: T(0, 1) }],
-  [
-    'a',
-    {
-      role: 'assistant',
-      content: [
-        { type: 'text', text: 'Checking the files.' },
-        { type: 'toolCall', id: 't1', name: 'read', arguments: { path: 'x' } },
-      ],
-      stopReason: 'stop',
-      timestamp: T(0, 2),
-    },
-  ],
-]);
-// Old failure superseded by a later full answer: notice kept, CTA gone.
-await seed('stop-old', [
-  ['u', { role: 'user', content: 'Old failure superseded case', timestamp: T(0, 1) }],
-  [
-    'a',
-    {
-      role: 'assistant',
-      content: [{ type: 'text', text: 'Cut off.' }],
-      stopReason: 'length',
-      timestamp: T(0, 2),
-    },
-  ],
-  ['u', { role: 'user', content: 'Go on please', timestamp: T(0, 3) }],
-  [
-    'a',
-    {
-      role: 'assistant',
-      content: [{ type: 'text', text: 'Full answer here.' }],
-      stopReason: 'stop',
-      timestamp: T(0, 4),
-    },
-  ],
-]);
-// Held run target: aborted stop, used for the running-hides-CTA phase.
-await seed('stop-run', [
-  ['u', { role: 'user', content: 'Running hides CTA case', timestamp: T(0, 1) }],
-  [
-    'a',
-    {
-      role: 'assistant',
-      content: [{ type: 'text', text: 'Interrupted draft.' }],
-      stopReason: 'aborted',
-      timestamp: T(0, 2),
-    },
-  ],
-]);
-
 const starts = [];
 const held = [];
 let holdNext = false;
@@ -170,16 +73,104 @@ const runtime = {
   },
   async close() {},
 };
-const app = createApp({
+const fixture = await createIsolatedApp({
+  prefix: 'prime-response-status-',
   runtime,
-  agentHome: join(temp, 'agent'),
-  sessionDir,
-  dataDir: join(temp, 'data'),
-  initialCwd: cwd,
+  seed: async ({ cwd, sessionDir, temp }) => {
+    // Complete setup so sending is allowed (same as the composer fixture).
+    await writeFile(
+      join(temp, 'data', 'subagent-defaults.json'),
+      JSON.stringify({
+        version: 1,
+        revision: 'fixture',
+        global: { model: 'fixture/m', thinking: '' },
+        projects: {},
+      }),
+    );
+  // Thinking-only length stop: the original bug (notice hid inside collapsed reasoning).
+  await seedSession(sessionDir, cwd, 'stop-length', [
+    ['u', { role: 'user', content: 'Budget overrun case', timestamp: T(0, 1) }],
+    [
+      'a',
+      {
+        role: 'assistant',
+        content: [{ type: 'thinking', thinking: 'Trace interne a garder masquee.' }],
+        stopReason: 'length',
+        timestamp: T(0, 2),
+      },
+    ],
+  ]);
+  // Provider error stop (HTTP wording stays generic per review).
+  await seedSession(sessionDir, cwd, 'stop-error', [
+    ['u', { role: 'user', content: 'Provider error case', timestamp: T(0, 1) }],
+    [
+      'a',
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Beginning of an answer.' }],
+        stopReason: 'error',
+        errorMessage: 'HTTP 503: overloaded',
+        timestamp: T(0, 2),
+      },
+    ],
+  ]);
+  // Normal tool use + success: no notice at all.
+  await seedSession(sessionDir, cwd, 'stop-tools', [
+    ['u', { role: 'user', content: 'Tool use success case', timestamp: T(0, 1) }],
+    [
+      'a',
+      {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Checking the files.' },
+          { type: 'toolCall', id: 't1', name: 'read', arguments: { path: 'x' } },
+        ],
+        stopReason: 'stop',
+        timestamp: T(0, 2),
+      },
+    ],
+  ]);
+  // Old failure superseded by a later full answer: notice kept, CTA gone.
+  await seedSession(sessionDir, cwd, 'stop-old', [
+    ['u', { role: 'user', content: 'Old failure superseded case', timestamp: T(0, 1) }],
+    [
+      'a',
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Cut off.' }],
+        stopReason: 'length',
+        timestamp: T(0, 2),
+      },
+    ],
+    ['u', { role: 'user', content: 'Go on please', timestamp: T(0, 3) }],
+    [
+      'a',
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Full answer here.' }],
+        stopReason: 'stop',
+        timestamp: T(0, 4),
+      },
+    ],
+  ]);
+  // Held run target: aborted stop, used for the running-hides-CTA phase.
+  await seedSession(sessionDir, cwd, 'stop-run', [
+    ['u', { role: 'user', content: 'Running hides CTA case', timestamp: T(0, 1) }],
+    [
+      'a',
+      {
+        role: 'assistant',
+        content: [{ type: 'text', text: 'Interrupted draft.' }],
+        stopReason: 'aborted',
+        timestamp: T(0, 2),
+      },
+    ],
+]);
+
+  },
 });
+const { app, url, cwd, temp } = fixture;
 await app.store.project({ cwd });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
 
 const FR = {
   length: 'Réponse tronquée : la limite de longueur a été atteinte.',
@@ -483,6 +474,5 @@ try {
   console.log('PASS response-status UI (notices, trailing-only Continue, owner POST, gates, FR/EN, phones).');
 } finally {
   await browser.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

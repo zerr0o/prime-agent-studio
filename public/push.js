@@ -90,13 +90,6 @@ function publishPush(patch) {
     } catch {}
   }
 }
-export function getSharedPushState() {
-  return {
-    subscription: sharedPushSubscription,
-    prefs: sharedPushPrefs ? { ...sharedPushPrefs } : null,
-  };
-}
-
 export function createPushSettings({
   getContext,
   getElement = null,

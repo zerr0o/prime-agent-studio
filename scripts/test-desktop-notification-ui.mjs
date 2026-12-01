@@ -1,7 +1,7 @@
 // Isolated browser regression for Windows notification click activation.
 // Synthetic native open events only (same CustomEvent the Rust toast handler
 // dispatches). No installed app launch, no user sessions, network or credentials.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';

@@ -1,4 +1,5 @@
 import { t as tr, bindAttribute, bindText, translateKnown } from './i18n.js';
+import { normalizeOpener } from './dialog-opener.js';
 const node = (tag, className, text) => {
   const item = document.createElement(tag);
   if (className) item.className = className;
@@ -584,12 +585,6 @@ export function createMcpSettings({ api, toast }) {
   // released — never the global primary. Return ownership stays with the
   // launching Preferences instance via its settings.js manager-close capture.
   let lastOpener = null;
-  const normalizeOpener = (opener) => {
-    if (!opener) return null;
-    if (typeof opener.preventDefault === 'function' && 'target' in opener)
-      return opener.currentTarget || opener.target?.closest?.('button') || opener.target || null;
-    return opener;
-  };
   dialog.onclose = () => {
     generation++;
     void cancelLogin();

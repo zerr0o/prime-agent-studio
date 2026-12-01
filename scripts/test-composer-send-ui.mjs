@@ -3,76 +3,72 @@
 // both in the conversation and in the field. Isolated fixture, inert runtime.
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 
 const DELAY = 1500;
-const temp = await mkdtemp(join(tmpdir(), 'prime-composer-send-'));
-const cwd = join(temp, 'Atelier'),
-  sessionDir = join(temp, 'sessions'),
-  dataDir = join(temp, 'data'),
-  agentHome = join(temp, 'agent');
-for (const dir of [cwd, sessionDir, dataDir, agentHome]) await mkdir(dir, { recursive: true });
-// Complete setup (provider, main and subagent models): sending is allowed.
-await writeFile(
-  join(dataDir, 'subagent-defaults.json'),
-  JSON.stringify({
-    version: 1,
-    revision: 'fixture',
-    global: { model: 'fixture/model', thinking: '' },
-    projects: {},
-  }),
-);
 let failNext = false;
 const handles = [];
-const runtime = {
-  getStatus: async () => ({ available: true, version: 'fixture' }),
-  getModels: async () => ({
-    models: [{ id: 'fixture/model', name: 'Fixture', provider: 'fixture', reasoning: true }],
-    configuredProviders: ['fixture'],
-    default: { model: 'fixture/model', thinking: 'medium' },
+const fixture = await createIsolatedApp({
+  prefix: 'prime-composer-send-',
+  runtime: ({ cwd, sessionDir }) => ({
+    getStatus: async () => ({ available: true, version: 'fixture' }),
+    getModels: async () => ({
+      models: [{ id: 'fixture/model', name: 'Fixture', provider: 'fixture', reasoning: true }],
+      configuredProviders: ['fixture'],
+      default: { model: 'fixture/model', thinking: 'medium' },
+    }),
+    async start(input) {
+      await new Promise((done) => setTimeout(done, DELAY));
+      if (failNext) {
+        failNext = false;
+        throw new Error('Démarrage refusé par le test.');
+      }
+      const sessionId = input.sessionId || randomUUID();
+      if (!input.sessionId) {
+        await writeFile(
+          join(sessionDir, `${sessionId}.jsonl`),
+          [
+            { type: 'session', id: sessionId, cwd, version: 3, timestamp: new Date().toISOString() },
+            {
+              type: 'message',
+              id: `u-${sessionId}`,
+              parentId: null,
+              message: { role: 'user', content: input.message },
+            },
+          ]
+            .map(JSON.stringify)
+            .join('\n') + '\n',
+        );
+        setTimeout(() => input.onEvent({ kind: 'session', sessionId, cwd }), 100);
+      }
+      let settle;
+      const done = new Promise((resolve) => (settle = resolve));
+      handles.push(() => {
+        input.onEvent({ kind: 'done', sessionId, status: 'completed', code: 0 });
+        settle({ status: 'completed', code: 0 });
+      });
+      return { done, cancel: () => settle({ status: 'stopped', code: 0 }) };
+    },
+    async close() {},
   }),
-  async start(input) {
-    await new Promise((done) => setTimeout(done, DELAY));
-    if (failNext) {
-      failNext = false;
-      throw new Error('Démarrage refusé par le test.');
-    }
-    const sessionId = input.sessionId || randomUUID();
-    if (!input.sessionId) {
-      await writeFile(
-        join(sessionDir, `${sessionId}.jsonl`),
-        [
-          { type: 'session', id: sessionId, cwd, version: 3, timestamp: new Date().toISOString() },
-          {
-            type: 'message',
-            id: `u-${sessionId}`,
-            parentId: null,
-            message: { role: 'user', content: input.message },
-          },
-        ]
-          .map(JSON.stringify)
-          .join('\n') + '\n',
-      );
-      setTimeout(() => input.onEvent({ kind: 'session', sessionId, cwd }), 100);
-    }
-    let settle;
-    const done = new Promise((resolve) => (settle = resolve));
-    handles.push(() => {
-      input.onEvent({ kind: 'done', sessionId, status: 'completed', code: 0 });
-      settle({ status: 'completed', code: 0 });
-    });
-    return { done, cancel: () => settle({ status: 'stopped', code: 0 }) };
+  seed: async ({ dataDir }) => {
+    // Complete setup (provider, main and subagent models): sending is allowed.
+    await writeFile(
+      join(dataDir, 'subagent-defaults.json'),
+      JSON.stringify({
+        version: 1,
+        revision: 'fixture',
+        global: { model: 'fixture/model', thinking: '' },
+        projects: {},
+      }),
+    );
   },
-  async close() {},
-};
-const app = createApp({ runtime, agentHome, sessionDir, dataDir, initialCwd: cwd });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
+});
+const { url } = fixture;
 const browser = await launchStudioBrowser();
 const field = 'textarea#composer:visible, .cv-composer-form textarea:visible';
 try {
@@ -130,6 +126,5 @@ try {
   );
 } finally {
   await browser.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

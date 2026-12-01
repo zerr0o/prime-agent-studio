@@ -6,15 +6,12 @@ import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
 import { createPublicApiAccess, PUBLIC_API_SCOPES } from '../lib/public-api-access.mjs';
+import { createTempDir } from './helpers.mjs';
 
 const PROJECT_A = `p_${'a'.repeat(32)}`;
 const PROJECT_B = `p_${'b'.repeat(32)}`;
 
-async function tempDir(t) {
-  const dir = await mkdtemp(join(tmpdir(), 'prime-public-api-'));
-  t.after(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
-  return dir;
-}
+const tempDir = createTempDir('prime-public-api-');
 
 function fakeRes() {
   const res = new EventEmitter();

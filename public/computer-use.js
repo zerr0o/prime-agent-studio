@@ -15,22 +15,8 @@ function truncate(text, limit = ACTION_PREVIEW_LIMIT) {
   return `${value.slice(0, limit - 1)}…`;
 }
 
-// Single desktop engine: the custom native integration only. Any stored or
-// reported legacy 'cua' value sanitizes to 'native'. The backends list keeps
+// Single desktop engine: the custom native integration only. The status keeps
 // its shape (one native entry) so status consumers keep working.
-export const COMPUTER_USE_BACKEND_NATIVE = 'native';
-
-export function normalizeBackendId(value) {
-  void value;
-  return COMPUTER_USE_BACKEND_NATIVE;
-}
-
-export function normalizeComputerBackends(raw, supportedFallback = true) {
-  void raw;
-  const fallback = supportedFallback !== false;
-  return [{ id: COMPUTER_USE_BACKEND_NATIVE, supported: fallback, available: fallback, reason: null }];
-}
-
 export function ownerDisplayName(owner) {
   if (!owner || typeof owner !== 'object') return '';
   if (typeof owner.name === 'string' && owner.name.trim()) return owner.name.trim().slice(0, 60);
@@ -102,8 +88,8 @@ export function normalizeComputerStatus(raw) {
     lastAction: Object.hasOwn(source, 'lastAction') ? source.lastAction : null,
     lastFrame: Object.hasOwn(source, 'lastFrame') ? source.lastFrame : null,
     error: typeof source.error === 'string' ? source.error : null,
-    backend: normalizeBackendId(source.backend),
-    backends: normalizeComputerBackends(source, supported),
+    backend: 'native',
+    backends: [{ id: 'native', supported, available: supported, reason: null }],
     cleanupPending: source.cleanupPending === true,
     cleanupFailed: source.cleanupFailed === true,
   };

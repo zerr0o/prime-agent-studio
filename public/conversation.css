@@ -101,7 +101,7 @@
   background: none;
   white-space: pre-wrap;
 }
-.activity-reasoning-preview .markdown :is(.code-header, .code-toolbar, .code-bar) {
+.activity-reasoning-preview .markdown .code-bar {
   display: none;
 }
 .reasoning-settings {

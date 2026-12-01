@@ -5,6 +5,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { createKnowledgeFixture } from '../scripts/fixtures/knowledge.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
+import { http } from './helpers.mjs';
 
 const CODE = '72936148';
 
@@ -16,28 +17,6 @@ async function nativeSnapshot(root, dir = root) {
     else if (entry.isFile()) files[relative(root, path)] = await readFile(path, 'utf8');
   }
   return files;
-}
-
-function http(port, path, { method = 'GET', headers = {}, body } = {}) {
-  return new Promise((resolve, reject) => {
-    const req = request({ hostname: '127.0.0.1', port, path, method, headers }, (res) => {
-      let text = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => {
-        text += chunk;
-      });
-      res.on('error', reject);
-      res.on('end', () => {
-        let json;
-        try {
-          json = JSON.parse(text);
-        } catch {}
-        resolve({ status: res.statusCode, headers: res.headers, text, json });
-      });
-    });
-    req.on('error', reject);
-    req.end(body);
-  });
 }
 
 async function fixture(t) {

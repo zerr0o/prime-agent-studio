@@ -7,14 +7,11 @@ import studioMetrics, { rateLimitHeaders } from '../runtime/studio-metrics-exten
 import { createMetrics, metricsProjectId } from '../lib/metrics.mjs';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
+import { createTemporary } from './helpers.mjs';
 
 const jsonl = (rows) => rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
 const usage = { input: 20, output: 10, cacheRead: 60, cacheWrite: 20, cost: { total: 0.25 } };
-async function temporary(t) {
-  const root = await mkdtemp(join(tmpdir(), 'studio-metrics-'));
-  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
-  return root;
-}
+const temporary = createTemporary('studio-metrics-');
 function extension(t, directory) {
   const old = process.env.PRIME_STUDIO_METRICS_DIR;
   process.env.PRIME_STUDIO_METRICS_DIR = directory;

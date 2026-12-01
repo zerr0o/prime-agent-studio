@@ -172,7 +172,7 @@ function migratePanels(panels) {
 }
 const EDGE_ZONES = new Set(['left', 'right', 'top', 'bottom']);
 
-function isPlainObject(value) {
+export function isPlainObject(value) {
   if (value === null || typeof value !== 'object') return false;
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
@@ -182,7 +182,7 @@ function clampRatio(ratio) {
   return Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
 }
 
-function freezeDeep(value, seen = new Set()) {
+export function freezeDeep(value, seen = new Set()) {
   if (value === null || typeof value !== 'object' || seen.has(value)) return value;
   seen.add(value);
   if (Array.isArray(value)) {

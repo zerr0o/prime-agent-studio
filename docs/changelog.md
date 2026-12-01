@@ -4,6 +4,12 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.4.12-beta.6
+
+- **Nettoyage interne** : suppression de code, de styles, de traductions et de scripts de test inutilisés, et regroupement de fonctions dupliquées. Aucun changement visible n’est attendu ; cette préversion sert à le contrôler.
+- **Noyau Python** : le correctif de compatibilité destiné au moteur 0.9.5 est retiré, car le moteur 0.9.8 l’intègre déjà. L’environnement du noyau est recréé une fois au premier lancement.
+- **Notifications Windows** : inchangées. Le greffon de notification multiplateforme, inutilisé sous Windows, est retiré.
+
 ## 4.4.12-beta.5 — préversion locale
 
 - **Google via API uniquement** : les modèles Gemini passent par le fournisseur Google avec clé API et le moteur Prime Agent. Sans CLI ni suppression de profil : le connecteur par abonnement des bêtas locales est retiré.

@@ -7,9 +7,9 @@ import { dirname, join, resolve } from 'node:path';
 import { createApp } from '../server.mjs';
 import { metricsProjectId } from '../lib/metrics.mjs';
 import { createLanGateway, hashAccessCode, isPrivateIPv4 } from '../lib/lan.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const ACCESS_CODE = '49283175';
-const delay = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
 
 test('voice uploads require authenticated full control and preserve bounded binary audio', async (t) => {
   const timeouts = [];

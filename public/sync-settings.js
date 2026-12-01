@@ -119,18 +119,6 @@ export function refreshSyncNow() {
   return fetchShared();
 }
 
-// Test-only teardown: stop the shared poller so isolated fixtures never hold
-// the runner's event loop. Production never calls this; the monitor is meant
-// to run for the Studio lifetime.
-export function __stopSyncMonitorForTests() {
-  try {
-    if (sharedTimer) clearTimeout(sharedTimer);
-  } catch {}
-  sharedTimer = 0;
-  sharedStarted = false;
-  sharedInFlight = false;
-}
-
 export function setSyncSnapshot(data) {
   sharedData = data;
   notifyShared();
@@ -674,19 +662,6 @@ export function createSyncSettings({
     }
     content.setAttribute('aria-busy', String(value));
     form.setAttribute('aria-busy', String(value));
-  }
-
-  function applyShared(next) {
-    data = next;
-    setSyncSnapshot(next);
-    if (form.hidden) {
-      content.hidden = true;
-      form.hidden = false;
-    }
-    render();
-    setBusy(false);
-    if (data?.running) setBusy(false, 'run');
-    showError();
   }
 
   let disposed = false;

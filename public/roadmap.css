@@ -280,12 +280,6 @@
 .rm-milestone > .rm-counts {
   margin: 7px 0 14px;
 }
-.rm-ungrouped {
-  font-size: 13px;
-  color: var(--muted);
-  font-weight: 500;
-  margin: 26px 0 8px;
-}
 .rm-plan {
   border-top: 1px solid var(--line);
   padding: 17px 0;

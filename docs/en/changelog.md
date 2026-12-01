@@ -4,6 +4,12 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.4.12-beta.6
+
+- **Internal cleanup**: removed unused code, styles, translations and test scripts, and merged duplicated functions. No visible change is expected; this prerelease exists to check that.
+- **Python kernel**: the compatibility fix for engine 0.9.5 is removed, because engine 0.9.8 already includes it. The kernel environment is recreated once on first launch.
+- **Windows notifications**: unchanged. The cross-platform notification plugin, unused on Windows, is removed.
+
 ## 4.4.12-beta.5 — local prerelease
 
 - **Google API only**: Gemini models use the Google provider with an API key through the Prime Agent engine. No CLI and no profile deletion: the local-beta subscription connector is removed.

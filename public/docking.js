@@ -89,7 +89,6 @@ export function lockIcon(locked) {
       : { tag: 'path', attrs: { d: 'M8 10.5V7a4 4 0 0 1 7.8-1.3' } },
   ]);
 }
-const edgeZones = ['left', 'right', 'top', 'bottom'];
 const zoneTitles = {
   center: 'docking.center',
   left: 'docking.left',

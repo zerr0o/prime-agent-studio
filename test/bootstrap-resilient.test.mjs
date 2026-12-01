@@ -7,8 +7,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server.mjs';
-
-const delay = (ms) => new Promise((done) => setTimeout(done, ms));
+import { setTimeout as delay } from 'node:timers/promises';
 
 function hangingRuntime() {
   const calls = { status: 0, models: 0 };

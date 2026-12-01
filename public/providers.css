@@ -175,18 +175,6 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
-.quota-bar {
-  height: 5px;
-  border-radius: 999px;
-  background: var(--line-soft, var(--line));
-  overflow: hidden;
-}
-.quota-bar-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent);
-  opacity: 0.85;
-}
 .providers-footer {
   padding: 15px 28px;
   border-top: 1px solid var(--line);

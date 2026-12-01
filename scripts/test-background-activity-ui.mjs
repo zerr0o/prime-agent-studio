@@ -1,6 +1,6 @@
 // Isolated background activity check: turn end stays nonterminal, tool and
 // text resume activity, then done finishes. No real user session or process.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

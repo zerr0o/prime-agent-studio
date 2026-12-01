@@ -7,7 +7,6 @@ import {
   validatePresets,
   createPresetLayout,
   presetConversationCount,
-  presetToolCount,
   presetToolNeeds,
   applyPresetLayout,
 } from '../public/docking-presets.js';
@@ -366,7 +365,6 @@ test('fixed primaries persist while dynamic tool refs anonymize per kind', () =>
   ]);
   assert.equal(preset.version, 4);
   assert.deepEqual(presetToolNeeds(preset), ['roadmap', 'roadmap', 'files']);
-  assert.equal(presetToolCount(preset), 3);
   assert.equal(presetConversationCount(preset), 0);
   assert.ok(!payloadOf(preset).includes('live'), 'no live nonce persists');
   // Fixed primaries need no live ids: the legacy 2-arg call still binds.

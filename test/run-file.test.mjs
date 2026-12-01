@@ -22,8 +22,8 @@ import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 import { messages } from '../public/translations.js';
 import { desktopRuntimeScripts } from '../scripts/desktop-runtime-resources.mjs';
+import { delay, fakeThrowingRuntime as fakeRuntime } from './helpers.mjs';
 
-const delay = (ms) => new Promise((done) => setTimeout(done, ms));
 const NASTY_DIR = 'dossier é & [1]; $x \u00e9\u4e2d ^ (2)';
 const nasty = (name) => join('C:\\Atelier', NASTY_DIR, name);
 
@@ -355,20 +355,6 @@ test('run translations, LAN allowlist and packaged helper stay in sync', async (
   assert.match(inspector, /showModal/);
 });
 
-function fakeRuntime() {
-  return {
-    async getStatus() {
-      return { available: true, version: 'fixture', nodeVersion: process.versions.node };
-    },
-    async getModels() {
-      return { models: [], default: {} };
-    },
-    async start() {
-      throw new Error('no runs in this fixture');
-    },
-    async close() {},
-  };
-}
 
 function httpRequest(port, path, { method = 'GET', body, headers = {} } = {}) {
   return new Promise((done, reject) => {

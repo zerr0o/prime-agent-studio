@@ -1,4 +1,4 @@
-import { t, bindText, onLanguageChange } from './i18n.js';
+import { t, onLanguageChange } from './i18n.js';
 import { isNewComponentsBridgeAvailable } from './desktop-components-action.js';
 function core() {
   return window.__TAURI__?.core;

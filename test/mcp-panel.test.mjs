@@ -16,8 +16,8 @@ import {
   oauthErrorMessage,
   sanitizeOAuthDetail,
 } from '../lib/mcp-oauth-errors.mjs';
+import { stubNative, wait } from './helpers.mjs';
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function until(fn) {
   for (let i = 0; i < 100; i++) {
     const value = await fn();
@@ -29,28 +29,6 @@ async function until(fn) {
 
 // File-backed native stub: same withLock contract as the engine storage, no
 // engine install needed. Auth credentials stay in memory, secrets never logged.
-function stubNative(authData = new Map()) {
-  return async () => ({
-    BUILTIN_MCP_CATALOG: [],
-    FileSettingsStorage: class {
-      constructor(first, second) {
-        this.file = join(second || first, 'settings.json');
-      }
-      withLock(scope, fn) {
-        const current = existsSync(this.file) ? readFileSync(this.file, 'utf8') : undefined;
-        const next = fn(current);
-        if (next !== undefined) writeFileSync(this.file, next, { mode: 0o600 });
-      }
-    },
-    AuthStorage: {
-      create: () => ({
-        get: (key) => authData.get(key),
-        set: (key, value) => authData.set(key, value),
-        removeVerified: (key) => authData.delete(key),
-      }),
-    },
-  });
-}
 
 async function fixture(t, settings = {}, env = {}) {
   const root = await mkdtemp(join(tmpdir(), 'prime-studio-mcp-panel-'));

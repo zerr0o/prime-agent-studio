@@ -114,8 +114,7 @@ test('credential encode and parse roundtrip and fail closed', () => {
   }
   assert.throws(() => encodeMuseCredential('', 'k'));
   assert.throws(() => encodeMuseCredential('id', ''));
-  try { parseMuseCredential(JSON.stringify({ oauthAccessToken: 'secret-id', apiKey: '' })); assert.fail('must throw'); }
-  catch (e) { assert.doesNotMatch(e.message, /secret-id/); }
+  assert.throws(() => parseMuseCredential(JSON.stringify({ oauthAccessToken: 'secret-id', apiKey: '' })), (e) => !/secret-id/.test(e.message));
 });
 
 test('device authorization posts client_id and validates allowlisted link', async () => {
@@ -145,8 +144,7 @@ test('device authorization rejects arbitrary browser links', async () => {
   const missing = mockFetch(async () => jsonResponse({ device_code: '', user_code: '', verification_uri: '' }));
   await assert.rejects(startDeviceAuthorization({ fetchImpl: missing, sleep: noSleep }), /could not start/);
   const denied = mockFetch(async () => jsonResponse({ error: 'x' }, 500));
-  try { await startDeviceAuthorization({ fetchImpl: denied, sleep: noSleep }); assert.fail('must throw'); }
-  catch (e) { assert.equal(e.status, 500); assert.doesNotMatch(e.message, /x/); }
+  await assert.rejects(startDeviceAuthorization({ fetchImpl: denied, sleep: noSleep }), (e) => e.status === 500 && !/x/.test(e.message));
 });
 
 test('device authorization honors cancellation and short deadlines', async () => {
@@ -211,8 +209,7 @@ test('experimental key mint requires active subscription and hides raw bodies', 
   }
   const secretBody = { error_detail: 'leaked-secret-value-xyz', is_subs_active: false };
   const f2 = mockFetch(async () => jsonResponse(secretBody, 403));
-  try { await requestMuseKey({ identityToken: 'identity-1', fetchImpl: f2 }); assert.fail('must throw'); }
-  catch (e) { assert.doesNotMatch(e.message, /leaked-secret/); assert.equal(e.status, 403); }
+  await assert.rejects(requestMuseKey({ identityToken: 'identity-1', fetchImpl: f2 }), (e) => e.status === 403 && !/leaked-secret/.test(e.message));
   const authed = mockFetch(async () => jsonResponse({ error: 'denied' }, 401));
   await assert.rejects(requestMuseKey({ identityToken: 'identity-1', fetchImpl: authed }), (e) => e.status === 401);
 });

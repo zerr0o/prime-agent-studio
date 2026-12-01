@@ -1,53 +1,11 @@
 // Regression: on mobile the "Derniers messages" pill must stay above the composer
 // frame while typing (textarea autoresize) and when the viewport shrinks
 // (keyboard / resize). Real app + browser, synthetic streaming transport.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createScrollStudio } from './fixtures/native-scroll.mjs';
 
-const root = await mkdtemp(join(tmpdir(), 'studio-scroll-composer-'));
-const cwd = join(root, 'project');
-await mkdir(cwd);
-let emit, finish;
-const gate = new Promise((resolve) => (finish = resolve));
-const runtime = {
-  getStatus: async () => ({ available: true, version: 'fixture' }),
-  getModels: async () => ({
-    models: [{ id: 'fixture/demo', name: 'Demo', provider: 'fixture' }],
-    default: { model: 'fixture/demo' },
-  }),
-  async start({ onEvent }) {
-    emit = (delta) => onEvent({ kind: 'text', delta });
-    onEvent({ kind: 'message_start', role: 'assistant' });
-    emit(
-      Array.from({ length: 60 }, (_, i) => `Paragraphe ${i} : contenu de la réponse en cours.\n\n`).join(''),
-    );
-    return { done: gate.then(() => ({ status: 'completed', code: 0 })), cancel: finish };
-  },
-  async close() {
-    finish();
-  },
-};
-const app = createApp({
-  runtime,
-  initialCwd: cwd,
-  sessionDir: join(root, 'sessions'),
-  agentHome: join(root, 'agent'),
-  dataDir: join(root, 'data'),
-});
-await app.store.project({ cwd });
-await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-const fixture = {
-  cwd,
-  url: `http://127.0.0.1:${app.server.address().port}`,
-  async close() {
-    await app.close();
-    await rm(root, { recursive: true, force: true, maxRetries: 5 });
-  },
-};
+const { fixture, stream } = await createScrollStudio('studio-scroll-composer-');
 const browser = await launchStudioBrowser({ channel: 'chrome' });
 try {
   const page = await browser.newPage({
@@ -66,7 +24,7 @@ try {
   await page.locator('#composer').fill('Tester le défilement.');
   await page.locator('#send-button').click();
   await expect(page.locator('#messages')).toContainText('Paragraphe 59', { timeout: 30000 });
-  finish();
+  stream.finish();
   await expect(page.locator('#stop-button')).toBeHidden({ timeout: 30000 });
 
   const scroll = page.locator('#conversation-scroll');
@@ -153,7 +111,7 @@ try {
   console.log('Scroll-bottom composer PASS: pill stays above composer while typing and on keyboard resize');
 } finally {
   try {
-    finish();
+    stream.finish();
   } catch {}
   await browser.close();
   await fixture.close();

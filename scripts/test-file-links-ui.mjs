@@ -3,7 +3,7 @@
 // "Ouvrir" (refused for executables) plus "Ouvrir le dossier" (reveal), and
 // links expose a context menu. OS folder launches are recorded, never opened.
 import assert from 'node:assert/strict';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdtemp, mkdir, writeFile, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

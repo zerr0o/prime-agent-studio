@@ -1,4 +1,4 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';

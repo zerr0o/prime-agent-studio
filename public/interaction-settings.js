@@ -28,11 +28,6 @@ function publishAllowQuestions(value, revision) {
   }
   return true;
 }
-export function __resetSharedAllowQuestionsForTests() {
-  sharedAllowQuestions = null;
-  sharedAllowQuestionsRevision = -1;
-}
-
 export function createInteractionSettings({
   api,
   getContext,

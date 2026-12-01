@@ -8,30 +8,12 @@ import { tmpdir } from 'node:os';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 import { networkAddresses } from '../lib/remote-network.mjs';
+import { http } from './helpers.mjs';
 
 const interfaces = () => ({
   'Wi-Fi': [{ family: 'IPv4', internal: false, address: '192.168.1.42' }],
   Tailscale: [{ family: 'IPv4', internal: false, address: '100.91.42.10' }],
 });
-function http(port, path, { method = 'GET', headers = {}, body } = {}) {
-  return new Promise((done, reject) => {
-    const req = request({ hostname: '127.0.0.1', port, path, method, headers }, (res) => {
-      let text = '';
-      res.setEncoding('utf8');
-      res.on('data', (chunk) => (text += chunk));
-      res.on('end', () => {
-        let json;
-        try {
-          json = JSON.parse(text);
-        } catch {}
-        done({ status: res.statusCode, headers: res.headers, json, text });
-      });
-      res.on('error', reject);
-    });
-    req.on('error', reject);
-    req.end(body);
-  });
-}
 async function fixture(t) {
   const temp = await mkdtemp(join(tmpdir(), 'prime-network-test-')),
     cwd = join(temp, 'project');

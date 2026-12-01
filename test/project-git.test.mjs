@@ -10,17 +10,11 @@ import { createProjectGit } from '../lib/project-git.mjs';
 import { createProjectFiles } from '../lib/project-files.mjs';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
+import { gitEnv } from './helpers.mjs';
 
 process.env.GIT_CONFIG_NOSYSTEM = '1';
 
 const exec = promisify(execFile);
-const gitEnv = () => ({
-  ...process.env,
-  GIT_TERMINAL_PROMPT: '0',
-  GIT_PAGER: 'cat',
-  GIT_EDITOR: 'true',
-  GIT_CONFIG_NOSYSTEM: '1',
-});
 
 async function git(cwd, args) {
   const { stdout } = await exec('git', args, {

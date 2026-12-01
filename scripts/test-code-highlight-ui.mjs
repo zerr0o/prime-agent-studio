@@ -3,19 +3,14 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const exec = promisify(execFile);
 
-const temp = await mkdtemp(join(tmpdir(), 'prime-code-highlight-ui-'));
-const cwd = join(temp, 'Atelier');
-const sessionDir = join(temp, 'sessions');
 const sessionId = 'code-highlight-fixture';
-await Promise.all([mkdir(cwd, { recursive: true }), mkdir(sessionDir, { recursive: true })]);
 
 const jsSource = `// list active users
 const users = await db.query('SELECT * FROM users');
@@ -43,20 +38,8 @@ const evilSource = `<div>
 // file preview endpoint (its own 512 KB cap): the UI must keep plain text.
 const hugeSource = `// generated file: too many lines to highlight
 ${'const value = 123456789;\n'.repeat(6000)}`;
-await writeFile(join(cwd, 'demo.js'), jsSource);
-await writeFile(join(cwd, 'demo.py'), pySource);
-await writeFile(join(cwd, 'page.html'), htmlSource);
-await writeFile(join(cwd, 'evil.html'), evilSource);
-await writeFile(join(cwd, 'many-lines.js'), hugeSource);
 // Windows line endings (CRLF): the most common case on this platform.
 const crlfSource = 'function crlf() {\r\n  return 1;\r\n}\r\n';
-await writeFile(join(cwd, 'windows.js'), crlfSource);
-const git = (...args) => exec('git', ['-C', cwd, ...args], { windowsHide: true });
-await git('init', '-q');
-await git('config', 'user.name', 'Fixture');
-await git('config', 'user.email', 'fixture@example.test');
-await git('add', '.');
-await git('commit', '-qm', 'Initial');
 
 const assistantText = [
   'Here is the change:',
@@ -68,36 +51,45 @@ const assistantText = [
   'DISPLAY "HELLO".',
   '```',
 ].join('\n');
-const fixture = [
-  { type: 'session', id: sessionId, cwd, version: 3, timestamp: new Date().toISOString() },
-  {
-    type: 'message',
-    id: 'u1',
-    parentId: null,
-    message: { role: 'user', content: 'Show me the highlighted change.', timestamp: Date.now() },
-  },
-  {
-    type: 'message',
-    id: 'a1',
-    parentId: 'u1',
-    message: { role: 'assistant', content: [{ type: 'text', text: assistantText }], timestamp: Date.now() },
-  },
-];
-await writeFile(join(sessionDir, 'native-conversation.jsonl'), fixture.map(JSON.stringify).join('\n') + '\n');
-
-const app = createApp({
-  initialCwd: cwd,
-  agentHome: join(temp, 'agent'),
-  sessionDir,
-  dataDir: join(temp, 'data'),
+const isolated = await createIsolatedApp({
+  prefix: 'prime-code-highlight-ui-',
   runtime: {
     getStatus: async () => ({ available: true, version: '0.9.5' }),
     getModels: async () => ({ models: [], default: null }),
     close: async () => {},
   },
+  seed: async ({ cwd, sessionDir }) => {
+    await writeFile(join(cwd, 'demo.js'), jsSource);
+    await writeFile(join(cwd, 'demo.py'), pySource);
+    await writeFile(join(cwd, 'page.html'), htmlSource);
+    await writeFile(join(cwd, 'evil.html'), evilSource);
+    await writeFile(join(cwd, 'many-lines.js'), hugeSource);
+    await writeFile(join(cwd, 'windows.js'), crlfSource);
+    const git = (...args) => exec('git', ['-C', cwd, ...args], { windowsHide: true });
+    await git('init', '-q');
+    await git('config', 'user.name', 'Fixture');
+    await git('config', 'user.email', 'fixture@example.test');
+    await git('add', '.');
+    await git('commit', '-qm', 'Initial');
+    const fixture = [
+      { type: 'session', id: sessionId, cwd, version: 3, timestamp: new Date().toISOString() },
+      {
+        type: 'message',
+        id: 'u1',
+        parentId: null,
+        message: { role: 'user', content: 'Show me the highlighted change.', timestamp: Date.now() },
+      },
+      {
+        type: 'message',
+        id: 'a1',
+        parentId: 'u1',
+        message: { role: 'assistant', content: [{ type: 'text', text: assistantText }], timestamp: Date.now() },
+      },
+    ];
+    await writeFile(join(sessionDir, 'native-conversation.jsonl'), fixture.map(JSON.stringify).join('\n') + '\n');
+  },
 });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const local = `http://127.0.0.1:${app.server.address().port}`;
+const { url: local, cwd } = isolated;
 const browser = await launchStudioBrowser({ channel: 'chrome' });
 const errors = [];
 let page;
@@ -278,6 +270,5 @@ try {
   await browser?.close();
   // Close the whole Studio, not only its HTTP server: open handles would keep
   // the process (and `npm run test:inspector`) alive after the test passed.
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+  await isolated.close().catch(() => {});
 }

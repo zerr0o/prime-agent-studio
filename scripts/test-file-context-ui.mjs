@@ -2,49 +2,46 @@
 import { expect } from '@playwright/test';
 import { createDefaultLayout } from '../public/docking-layout.js';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, rm, symlink, realpath } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile, symlink, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 
-const root = await mkdtemp(join(tmpdir(), 'studio-file-menu-'));
-const cwd = join(root, 'project');
-await mkdir(join(cwd, 'docs'), { recursive: true });
-await mkdir(join(root, 'outside'));
-await writeFile(join(cwd, 'docs', 'notes.txt'), 'Notes');
-await writeFile(
-  join(cwd, 'docs', 'image.png'),
-  Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=',
-    'base64',
-  ),
-);
-await symlink(join(root, 'outside'), join(cwd, 'escape'), process.platform === 'win32' ? 'junction' : 'dir');
-await promisify(execFile)('git', ['-C', cwd, 'init', '-q']);
 const opened = [];
-const app = createApp({
-  initialCwd: cwd,
-  agentHome: join(root, 'agent'),
-  sessionDir: join(root, 'sessions'),
-  dataDir: join(root, 'data'),
-  openDirectory: async (path) => {
-    opened.push(path);
-    return { opened: true };
+const fixture = await createIsolatedApp({
+  prefix: 'studio-file-menu-',
+  cwdName: 'project',
+  extraDirs: ['project/docs', 'outside'],
+  seed: async ({ cwd, temp: root }) => {
+    await writeFile(join(cwd, 'docs', 'notes.txt'), 'Notes');
+    await writeFile(
+      join(cwd, 'docs', 'image.png'),
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
+    await symlink(join(root, 'outside'), join(cwd, 'escape'), process.platform === 'win32' ? 'junction' : 'dir');
+    await promisify(execFile)('git', ['-C', cwd, 'init', '-q']);
   },
-  runtime: {
-    getStatus: async () => ({ available: true, version: 'fixture' }),
-    getModels: async () => ({
-      models: [{ id: 'fixture/demo', name: 'Demo', provider: 'fixture' }],
-      default: { model: 'fixture/demo' },
-    }),
-    async close() {},
+  appOptions: {
+    openDirectory: async (path) => {
+      opened.push(path);
+      return { opened: true };
+    },
+    runtime: {
+      getStatus: async () => ({ available: true, version: 'fixture' }),
+      getModels: async () => ({
+        models: [{ id: 'fixture/demo', name: 'Demo', provider: 'fixture' }],
+        default: { model: 'fixture/demo' },
+      }),
+      async close() {},
+    },
   },
 });
+const { app, url, cwd, temp: root } = fixture;
 await app.store.project({ cwd });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
 let browser;
 try {
   const post = (path) =>
@@ -166,6 +163,5 @@ try {
   );
 } finally {
   await browser?.close();
-  await app.close();
-  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  await fixture.close();
 }

@@ -3,18 +3,12 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { createDefaultLayout } from '../public/docking-layout.js';
 
-const temp = await mkdtemp(join(tmpdir(), 'prime-pane-pill-'));
-const cwd = join(temp, 'Atelier');
-const sessionDir = join(temp, 'sessions');
-for (const dir of [cwd, sessionDir, join(temp, 'data'), join(temp, 'agent')])
-  await mkdir(dir, { recursive: true });
-async function seed(id, title, count, minute) {
+async function seedSession(sessionDir, cwd, id, title, count, minute) {
   const at = Date.UTC(2026, 9, 1, 10, minute);
   const records = [{ type: 'session', id, cwd, version: 3, timestamp: new Date(at).toISOString() }];
   let parent = null;
@@ -38,8 +32,6 @@ async function seed(id, title, count, minute) {
   }
   await writeFile(join(sessionDir, `${id}.jsonl`), records.map((r) => JSON.stringify(r)).join('\n') + '\n');
 }
-await seed('short', 'Courte conversation', 1, 0);
-await seed('long', 'Longue conversation', 30, 1);
 const runtime = {
   getStatus: async () => ({ available: true, version: 'fixture' }),
   getModels: async () => ({
@@ -51,16 +43,16 @@ const runtime = {
   },
   async close() {},
 };
-const app = createApp({
+const fixture = await createIsolatedApp({
+  prefix: 'prime-pane-pill-',
   runtime,
-  agentHome: join(temp, 'agent'),
-  sessionDir,
-  dataDir: join(temp, 'data'),
-  initialCwd: cwd,
+  seed: async ({ cwd, sessionDir }) => {
+    await seedSession(sessionDir, cwd, 'short', 'Courte conversation', 1, 0);
+    await seedSession(sessionDir, cwd, 'long', 'Longue conversation', 30, 1);
+  },
 });
+const { app, url, cwd } = fixture;
 await app.store.project({ cwd });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
 const browser = await launchStudioBrowser();
 const errors = [];
 try {
@@ -140,6 +132,5 @@ try {
   console.log('PASS pane scroll pill');
 } finally {
   await browser.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

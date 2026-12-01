@@ -1,7 +1,7 @@
 // Real browser: machine list, QR codes (fake camera and photos), offline cache and cross-site switch.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioPersistentContext } from './fixtures/browser.mjs';
 import QRCode from 'qrcode';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';

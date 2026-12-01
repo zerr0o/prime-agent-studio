@@ -6,49 +6,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { createWorktrees } from '../lib/worktrees.mjs';
+import { commitAll, createInitRepo, git, gitEnv } from './helpers.mjs';
 
 const exec = promisify(execFile);
 
-function gitEnv() {
-  return {
-    ...process.env,
-    GIT_TERMINAL_PROMPT: '0',
-    GIT_PAGER: 'cat',
-    GIT_EDITOR: 'true',
-    GIT_CONFIG_NOSYSTEM: '1',
-  };
-}
-
-async function git(cwd, args) {
-  const { stdout } = await exec('git', args, {
-    cwd,
-    windowsHide: true,
-    shell: false,
-    timeout: 20000,
-    maxBuffer: 4 * 1024 * 1024,
-    env: gitEnv(),
-  });
-  return String(stdout);
-}
-
-async function initRepo(dir) {
-  await mkdir(dir, { recursive: true });
-  await git(dir, ['init', '-b', 'main']);
-  await git(dir, ['config', 'user.name', 'wt-test']);
-  await git(dir, ['config', 'user.email', 'wt@test']);
-  await git(dir, ['config', 'commit.gpgsign', 'false']);
-  await git(dir, ['config', 'core.autocrlf', 'false']);
-  await writeFile(join(dir, 'app.txt'), 'v1\n', 'utf8');
-  await git(dir, ['add', '-A']);
-  await git(dir, ['commit', '-m', 'initial']);
-  return (await git(dir, ['rev-parse', 'HEAD'])).trim();
-}
-
-async function commitAll(cwd, message) {
-  await git(cwd, ['add', '-A']);
-  await git(cwd, ['commit', '-m', message]);
-  return (await git(cwd, ['rev-parse', 'HEAD'])).trim();
-}
+const initRepo = createInitRepo({ userName: 'wt-test', userEmail: 'wt@test' });
 
 async function fixture(t, { busy = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'prime-wt-'));

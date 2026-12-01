@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile, open } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createApp } from '../server.mjs';
+import { setTimeout as delay } from 'node:timers/promises';
 
 // Independent integration tests for the generic versioned API in
 // lib/public-api.mjs plus its local administration surface. Real HTTP
@@ -13,7 +14,6 @@ import { createApp } from '../server.mjs';
 // never changes implementation. Failures go to the project root with an exact
 // reproducer. Generic terminology only.
 
-const delay = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
 async function until(check, timeout = 3000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {

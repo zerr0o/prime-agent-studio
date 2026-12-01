@@ -4,15 +4,12 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getStudioMachineId } from '../lib/studio-identity.mjs';
+import { createTempDir } from './helpers.mjs';
 
 // Studio identity is shared with synchronization through sync-device.json.
 // Creating the identity must never configure or start synchronization.
 
-async function tempDir(t) {
-  const dir = await mkdtemp(join(tmpdir(), 'prime-studio-identity-'));
-  t.after(async () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
-  return dir;
-}
+const tempDir = createTempDir('prime-studio-identity-');
 
 const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
 

@@ -38,6 +38,8 @@ import {
   isConversationPanel,
   isToolPanel,
   toolKindOf,
+  isPlainObject,
+  freezeDeep,
 } from './docking-layout.js';
 
 export const PRESETS_VERSION = 1;
@@ -48,23 +50,6 @@ export const MAX_PRESET_NAME = 64;
 
 const PRESET_KEYS = new Set(['name', 'layout']);
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-function isPlainObject(value) {
-  if (value === null || typeof value !== 'object') return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-function freezeDeep(value, seen = new Set()) {
-  if (value === null || typeof value !== 'object' || seen.has(value)) return value;
-  seen.add(value);
-  if (Array.isArray(value)) {
-    for (const entry of value) freezeDeep(entry, seen);
-  } else {
-    for (const key of Object.keys(value)) freezeDeep(value[key], seen);
-  }
-  return Object.freeze(value);
-}
 
 /** Tool slot refs of a validated doc in position (pre-order) order. */
 function toolSlotsOf(clean) {
@@ -186,16 +171,6 @@ export function presetConversationCount(layout) {
   const clean = validateLayout(layout);
   if (!clean) return 0;
   return slotsOf(clean).length;
-}
-
-/**
- * Count the anonymous tool slots of a layout (preset or live).
- * Invalid input => 0.
- */
-export function presetToolCount(layout) {
-  const clean = validateLayout(layout);
-  if (!clean) return 0;
-  return toolSlotsOf(clean).length;
 }
 
 /**

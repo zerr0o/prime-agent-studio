@@ -171,26 +171,7 @@ mod tests {
 }
 
 #[cfg(not(windows))]
-fn show_toast(app: &tauri::AppHandle, title: &str, body: String, _session_id: Option<String>) {
-    use tauri_plugin_notification::NotificationExt;
-    // Non-Windows keeps the existing fire-and-forget toast; click routing is
-    // Windows-only in this step.
-    if let Err(error) = app
-        .notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .sound("Default")
-        .show()
-    {
-        let _ = std::fs::write(
-            app.state::<super::Desktop>()
-                .root
-                .join("desktop-notification-error.log"),
-            error.to_string(),
-        );
-    }
-}
+fn show_toast(_app: &tauri::AppHandle, _title: &str, _body: String, _session_id: Option<String>) {}
 
 pub fn start(app: tauri::AppHandle, port: u16) {
     tauri::async_runtime::spawn(async move {

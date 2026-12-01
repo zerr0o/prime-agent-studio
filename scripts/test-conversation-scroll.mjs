@@ -1,51 +1,9 @@
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createScrollStudio } from './fixtures/native-scroll.mjs';
 
 // Real app + browser, synthetic streaming transport; no native CLI or paid provider.
-const root = await mkdtemp(join(tmpdir(), 'studio-scroll-'));
-const cwd = join(root, 'project');
-await mkdir(cwd);
-let emit, finish;
-const gate = new Promise((resolve) => (finish = resolve));
-const runtime = {
-  getStatus: async () => ({ available: true, version: 'fixture' }),
-  getModels: async () => ({
-    models: [{ id: 'fixture/demo', name: 'Demo', provider: 'fixture' }],
-    default: { model: 'fixture/demo' },
-  }),
-  async start({ onEvent }) {
-    emit = (delta) => onEvent({ kind: 'text', delta });
-    onEvent({ kind: 'message_start', role: 'assistant' });
-    emit(
-      Array.from({ length: 60 }, (_, i) => `Paragraphe ${i} : contenu de la réponse en cours.\n\n`).join(''),
-    );
-    return { done: gate.then(() => ({ status: 'completed', code: 0 })), cancel: finish };
-  },
-  async close() {
-    finish();
-  },
-};
-const app = createApp({
-  runtime,
-  initialCwd: cwd,
-  sessionDir: join(root, 'sessions'),
-  agentHome: join(root, 'agent'),
-  dataDir: join(root, 'data'),
-});
-await app.store.project({ cwd });
-await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-const fixture = {
-  cwd,
-  url: `http://127.0.0.1:${app.server.address().port}`,
-  async close() {
-    await app.close();
-    await rm(root, { recursive: true, force: true, maxRetries: 5 });
-  },
-};
+const { fixture, stream } = await createScrollStudio('studio-scroll-');
 const browser = await launchStudioBrowser({ channel: 'chrome', headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
@@ -69,7 +27,7 @@ try {
   await page.mouse.wheel(0, -60);
   await expect.poll(gap).toBeGreaterThan(30);
   const position = await scroll.evaluate((s) => s.scrollTop);
-  emit('Ajout pendant la lecture.\n\n'.repeat(20));
+  stream.emit('Ajout pendant la lecture.\n\n'.repeat(20));
   await expect(page.locator('#messages')).toContainText('Ajout pendant la lecture.');
   await expect(bottom).toBeVisible();
   await expect.poll(() => scroll.evaluate((s) => s.scrollTop)).toBe(position);
@@ -78,7 +36,7 @@ try {
     s.scrollTop = s.scrollHeight;
   });
   await expect(bottom).toBeHidden();
-  emit('Suivi repris manuellement.\n\n'.repeat(15));
+  stream.emit('Suivi repris manuellement.\n\n'.repeat(15));
   await expect(page.locator('#messages')).toContainText('Suivi repris manuellement.');
   await expect.poll(gap).toBeLessThan(3);
   await scroll.hover();
@@ -86,20 +44,20 @@ try {
   await expect(bottom).toBeVisible();
   await bottom.click();
   await expect.poll(gap).toBeLessThan(3);
-  emit('Suivi repris via bouton.\n\n'.repeat(15));
+  stream.emit('Suivi repris via bouton.\n\n'.repeat(15));
   await expect(page.locator('#messages')).toContainText('Suivi repris via bouton.');
   await expect.poll(gap).toBeLessThan(3);
   await scroll.hover();
   await page.mouse.wheel(0, -400);
   await expect(bottom).toBeVisible();
   const finalPosition = await scroll.evaluate((s) => s.scrollTop);
-  finish();
+  stream.finish();
   await expect(page.locator('#stop-button')).toBeHidden({ timeout: 30000 });
   await expect.poll(() => scroll.evaluate((s) => s.scrollTop)).toBe(finalPosition);
   expect(errors).toEqual([]);
   console.log('Streaming scroll PASS: detach, preserve reading, manual/button resume, completion');
 } finally {
-  finish();
+  stream.finish();
   await browser.close();
   await fixture.close();
 }

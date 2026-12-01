@@ -1,4 +1,5 @@
 import { t as tr, bindText, bindAttribute, translateKnown, getLanguage, onLanguageChange } from './i18n.js';
+import { quotaBar } from './providers.js';
 import { filePresentation, defaultFileView, parentFolder } from './file-presentation.js';
 import { getAllowOutsidePreview } from './file-preview-settings.js';
 import {
@@ -927,30 +928,6 @@ export function createInspector({
     if (tokens === null || percent === null) return undefined;
     return { tokens, contextWindow: Math.round(contextWindow), percent };
   }
-  function quotaBar(label, usedPercent) {
-    const row = document.createElement('div');
-    row.className = 'session-quota-row';
-    const head = document.createElement('div');
-    head.className = 'session-quota-head';
-    const name = document.createElement('span');
-    bindText(name, label);
-    const value = document.createElement('span');
-    bindText(value, () => `${usedPercent}%`);
-    head.append(name, value);
-    const track = document.createElement('div');
-    track.className = 'quota-bar';
-    track.setAttribute('role', 'progressbar');
-    track.setAttribute('aria-valuemin', '0');
-    track.setAttribute('aria-valuemax', '100');
-    track.setAttribute('aria-valuenow', String(usedPercent));
-    bindAttribute(track, 'aria-label', label);
-    const fill = document.createElement('div');
-    fill.className = 'quota-bar-fill';
-    fill.style.width = `${Math.min(100, Math.max(0, usedPercent))}%`;
-    track.append(fill);
-    row.append(head, track);
-    return row;
-  }
   function renderQuotaBars(container, result) {
     container.replaceChildren();
     if (!validQuotaResult(result)) return;
@@ -960,7 +937,7 @@ export function createInspector({
     ]) {
       if (!validQuotaWindow(window)) continue;
       const used = Math.min(100, Math.max(0, Math.round(window.usedPercent * 10) / 10));
-      container.append(quotaBar(label, used));
+      container.append(quotaBar(label, used, 'session-quota-row', 'session-quota-head'));
     }
   }
   function formatQuotaText(result) {
@@ -1565,9 +1542,6 @@ export function createInspector({
     syncGitBar();
     syncCommitBox();
     void loadFiles(true);
-  }
-  function changeFiles(mode) {
-    setFilesView(mode === 'all' ? 'browse' : 'changes');
   }
   // Files workspace sub-tabs: Modifications / Historique / Worktrees /
   // Parcourir. History and worktrees are lazy: they fetch on first show.
@@ -3038,14 +3012,6 @@ export function createInspector({
       } else empty(body, () => data.message || tr('ui.fichier_vide'));
     } catch (error) {
       if (error.name !== 'AbortError' && token === viewVersion) empty(body, translateKnown(error.message));
-    }
-  }
-  function allowsOutsidePreview() {
-    try {
-      if (current.readOnly) return false;
-      return getAllowOutsidePreview() === true;
-    } catch {
-      return false;
     }
   }
   function renderOutsideBadge(absolutePath) {

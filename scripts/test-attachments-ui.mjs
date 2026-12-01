@@ -1,5 +1,5 @@
 // Isolated HTTP + browser attachment workflow. No user sessions or provider calls.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, appendFile, readFile, rm } from 'node:fs/promises';

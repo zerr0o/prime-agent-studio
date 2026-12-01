@@ -1,22 +1,16 @@
 // Focused UI regression for Mark as unread: short active conversation,
 // background conversation, persistence across reload, sidebar + wheel.
 // Isolated fixture only. No real Prime Agent is started.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
+import { mkdir, writeFile, appendFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { createDefaultLayout } from '../public/docking-layout.js';
 
-const root = await mkdtemp(join(tmpdir(), 'prime-studio-unread-ui-'));
-const cwd = join(root, 'Atelier');
-const sessionDir = join(root, 'sessions');
-const agentHome = join(root, 'agent');
-await Promise.all([cwd, sessionDir, agentHome].map((p) => mkdir(p, { recursive: true })));
 const entries = new Map();
 let serial = 0;
-async function message(id, role, text) {
+async function message(sessionDir, id, role, text) {
   const entry = {
     type: 'message',
     id: `m-${++serial}`,
@@ -31,31 +25,34 @@ async function message(id, role, text) {
   entries.set(id, entry.id);
   await appendFile(join(sessionDir, id + '.jsonl'), JSON.stringify(entry) + '\n');
 }
-async function session(id, title, answer) {
+async function seedSession(sessionDir, cwd, id, title, answer) {
   await writeFile(
     join(sessionDir, id + '.jsonl'),
     JSON.stringify({ type: 'session', id, cwd, timestamp: new Date().toISOString() }) + '\n',
   );
-  await message(id, 'user', title);
-  await message(id, 'assistant', answer);
+  await message(sessionDir, id, 'user', title);
+  await message(sessionDir, id, 'assistant', answer);
 }
-await session('active-short', 'Courte active', 'Reponse courte.');
-await session('background', 'Arriere plan', 'Autre reponse courte.');
 
-const runtime = {
-  getStatus: async () => ({ available: true, version: 'fixture' }),
-  getModels: async () => ({
-    models: [{ id: 'fixture/luna', name: 'Luna', provider: 'fixture' }],
-    default: { model: 'fixture/luna' },
-  }),
-  async start() {
-    throw new Error('no runs in unread fixture');
+const fixture = await createIsolatedApp({
+  prefix: 'prime-studio-unread-ui-',
+  runtime: {
+    getStatus: async () => ({ available: true, version: 'fixture' }),
+    getModels: async () => ({
+      models: [{ id: 'fixture/luna', name: 'Luna', provider: 'fixture' }],
+      default: { model: 'fixture/luna' },
+    }),
+    async start() {
+      throw new Error('no runs in unread fixture');
+    },
+    async close() {},
   },
-  async close() {},
-};
-const app = createApp({ runtime, sessionDir, agentHome, dataDir: join(root, 'data'), initialCwd: cwd });
-await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-const url = `http://127.0.0.1:${app.server.address().port}`;
+  seed: async ({ cwd, sessionDir }) => {
+    await seedSession(sessionDir, cwd, 'active-short', 'Courte active', 'Reponse courte.');
+    await seedSession(sessionDir, cwd, 'background', 'Arriere plan', 'Autre reponse courte.');
+  },
+});
+const { url, cwd } = fixture;
 const errors = [];
 const checks = [];
 let browser;
@@ -158,8 +155,5 @@ try {
   process.exitCode = 1;
 } finally {
   await browser?.close();
-  await app.close();
-  if (dirname(resolve(root)) !== resolve(tmpdir()) || !root.includes('prime-studio-unread-ui-'))
-    throw new Error('Unexpected cleanup dir.');
-  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

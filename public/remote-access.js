@@ -1,4 +1,5 @@
 import { t as tr, bindText, translateKnown } from './i18n.js';
+import { normalizeOpener } from './dialog-opener.js';
 export function createRemoteAccessSettings({ api, isRemote, toast }) {
   // Singleton global manager: one live dialog, no per-clone copy. open(opener?)
   // takes the actual launching button/element (or an Event, normalized here).
@@ -7,12 +8,6 @@ export function createRemoteAccessSettings({ api, isRemote, toast }) {
   // stays with the launching instance via its settings.js manager-close
   // capture. The global read-only gate is unchanged.
   let lastOpener = null;
-  const normalizeOpener = (opener) => {
-    if (!opener) return null;
-    if (typeof opener.preventDefault === 'function' && 'target' in opener)
-      return opener.currentTarget || opener.target?.closest?.('button') || opener.target || null;
-    return opener;
-  };
   const $ = (id) => document.getElementById(id);
   const dialog = $('remote-access-dialog'),
     form = $('remote-code-form');

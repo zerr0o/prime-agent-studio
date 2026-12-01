@@ -5,30 +5,14 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createApp } from '../server.mjs';
+import { createFakeChild, deferredGate, fakeRuntime, gateMethod } from './helpers.mjs';
 
 const IMAGE = Buffer.from('route-screenshot').toString('base64');
 const CONFIGURED_MODEL = 'openai/gpt-5.6-luna';
 
 // Fake verified native child for explicit holder acquisition. Grants record
 // permission only; only acquire() creates the holder.
-function fakeChild({
-  sessionId = 'native-session',
-  runId,
-  agentId = 'agent-child-1',
-  childSession = 'child-1',
-} = {}) {
-  return {
-    ownerId: runId,
-    rootSessionId: sessionId,
-    sessionId: childSession,
-    agentSessionId: childSession,
-    agentId,
-    cwd: '/tmp/p',
-    name: 'CU helper',
-    model: CONFIGURED_MODEL,
-    imageCapable: true,
-  };
-}
+const fakeChild = createFakeChild({ sessionId: 'native-session', model: CONFIGURED_MODEL });
 
 function fakeComputerDriver() {
   const calls = [];
@@ -58,47 +42,6 @@ function fakeComputerDriver() {
     async close() {},
   };
   return driver;
-}
-
-function fakeRuntime() {
-  const controls = [];
-  return {
-    controls,
-    async getStatus() {
-      return { available: true, version: 'fixture', nodeVersion: process.versions.node };
-    },
-    async getModels() {
-      return {
-        models: [{ id: 'openai/gpt-5.6-luna', name: 'Luna', provider: 'openai' }],
-        default: { model: 'openai/gpt-5.6-luna', thinking: 'medium' },
-      };
-    },
-    async start(input) {
-      let finishDone;
-      const done = new Promise((resolveDone) => {
-        finishDone = resolveDone;
-      });
-      const control = {
-        input,
-        cancelCalls: 0,
-        done,
-        finish(result = { status: 'completed', code: 0 }) {
-          input.onEvent({ kind: 'done', ...result });
-          finishDone(result);
-        },
-        async cancel() {
-          control.cancelCalls++;
-          control.finish({ status: 'stopped', code: 130 });
-          return done;
-        },
-      };
-      controls.push(control);
-      return control;
-    },
-    async close() {
-      await Promise.all(controls.map((control) => control.cancel()));
-    },
-  };
 }
 
 async function fixture(t, extraOptions = {}) {
@@ -325,53 +268,6 @@ test('enabling by run id refuses models without image support', async (t) => {
   assert.equal((await api(`/api/computer-use?runId=${started.json.id}`)).json.enabled, true);
   textRuntime.controls[0].finish();
 });
-
-function deferredGate() {
-  let markEntered;
-  let release;
-  const entered = new Promise((resolve) => {
-    markEntered = resolve;
-  });
-  const paused = new Promise((resolve) => {
-    release = resolve;
-  });
-  return {
-    pause() {
-      markEntered();
-      return paused;
-    },
-    async wait() {
-      let timer;
-      try {
-        await Promise.race([
-          entered,
-          new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error('Preflight did not reach the gate.')), 3000);
-          }),
-        ]);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-    release,
-  };
-}
-
-function gateMethod(target, method) {
-  const original = target[method];
-  const gate = deferredGate();
-  target[method] = async (...args) => {
-    await gate.pause();
-    return original.apply(target, args);
-  };
-  return {
-    wait: gate.wait,
-    release() {
-      target[method] = original;
-      gate.release();
-    },
-  };
-}
 
 test(
   'a stop racing session-history enable preflight keeps the desktop off',

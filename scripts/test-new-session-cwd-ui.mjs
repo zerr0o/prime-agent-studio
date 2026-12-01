@@ -5,7 +5,7 @@
 // execCwd, so the POST body carried cwd={"isTrusted":true} and the server
 // answered 400 "Indiquez le chemin absolu d'un dossier existant."
 // Run with: PRIME_STUDIO_TEST_BROWSER=chromium node scripts/test-new-session-cwd-ui.mjs
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

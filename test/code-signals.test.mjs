@@ -5,12 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import studioMetrics from '../runtime/studio-metrics-extension.mjs';
 import { createMetrics } from '../lib/metrics.mjs';
+import { createTemporary } from './helpers.mjs';
 
-async function temporary(t) {
-  const root = await mkdtemp(join(tmpdir(), 'studio-code-signals-'));
-  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
-  return root;
-}
+const temporary = createTemporary('studio-code-signals-');
 function harness(t, directory) {
   const old = process.env.PRIME_STUDIO_METRICS_DIR;
   process.env.PRIME_STUDIO_METRICS_DIR = directory;

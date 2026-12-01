@@ -328,3 +328,22 @@ fn persisted_nonterminal_getter_normalizes_to_interrupted_with_desktop() {
     let _ = track_operation_finish(&handle, &id, "done", None);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn iso8601_reader_keeps_to_iso_string_and_numeric_offsets() {
+    let base = parse_iso8601("2026-11-30T10:00:00Z").expect("utc");
+    // Node `Date.toISOString()` carries millis; the old reader dropped them.
+    assert_eq!(parse_iso8601("2026-11-30T10:00:00.123Z"), Some(base));
+    assert_eq!(parse_iso8601("2026-11-30T10:00:00.123z"), Some(base));
+    // Numeric offsets, colon and basic shapes, shift the same instant.
+    assert_eq!(parse_iso8601("2026-11-30T12:00:00+02:00"), Some(base));
+    assert_eq!(parse_iso8601("2026-11-30T12:00:00+0200"), Some(base));
+    // A missing zone meant UTC.
+    assert_eq!(parse_iso8601("2026-11-30T10:00:00"), Some(base));
+    // Writer keeps the `YYYY-MM-DDTHH:MM:SSZ` wire shape and round-trips.
+    let stamp = now_iso();
+    assert_eq!(stamp.len(), 20);
+    assert!(stamp.ends_with('Z'));
+    let back = parse_iso8601(&stamp).expect("now_iso roundtrip");
+    assert!(SystemTime::now().duration_since(back).unwrap_or_default() < Duration::from_secs(10));
+}

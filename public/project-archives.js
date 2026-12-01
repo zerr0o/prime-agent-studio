@@ -50,8 +50,6 @@ export function isImportedBadgeVisible(summary, nowMs = Date.now()) {
   if (!Number.isSafeInteger(at)) return true;
   return Number(nowMs) - at < ARCHIVE_BADGE_TTL_MS;
 }
-// Legacy helper kept for truth-table tests: old mandatory gate flag.
-const isFlagged = (summary) => isImportedBadgeVisible(summary);
 
 async function readBodyJson(response) {
   try {

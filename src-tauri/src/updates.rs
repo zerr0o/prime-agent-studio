@@ -10,6 +10,7 @@ use std::{
 };
 use tauri::{ipc::Channel, AppHandle, Manager, WebviewWindow};
 use tauri_plugin_updater::{Update, UpdaterExt};
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use tokio::sync::Notify;
 
 #[path = "update_operation.rs"]
@@ -1146,105 +1147,55 @@ fn valid_intent_version(version: &str) -> bool {
     parts.next().is_none()
 }
 
-fn days_from_civil(year: i64, month: i64, day: i64) -> Option<i64> {
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = if year >= 0 { year } else { year - 399 } / 400;
-    let yoe = year - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    Some(era * 146097 + doe - 719468)
-}
-
-fn civil_from_days(z: i64) -> (i64, i64, i64) {
-    let z = z + 719468;
-    let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    let year = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    (if month <= 2 { year + 1 } else { year }, month, day)
-}
-
-/// Minimal RFC 3339 reader for timestamps written as `Date.toISOString()`.
-fn parse_iso8601(raw: &str) -> Option<SystemTime> {
-    let text = raw.trim();
-    let is_utc = text.ends_with('Z') || text.ends_with('z');
-    let (naive, offset_secs): (&str, i64) = if is_utc {
-        (&text[..text.len() - 1], 0)
-    } else if let Some(tpos) = text.find(|c| c == 'T' || c == 't' || c == ' ') {
-        let after = &text[tpos + 1..];
-        let mut split = None;
-        for (index, ch) in after.char_indices() {
-            if ch == '+' || ch == '-' {
-                split = Some(tpos + 1 + index);
-            }
-        }
-        match split {
-            Some(at) => {
-                let zone = &text[at..];
-                let sign = if zone.starts_with('-') { -1 } else { 1 };
-                let digits: String = zone[1..].chars().filter(|ch| *ch != ':').collect();
-                if digits.len() < 4 {
-                    return None;
-                }
-                let hours: i64 = digits[..2].parse().ok()?;
-                let minutes: i64 = digits[2..4].parse().ok()?;
-                (&text[..at], sign * (hours * 3600 + minutes * 60))
-            }
-            None => (text, 0),
-        }
-    } else {
-        return None;
-    };
-    let tpos = naive.find(|c| c == 'T' || c == 't' || c == ' ')?;
-    let (date, time) = (&naive[..tpos], &naive[tpos + 1..]);
-    let mut date = date.split('-');
-    let year = date.next()?.parse::<i64>().ok()?;
-    let month = date.next()?.parse::<i64>().ok()?;
-    let day = date.next()?.parse::<i64>().ok()?;
-    if date.next().is_some() {
-        return None;
-    }
-    let clock = time.split('.').next().unwrap_or("");
-    let mut clock = clock.split(':');
-    let hour = clock.next()?.parse::<i64>().ok()?;
-    let minute = clock.next()?.parse::<i64>().ok()?;
-    let second = clock.next()?.parse::<i64>().ok()?;
-    if clock.next().is_some() {
-        return None;
-    }
-    if !(0..24).contains(&hour) || !(0..60).contains(&minute) || !(0..61).contains(&second) {
-        return None;
-    }
-    let days = days_from_civil(year, month, day)?;
-    let stamp = days * 86_400 + hour * 3600 + minute * 60 + second - offset_secs;
+fn unix_to_system(stamp: i64) -> Option<SystemTime> {
     if stamp < 0 {
         return None;
     }
     Some(UNIX_EPOCH + Duration::from_secs(stamp as u64))
 }
 
+/// Minimal RFC 3339 reader for timestamps written as `Date.toISOString()`.
+fn parse_iso8601(raw: &str) -> Option<SystemTime> {
+    let text = raw.trim();
+    if let Ok(parsed) = OffsetDateTime::parse(text, &Rfc3339) {
+        return unix_to_system(parsed.unix_timestamp());
+    }
+    let tpos = text.find(|c| c == 'T' || c == 't' || c == ' ')?;
+    if text.ends_with('Z') || text.ends_with('z') {
+        return None;
+    }
+    let after = &text[tpos + 1..];
+    let mut split = None;
+    for (index, ch) in after.char_indices() {
+        if ch == '+' || ch == '-' {
+            split = Some(tpos + 1 + index);
+        }
+    }
+    match split {
+        Some(at) => {
+            let zone = &text[at..];
+            let digits: String = zone[1..].chars().filter(|ch| *ch != ':').collect();
+            if digits.len() < 4 || !digits[..4].bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let candidate =
+                format!("{}{}{}:{}", &text[..at], &zone[..1], &digits[..2], &digits[2..4]);
+            OffsetDateTime::parse(&candidate, &Rfc3339)
+                .ok()
+                .and_then(|parsed| unix_to_system(parsed.unix_timestamp()))
+        }
+        None => OffsetDateTime::parse(&format!("{text}Z"), &Rfc3339)
+            .ok()
+            .and_then(|parsed| unix_to_system(parsed.unix_timestamp())),
+    }
+}
+
 fn now_iso() -> String {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs() as i64)
-        .unwrap_or(0);
-    let days = stamp.div_euclid(86_400);
-    let rest = stamp.rem_euclid(86_400);
-    let (year, month, day) = civil_from_days(days);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3600,
-        (rest % 3600) / 60,
-        rest % 60
-    )
+    let stamp = OffsetDateTime::now_utc().unix_timestamp().max(0);
+    OffsetDateTime::from_unix_timestamp(stamp)
+        .ok()
+        .and_then(|moment| moment.format(&Rfc3339).ok())
+        .unwrap_or_else(|| "1970-01-01T00:00:00Z".to_string())
 }
 
 fn intent_path(root: &Path) -> PathBuf {

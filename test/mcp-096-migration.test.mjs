@@ -7,6 +7,7 @@ import { join, resolve, dirname } from 'node:path';
 import { createServer } from 'node:https';
 import { createMcpConfigStore, builtinCatalog, mcpOAuthIdentity, mcpRevision } from '../lib/mcp-config.mjs';
 import { discoverCli } from '../lib/agent.mjs';
+import { stubNative, wait } from './helpers.mjs';
 import { localKernelPython } from '../lib/kernel.mjs';
 
 // Configured target engine with the 0.9.6 MCP surface (service catalog +
@@ -23,29 +24,6 @@ function targetEngine096() {
 }
 const python =
   process.env.PRIME_AGENT_KERNEL_PYTHON || localKernelPython(process.env.PRIME_AGENT_GUI_KERNEL_ROOT);
-
-function stubNative(authData = new Map(), catalog = []) {
-  return async () => ({
-    BUILTIN_MCP_CATALOG: catalog,
-    FileSettingsStorage: class {
-      constructor(first, second) {
-        this.file = join(second || first, 'settings.json');
-      }
-      withLock(scope, fn) {
-        const current = existsSync(this.file) ? readFileSync(this.file, 'utf8') : undefined;
-        const next = fn(current);
-        if (next !== undefined) writeFileSync(this.file, next, { mode: 0o600 });
-      }
-    },
-    AuthStorage: {
-      create: () => ({
-        get: (key) => authData.get(key),
-        set: (key, value) => authData.set(key, value),
-        removeVerified: (key) => authData.delete(key),
-      }),
-    },
-  });
-}
 
 async function fixture(t, settings = {}, env = {}, catalog = []) {
   const root = await mkdtemp(join(tmpdir(), 'prime-studio-mcp096-'));
@@ -248,7 +226,6 @@ test('actual 0.9.6 preserves the native Linear/Notion catalog export', { skip: !
   assert.equal(catalog, native.BUILTIN_MCP_CATALOG);
   assert.deepEqual(catalog.map(({ server }) => server).sort(), ['linear', 'notion']);
 });
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function until(fn, { tries = 200, interval = 100, label = 'condition' } = {}) {
   for (let i = 0; i < tries; i++) {
     const value = await fn();

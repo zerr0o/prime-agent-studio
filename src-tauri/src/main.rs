@@ -1025,7 +1025,6 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_notification::init())
         .manage(directory_picker::DirectoryPicker::default())
         .manage(components::Components::default())
         .manage(updates::Updates::default())

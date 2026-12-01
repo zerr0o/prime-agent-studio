@@ -1612,10 +1612,6 @@ a.sidebar-settings {
   align-items: center;
   gap: 5px;
 }
-.tiny-shield svg {
-  width: 11px;
-  height: 11px;
-}
 .details-panel {
   width: var(--detail-width);
   flex-shrink: 0;
@@ -1625,20 +1621,6 @@ a.sidebar-settings {
   flex-direction: column;
   overflow: auto;
   background: var(--bg);
-}
-.details-heading {
-  font-size: 11px;
-  font-weight: 550;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding-bottom: 30px;
-}
-.context-dot {
-  width: 4px;
-  height: 4px;
-  background: var(--faint);
-  border-radius: 50%;
 }
 .context-section {
   padding-bottom: 25px;
@@ -1727,37 +1709,6 @@ a.sidebar-settings {
   text-overflow: ellipsis;
   white-space: nowrap;
   margin: 15px 0 11px;
-}
-.context-bottom {
-  margin-top: auto;
-  padding-top: 36px;
-}
-.context-note-icon {
-  color: var(--faint);
-  margin-bottom: 12px;
-}
-.context-note-icon svg {
-  width: 18px;
-  height: 18px;
-}
-.context-bottom strong {
-  font-size: 10px;
-  font-weight: 500;
-}
-.context-bottom p {
-  font-size: 10px;
-  line-height: 1.8;
-  color: var(--faint);
-  margin: 8px 0 31px;
-}
-.context-footer {
-  border-top: 1px solid var(--line-soft);
-  padding: 20px 0;
-  display: flex;
-  justify-content: space-between;
-  color: var(--faint);
-  font-size: 7px;
-  letter-spacing: 1px;
 }
 .global-banner {
   display: flex;
@@ -2756,27 +2707,6 @@ a.sidebar-settings {
 .skeleton.short {
   width: 65%;
 }
-.empty-search {
-  color: var(--faint);
-  font-size: 11px;
-  line-height: 1.8;
-  padding: 16px 10px;
-}
-.day-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--faint);
-  font-size: 9px;
-  margin: 0 0 30px;
-}
-.day-divider:before,
-.day-divider:after {
-  content: '';
-  height: 1px;
-  background: var(--line-soft);
-  flex: 1;
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -3256,18 +3186,9 @@ a.sidebar-settings {
     padding-top: 14px;
     padding-bottom: 14px;
   }
-  .context-bottom {
-    padding-top: 12px;
-  }
-  .context-bottom p {
-    margin-bottom: 20px;
-  }
   .context-section {
     padding-bottom: 20px;
     margin-bottom: 20px;
-  }
-  .details-heading {
-    padding-bottom: 23px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -3318,8 +3239,7 @@ a.sidebar-settings {
 .session-select {
   font-size: 12px;
 }
-.sidebar-section-heading,
-.session-group-label {
+.sidebar-section-heading {
   font-size: 10px;
 }
 .breadcrumb {
@@ -3363,9 +3283,6 @@ a.sidebar-settings {
 .composer-footnote #send-hint {
   font-size: 9px;
 }
-.details-heading {
-  font-size: 13px;
-}
 .context-label {
   font-size: 10px;
 }
@@ -3387,16 +3304,6 @@ a.sidebar-settings {
 .session-id {
   font-size: 10px;
 }
-.context-bottom strong {
-  font-size: 12px;
-}
-.context-bottom p {
-  font-size: 11px;
-}
-.context-footer {
-  font-size: 9px;
-  letter-spacing: 0.7px;
-}
 .sidebar-settings {
   font-size: 12px;
 }
@@ -3408,9 +3315,6 @@ a.sidebar-settings {
 .context-section {
   margin-bottom: 20px;
   padding-bottom: 20px;
-}
-.context-bottom {
-  padding-top: 18px;
 }
 .message-body {
   font-size: 14px;
@@ -4703,40 +4607,6 @@ a.sidebar-settings {
   font-weight: 550;
   margin: 0 0 8px;
 }
-.update-components .components-subtitle {
-  font-size: 12px;
-  font-weight: 600;
-  margin: 18px 0 8px;
-}
-.component-chips {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 12px 0 0;
-  padding: 0;
-}
-.component-chip {
-  font-size: 11px;
-  line-height: 1.5;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text);
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-.component-chip[data-state='ready'] {
-  border-color: var(--green);
-}
-.component-chip[data-state='error'] {
-  border-color: var(--red);
-}
-.component-chip[data-state='missing'],
-.component-chip[data-state='pending'] {
-  border-style: dashed;
-}
 .component-details {
   list-style: none;
   margin: 12px 0 0;
@@ -4760,20 +4630,6 @@ a.sidebar-settings {
   font-size: 10px;
   margin-top: 4px;
   overflow-wrap: anywhere;
-}
-.component-details .component-detail-error {
-  color: var(--red);
-  font-family: inherit;
-  font-size: 11px;
-}
-#studio-update-components-progress {
-  width: 100%;
-  height: 5px;
-  accent-color: var(--accent);
-  margin-top: 10px;
-}
-#studio-update-components-details {
-  margin-top: 12px;
 }
 .update-components .update-actions {
   margin-top: 14px;

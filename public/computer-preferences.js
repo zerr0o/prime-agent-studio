@@ -1,12 +1,6 @@
 import { t as tr, bindText, bindAttribute, translateKnown, onLanguageChange } from './i18n.js';
 
-// Single desktop engine: the custom native integration only. Any stored
-// legacy 'cua' value is sanitized to 'native' and never sent back.
-export const COMPUTER_BACKEND_NATIVE = 'native';
-
-export function normalizeComputerBackend(value) {
-  return COMPUTER_BACKEND_NATIVE;
-}
+// Single desktop engine: the custom native integration only.
 
 // Module-shared confirmed snapshot (global PC setting, not per-root view
 // state): whichever instance confirms a save or completes a refresh publishes
@@ -37,9 +31,6 @@ function publishComputer(next, revision) {
   }
   return true;
 }
-export function getSharedComputerPreferences() {
-  return sharedComputer ? { ...sharedComputer } : null;
-}
 export function __resetSharedComputerForTests() {
   sharedComputer = null;
   sharedComputerRevision = -1;
@@ -67,7 +58,7 @@ export function createComputerPreferences({
   void instanceId;
   void isPrimary;
   const $ = (id) => (typeof getElement === 'function' ? getElement(id) : document.getElementById(id));
-  let backend = COMPUTER_BACKEND_NATIVE;
+  let backend = 'native';
   let model = '';
   let thinking = '';
   let known = false;
@@ -174,15 +165,14 @@ export function createComputerPreferences({
       // Late GET safety: a stale read (older revision than the shared
       // confirmed snapshot) adopts the shared values instead of rolling back
       // this form and the global snapshot. Never invents server writes.
-      // Stored legacy 'cua' values sanitize to 'native' via normalize.
       if (incomingRev !== undefined && incomingRev < sharedComputerRevision && sharedComputer) {
         if (typeof sharedComputer.model === 'string') model = sharedComputer.model;
         if (typeof sharedComputer.thinking === 'string') thinking = sharedComputer.thinking;
-        backend = COMPUTER_BACKEND_NATIVE;
+        backend = 'native';
         known = true;
         showError(false);
       } else {
-        backend = normalizeComputerBackend(prefs?.computerBackend);
+        backend = 'native';
         model = typeof prefs?.computerModel === 'string' ? prefs.computerModel : '';
         thinking = typeof prefs?.computerThinking === 'string' ? prefs.computerThinking : '';
         known = true;
@@ -261,8 +251,8 @@ export function createComputerPreferences({
   function onShared(next) {
     if (!next || busy) return;
     let changed = false;
-    if (backend !== COMPUTER_BACKEND_NATIVE) {
-      backend = COMPUTER_BACKEND_NATIVE;
+    if (backend !== 'native') {
+      backend = 'native';
       changed = true;
     }
     if (typeof next.model === 'string' && next.model !== model) {
@@ -358,7 +348,7 @@ export function createComputerPreferences({
     // Getters prefer the module-shared confirmed snapshot so the primary
     // (used by sendMessage) never sends a stale global after a clone update.
     // The engine is native-only: always 'native', never restored from storage.
-    getBackend: () => COMPUTER_BACKEND_NATIVE,
+    getBackend: () => 'native',
     getModel: () => (typeof sharedComputer?.model === 'string' ? sharedComputer.model : model),
     getThinking: () => (typeof sharedComputer?.thinking === 'string' ? sharedComputer.thinking : thinking),
     get backend() {

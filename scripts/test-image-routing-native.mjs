@@ -3,102 +3,33 @@
 import assert from 'node:assert/strict';
 import { PNG_BASE64 } from './fixtures/pixel.mjs';
 import { bounded } from './fixtures/timeout.mjs';
-import { createServer } from 'node:http';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { createNativeProviderFixture } from './fixtures/native-provider.mjs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createAgentRuntime, discoverCli } from '../lib/agent.mjs';
+import { discoverCli } from '../lib/agent.mjs';
 import { createLiveSessionClient } from '../lib/live-session-client.mjs';
-import { createStore } from '../lib/store.mjs';
 
 const cli = discoverCli();
 assert.equal(JSON.parse(await readFile(join(cli.packageDir, 'package.json'), 'utf8')).version, '0.9.8');
 const { buildSessionContext } = await import(
   pathToFileURL(join(cli.packageDir, 'dist/core/session-manager.js'))
 );
-const root = await mkdtemp(join(tmpdir(), 'prime-image-routing-native-'));
-const cwd = join(root, 'project'),
-  agentHome = join(root, 'agent'),
-  sessionDir = join(root, 'sessions');
-await Promise.all([cwd, agentHome, sessionDir].map((path) => mkdir(path, { recursive: true })));
 const png = PNG_BASE64;
-const requests = [],
-  events = [],
-  report = { root, engine: cli.packageDir };
 const requestSeen = Promise.withResolvers(),
   replyGate = Promise.withResolvers();
-const provider = createServer(async (req, res) => {
-  try {
-    let raw = '';
-    for await (const part of req) raw += part;
-    const body = JSON.parse(raw);
-    requests.push(body);
-    if (requests.length === 1) {
-      requestSeen.resolve(body);
-      await replyGate.promise;
-    }
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    const frame = (delta, finish_reason = null) =>
-      res.write(
-        `data: ${JSON.stringify({
-          id: 'chatcmpl-image-fixture',
-          object: 'chat.completion.chunk',
-          created: 1,
-          model: body.model,
-          choices: [{ index: 0, delta, finish_reason }],
-        })}\n\n`,
-      );
-    frame({ role: 'assistant', content: 'Fixture answer.' });
-    frame({}, 'stop');
-    res.end('data: [DONE]\n\n');
-  } catch (error) {
-    requestSeen.reject(error);
-    res.destroy(error);
-  }
-});
-await new Promise((done) => provider.listen(0, '127.0.0.1', done));
-await writeFile(
-  join(agentHome, 'models.json'),
-  JSON.stringify({
-    providers: {
-      fixture: {
-        api: 'openai-completions',
-        baseUrl: `http://127.0.0.1:${provider.address().port}/v1`,
-        apiKey: 'fixture-only',
-        models: ['plain', 'vision'].map((id) => ({
-          id,
-          name: id,
-          reasoning: false,
-          input: id === 'vision' ? ['text', 'image'] : ['text'],
-          contextWindow: 131072,
-          maxTokens: 4096,
-        })),
-      },
+const { root, cwd, agentHome, requests, provider, runtime, store } =
+  await createNativeProviderFixture({
+    onRequest: async ({ body, requests: seen }) => {
+      if (seen.length === 1) {
+        requestSeen.resolve(body);
+        await replyGate.promise;
+      }
     },
-  }),
-);
-await writeFile(join(agentHome, 'auth.json'), '{}');
-await writeFile(
-  join(agentHome, 'settings.json'),
-  JSON.stringify({
-    defaultProvider: 'fixture',
-    defaultModel: 'plain',
-    imageModel: 'fixture/vision',
-    defaultThinkingLevel: 'off',
-    autoRefine: { enabled: false },
-    compaction: { enabled: false },
-    retry: { enabled: false },
-    telemetry: { enabled: false, noticeShown: true },
-  }),
-);
-const runtime = createAgentRuntime({
-  agentHome,
-  sessionDir,
-  kernelRoot: root,
-  env: { ...process.env, PRIME_AGENT_TELEMETRY: '0' },
-});
-const store = createStore({ sessionDir, dataDir: join(root, 'data') });
+    onError: (error) => requestSeen.reject(error),
+  });
+const events = [],
+  report = { root, engine: cli.packageDir };
 let client, failure;
 try {
   const handle = await bounded(

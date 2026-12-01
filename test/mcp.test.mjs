@@ -14,13 +14,13 @@ import { createMcpService } from '../lib/mcp-service.mjs';
 import { createModelDefaultsStore } from '../lib/model-defaults.mjs';
 import { discoverCli } from '../lib/agent.mjs';
 import { localKernelPython } from '../lib/kernel.mjs';
+import { wait } from './helpers.mjs';
 
 const python =
   process.env.PRIME_AGENT_KERNEL_PYTHON || localKernelPython(process.env.PRIME_AGENT_GUI_KERNEL_ROOT);
 const installed = !!discoverCli()?.packageDir;
 const nativeOnly = { skip: !installed && 'Prime Agent natif non installé' };
 const kernelOnly = { skip: (!installed || !existsSync(python)) && 'Moteur Prime Agent absent' };
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function until(fn) {
   for (let i = 0; i < 160; i++) {
     const value = await fn();

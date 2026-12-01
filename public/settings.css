@@ -44,19 +44,6 @@
   font-weight: 550;
   margin: 0 0 9px;
 }
-.update-server {
-  border-top: 1px solid var(--line);
-  margin-top: 28px;
-  padding-top: 22px;
-}
-.update-server h4 {
-  font-size: 13px;
-  font-weight: 550;
-  margin: 0 0 9px;
-}
-.update-server button {
-  margin-top: 12px;
-}
 .update-notes {
   margin-top: 16px;
   font-size: 12px;

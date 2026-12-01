@@ -2,77 +2,71 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createApp } from '../server.mjs';
-const temp = await mkdtemp(join(tmpdir(), 'prime-slash-'));
-const cwd = join(temp, 'Atelier'),
-  sessionDir = join(temp, 'sessions'),
-  agentHome = join(temp, 'agent');
-await Promise.all([cwd, sessionDir, agentHome].map((p) => mkdir(p, { recursive: true })));
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 const commands = [];
-for (const name of ['alpha', 'beta']) {
-  const path = join(cwd, '.prime', 'agent', 'skills', name, 'SKILL.md');
-  await mkdir(join(path, '..'), { recursive: true });
-  await writeFile(path, `---\nname: ${name}\ndescription: ${name}\n---\nInstructions ${name}.`);
-  commands.push({
-    name: `skill:${name}`,
-    source: 'skill',
-    supported: true,
-    description: `Méthode ${name}`,
-    sourceInfo: { path },
-  });
-  await writeFile(
-    join(sessionDir, `${name}.jsonl`),
-    [
-      { type: 'session', id: `slash-${name}`, cwd, timestamp: new Date().toISOString() },
-      {
-        type: 'message',
-        id: `u-${name}`,
-        parentId: null,
-        message: { role: 'user', content: `Projet ${name}` },
-      },
-      {
-        type: 'message',
-        id: `a-${name}`,
-        parentId: `u-${name}`,
-        message: { role: 'assistant', content: 'Prêt pour la suite.' },
-      },
-    ]
-      .map(JSON.stringify)
-      .join('\n') + '\n',
-  );
-}
-const starts = [],
-  errors = [],
+const starts = [];
+const fixture = await createIsolatedApp({
+  prefix: 'prime-slash-',
+  runtime: {
+    getStatus: async () => ({ available: true, version: 'fixture' }),
+    getModels: async () => ({
+      models: [{ id: 'fixture/luna', name: 'Luna', provider: 'fixture', reasoning: true }],
+      default: { model: 'fixture/luna' },
+    }),
+    async start(input) {
+      starts.push(input);
+      return { done: Promise.resolve({ status: 'completed', code: 0 }), cancel: async () => {} };
+    },
+    async close() {},
+  },
+  appOptions: {
+    commands: { list: async () => ({ commands }) },
+  },
+  seed: async ({ cwd, sessionDir }) => {
+    for (const name of ['alpha', 'beta']) {
+      const path = join(cwd, '.prime', 'agent', 'skills', name, 'SKILL.md');
+      await mkdir(join(path, '..'), { recursive: true });
+      await writeFile(path, `---\nname: ${name}\ndescription: ${name}\n---\nInstructions ${name}.`);
+      commands.push({
+        name: `skill:${name}`,
+        source: 'skill',
+        supported: true,
+        description: `Méthode ${name}`,
+        sourceInfo: { path },
+      });
+      await writeFile(
+        join(sessionDir, `${name}.jsonl`),
+        [
+          { type: 'session', id: `slash-${name}`, cwd, timestamp: new Date().toISOString() },
+          {
+            type: 'message',
+            id: `u-${name}`,
+            parentId: null,
+            message: { role: 'user', content: `Projet ${name}` },
+          },
+          {
+            type: 'message',
+            id: `a-${name}`,
+            parentId: `u-${name}`,
+            message: { role: 'assistant', content: 'Prêt pour la suite.' },
+          },
+        ]
+          .map(JSON.stringify)
+          .join('\n') + '\n',
+      );
+    }
+  },
+});
+const { app, url, cwd } = fixture;
+await app.store.project({ cwd });
+const errors = [],
   checks = [];
 const check = (name) => {
   checks.push(name);
   console.log('ok - ' + name);
 };
-const runtime = {
-  getStatus: async () => ({ available: true, version: 'fixture' }),
-  getModels: async () => ({
-    models: [{ id: 'fixture/luna', name: 'Luna', provider: 'fixture', reasoning: true }],
-    default: { model: 'fixture/luna' },
-  }),
-  async start(input) {
-    starts.push(input);
-    return { done: Promise.resolve({ status: 'completed', code: 0 }), cancel: async () => {} };
-  },
-  async close() {},
-};
-const app = createApp({
-  initialCwd: cwd,
-  sessionDir,
-  agentHome,
-  dataDir: join(temp, 'data'),
-  runtime,
-  commands: { list: async () => ({ commands }) },
-});
-await app.store.project({ cwd });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
 let browser;
 try {
   browser = await launchStudioBrowser();
@@ -259,6 +253,5 @@ try {
   );
 } finally {
   await browser?.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+  await fixture.close();
 }

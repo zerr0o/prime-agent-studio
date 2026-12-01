@@ -2,29 +2,29 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { createDefaultLayout } from '../public/docking-layout.js';
 
 const deadline = setTimeout(() => { console.error('Context UI hard timeout (180s)'); process.exit(1); }, 180_000);
-const temp = await mkdtemp(join(tmpdir(), 'studio-context-ui-'));
-const cwd = join(temp, 'Atelier'), dataDir = join(temp, 'data'), sessionDir = join(temp, 'sessions');
-for (const dir of [cwd, dataDir, sessionDir, join(temp, 'agent')]) await mkdir(dir, { recursive: true });
-await writeFile(join(sessionDir, 'alpha.jsonl'), [
-  { type: 'session', id: 'alpha', cwd, version: 3, timestamp: new Date().toISOString() },
-  { type: 'message', id: 'alpha-u', message: { role: 'user', content: 'Context fixture', timestamp: Date.now() } },
-].map(JSON.stringify).join('\n') + '\n');
-const app = createApp({ dataDir, sessionDir, agentHome: join(temp, 'agent'), initialCwd: cwd, runtime: {
-  getStatus: async () => ({ available: true, version: 'fixture' }),
-  getModels: async () => ({ models: [{ id: 'fixture/local', provider: 'fixture', name: 'Local' }], default: { model: 'fixture/local' } }),
-  async start() { throw new Error('Provider calls forbidden in Context UI fixture'); }, async close() {},
-} });
+const fixture = await createIsolatedApp({
+  prefix: 'studio-context-ui-',
+  runtime: {
+    getStatus: async () => ({ available: true, version: 'fixture' }),
+    getModels: async () => ({ models: [{ id: 'fixture/local', provider: 'fixture', name: 'Local' }], default: { model: 'fixture/local' } }),
+    async start() { throw new Error('Provider calls forbidden in Context UI fixture'); }, async close() {},
+  },
+  seed: async ({ cwd, sessionDir }) => {
+    await writeFile(join(sessionDir, 'alpha.jsonl'), [
+      { type: 'session', id: 'alpha', cwd, version: 3, timestamp: new Date().toISOString() },
+      { type: 'message', id: 'alpha-u', message: { role: 'user', content: 'Context fixture', timestamp: Date.now() } },
+    ].map(JSON.stringify).join('\n') + '\n');
+  },
+});
+const { app, url, cwd } = fixture;
 await app.store.project({ cwd });
-await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-const url = `http://127.0.0.1:${app.server.address().port}`;
 const streams = new Set();
 const events = createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Access-Control-Allow-Origin': '*' });
@@ -183,6 +183,6 @@ try {
   await browser.close();
   for (const stream of streams) stream.end();
   await new Promise((resolve) => events.close(resolve));
-  await app.close(); await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
   clearTimeout(deadline);
 }

@@ -3,44 +3,14 @@
 // visible pixels at high pixel densities. Isolated fixture, inert runtime.
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 
-const temp = await mkdtemp(join(tmpdir(), 'prime-conversation-menu-'));
-const cwd = join(temp, 'Atelier'),
-  sessionDir = join(temp, 'sessions'),
-  dataDir = join(temp, 'data'),
-  agentHome = join(temp, 'agent');
-for (const dir of [cwd, sessionDir, dataDir, agentHome]) await mkdir(dir, { recursive: true });
 const title = 'Conversation du menu';
-await writeFile(
-  join(sessionDir, 'menu.jsonl'),
-  [
-    { type: 'session', id: 'menu-session', cwd, version: 3, timestamp: '2026-10-22T09:00:00.000Z' },
-    { type: 'message', id: 'u1', parentId: null, message: { role: 'user', content: title } },
-    {
-      type: 'message',
-      id: 'a1',
-      parentId: 'u1',
-      message: {
-        role: 'assistant',
-        content: [{ type: 'text', text: 'Réponse.' }],
-        model: 'm',
-        provider: 'fixture',
-      },
-    },
-  ]
-    .map(JSON.stringify)
-    .join('\n') + '\n',
-);
-const app = createApp({
-  agentHome,
-  sessionDir,
-  dataDir,
-  initialCwd: cwd,
+const fixture = await createIsolatedApp({
+  prefix: 'prime-conversation-menu-',
   runtime: {
     getStatus: async () => ({ available: true, version: 'fixture' }),
     getModels: async () => ({ models: [], default: {} }),
@@ -49,9 +19,30 @@ const app = createApp({
     },
     close: async () => {},
   },
+  seed: async ({ cwd, sessionDir }) => {
+    await writeFile(
+      join(sessionDir, 'menu.jsonl'),
+      [
+        { type: 'session', id: 'menu-session', cwd, version: 3, timestamp: '2026-10-22T09:00:00.000Z' },
+        { type: 'message', id: 'u1', parentId: null, message: { role: 'user', content: title } },
+        {
+          type: 'message',
+          id: 'a1',
+          parentId: 'u1',
+          message: {
+            role: 'assistant',
+            content: [{ type: 'text', text: 'Réponse.' }],
+            model: 'm',
+            provider: 'fixture',
+          },
+        },
+      ]
+        .map(JSON.stringify)
+        .join('\n') + '\n',
+    );
+  },
 });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
+const { app, url } = fixture;
 const browser = await launchStudioBrowser();
 // Bright pixels of a rendered icon: near-zero-length strokes used to vanish.
 async function inkOf(page, locator) {
@@ -122,6 +113,5 @@ try {
   );
 } finally {
   await browser.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

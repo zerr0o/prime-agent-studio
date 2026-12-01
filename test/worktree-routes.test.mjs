@@ -10,49 +10,11 @@ import { createApp } from '../server.mjs';
 import { createWorktrees } from '../lib/worktrees.mjs';
 import { createWorktreeRoutes } from '../lib/worktree-routes.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
+import { commitAll, createInitRepo, fetchJson, git } from './helpers.mjs';
 
 const exec = promisify(execFile);
 
-function gitEnv() {
-  return {
-    ...process.env,
-    GIT_TERMINAL_PROMPT: '0',
-    GIT_PAGER: 'cat',
-    GIT_EDITOR: 'true',
-    GIT_CONFIG_NOSYSTEM: '1',
-  };
-}
-
-async function git(cwd, args) {
-  const { stdout } = await exec('git', args, {
-    cwd,
-    windowsHide: true,
-    shell: false,
-    timeout: 20000,
-    maxBuffer: 4 * 1024 * 1024,
-    env: gitEnv(),
-  });
-  return String(stdout);
-}
-
-async function initRepo(dir) {
-  await mkdir(dir, { recursive: true });
-  await git(dir, ['init', '-b', 'main']);
-  await git(dir, ['config', 'user.name', 'wt-routes-test']);
-  await git(dir, ['config', 'user.email', 'wt-routes@test']);
-  await git(dir, ['config', 'commit.gpgsign', 'false']);
-  await git(dir, ['config', 'core.autocrlf', 'false']);
-  await writeFile(join(dir, 'app.txt'), 'v1\n', 'utf8');
-  await git(dir, ['add', '-A']);
-  await git(dir, ['commit', '-m', 'initial']);
-  return (await git(dir, ['rev-parse', 'HEAD'])).trim();
-}
-
-async function commitAll(cwd, message) {
-  await git(cwd, ['add', '-A']);
-  await git(cwd, ['commit', '-m', message]);
-  return (await git(cwd, ['rev-parse', 'HEAD'])).trim();
-}
+const initRepo = createInitRepo({ userName: 'wt-routes-test', userEmail: 'wt-routes@test' });
 
 async function expectCode(promise, code, status) {
   try {
@@ -624,17 +586,7 @@ async function httpFixture(t) {
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const gateways = [];
-  async function api(path, body) {
-    const response = await fetch(`${base}${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const text = await response.text();
-    let json;
-    try { json = JSON.parse(text); } catch {}
-    return { status: response.status, json, text };
-  }
+  const api = (path, body) => fetchJson(base, path, body);
   async function gateway({ readOnly = false } = {}) {
     const salt = 'c'.repeat(32);
     const code = '12345678';
@@ -895,17 +847,7 @@ async function httpDelayedFixture(t) {
   const app = createApp({ agentHome, sessionDir, dataDir, initialCwd: source, runtime });
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${app.server.address().port}`;
-  async function api(path, body) {
-    const response = await fetch(`${base}${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const text = await response.text();
-    let json;
-    try { json = JSON.parse(text); } catch {}
-    return { status: response.status, json, text };
-  }
+  const api = (path, body) => fetchJson(base, path, body);
   t.after(async () => {
     await app.close().catch(() => {});
     assert.equal(dirname(resolve(root)), resolve(tmpdir()));
@@ -1024,17 +966,7 @@ test('HTTP worktree survives app and store restart', async (t) => {
   await new Promise((done) => app2.server.listen(0, '127.0.0.1', done));
   try {
     const base2 = `http://127.0.0.1:${app2.server.address().port}`;
-    async function api2(path, body) {
-      const response = await fetch(`${base2}${path}`, {
-        method: body === undefined ? 'GET' : 'POST',
-        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-      const text = await response.text();
-      let json;
-      try { json = JSON.parse(text); } catch {}
-      return { status: response.status, json, text };
-    }
+    const api2 = (path, body) => fetchJson(base2, path, body);
     const listed = await api2(`/api/worktrees?cwd=${encodeURIComponent(f.source)}`);
     assert.equal(listed.status, 200, listed.text);
     assert.ok(listed.json.worktrees.some((w) => w.id === id));

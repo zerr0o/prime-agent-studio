@@ -1,4 +1,29 @@
 import { t as tr, bindText, bindAttribute, translatedOption, translateKnown, getLanguage } from './i18n.js';
+import { normalizeOpener } from './dialog-opener.js';
+export function quotaBar(label, usedPercent, rowClass, headClass) {
+  const row = document.createElement('div');
+  row.className = rowClass;
+  const head = document.createElement('div');
+  head.className = headClass;
+  const name = document.createElement('span');
+  bindText(name, label);
+  const value = document.createElement('span');
+  bindText(value, () => `${usedPercent}%`);
+  head.append(name, value);
+  const track = document.createElement('div');
+  track.className = 'quota-bar';
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', '100');
+  track.setAttribute('aria-valuenow', String(usedPercent));
+  bindAttribute(track, 'aria-label', label);
+  const fill = document.createElement('div');
+  fill.className = 'quota-bar-fill';
+  fill.style.width = `${Math.min(100, Math.max(0, usedPercent))}%`;
+  track.append(fill);
+  row.append(head, track);
+  return row;
+}
 const node = (tag, className, text) => {
   const item = document.createElement(tag);
   if (className) item.className = className;
@@ -268,30 +293,6 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
     }
     return parts.join('\n');
   }
-  function quotaBar(label, usedPercent) {
-    const row = document.createElement('div');
-    row.className = 'quota-row';
-    const head = document.createElement('div');
-    head.className = 'quota-row-head';
-    const name = document.createElement('span');
-    bindText(name, label);
-    const value = document.createElement('span');
-    bindText(value, () => `${usedPercent}%`);
-    head.append(name, value);
-    const track = document.createElement('div');
-    track.className = 'quota-bar';
-    track.setAttribute('role', 'progressbar');
-    track.setAttribute('aria-valuemin', '0');
-    track.setAttribute('aria-valuemax', '100');
-    track.setAttribute('aria-valuenow', String(usedPercent));
-    bindAttribute(track, 'aria-label', label);
-    const fill = document.createElement('div');
-    fill.className = 'quota-bar-fill';
-    fill.style.width = `${Math.min(100, Math.max(0, usedPercent))}%`;
-    track.append(fill);
-    row.append(head, track);
-    return row;
-  }
   function renderQuotaBars(container, result) {
     container.replaceChildren();
     if (!result || result.available !== true) return;
@@ -301,7 +302,7 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
     ]) {
       if (!window || typeof window.usedPercent !== 'number' || !Number.isFinite(window.usedPercent)) continue;
       const used = Math.min(100, Math.max(0, Math.round(window.usedPercent * 10) / 10));
-      container.append(quotaBar(label, used));
+      container.append(quotaBar(label, used, 'quota-row', 'quota-row-head'));
     }
   }
   function quotaBlock(entry) {
@@ -699,12 +700,6 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
   // instance and return ownership stays with it via its settings.js
   // manager-close capture. The global read-only gate is unchanged.
   let lastOpener = null;
-  const normalizeOpener = (opener) => {
-    if (!opener) return null;
-    if (typeof opener.preventDefault === 'function' && 'target' in opener)
-      return opener.currentTarget || opener.target?.closest?.('button') || opener.target || null;
-    return opener;
-  };
   function open(opener) {
     const element = normalizeOpener(opener);
     if (element) lastOpener = element;

@@ -24,10 +24,9 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { createDefaultLayout } from '../public/docking-layout.js';
 
 // --reproduce replays the pre-fix product snapshot (source-baseline.json) via
@@ -45,15 +44,6 @@ const shotName = (n) => {
   return REPRODUCE ? `qa-repro-${base}` : `qa-${base}`;
 };
 
-const temp = await mkdtemp(join(tmpdir(), 'prime-newconv-ui-'));
-const cwdA = join(temp, 'Atelier');
-const cwdB = join(temp, 'Vtrott');
-const sessionDir = join(temp, 'sessions');
-const dataDir = join(temp, 'data');
-await mkdir(cwdA, { recursive: true });
-await mkdir(cwdB, { recursive: true });
-await mkdir(sessionDir, { recursive: true });
-await mkdir(dataDir, { recursive: true });
 
 const entry = (id, role, content) => ({
   type: 'message',
@@ -81,50 +71,53 @@ async function seedSession(file, id, projectCwd, title, n) {
   }
   await writeFile(file, records.map(JSON.stringify).join('\n') + '\n');
 }
-await seedSession(join(sessionDir, 'conv-alpha.jsonl'), 'conv-alpha', cwdA, 'Alpha : calibrer la sortie', 12);
-await seedSession(
-  join(sessionDir, 'conv-beta.jsonl'),
-  'conv-beta',
-  cwdA,
-  'Beta : preparer la distribution',
-  3,
-);
 
 const starts = [];
-const runtime = {
-  getStatus: async () => ({ available: true, version: 'fixture' }),
-  getModels: async () => ({
-    models: [{ id: 'fixture/newconv', name: 'Fixture model', provider: 'fixture', reasoning: true }],
-    default: { model: 'fixture/newconv', thinking: 'medium' },
-  }),
-  async start(input) {
-    starts.push({ sessionId: input.sessionId || null });
-    let done2;
-    const done = new Promise((r) => {
-      done2 = r;
-    });
-    return {
-      done,
-      async finish(s = 'completed') {
-        const res = { kind: 'done', sessionId: input.sessionId, status: s, code: 0 };
-        input.onEvent(res);
-        done2(res);
-        return res;
-      },
-      cancel() {
-        return this.finish('stopped');
-      },
-    };
+const fixture = await createIsolatedApp({
+  prefix: 'prime-newconv-ui-',
+  extraDirs: ['Vtrott'],
+  runtime: {
+    getStatus: async () => ({ available: true, version: 'fixture' }),
+    getModels: async () => ({
+      models: [{ id: 'fixture/newconv', name: 'Fixture model', provider: 'fixture', reasoning: true }],
+      default: { model: 'fixture/newconv', thinking: 'medium' },
+    }),
+    async start(input) {
+      starts.push({ sessionId: input.sessionId || null });
+      let done2;
+      const done = new Promise((r) => {
+        done2 = r;
+      });
+      return {
+        done,
+        async finish(s = 'completed') {
+          const res = { kind: 'done', sessionId: input.sessionId, status: s, code: 0 };
+          input.onEvent(res);
+          done2(res);
+          return res;
+        },
+        cancel() {
+          return this.finish('stopped');
+        },
+      };
+    },
+    async close() {},
   },
-  async close() {},
-};
-
-const app = createApp({ runtime, agentHome: join(temp, 'agent'), sessionDir, dataDir, initialCwd: cwdA });
+  seed: async ({ cwd: cwdA, sessionDir }) => {
+    await seedSession(join(sessionDir, 'conv-alpha.jsonl'), 'conv-alpha', cwdA, 'Alpha : calibrer la sortie', 12);
+    await seedSession(
+      join(sessionDir, 'conv-beta.jsonl'),
+      'conv-beta',
+      cwdA,
+      'Beta : preparer la distribution',
+      3,
+    );
+  },
+});
+const { app, url, cwd: cwdA, temp } = fixture;
+const cwdB = join(temp, 'Vtrott');
 await app.store.project({ cwd: cwdA });
 await app.store.project({ cwd: cwdB });
-await mkdir(join(temp, 'agent'), { recursive: true });
-await new Promise((d) => app.server.listen(0, '127.0.0.1', d));
-const url = `http://127.0.0.1:${app.server.address().port}`;
 
 const browser = await launchStudioBrowser({ channel: 'chrome' });
 const errors = [];
@@ -737,6 +730,5 @@ try {
   throw error;
 } finally {
   await browser.close().catch(() => {});
-  await app.close().catch(() => {});
-  await rm(temp, { recursive: true, force: true }).catch(() => {});
+  await fixture.close().catch(() => {});
 }

@@ -2,45 +2,38 @@
 // Never touches user repos: temp git fixture only. No build, no commit.
 import assert from 'node:assert/strict';
 import { createDefaultLayout } from '../public/docking-layout.js';
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createApp } from '../server.mjs';
 import { messages } from '../public/translations.js';
 
 const exec = promisify(execFile);
-const temp = await mkdtemp(join(tmpdir(), 'prime-git-panel-ui-'));
-const cwd = join(temp, 'Atelier');
-await mkdir(cwd, { recursive: true });
-await mkdir('test-results/git-panel', { recursive: true });
-const git = (...args) => exec('git', ['-C', cwd, ...args], { windowsHide: true });
-await git('init', '-q', '-b', 'main');
-await git('config', 'user.name', 'Fixture');
-await git('config', 'user.email', 'fixture@example.test');
-await writeFile(join(cwd, 'app.js'), 'const title = "Avant";\n');
-await writeFile(join(cwd, 'notes.txt'), 'notes\n');
-await git('add', '.');
-await git('commit', '-qm', 'Initial');
-await writeFile(join(cwd, 'app.js'), 'const title = "Après";\n');
-await writeFile(join(cwd, 'new.txt'), 'nouveau fichier\n');
-
-const app = createApp({
-  initialCwd: cwd,
-  agentHome: join(temp, 'agent'),
-  sessionDir: join(temp, 'sessions'),
-  dataDir: join(temp, 'data'),
+const fixture = await createIsolatedApp({
+  prefix: 'prime-git-panel-ui-',
   runtime: {
     getStatus: async () => ({ available: true, version: 'fixture' }),
     getModels: async () => ({ models: [], default: {} }),
     close: async () => {},
   },
+  seed: async ({ cwd }) => {
+    const git = (...args) => exec('git', ['-C', cwd, ...args], { windowsHide: true });
+    await git('init', '-q', '-b', 'main');
+    await git('config', 'user.name', 'Fixture');
+    await git('config', 'user.email', 'fixture@example.test');
+    await writeFile(join(cwd, 'app.js'), 'const title = "Avant";\n');
+    await writeFile(join(cwd, 'notes.txt'), 'notes\n');
+    await git('add', '.');
+    await git('commit', '-qm', 'Initial');
+    await writeFile(join(cwd, 'app.js'), 'const title = "Après";\n');
+    await writeFile(join(cwd, 'new.txt'), 'nouveau fichier\n');
+  },
 });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
+await mkdir('test-results/git-panel', { recursive: true });
+const { url, cwd } = fixture;
 
 // Mocked Git API state (the contract the real backend implements).
 const gitState = {
@@ -309,6 +302,5 @@ try {
   );
 } finally {
   await browser?.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }

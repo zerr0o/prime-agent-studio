@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server.mjs';
 import { createComputerUseManager } from '../lib/computer-use.mjs';
+import { createFakeChild, deferredGate, fakeRuntime, gateMethod } from './helpers.mjs';
 
 // Real HTTP and lease manager, isolated storage, fake runtime and drivers only.
 const ENDPOINT = '/api/v1/computer-use';
@@ -14,111 +15,7 @@ const CONFIGURED_MODEL = 'openai/gpt-5.6-luna';
 
 // Fake verified native child: permission-only grants never create a holder,
 // only an explicit acquire does.
-function fakeChild({
-  sessionId = 'session-a',
-  runId = 'fixture-run',
-  agentId = 'agent-child-1',
-  childSession = 'child-1',
-} = {}) {
-  return {
-    ownerId: runId,
-    rootSessionId: sessionId,
-    sessionId: childSession,
-    agentSessionId: childSession,
-    agentId,
-    cwd: '/tmp/p',
-    name: 'CU helper',
-    model: CONFIGURED_MODEL,
-    imageCapable: true,
-  };
-}
-function fakeRuntime() {
-  const controls = [];
-  return {
-    controls,
-    async getStatus() {
-      return { available: true, version: 'fixture', nodeVersion: process.versions.node };
-    },
-    async getModels() {
-      return {
-        models: [{ id: 'openai/gpt-5.6-luna', name: 'Luna', provider: 'openai' }],
-        default: { model: 'openai/gpt-5.6-luna', thinking: 'medium' },
-      };
-    },
-    async start(input) {
-      let finishDone;
-      const done = new Promise((resolveDone) => {
-        finishDone = resolveDone;
-      });
-      const control = {
-        input,
-        cancelCalls: 0,
-        done,
-        finish(result = { status: 'completed', code: 0 }) {
-          input.onEvent({ kind: 'done', ...result });
-          finishDone(result);
-        },
-        async cancel() {
-          control.cancelCalls++;
-          control.finish({ status: 'stopped', code: 130 });
-          return done;
-        },
-      };
-      controls.push(control);
-      return control;
-    },
-    async close() {
-      await Promise.all(controls.map((control) => control.cancel()));
-    },
-  };
-}
-
-function deferredGate() {
-  let markEntered;
-  let release;
-  const entered = new Promise((resolve) => {
-    markEntered = resolve;
-  });
-  const paused = new Promise((resolve) => {
-    release = resolve;
-  });
-  return {
-    pause() {
-      markEntered();
-      return paused;
-    },
-    async wait() {
-      let timer;
-      try {
-        await Promise.race([
-          entered,
-          new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new Error('Preflight did not reach the gate.')), 3000);
-          }),
-        ]);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-    release,
-  };
-}
-
-function gateMethod(target, method) {
-  const original = target[method];
-  const gate = deferredGate();
-  target[method] = async (...args) => {
-    await gate.pause();
-    return original.apply(target, args);
-  };
-  return {
-    wait: gate.wait,
-    release() {
-      target[method] = original;
-      gate.release();
-    },
-  };
-}
+const fakeChild = createFakeChild({ sessionId: 'session-a', runId: 'fixture-run', model: CONFIGURED_MODEL });
 
 async function fixture(t, { supported = true, textOnly = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'prime-public-computer-'));

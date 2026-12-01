@@ -9,19 +9,12 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createApp } from '../server.mjs';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { createDefaultLayout } from '../public/docking-layout.js';
 
-const temp = await mkdtemp(join(tmpdir(), 'prime-context-details-'));
-const cwd = join(temp, 'Atelier');
-const sessionDir = join(temp, 'sessions');
-for (const dir of [cwd, sessionDir, join(temp, 'data'), join(temp, 'agent')])
-  await mkdir(dir, { recursive: true });
-
-async function seed(id, title, usage) {
+async function seedSession(sessionDir, cwd, id, title, usage) {
   const at = Date.UTC(2026, 9, 1, 10, 0);
   const records = [
     { type: 'session', id, cwd, version: 3, timestamp: new Date(at).toISOString() },
@@ -47,28 +40,11 @@ async function seed(id, title, usage) {
   ];
   await writeFile(join(sessionDir, `${id}.jsonl`), records.map((r) => JSON.stringify(r)).join('\n') + '\n');
 }
-await seed('short', 'Courte conversation', {
-  input: 12,
-  output: 24,
-  cacheRead: 84,
-  cacheWrite: 4,
-  cacheHitRatio: 0.84,
-  cost: { total: 0.01 },
-});
-await seed('long', 'Longue conversation', {
-  input: 10,
-  output: 60,
-  cacheRead: 110,
-  cacheWrite: 10,
-  cacheHitRatio: 0.85,
-  cost: { total: 0.01 },
-});
 // 1px PNG for the attachment-exclusion probe.
 const png = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 );
-await writeFile(join(temp, 'dot.png'), png);
 
 const controls = [];
 const runtime = {
@@ -95,16 +71,31 @@ const runtime = {
     await Promise.all(controls.map((control) => control.cancel().catch(() => {})));
   },
 };
-const app = createApp({
+const fixture = await createIsolatedApp({
+  prefix: 'prime-context-details-',
   runtime,
-  agentHome: join(temp, 'agent'),
-  sessionDir,
-  dataDir: join(temp, 'data'),
-  initialCwd: cwd,
+  seed: async ({ cwd, sessionDir, temp }) => {
+    await seedSession(sessionDir, cwd, 'short', 'Courte conversation', {
+      input: 12,
+      output: 24,
+      cacheRead: 84,
+      cacheWrite: 4,
+      cacheHitRatio: 0.84,
+      cost: { total: 0.01 },
+    });
+    await seedSession(sessionDir, cwd, 'long', 'Longue conversation', {
+      input: 10,
+      output: 60,
+      cacheRead: 110,
+      cacheWrite: 10,
+      cacheHitRatio: 0.85,
+      cost: { total: 0.01 },
+    });
+    await writeFile(join(temp, 'dot.png'), png);
+  },
 });
+const { app, url, cwd } = fixture;
 await app.store.project({ cwd });
-await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
-const url = `http://127.0.0.1:${app.server.address().port}`;
 const browser = await launchStudioBrowser();
 const errors = [];
 const shots = '.local/study/v448-usability';
@@ -418,6 +409,5 @@ try {
   console.log('PASS context details UI');
 } finally {
   await browser.close();
-  await app.close();
-  await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await fixture.close();
 }
