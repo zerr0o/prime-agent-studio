@@ -1221,9 +1221,13 @@ export function createSettings({
       dialog.removeAttribute('role');
       if (dialog.matches?.(':modal')) return;
       if (popupOpen) {
-        popupOpen = false;
-        safeShowModal();
-        popupOpen = dialog.open;
+        // A parent yield to a child manager keeps the session closed: the
+        // child's return path reopens the popup, never a resync on top of it.
+        if (!childManagerOpen()) {
+          popupOpen = false;
+          safeShowModal();
+          popupOpen = dialog.open;
+        }
       } else closeProgrammatic();
       gatedOnce = false;
       lastGateKey = '';
@@ -1246,6 +1250,7 @@ export function createSettings({
     // restored as a visible popup in place — never converted to a tab, never
     // adding layout. Consumed here once; later resyncs and user-cancelled
     // boots never reopen.
+    if (popupOpen && !bootUpdates && childManagerOpen()) return;
     if (bootUpdates || popupOpen) {
       const boot = bootUpdates;
       bootUpdates = false;

@@ -76,11 +76,13 @@ const starts = [];
 const fixture = await createIsolatedApp({
   prefix: 'prime-newconv-ui-',
   extraDirs: ['Vtrott'],
-  runtime: {
+  runtime: ({ agentHome }) => ({
     getStatus: async () => ({ available: true, version: 'fixture' }),
     getModels: async () => ({
-      models: [{ id: 'fixture/newconv', name: 'Fixture model', provider: 'fixture', reasoning: true }],
-      default: { model: 'fixture/newconv', thinking: 'medium' },
+      models: ['newconv', 'alternate', 'updated'].map((name) => ({
+        id: `fixture/${name}`, name: `Fixture ${name}`, provider: 'fixture', reasoning: true,
+      })),
+      default: { model: `fixture/${JSON.parse(await readFile(join(agentHome, 'settings.json'), 'utf8')).defaultModel}`, thinking: 'medium' },
     }),
     async start(input) {
       starts.push({ sessionId: input.sessionId || null });
@@ -102,8 +104,9 @@ const fixture = await createIsolatedApp({
       };
     },
     async close() {},
-  },
-  seed: async ({ cwd: cwdA, sessionDir }) => {
+  }),
+  seed: async ({ cwd: cwdA, sessionDir, agentHome }) => {
+    await writeFile(join(agentHome, 'settings.json'), JSON.stringify({ defaultProvider: 'fixture', defaultModel: 'newconv' }));
     await seedSession(join(sessionDir, 'conv-alpha.jsonl'), 'conv-alpha', cwdA, 'Alpha : calibrer la sortie', 12);
     await seedSession(
       join(sessionDir, 'conv-beta.jsonl'),
@@ -338,6 +341,8 @@ try {
   const tabsBefore = await convTabs(page);
   const sidecarBefore = await sidecar(page);
   const freshId = await addTabNewConversation(page);
+  const paneModel = (id) => page.locator(`[id="dock-view-${id}"] [data-cvw="model"]`);
+  await expect(paneModel(freshId)).toContainText('Fixture newconv');
   const tabsAfterAdd = await convTabs(page);
   let composerState = null,
     suggState = null;
@@ -372,6 +377,8 @@ try {
     .locator(`button[data-dock-tab="${freshId || 'conversation'}"]`)
     .click()
     .catch(() => {});
+  await paneModel(freshId).click();
+  await page.locator('[data-model-id="fixture/alternate"] .model-choice').click();
   await page.locator('#new-session').click();
   await page.waitForTimeout(1200);
   const postBtn = await convTabs(page);
@@ -391,6 +398,22 @@ try {
     `before=${JSON.stringify(preBtn)} after=${JSON.stringify(postBtn)}`,
   );
   await shot('qa-after-new-session-btn.png');
+
+  const blankId = postBtn.find((id) => !preBtn.includes(id));
+  await expect(paneModel(blankId)).toContainText('Fixture newconv');
+  await page.locator(`button[data-dock-tab="${freshId}"]`).click();
+  await expect(paneModel(freshId)).toContainText('Fixture alternate');
+  await page.locator('#open-settings').click();
+  await page.locator('#settings-tab-models').click();
+  await page.locator('#open-model-config').click();
+  await page.locator('#default-main-model').click();
+  await page.locator('[data-model-id="fixture/updated"] .model-choice').click();
+  await page.locator('#save-default-model').click();
+  await expect(page.locator('#default-main-model')).toBeEnabled();
+  await page.locator('#model-config-dialog [data-close-dialog]').click();
+  await page.locator('#settings-dialog .settings-actions [data-close-dialog]').click();
+  await page.locator(`button[data-dock-tab="${blankId}"]`).click();
+  await expect(paneModel(blankId)).toContainText('Fixture updated');
 
   // --- REPRO 3: Ctrl+N must ADD a tab ---
   const preCtrl = await convTabs(page);

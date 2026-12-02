@@ -79,7 +79,7 @@ function fixture(options = {}) {
           return {
             success: true,
             data: {
-              children: [
+              children: options.children || [
                 {
                   id: 'child-one',
                   parentId: sessionId,
@@ -122,6 +122,8 @@ function fixture(options = {}) {
           if (options.notQueued) return { success: true, data: { queued: false } };
           queue[command.type === 'steer' ? 'steering' : 'followUp'].push(command.message);
           return { success: true, data: command.type === 'follow_up' ? { queued: true } : undefined };
+        case 'cancel_rlm_child':
+          return { success: true, data: { cancelled: options.cancelRefused !== true } };
         case 'mutate_queued_message': {
           const lane = queue[command.lane];
           if (lane[command.index] !== command.expectedText)
@@ -206,6 +208,15 @@ test('inspector observes sub-agents without attaching or exposing private metada
     ['get_state', 'get_session_header', 'get_rlm_children', 'get_connection_state'],
   );
   assert.ok(f.instances.every((instance) => instance.closed));
+});
+
+test('a duplicate beyond the displayed roster marks its visible id ambiguous', async () => {
+  const children = Array.from({ length: 200 }, (_, id) => ({ id: String(id), status: 'running' }));
+  children.push({ ...children[0], parentId: 'other-parent' });
+  const snapshot = await fixture({ children }).client.getInspector(sessionId, cwd);
+  assert.equal(snapshot.children.length, 200);
+  assert.equal(snapshot.children[0].ambiguous, true);
+  assert.ok(!snapshot.children[1].ambiguous);
 });
 
 test('native command catalogue is read-only and session commands use prompt admission in their chosen lane', async () => {
@@ -378,6 +389,20 @@ test('native errors are public-safe and an accepted send remains accepted if its
   const result = await f.client.send(sessionId, cwd, { message: 'Accepted', mode: 'steer' });
   assert.equal(result.accepted, true);
   assert.equal(result.snapshot, null);
+});
+
+test('cancel targets exactly one child of the running session', async () => {
+  const f = fixture();
+  assert.deepEqual(await f.client.cancelChild(sessionId, cwd, 'child-one'), { cancelled: true });
+  assert.deepEqual(f.calls.filter((call) => call.type === 'cancel_rlm_child')
+    .map(({ activeSessionId, childId }) => ({ activeSessionId, childId })),
+    [{ activeSessionId: owner.activeSessionId, childId: 'child-one' }]);
+  assert.deepEqual(await fixture({ cancelRefused: true }).client.cancelChild(sessionId, cwd, 'child-one'), {
+    cancelled: false,
+  });
+  await assert.rejects(f.client.cancelChild(sessionId, cwd, 'bad id!'), { status: 400 });
+  await assert.rejects(fixture({ wrongCwd: true }).client.cancelChild(sessionId, cwd, 'child-one'));
+  assert.ok(f.instances.every((instance) => instance.closed));
 });
 
 test('close disconnects observers only and prevents later access', async () => {

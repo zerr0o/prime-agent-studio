@@ -2,6 +2,7 @@
 // text resume activity, then done finishes. No real user session or process.
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { forceClassicLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -152,6 +153,9 @@ async function setLanguage(value) {
 try {
   browser = await launchStudioBrowser({ channel: 'chrome' });
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
+  // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+  // hides the legacy #messages container.
+  await forceClassicLayout(context);
   page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(url);

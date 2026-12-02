@@ -36,6 +36,8 @@ The main agent and its subagents appear in their hierarchy, with their model, **
 
 Notes sent through `rlm.progress_note(...)` appear on the subagent card alongside its last activity when the engine provides these values. Activity age uses the engine’s active-time measurement: putting the PC to sleep does not make agents appear inactive. While a tool executes, Studio does not infer inactivity from its duration. Notes are plain text, not success verdicts.
 
+When a running sub-agent reports no progress for 5 minutes, its card shows a quiet reminder. The server counts observed time even when the panel is closed or the parent starts a new turn. Gaps in observation do not count; restarting the server resets the counter. The reminder offers two actions, never automatic: **Ask the parent to check** sends a steering message to the parent session so it checks that sub-agent (without restarting the task twice), and **Stop this sub-agent** stops this sub-agent and the sub-agents it started after confirmation. The parent is told it was cancelled. This sub-agent is removed from the list, but its transcript file stays on disk. These buttons stay hidden in read-only mode.
+
 During a run launched by Studio, the list refreshes every few seconds while the panel is visible. An agent that completed one task may work again: its current activity takes priority over an older “done” status.
 
 Outside a run, Studio displays delegations retained in Prime Agent’s native registry. **History** means exchanges were found but the agent’s current status is unknown. Some older sessions no longer have registered delegations. An unavailable tracking indicator triggers no restart.

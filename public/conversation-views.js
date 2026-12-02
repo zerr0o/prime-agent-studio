@@ -135,10 +135,10 @@ export function validateSidecar(input) {
       if (allowQuestions !== undefined && typeof allowQuestions !== 'boolean') return null;
       if (sharedMemories !== undefined && typeof sharedMemories !== 'boolean') return null;
       gen = {
-        model: typeof model === 'string' ? model : '',
-        thinking: typeof thinking === 'string' ? thinking : '',
-        allowQuestions: allowQuestions !== false,
-        sharedMemories: sharedMemories === true,
+        ...(model !== undefined && { model }),
+        ...(thinking !== undefined && { thinking }),
+        ...(allowQuestions !== undefined && { allowQuestions }),
+        ...(sharedMemories !== undefined && { sharedMemories }),
       };
     }
     entries.push({
@@ -172,7 +172,6 @@ export function createConversationViews(deps) {
     getHostText,
     setHostText,
     afterTextRestore,
-    getControls,
     hostRender,
     historyRenderOptions,
     renderNavigation,
@@ -1000,24 +999,6 @@ export function createConversationViews(deps) {
     if (prev) {
       saveFocusedDraft();
       captureHostScroll(prev);
-      if (prev.kind === 'new') {
-        // Scrape the PREVIOUS view's own controls (host shows primary now).
-        const prevNodes = liveUnits(prev)?.nodes;
-        const controls = prevNodes
-          ? {
-              model: prev.gen?.model || '',
-              thinking: prevNodes.thinking ? prevNodes.thinking.value : '',
-              allowQuestions: prevNodes.allowQ ? !!prevNodes.allowQ.checked : true,
-              sharedMemories: prevNodes.allowSM ? prevNodes.allowSM.checked === true : false,
-            }
-          : getControls();
-        prev.gen = {
-          model: controls.model || '',
-          thinking: controls.thinking || '',
-          allowQuestions: controls.allowQuestions !== false,
-          sharedMemories: controls.sharedMemories === true,
-        };
-      }
     }
     // A queued gesture paint never strands: an armed flush still owns it and
     // paints the current focus at gesture end, but an orphaned one (sync
@@ -1101,12 +1082,7 @@ export function createConversationViews(deps) {
     if (binding.nonce) view.nonce = binding.nonce;
     if (binding.kind === 'new' && !binding.keepNonce) view.nonce = freshNonce();
     else if (rotateNonce) view.nonce = freshNonce();
-    // Draft gen is single-binding: an explicit gen wins; binding onto a
-    // session/run clears any stale new-chat pick (tripleForView additionally
-    // ignores gen once session-bound). New-to-new rebinds keep picks, matching
-    // the legacy per-project draft continuity.
-    if (binding.gen) view.gen = binding.gen;
-    else if (binding.sessionId || binding.viewRunId) view.gen = null;
+    view.gen = binding.gen || null;
     view.history = [];
     view.historyMeta = null;
     view.nodes.clear();

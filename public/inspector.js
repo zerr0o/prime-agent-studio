@@ -536,6 +536,9 @@ export function createInspector({
   // Docked = { visible: Set<unitId>, show: (id) => bool }. #details-panel stays
   // the classic home; docking owns every move/restore, so no markers here.
   let docked = null;
+  // Stale-child actions: one entry per overdue child, reset when its
+  // progress note changes or the warning disappears. Never polled.
+  const staleActions = new Map();
   let current = {},
     agentData = null,
     fileData = null,
@@ -1189,7 +1192,7 @@ export function createInspector({
     if (!target) return;
     if (agentData?.session) target.replaceChildren(statusNode(agentData.session.status));
   }
-  function renderAgents() {
+  function renderAgents(refreshed = false) {
     if (!owns('agents')) return;
     const data = agentData,
       list = $('inspector-agent-list');
@@ -1221,12 +1224,21 @@ export function createInspector({
           (data.notes || []).map(translateKnown).join(' ') ||
           (data.live ? tr('ui.suivi_en_direct') : tr('ui.delegations_conservees_par_prime_agent')),
       );
+    if (refreshed) {
+      for (const entry of staleActions.values()) if (entry.stopPendingRefresh) {
+        entry.stopPendingRefresh = false;
+        lastAgents = '';
+      }
+    }
     const fingerprint = JSON.stringify(data);
     if (fingerprint === lastAgents) return;
     lastAgents = fingerprint;
-    const focusedId = document.activeElement?.closest('[data-agent-id]')?.dataset.agentId;
+    const active = list.contains(document.activeElement) ? document.activeElement : null;
+    const focusedId = active?.closest('[data-agent-id]')?.dataset.agentId;
+    const actionId = active?.closest('[data-agent-actions]')?.dataset.agentActions;
     list.replaceChildren();
-    const seen = new Set();
+    const seen = new Set(),
+      overdue = new Set();
     function add(agent, depth = 0) {
       if (seen.has(agent.id)) return;
       seen.add(agent.id);
@@ -1277,8 +1289,9 @@ export function createInspector({
       // blockage verdict, never a toast. Card click still offers inspect.
       if (agent.progressOverdue === true && Number.isFinite(agent.progressAgeMinutes)) {
         const stale = node('span', 'inspector-agent-stale', () =>
-          tr('agents.progressStale', {
+          tr(agent.runningTool ? 'agents.progressStaleTool' : 'agents.progressStale', {
             minutes: Math.max(0, Math.floor(agent.progressAgeMinutes)),
+            tool: agent.runningTool,
           }),
         );
         stale.setAttribute('role', 'status');
@@ -1295,6 +1308,17 @@ export function createInspector({
       );
       card.onclick = () => openAgent(agent);
       list.append(card);
+      // Stale-child actions live next to the warned card, never inside it:
+      // the card itself is a <button>. Real buttons, keyboard reachable, and
+      // their clicks never open the card history. Hidden in read-only mode.
+      if (
+        agent.progressOverdue === true &&
+        Number.isFinite(agent.progressAgeMinutes) &&
+        !current.readOnly
+      ) {
+        overdue.add(agent.id);
+        list.append(staleActionsFor(agent, depth));
+      }
       for (const child of data.agents.filter((child) => child.parentId === agent.id)) add(child, depth + 1);
     }
     for (const agent of data.agents.filter((agent) => agent.root)) add(agent);
@@ -1309,6 +1333,137 @@ export function createInspector({
       [...list.children]
         .find((element) => element.dataset.agentId === focusedId)
         ?.focus({ preventScroll: true });
+    if (actionId) list.querySelector(`[data-agent-actions="${CSS.escape(actionId)}"] [data-action="${active.dataset.action}"]`)?.focus({ preventScroll: true });
+    // Forget action state for agents that no longer show the warning.
+    for (const id of [...staleActions.keys()]) if (!overdue.has(id)) staleActions.delete(id);
+  }
+  // Action row for a stale child: nudge the running parent once per progress
+  // note, or stop its subtree after an explicit confirmation.
+  function staleActionsFor(agent, depth = 0) {
+    const note = typeof agent.progressNote === 'string' ? agent.progressNote : '';
+    let entry = staleActions.get(agent.id);
+    if (!entry || entry.note !== note) {
+      entry = { note, nudged: false, busy: null, error: null, feedback: null };
+      staleActions.set(agent.id, entry);
+    }
+    const box = document.createElement('div');
+    box.className = 'inspector-stale-actions';
+    box.dataset.agentActions = agent.id;
+    box.style.setProperty('--agent-depth', Math.min(depth, 4));
+    const buttons = document.createElement('div');
+    buttons.className = 'inspector-stale-buttons';
+    const nudge = node('button', 'secondary-button inspector-stale-nudge', () => tr('agents.nudgeParent'));
+    nudge.type = 'button';
+    nudge.dataset.action = 'nudge';
+    bindAttribute(nudge, 'aria-label', () => `${tr('agents.nudgeParent')} : ${agent.name}`);
+    const stop = node('button', 'secondary-button inspector-stale-stop', () => tr('agents.stopChild'));
+    stop.type = 'button';
+    stop.dataset.action = 'stop';
+    bindAttribute(stop, 'aria-label', () => `${tr('agents.stopChild')} : ${agent.name}`);
+    const feedback = node('span', 'inspector-note');
+    feedback.setAttribute('role', 'status');
+    const paint = () => {
+      nudge.disabled = entry.nudged || entry.busy !== null;
+      stop.disabled = entry.busy !== null || entry.stopPendingRefresh === true;
+      if (entry.error) bindText(feedback, () => translateKnown(entry.error));
+      else if (entry.feedback === 'nudge-sent') bindText(feedback, () => tr('agents.nudgeSent'));
+      else if (entry.feedback === 'stopped') bindText(feedback, () => tr('agents.stopStopped'));
+      else if (entry.feedback === 'finished') bindText(feedback, () => tr('agents.stopFinished'));
+      else if (entry.busy === 'nudge') bindText(feedback, () => tr('agents.nudgeSending'));
+      else if (entry.busy === 'stop') bindText(feedback, () => tr('agents.stopStopping'));
+      else feedback.replaceChildren();
+      feedback.hidden = !feedback.childElementCount && !feedback.textContent;
+    };
+    paint();
+    nudge.onclick = async () => {
+      if (entry.busy) return;
+      entry.busy = 'nudge';
+      entry.error = null;
+      paint();
+      try {
+        await api('/api/inspector/nudge', {
+          method: 'POST',
+          body: { cwd: current.cwd, sessionId: current.sessionId, childId: agent.id },
+        });
+        entry.nudged = true;
+        entry.feedback = 'nudge-sent';
+      } catch (error) {
+        entry.error = error?.message;
+      } finally {
+        entry.busy = null;
+      }
+      lastAgents = '';
+      renderAgents();
+      if (entry.error && staleActions.get(agent.id) === entry) {
+        $('inspector-agent-list').querySelector(`[data-agent-actions="${CSS.escape(agent.id)}"] .inspector-stale-nudge`)?.focus({ preventScroll: true });
+        void loadAgents(true);
+      }
+    };
+    stop.onclick = () => {
+      if (entry.busy) return;
+      confirmStaleStop(agent, entry);
+    };
+    buttons.append(nudge, stop);
+    box.append(buttons, feedback);
+    return box;
+  }
+  // Same confirmation shape as script runs: explicit choice, no surprise.
+  function confirmStaleStop(agent, entry) {
+    const { cwd, sessionId } = current;
+    const token = generation;
+    const dialog = node('dialog', 'modal script-run-dialog stale-stop-dialog');
+    dialog.setAttribute('aria-labelledby', 'stale-stop-title');
+    const heading = node('div', 'modal-heading');
+    const title = node('h2', '', () => tr('agents.stopConfirmTitle'));
+    title.id = 'stale-stop-title';
+    heading.append(title);
+    const message = node('p', 'script-run-warning', () => tr('agents.stopConfirmText', { name: agent.name }));
+    message.id = 'stale-stop-message';
+    dialog.setAttribute('aria-describedby', message.id);
+    const feedback = node('p', 'inspector-note script-run-feedback');
+    feedback.setAttribute('role', 'status');
+    feedback.hidden = true;
+    const actions = node('div', 'script-run-actions');
+    const cancel = node('button', 'secondary-button', () => tr('ui.annuler'));
+    cancel.type = 'button';
+    cancel.autofocus = true;
+    const confirm = node('button', 'primary-button', () => tr('agents.stopConfirm'));
+    confirm.type = 'button';
+    actions.append(cancel, confirm);
+    dialog.append(heading, message, feedback, actions);
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.oncancel = (event) => { if (entry.busy === 'stop') event.preventDefault(); };
+    cancel.onclick = () => { if (!entry.busy) dialog.close(); };
+    confirm.onclick = async () => {
+      if (entry.busy) return;
+      const context = getContext();
+      if (token !== generation || context.cwd !== cwd || context.sessionId !== sessionId ||
+          context.readOnly || staleActions.get(agent.id) !== entry) return dialog.close();
+      entry.busy = 'stop';
+      entry.error = null;
+      confirm.disabled = cancel.disabled = true;
+      feedback.hidden = false;
+      bindText(feedback, () => tr('agents.stopStopping'));
+      try {
+        const data = await api('/api/inspector/cancel-child', {
+          method: 'POST', body: { cwd, sessionId, childId: agent.id },
+        });
+        entry.feedback = data?.cancelled === false ? 'finished' : 'stopped';
+        entry.stopPendingRefresh = true;
+      } catch (error) {
+        entry.error = error.message;
+      } finally {
+        entry.busy = null;
+        dialog.close();
+      }
+      if (token !== generation) return;
+      lastAgents = '';
+      renderAgents();
+      void loadAgents(true);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+    cancel.focus();
   }
   async function loadAgents(force = false) {
     if (
@@ -1323,7 +1478,7 @@ export function createInspector({
     if (!agentData) bindText($('inspector-agent-note'), () => tr('ui.chargement_des_agents'));
     try {
       agentData = await request('agents', `/api/inspector?${query({ sessionId: current.sessionId })}`);
-      renderAgents();
+      renderAgents(true);
       syncGitBar();
       showUsage();
       renderContext();
@@ -3291,6 +3446,7 @@ export function createInspector({
     const key = `${current.cwd || ''}\0${current.sessionId || ''}`;
     if (key !== contextKey) {
       generation++;
+      staleActions.clear();
       contextKey = key;
       for (const key of [...pending.keys()]) cancel(key);
       agentsAt = filesAt = 0;

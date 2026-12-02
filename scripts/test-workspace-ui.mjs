@@ -7,7 +7,6 @@ import { dirname, join, resolve } from 'node:path';
 import { createApp } from '../server.mjs';
 import { createMcpService } from '../lib/mcp-service.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
-import { captureEnglishDocumentation } from './documentation-capture.mjs';
 const root = await mkdtemp(join(tmpdir(), 'prime-studio-workspace-ui-'));
 const agentHome = join(root, 'agent'),
   cwd = join(root, 'Atelier'),
@@ -146,6 +145,10 @@ try {
   await expect(page.locator('#connection-label')).toContainText('connecté');
   await page.locator('#toggle-sidebar').click();
   await page.locator('#project-list .project-row').filter({ hasText: 'Atelier' }).click();
+  // On phones the project row only expands the drawer (larger disclosure target),
+  // so the drawer still covers the overview: dismiss it the user-facing way.
+  if (await page.locator('#sidebar').evaluate((node) => node.classList.contains('mobile-open')))
+    await page.keyboard.press('Escape');
   await page.locator('#project-session-list').getByText('Préparer le projet', { exact: true }).click();
   // The conversation menu lives on its row in the sidebar (no header button).
   await page.locator('#toggle-sidebar').click();
@@ -241,13 +244,6 @@ try {
   await boxInside('#mcp-dialog', 844, 390);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: resolve('test-results/mcp-desktop.png'), animations: 'disabled' });
-  await captureEnglishDocumentation(page, 'desktop-mcp.png', page.locator('#mcp-dialog'));
-  if (process.argv.includes('--capture-docs')) {
-    await mkdir(resolve('docs/screenshots'), { recursive: true });
-    await page
-      .locator('#mcp-dialog')
-      .screenshot({ path: resolve('docs/screenshots/desktop-mcp.png'), animations: 'disabled' });
-  }
   await card.getByRole('button', { name: 'Supprimer', exact: true }).click();
   await page.locator('#mcp-remove-cancel').click();
   await expect(card).toBeVisible();

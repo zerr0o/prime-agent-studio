@@ -12,15 +12,15 @@
 // allowed and is NOT UI forcing (same rule as scripts/test-docking-ui.mjs).
 //
 // CONTRACT (round-2 docking, V4 geometry): at most 16 conversation panels;
-// panel ids conversation/roadmap/session/agents/files/preferences plus
-// conv:<id> refs plus tool:<kind>:<nonce> instances.
+// panel ids conversation/roadmap/session/agents/files/preferences/performance/context
+// plus conv:<id> refs plus tool:<kind>:<nonce> instances.
 // Session/Agents/Files are INDEPENDENT dock tabs (no monolithic inspector tab):
 // the inspector registers live unit roots (#inspector-session/agents/files).
 // Exactly one focused conversation carries .dock-tab.is-conversation.is-focused
 // (aria-selected stays per-group visibility). Creation flows through the native
 // #conversation-picker modal (2-step project -> session; parked views or new
 // empty; Escape resolves null). The AddTab submenu is short: new-conversation
-// plus the 5 singletons only. Tab-bar drops show the .dock-tab-insertion
+// plus the 7 singletons only. Tab-bar drops show the .dock-tab-insertion
 // marker with an AFTER-removal index; pane-body drops show the zone preview.
 // Sidebar sessions drag with the POINTER session-sorting gesture (6px
 // threshold, mouse down/move/up; HTML5 dragstart is prevented): drops resolve
@@ -149,7 +149,9 @@ const DOCK = {
   sessionRow: '.session-row[data-session-id]',
   sessionHandle: '.session-drag-handle',
 };
-const SINGLETONS = ['roadmap', 'session', 'agents', 'files', 'preferences'];
+// Mirrors TOOL_KINDS (public/docking-layout.js): performance became a singleton
+// in 72485e6, context in dacfda8 (beta.9 lockable tool tabs).
+const SINGLETONS = ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'context'];
 const LAYOUT_KEY = 'prime-studio.docking.layout';
 const PRESETS_KEY = 'prime-studio.docking.presets';
 const CONV_KEY = 'prime-studio.docking.conversations';
@@ -436,28 +438,10 @@ let proofWritten = false;
 let proofPhase = 'boot';
 
 async function freshShot(name) {
-  const { access } = await import('node:fs/promises');
-  const direct = join(OUT_ROOT, name);
-  try {
-    await access(direct);
-  } catch {
-    usedShots[name] = name;
-    return direct;
-  }
-  const dot = name.lastIndexOf('.');
-  // Wide collision window: every run keeps its captures (never overwrite), so
-  // long iteration histories need room. Past the cap, fail explicitly instead
-  // of silently reusing a name.
-  for (let n = 2; n < 500; n++) {
-    const alt = `${name.slice(0, dot)}-${n}${name.slice(dot)}`;
-    try {
-      await access(join(OUT_ROOT, alt));
-    } catch {
-      usedShots[name] = alt;
-      return join(OUT_ROOT, alt);
-    }
-  }
-  throw new Error(`No free capture name for ${name}`);
+  // Deterministic overwrite: same name each run, independent of leftovers.
+  await mkdir(OUT_ROOT, { recursive: true });
+  usedShots[name] = name;
+  return join(OUT_ROOT, name);
 }
 function step(text) {
   checks.push(text);
@@ -646,7 +630,10 @@ async function manuallyDetachScroller(page, scroller = '#conversation-scroll') {
     )
     .toBeGreaterThan(20);
 }
-async function manualDrag(page, fromBox, toBox, observePreview) {
+// previewSelector defaults to the pane zone preview; tab-BAR drops show the
+// insertion marker instead (public/docking.js showDropPreview; T3 documents
+// the contract: bar drag -> insertion marker, zone preview stays hidden).
+async function manualDrag(page, fromBox, toBox, observePreview, previewSelector = DOCK.dropPreview) {
   await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + fromBox.height / 2);
   await page.mouse.down();
   const steps = 10;
@@ -659,7 +646,7 @@ async function manualDrag(page, fromBox, toBox, observePreview) {
     );
     if (observePreview && i === Math.floor(steps / 2)) {
       previewSeen = await page
-        .locator(DOCK.dropPreview)
+        .locator(previewSelector)
         .isVisible()
         .catch(() => false);
     }
@@ -668,7 +655,7 @@ async function manualDrag(page, fromBox, toBox, observePreview) {
   await page.mouse.move(toBox.x, toBox.y);
   if (observePreview && !previewSeen)
     previewSeen = await page
-      .locator(DOCK.dropPreview)
+      .locator(previewSelector)
       .isVisible()
       .catch(() => false);
   await page.mouse.up();
@@ -705,8 +692,9 @@ async function assertMoveAbsent(page, label) {
   assert.equal(await page.locator('[data-dock-move]').count(), 0, `No [data-dock-move] items may exist (${label})`);
 }
 async function dragMoveToGroup(page, tabId, targetGroupId) {
-  // Center move via real pointer drag: the tab joins the target group as
-  // its active tab (drop preview visible mid-drag).
+  // Center move via real pointer drag onto the target tab BAR: the tab joins
+  // the target group as its active tab (insertion marker visible mid-drag;
+  // bar drops never show the zone preview, see T3 and showDropPreview).
   await assertMoveAbsent(page, `pre-dragMove:${tabId}`);
   await page.locator(`button[data-dock-tab="${tabId}"]`).scrollIntoViewIfNeeded();
   const from = await page.locator(`button[data-dock-tab="${tabId}"]`).boundingBox();
@@ -716,8 +704,9 @@ async function dragMoveToGroup(page, tabId, targetGroupId) {
     { x: from.x, y: from.y, width: from.width, height: from.height },
     { x: bar.x + bar.width / 2, y: bar.y + bar.height / 2, width: 4, height: 4 },
     true,
+    DOCK.insertion,
   );
-  assert.equal(preview, true, `.dock-drop-preview must show during the drag move of ${tabId}`);
+  assert.equal(preview, true, `.dock-tab-insertion must show during the drag move of ${tabId}`);
   await expect
     .poll(
       () => layoutSignature(page).then((sig) => sig.groups.find((group) => group.id === targetGroupId)?.tabs.includes(tabId)),
@@ -2096,9 +2085,9 @@ try {
   assert.deepEqual(
     [...addValues].sort(),
     ['new-conversation', ...SINGLETONS].sort(),
-    'AddTab menu is short: new-conversation plus the 5 singletons only',
+    'AddTab menu is short: new-conversation plus the 7 singletons only',
   );
-  step('AddTab submenu lists exactly new-conversation + 5 singletons (no conv: instances).');
+  step('AddTab submenu lists exactly new-conversation + 7 singletons (no conv: instances).');
   const tabsBeforeChooser = await convTabIds(page);
   await page.locator(`${DOCK.addOption}[data-dock-add="new-conversation"]`).click();
   await expectPickerOpen(page);
@@ -3750,8 +3739,11 @@ try {
     await expect.poll(() => vText(page, raceB), { timeout: 10000 }).toBe('Brouillon B pendant attente A');
     await vFill(page, raceB, '');
     step('Delayed submit on A + edit on B: release clears A exactly, B draft intact, no stale stash.');
-    // Case 2: replace the session in the SAME pane while the POST is held.
-    // ws-delta is owned by nobody: the only target the pane can genuinely rebind to.
+    // Case 2: session switch while the POST is held. Since 309ef62
+    // (sidebar navigation never replaces a conversation in the layout) the
+    // switch opens ws-delta in a NEW tab after the active conversation;
+    // nothing rebinds the held pane in place. Completing the held run must
+    // clear only its origin draft while the identical new-tab text survives.
     await focusConvTab(page, raceA);
     await vFill(page, raceA, 'TEXTE-IDENTIQUE');
     const samePaneStarts = starts.length;
@@ -3759,19 +3751,26 @@ try {
     await expect.poll(() => Promise.resolve(starts.length), { timeout: 10000 }).toBe(samePaneStarts + 1);
     const samePaneControl = activeControls[activeControls.length - 1];
     assert.equal(samePaneControl.record.sessionId, 'ws-beta', 'Same-pane run must bind ws-beta');
+    const tabsBeforeSwitch = await convTabIds(page);
     await page.locator('#session-list .session-select').filter({ hasText: 'sauvegardes' }).click();
     await expect(page.locator('#detail-session-id')).toContainText('ws-delta', { timeout: 10000 });
-    await vFill(page, raceA, 'TEXTE-IDENTIQUE');
+    const deltaTab = (await convTabIds(page)).find((tab) => !tabsBeforeSwitch.includes(tab));
+    assert.ok(deltaTab && deltaTab.startsWith('conv:'), 'ws-delta switch opens a new conv tab');
+    await focusConvTab(page, deltaTab);
+    await vFill(page, deltaTab, 'TEXTE-IDENTIQUE');
     await samePaneControl.finish('completed');
     await focusConvTab(page, raceB);
-    await focusConvTab(page, raceA);
-    await expect.poll(() => vText(page, raceA), { timeout: 10000 }).toBe('TEXTE-IDENTIQUE');
-    await page.locator('#session-list .session-select').filter({ hasText: 'sauvegardes' }).click();
-    await expect(page.locator('#detail-session-id')).toContainText('ws-delta', { timeout: 10000 });
-    step(
-      'Same-pane session replace while POST held: origin clears only its draft, identical target text survives.',
+    await focusConvTab(page, deltaTab);
+    await expect.poll(() => vText(page, deltaTab), { timeout: 10000 }).toBe('TEXTE-IDENTIQUE');
+    const draftsSwitch = (await storageEnvelope(page, DRAFTS_KEY))?.parsed || {};
+    assert.ok(
+      !(draftsSwitch['session:ws-beta'] || '').includes('TEXTE-IDENTIQUE'),
+      'Completed held run clears only its origin draft slot',
     );
-    await vFill(page, raceA, '');
+    await vFill(page, deltaTab, '');
+    step(
+      'Session switch while POST held opens a new tab: held completion clears only its origin draft, identical new-tab text survives.',
+    );
   }
   // ------------------------------------------------ Phase 13: corrupt sidecar recovers visibly, cap has no ghost tab.
   proofPhase = 'sidecar-limits';
@@ -3865,7 +3864,17 @@ try {
     await page.locator('#session-list .session-select').filter({ hasText: sessionTitle }).click();
     // Detail renders a label prefix ("ID ws-alpha"); the work destination
     // carries the raw id — compare normalized values, never the decoration.
-    const focusedSession = ((await page.locator('#detail-session-id').textContent()) || '')
+    // The detail paint follows focus asynchronously (and stays empty when
+    // an at-cap navigation is refused), so wait for it instead of reading once.
+    let focusedSession = '';
+    await expect
+      .poll(
+        async () =>
+          ((await page.locator('#detail-session-id').textContent()) || '').replace(/^ID\s+/, '').trim(),
+        { timeout: 10000, message: `${label}: focusing selects a session` },
+      )
+      .not.toBe('');
+    focusedSession = ((await page.locator('#detail-session-id').textContent()) || '')
       .replace(/^ID\s+/, '')
       .trim();
     assert.ok(focusedSession, `${label}: focusing selects a session`);
@@ -3891,9 +3900,26 @@ try {
     await expect(workDialog).toBeHidden({ timeout: 10000 });
     return focusedSession.trim();
   }
+  // At the conversation cap a sidebar pick for a session with no mounted
+  // view is refused (toast, nothing mounts: 309ef62 + MAX_CONVERSATIONS), so
+  // destinations can only follow sessions that already mount a view. ws-delta
+  // is mounted (startup restore rebound the primary in place); free one slot
+  // through the real tab close, then open ws-alpha for the contrast.
+  const fullTabs = await convTabIds(page);
+  assert.equal(fullTabs.length, MAX_CONVERSATIONS, 'Phase 14 starts at the conversation cap');
+  const capSidecar = ((await storageEnvelope(page, CONV_KEY))?.parsed?.entries || []);
+  const capEmptyTab = fullTabs.find(
+    (tab) => tab !== 'conversation' && capSidecar.some((entry) => entry.id === tab && !entry.sessionId),
+  );
+  assert.ok(capEmptyTab, 'A session-less tab must exist to free one cap slot');
+  await focusConvTab(page, capEmptyTab);
+  await page.locator(`[data-dock-close="${capEmptyTab}"]`).first().click();
+  await expect
+    .poll(() => convTabIds(page).then((tabs) => tabs.length), { timeout: 10000 })
+    .toBe(MAX_CONVERSATIONS - 1);
+  const destDelta = await workDestinationForSession(page, 'sauvegardes', 'delta-focus');
   const destAlpha = await workDestinationForSession(page, 'Calibrer la sortie', 'alpha-focus');
-  const destBeta = await workDestinationForSession(page, 'Préparer la distribution', 'beta-focus');
-  assert.notEqual(destAlpha, destBeta, 'Destination follows focus between sessions');
+  assert.notEqual(destDelta, destAlpha, 'Destination follows focus between sessions');
   assert.equal(starts.length, workStarts, 'Inspecting work destinations must not send anything');
   step('Roadmap work request defaults to the focused session id; cancel sends nothing.');
   const viewP = reboundTabs[0];
@@ -4428,14 +4454,51 @@ try {
       .filter({ hasText: 'Atelier' })
       .click()
       .catch(() => {});
+    // The detail paint follows focus asynchronously: poll for it instead of
+    // reading once (same at-cap rule as Phase 14: 309ef62 + MAX_CONVERSATIONS).
+    async function readDetailId(page, label) {
+      let text = '';
+      await expect
+        .poll(
+          async () => {
+            text = ((await page.locator('#detail-session-id').textContent()) || '').trim();
+            return text;
+          },
+          { timeout: 10000 },
+        )
+        .not.toBe('');
+      assert.ok(text, `${label}: inspector shows a session`);
+      return text;
+    }
     await page.locator('#session-list .session-select').filter({ hasText: 'Calibrer la sortie' }).click();
-    const roundTripA = await page.locator('#detail-session-id').textContent();
-    assert.ok(roundTripA && roundTripA.trim(), 'Reopened Atelier session shows in the inspector');
+    const roundTripA = await readDetailId(page, 'roundtrip-alpha');
+    // Project picks open the project overview in its own session-less tab
+    // (a mounted one for the project is reused, else one is created: app.js
+    // selectProject), so the Vtrott switch consumes one slot and ws-gamma
+    // needs another: free two slots through real tab closes first.
+    const tripTabs = await convTabIds(page);
+    const tripSidecar = ((await storageEnvelope(page, CONV_KEY))?.parsed?.entries || []);
+    const tripEmpties = tripTabs.filter(
+      (tab) => tab !== 'conversation' && tripSidecar.some((entry) => entry.id === tab && !entry.sessionId),
+    );
+    assert.ok(tripEmpties.length >= 2, 'Two session-less tabs must exist to free two cap slots');
+    for (const tripEmpty of tripEmpties.slice(0, 2)) {
+      await focusConvTab(page, tripEmpty);
+      await page.locator(`[data-dock-close="${tripEmpty}"]`).first().click();
+    }
+    await expect
+      .poll(() => convTabIds(page).then((tabs) => tabs.length), { timeout: 10000 })
+      .toBe(tripTabs.length - 2);
     await page.locator('#project-list .project-row').filter({ hasText: 'Vtrott' }).click();
+    // The Vtrott overview takes one freed slot; ws-gamma must take the other.
+    const gammaTabsBefore = await convTabIds(page);
     await page.locator('#session-list .session-select').filter({ hasText: 'migration du volant' }).click();
-    const roundTripG = await page.locator('#detail-session-id').textContent();
+    await expect
+      .poll(() => convTabIds(page).then((tabs) => tabs.length), { timeout: 10000 })
+      .toBe(gammaTabsBefore.length + 1);
+    const roundTripG = await readDetailId(page, 'roundtrip-gamma');
     assert.ok(
-      roundTripG && roundTripG.trim() && roundTripG.trim() !== roundTripA.trim(),
+      roundTripG && roundTripG.trim() !== roundTripA.trim(),
       'Vtrott session takes over context',
     );
     let roundTripView = await focusedViewId(page);
@@ -4446,7 +4509,7 @@ try {
     await expectHistoryHeadPollThenRestoreTail(page, roundTripView, 'Planifier la migration');
     await page.locator('#project-list .project-row').filter({ hasText: 'Atelier' }).click();
     await page.locator('#session-list .session-select').filter({ hasText: 'Calibrer la sortie' }).click();
-    const roundTripA2 = await page.locator('#detail-session-id').textContent();
+    const roundTripA2 = await readDetailId(page, 'roundtrip-alpha-again');
     assert.equal(roundTripA2.trim(), roundTripA.trim(), 'Prior session reopens with identical context');
     const roundTripA2Id = roundTripA2.trim().replace(/^ID\s+/, '');
     roundTripView = await focusedViewId(page);

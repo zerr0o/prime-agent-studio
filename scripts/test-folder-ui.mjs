@@ -64,7 +64,7 @@ async function newPage({ desktop = false, capability = false, remote = false } =
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   if (remote) {
-    await page.route('**/api/bootstrap', async (route) => {
+    await page.route('**/api/bootstrap*', async (route) => {
       const response = await route.fetch();
       const data = await response.json();
       data.preferences = { ...data.preferences, remote: true, readOnly: false };
@@ -235,10 +235,14 @@ try {
   await legacy.close();
 
   const remote = await newPage({ desktop: true, capability: true, remote: true });
-  await expect(remote.locator('#project-browse')).toBeHidden();
-  await remote.locator('#project-browse').dispatchEvent('click');
+  // Full-control remote parity (8bf990f): the PC folder picker stays available
+  // remotely and opens on the PC screen via HTTP, never via native IPC.
+  await expect(remote.locator('#project-browse')).toBeVisible();
+  await remote.locator('#project-browse').click();
+  await expect.poll(() => httpCalls.length).toBe(httpBeforeNative + 2);
+  httpCalls.at(-1).done({ cwd: null });
+  await expectBusy(remote, false);
   expect(await nativeCalls(remote)).toEqual([]);
-  expect(httpCalls.length).toBe(httpBeforeNative + 1);
   expect(errors).toEqual([]);
   console.log(
     JSON.stringify({

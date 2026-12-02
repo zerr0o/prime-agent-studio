@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { recentConversations } from '../public/session-wheel.js';
 import { createNavigationFixture } from './fixtures/project-navigation.mjs';
+import { focusedComposer } from './fixtures/ui-fix-sidebar-helpers.mjs';
 
 const checks = [];
 const errors = [];
@@ -158,13 +159,13 @@ try {
     }
   }
 
-  await page.locator('#composer').click();
+  await (await focusedComposer(page)).click();
   const initialHeader = await headerSession.innerText().catch(() => '');
   const activeId = await page
     .evaluate(() => JSON.parse(localStorage.getItem('prime-studio.selection') || '{}').sessionId || '')
     .catch(() => '');
   const draftText = 'Brouillon roue a conserver';
-  await page.locator('#composer').fill(draftText);
+  await (await focusedComposer(page)).fill(draftText);
 
   // Hold AltLeft opens overlay above app with full DOM contract, no initial selection.
   await page.keyboard.down('Alt');
@@ -220,6 +221,17 @@ try {
   });
   expect(rhythms).toEqual({ sameStart: true, sameDuration: true });
   await expect(unreadChoice.locator('.session-wheel-tint')).toHaveCSS('animation-name', 'none');
+  // Stable manual order (v3.5.0): the running stability-demo sits last in its
+  // project and is paginated out of the sidebar; expand so the parity check sees it.
+  const soundEntry = page
+    .locator('.project-entry')
+    .filter({ has: page.locator('.project-label', { hasText: 'SoundsPerfect' }) });
+  const moreSounds = soundEntry.getByRole('button', {
+    name: 'Afficher plus de conversations dans SoundsPerfect',
+  });
+  // The open wheel dialog intercepts pointer events, so expand via a trusted
+  // DOM click (no pointer) exactly like the visible Afficher plus button does.
+  if (await moreSounds.count()) await moreSounds.first().dispatchEvent('click');
   for (const id of ['stability-demo', 'atelier-0']) {
     const sidebarRow = page.locator(`.session-row[data-session-id="${id}"]`);
     const choice = wheel.locator(`[data-session-id="${id}"]`);
@@ -342,7 +354,7 @@ try {
   let numpadIndex = expected.findIndex((s) => s.id !== currentId2);
   if (numpadIndex < 0) numpadIndex = 0;
   const numpadTarget = expected[numpadIndex];
-  await page.locator('#composer').click();
+  await (await focusedComposer(page)).click();
   await page.keyboard.down('Alt');
   await expect(wheel).toBeVisible();
   for (let i = 0; i < 6; i++) {

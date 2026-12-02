@@ -738,6 +738,19 @@
 .inspector-agent-activity {
   display: block;
 }
+/* Stale-child actions: sober secondary buttons next to the calm warning. */
+.inspector-stale-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: calc(100% - var(--agent-depth, 0) * 8px);
+  margin: -2px 0 10px calc(var(--agent-depth, 0) * 8px);
+}
+.inspector-stale-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 /* Overdue progress: calm inline warning only, never a toast or blockage verdict. */
 .inspector-agent-stale {
   display: block;

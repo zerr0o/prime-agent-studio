@@ -85,6 +85,10 @@ try {
   expect(fixture.calls).toEqual([]);
   for (const width of [320, 393]) {
     await page.setViewportSize({ width, height: 852 });
+    // Narrow viewports hide the overlay panel on resize; reopen it (tab and
+    // filter state persist in the roadmap instance).
+    if (await panel.isHidden()) await page.locator('#open-roadmap').click();
+    await expect(panel).toBeVisible();
     await filter.click();
     expect(await panel.evaluate((el) => el.scrollWidth <= innerWidth)).toBe(true);
     expect(await panel.locator('.rm-content').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);

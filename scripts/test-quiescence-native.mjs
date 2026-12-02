@@ -209,7 +209,7 @@ async function runDeleteReplace({ allowQuestions, label }) {
   }
 }
 
-async function runExplicitCancel({ allowQuestions, label }) {
+async function runExplicitCancel({ allowQuestions, label, childOnly = false }) {
   const root = await mkdtemp(join(tmpdir(), 'prime-quiescence-cancel-'));
   const cwd = join(root, 'project');
   const agentHome = join(root, 'agent');
@@ -234,6 +234,8 @@ async function runExplicitCancel({ allowQuestions, label }) {
       if (prompt.includes(ROOT_FIRST) && !spawnedVictim) {
         spawnedVictim = true;
         code = SPAWN_VICTIM_CODE;
+      } else if (childOnly && body.model === 'parent') {
+        await until(() => releaseVictim, BOUND_MS, 'parent still running');
       } else if (body.model === 'victim' && !releaseVictim) {
         await until(() => releaseVictim, BOUND_MS, 'cancel-victim-gate');
       }
@@ -283,13 +285,24 @@ async function runExplicitCancel({ allowQuestions, label }) {
     const sessionId = await until(() => handle.sessionId, BOUND_MS, `${label}: session id`);
     detail.sessionId = sessionId;
     client = createLiveSessionClient(runtime.getLiveEndpoint());
-    await until(async () => {
+    const roster = await until(async () => {
       try {
         const snap = await client.getInspector(sessionId, cwd);
         return snap.children.some((c) => c.sessionName === 'victim') ? snap : null;
       } catch { return null; }
     }, BOUND_MS, `${label}: victim visible`);
     detail.victimVisible = true;
+    if (childOnly) {
+      const victim = roster.children.find((child) => child.sessionName === 'victim');
+      assert.equal(victim.status, 'running');
+      assert.deepEqual(await client.cancelChild(sessionId, cwd, victim.id), { cancelled: true });
+      await until(async () => !(await client.getInspector(sessionId, cwd)).children.some(
+        (child) => child.id === victim.id,
+      ), BOUND_MS, `${label}: child removed from roster`);
+      releaseVictim = true;
+      assert.equal((await bounded(handle.done, `${label}: parent finishes normally`)).status, 'completed');
+      return { passed: true, ...detail };
+    }
     const t0 = Date.now();
     const cancelPromise = handle.cancel();
     const done = await bounded(
@@ -307,14 +320,15 @@ async function runExplicitCancel({ allowQuestions, label }) {
 }
 
 const results = { engine: discoverCli()?.packageDir || null, startedAt: new Date().toISOString(), scenarios: {} };
-for (const [key, run, allowQuestions] of [
+for (const [key, run, allowQuestions, childOnly] of [
+  ['studioChildCancel', runExplicitCancel, true, true],
   ['printReplace', runDeleteReplace, false],
   ['rpcReplace', runDeleteReplace, true],
   ['printCancel', runExplicitCancel, false],
   ['rpcCancel', runExplicitCancel, true],
 ]) {
   try {
-    results.scenarios[key] = await run({ allowQuestions, label: key });
+    results.scenarios[key] = await run({ allowQuestions, label: key, childOnly });
   } catch (error) {
     results.scenarios[key] = { passed: false, error: String(error?.stack || error) };
   }

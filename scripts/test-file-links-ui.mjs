@@ -224,9 +224,29 @@ try {
     assert.equal(fileRequests[0].method, 'POST');
     assert.deepEqual(fileRequests[0].body, { cwd, reference, basePath: '' });
   }
+  // Outside-project previews are enabled by default since 4.4.5: an
+  // explicit click opens a read-only preview with the full path shown.
+  // Previewing never launches anything in the OS.
   await links.filter({ hasText: 'Fichier externe' }).click();
   await expect(viewer).toBeVisible();
-  await expect(viewer.locator('.inspector-view-body')).toContainText('ne se trouve pas dans le projet');
+  await expect(viewer.locator('.inspector-view-body')).toContainText('External private content');
+  await expect(viewer.locator('[data-outside-path="true"]')).toContainText('outside notes.md');
+  assert.deepEqual(opened, []);
+  await page.keyboard.press('Escape');
+  // Opting out is enforced server-side: with previews disabled the same
+  // click is refused and the file content stays hidden.
+  await (
+    await fetch(`${url}/api/file-preview-settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ allowOutsideProject: false }),
+    })
+  ).json();
+  await page.reload();
+  await page.locator('#session-list').getByText('Montrer les fichiers du projet.', { exact: true }).click();
+  await expect(page.locator('.message.assistant').first()).toBeVisible();
+  await page.locator('.message.assistant').first().locator('a.document-link', { hasText: 'Fichier externe' }).click();
+  await expect(viewer).toBeVisible();
   await expect(viewer.locator('.inspector-view-body')).not.toContainText('External private content');
   assert.deepEqual(opened, []);
   await page.keyboard.press('Escape');

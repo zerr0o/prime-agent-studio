@@ -122,7 +122,7 @@ try {
   // A read-only remote client never sees the reset button.
   await context.close();
   const ro = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 1000 } });
-  await ro.route('**/api/bootstrap', async (route) => {
+  await ro.route('**/api/bootstrap*', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
     await route.fulfill({ json: { ...body, preferences: { ...body.preferences, readOnly: true, remote: true } } });

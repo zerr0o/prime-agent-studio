@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { forceClassicLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -119,6 +120,9 @@ const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
   reducedMotion: 'reduce',
 });
+// Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+// keeps the inspector tabs hidden behind the dock group.
+await forceClassicLayout(context);
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

@@ -6191,6 +6191,26 @@ export const messages = {
     fr: 'Aucune nouvelle progression signalée depuis {minutes} min',
     en: 'No new progress reported for {minutes} min',
   },
+  'agents.progressStaleTool': {
+    fr: 'Aucune nouvelle progression signalée depuis {minutes} min · outil en cours : {tool}',
+    en: 'No new progress reported for {minutes} min · tool running: {tool}',
+  },
+  'agents.nudgeParent': { fr: 'Demander un point au parent', en: 'Ask the parent to check' },
+  'agents.nudgeSending': { fr: 'Demande en cours…', en: 'Requesting…' },
+  'agents.nudgeSent': { fr: 'Point demandé au parent.', en: 'Parent check requested.' },
+  'agents.stopChild': { fr: 'Arrêter ce sous-agent', en: 'Stop this sub-agent' },
+  'agents.stopConfirmTitle': { fr: 'Arrêter ce sous-agent ?', en: 'Stop this sub-agent?' },
+  'agents.stopConfirmText': {
+    fr: 'Le sous-agent « {name} » et les sous-agents qu’il a lancés seront arrêtés. Le parent sera informé de l’annulation. Ce sous-agent disparaît de la liste, mais son fichier de conversation reste sur le disque.',
+    en: 'Sub-agent "{name}" and the sub-agents it started will stop. The parent will be told it was cancelled. This sub-agent is removed from the list, but its transcript file stays on disk.',
+  },
+  'agents.stopConfirm': { fr: 'Arrêter', en: 'Stop' },
+  'agents.stopStopping': { fr: 'Arrêt en cours…', en: 'Stopping…' },
+  'agents.stopStopped': { fr: 'Sous-agent arrêté.', en: 'Sub-agent stopped.' },
+  'agents.stopFinished': {
+    fr: 'Ce sous-agent est déjà terminé.',
+    en: 'This sub-agent already finished.',
+  },
   'ui.defaut_du_moteur': { fr: 'Défaut du moteur', en: 'Engine default' },
   'ui.modele_natif_sinon_parent': {
     fr: 'Modèle natif par défaut, sinon parent',

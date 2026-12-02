@@ -9,7 +9,6 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
-import { captureEnglishDocumentation } from './documentation-capture.mjs';
 
 const exec = promisify(execFile);
 const temp = await mkdtemp(join(tmpdir(), 'prime-inspector-ui-'));
@@ -468,7 +467,6 @@ try {
   await page.locator('#inspector-tab-agents').click();
   await expect(page.locator('.inspector-agent')).toHaveCount(3);
   await page.screenshot({ path: 'test-results/desktop-inspector-agents.png', animations: 'disabled' });
-  await captureEnglishDocumentation(page, 'desktop-inspector-agents.png');
   await page.locator(`[data-agent-id="${childId}"]`).click();
   await page.keyboard.press('Escape');
   await expect(page.locator('#composer')).toHaveValue('Brouillon à conserver');
@@ -480,7 +478,6 @@ try {
   assert.equal(openedFiles.at(-1), join(cwd, 'md_files', 'PLAN.md'));
   assert.equal(page.context().pages().length, pagesBefore, 'Native open must not create browser tabs');
   await page.screenshot({ path: 'test-results/inspector-document-link.png', animations: 'disabled' });
-  await captureEnglishDocumentation(page, 'desktop-document-preview.png');
   await page.locator('.inspector-document .document-link').filter({ hasText: 'Les notes' }).click();
   await expect(page.locator('.inspector-document h1')).toHaveText('Prochaine étape');
   await page.keyboard.press('Escape');
@@ -536,6 +533,21 @@ try {
     stalePage.setDefaultTimeout(10000);
     stalePage.on('pageerror', (error) => errors.push(error.message));
     let staleMode = 'overdue';
+    let staleTool = '';
+    let nudgeCalls = 0,
+      cancelCalls = 0,
+      lastNudge = null,
+      lastCancel = null;
+    await staleCtx.route('**/api/inspector/nudge', async (route) => {
+      nudgeCalls++;
+      lastNudge = route.request().postDataJSON();
+      await route.fulfill({ json: { accepted: true, requestId: 'stale-test' } });
+    });
+    await staleCtx.route('**/api/inspector/cancel-child', async (route) => {
+      cancelCalls++;
+      lastCancel = route.request().postDataJSON();
+      await route.fulfill({ json: { cancelled: true } });
+    });
     await staleCtx.route('**/api/inspector?*', async (route) => {
       const response = await route.fetch();
       const json = await response.json();
@@ -543,9 +555,11 @@ try {
       if (target) {
         delete target.progressAgeMinutes;
         delete target.progressOverdue;
+        delete target.runningTool;
         if (staleMode === 'overdue') {
           target.progressAgeMinutes = 7;
           target.progressOverdue = true;
+          if (staleTool) target.runningTool = staleTool;
         } else if (staleMode === 'cleared') {
           target.progressAgeMinutes = 0;
           target.progressOverdue = false;
@@ -578,25 +592,106 @@ try {
       const language = await import('/public/i18n.js');
       language.setLanguage('en');
     });
-    await expect(staleAlert).toContainText('No new progress reported for 7 min');
+    await expect(staleAlert).toHaveText('No new progress reported for 7 min');
+    // A tool running during the quiet period is named, so a long command is not mistaken for a stall.
+    staleTool = 'ipython';
+    await stalePage.locator('#refresh-agents').click();
+    await expect(staleAlert).toHaveText('No new progress reported for 7 min · tool running: ipython');
+    staleTool = '';
+    await stalePage.locator('#refresh-agents').click();
+    await expect(staleAlert).toHaveText('No new progress reported for 7 min');
     await stalePage.evaluate(async () => {
       const language = await import('/public/i18n.js');
       language.setLanguage('fr');
     });
+    // Overdue only: the warning carries both actions as real buttons.
+    const staleActions = stalePage.locator(`[data-agent-actions="${childId}"]`);
+    await expect(staleActions.locator('.inspector-stale-nudge')).toHaveText('Demander un point au parent');
+    await expect(staleActions.locator('.inspector-stale-stop')).toHaveText('Arrêter ce sous-agent');
+    // Nudge once: one steer route call, then the button stays disabled for
+    // this progress note and the card history never opens.
+    await staleActions.locator('.inspector-stale-nudge').click();
+    assert.equal(nudgeCalls, 1);
+    assert.equal(lastNudge.childId, childId);
+    assert.equal(lastNudge.sessionId, rootId);
+    await expect(staleActions.locator('.inspector-stale-nudge')).toBeDisabled();
+    await expect(staleActions).toContainText('Point demandé au parent.');
+    await expect(staleViewer).not.toBeVisible();
+    const stopButton = staleActions.locator('.inspector-stale-stop');
+    const staleStopDialog = stalePage.locator('.stale-stop-dialog');
+    await stopButton.click();
+    await stalePage.keyboard.press('Escape');
+    await expect(staleStopDialog).toHaveCount(0);
+    await stopButton.click();
+    // Change the underlying session while the modal is open.
+    await stalePage.evaluate(() => document.getElementById('new-session').click());
+    await expect(staleCard).toHaveCount(0);
+    await staleStopDialog.locator('.primary-button').click();
+    await expect(staleStopDialog).toHaveCount(0);
+    assert.equal(cancelCalls, 0);
+    await stalePage.locator('#session-list .session-select').first().click();
+    await stopButton.click();
+    await expect(staleStopDialog).toContainText('Arrêter ce sous-agent ?');
+    await expect(staleStopDialog).toContainText('Ce sous-agent disparaît de la liste, mais son fichier de conversation reste sur le disque.');
+    await staleStopDialog.locator('.primary-button').evaluate((button) => {
+      button.click();
+      button.dispatchEvent(new MouseEvent('click'));
+    });
+    await expect(staleStopDialog).toHaveCount(0);
+    assert.equal(cancelCalls, 1);
+    assert.equal(lastCancel.childId, childId);
+    assert.equal(lastCancel.sessionId, rootId);
+    await expect(staleActions).toContainText('Sous-agent arrêté.');
     staleMode = 'cleared';
     await stalePage.locator('#refresh-agents').click();
     await expect(stalePage.locator(`[data-agent-id="${childId}"] .inspector-agent-stale`)).toHaveCount(0);
+    await expect(stalePage.locator('[data-agent-actions]')).toHaveCount(0);
     staleMode = 'normal-long';
     await stalePage.locator('#refresh-agents').click();
     await expect(stalePage.locator(`[data-agent-id="${childId}"] .inspector-agent-stale`)).toHaveCount(0);
+    await expect(stalePage.locator('[data-agent-actions]')).toHaveCount(0);
     await expect(
       stalePage.locator(`[data-agent-id="${childId}"] .inspector-agent-activity`),
     ).toContainText('il y a');
     staleMode = 'unavailable';
     await stalePage.locator('#refresh-agents').click();
     await expect(stalePage.locator(`[data-agent-id="${childId}"] .inspector-agent-stale`)).toHaveCount(0);
+    await expect(stalePage.locator('[data-agent-actions]')).toHaveCount(0);
     await stalePage.screenshot({ path: 'test-results/inspector-progress-stale.png', animations: 'disabled' });
     await staleCtx.close();
+  }
+  // Read-only consultation: the overdue warning stays visible but neither
+  // action is offered.
+  {
+    const readOnlyCtx = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
+    await readOnlyCtx.addInitScript(() => {
+      localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
+    });
+    const readOnlyPage = await readOnlyCtx.newPage();
+    readOnlyPage.setDefaultTimeout(10000);
+    readOnlyPage.on('pageerror', (error) => errors.push(error.message));
+    await readOnlyCtx.route('**/api/inspector?*', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      const target = json?.agents?.find((agent) => agent.id === childId);
+      if (target) {
+        target.progressAgeMinutes = 7;
+        target.progressOverdue = true;
+      }
+      await route.fulfill({ json });
+    });
+    await readOnlyPage.goto(url);
+    await readOnlyPage.locator('#code').fill(code);
+    await readOnlyPage.getByRole('button', { name: 'Ouvrir le studio' }).click();
+    await expect(readOnlyPage.locator('#connection-label')).toHaveText('Moteur connecté');
+    await readOnlyPage
+      .locator('#session-list .session-select')
+      .filter({ hasText: 'Construire une interface' })
+      .click();
+    await readOnlyPage.getByRole('tab', { name: 'Agents', exact: true }).click();
+    await expect(readOnlyPage.locator(`[data-agent-id="${childId}"] .inspector-agent-stale`)).toHaveCount(1);
+    await expect(readOnlyPage.locator('[data-agent-actions]')).toHaveCount(0);
+    await readOnlyCtx.close();
   }
   assert.equal(starts, 1);
   assert.equal(cancellations, 0);

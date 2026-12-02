@@ -1,6 +1,7 @@
 // Isolated HTTP + browser attachment workflow. No user sessions or provider calls.
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { forceClassicLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, appendFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -153,10 +154,16 @@ try {
     errors = [];
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => errors.push(error.message));
+  // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+  // leaves the classic composer drafts behind on #new-session.
+  await forceClassicLayout(context);
   await page.goto(url);
   await page.locator('#code').fill(code);
   await page.getByRole('button', { name: 'Ouvrir le studio' }).click();
+  // Wait for bootstrap to finish restoring the workspace before opening its drawer.
+  await page.locator('#nav-back[data-hist-wired="1"]').waitFor({ state: 'attached' });
   await page.locator('#toggle-sidebar').click();
+  await expect(page.locator('#sidebar.mobile-open')).toBeInViewport({ ratio: 1 });
   await page.locator('#new-session').click();
   await expect(page.locator('#attach-images')).toBeEnabled();
   const select = async (button, files) => {
@@ -323,17 +330,19 @@ try {
   await expect(page.locator('.file-draft-name')).toHaveText(doc.name);
   await page.reload();
   await expect(page.locator('.image-draft')).toHaveCount(2);
-  await page.route('**/api/bootstrap', async (route) => {
+  // The app also refreshes a light bootstrap (?light=1): match it too,
+  // like the other suites do, or hydration restores attachments.
+  await page.route('**/api/bootstrap*', async (route) => {
     const response = await route.fetch(),
       body = await response.json();
-    delete body.preferences.attachments;
+    if (body.preferences) delete body.preferences.attachments;
     await route.fulfill({ response, json: body });
   });
   await page.reload();
   await expect(page.locator('#attach-images')).toBeDisabled();
   await expect(page.locator('#send-button')).toBeDisabled();
   await expect(page.locator('.image-draft')).toHaveCount(2);
-  await page.unroute('**/api/bootstrap');
+  await page.unroute('**/api/bootstrap*');
   await page.reload();
   await expect(page.locator('#attach-images')).toBeEnabled();
   await expect(page.locator('#send-button')).toBeEnabled();

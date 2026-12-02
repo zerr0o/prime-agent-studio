@@ -135,6 +135,11 @@ async function openSession(id, target = page) {
 try {
   browser = await launchStudioBrowser({ channel: 'chrome' });
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
+  // Activity assertions target the classic conversation host (#messages,
+  // .project-session-card); the docked host hides those by design (4.3+).
+  await context.addInitScript(() => {
+    localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
+  });
   page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(url);
@@ -239,6 +244,9 @@ try {
   await page.locator('#conversation-scroll').evaluate((node) => {
     node.scrollTop = 0;
   });
+  // Wait for the unfollowed state to register (scroll-bottom pill) before the
+  // run completes; otherwise the finish can win the race and mark it read.
+  await expect(page.locator('#scroll-bottom')).toBeVisible();
   await reading.finish();
   await refresh();
   await expect(project()).toHaveAttribute('data-activity', 'unread');
@@ -254,6 +262,9 @@ try {
   const independentDevice = await browser.newContext({
     locale: 'fr-FR',
     viewport: { width: 390, height: 844 },
+  });
+  await independentDevice.addInitScript(() => {
+    localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
   });
   const tab = await independentDevice.newPage();
   tab.on('pageerror', (error) => errors.push(error.message));

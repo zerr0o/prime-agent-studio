@@ -196,7 +196,9 @@ try {
   await expect(page.locator('#dock-workspace')).toBeVisible({ timeout: 25000 });
   await expect(page.locator('#session-list')).toBeVisible();
   await expect(page.locator('#messages')).toContainText('Boot longue', { timeout: 25000 });
-  await page.waitForTimeout(1200);
+  // Six seeded sessions share a five-row sidebar page; their initial order can vary.
+  await page.locator('#session-search').fill(cwd);
+  await expect(page.locator('#session-list .session-row')).toHaveCount(6);
 
   // Distinct-answer guard: no false confidence from same ids/source only.
   const stBoot = await readStateOf('boot-long');
@@ -231,7 +233,7 @@ try {
     const shell = page.locator(`.cvw-shell[data-view="${viewId}"]`);
     const scroller = shell.locator('.cvw-scroller');
     await expect(shell.locator('.cvw-messages')).toContainText('reponse deux courte.', { timeout: 20000 });
-    await page.waitForTimeout(1500);
+    await expect.poll(() => dotOf('short-a')).toBe('idle');
     const metrics = await scrollerMetrics(viewId);
     const dotAfter = await dotOf('short-a');
     const readAfter = await readStateOf('short-a');
@@ -346,11 +348,8 @@ try {
     const historyLong = await readStateOf('long-b');
     clearPosts();
     await page.locator('.session-row[data-session-id="long-b"] .session-select').click();
-    const viewId = await expect
-      .poll(() => focusedSecondaryId(), { timeout: 20000 })
-      .not.toBe(await focusedSecondaryId().catch(() => null))
-      .then(() => focusedSecondaryId())
-      .catch(() => focusedSecondaryId());
+    await expect(page.locator('.session-row[data-session-id="long-b"] .session-select')).toHaveAttribute('aria-current', 'page');
+    const viewId = await focusedSecondaryId();
     const shell = page.locator(`.cvw-shell[data-view="${viewId}"]`);
     const scroller = shell.locator('.cvw-scroller');
     await expect(shell.locator('.cvw-messages')).toContainText('Longue B', { timeout: 20000 });
@@ -398,22 +397,25 @@ try {
   // ---- Phase 5: manual markUnread persists until actual reopen (other pane visible) ----
   try {
     // Focus long-b so short-a is a background tab, then mark short-a unread while hidden.
-    await page.locator('.session-row[data-session-id="long-b"] .session-select').click().catch(() => {});
-    await page.waitForTimeout(800);
+    await page.locator('.session-row[data-session-id="long-b"] .session-select').click();
+    await expect(page.locator('.session-row[data-session-id="long-b"] .session-select')).toHaveAttribute('aria-current', 'page');
     await markUnreadViaMenu('short-a');
     await expect.poll(() => dotOf('short-a'), { timeout: 20000 }).toBe('unread');
     const historyBefore = await readStateOf('short-a');
+    // A changed receipt on a hidden session proves the refresh reached the sidebar.
+    const witness = await page.request.post(`${url}/api/sessions/unread`, { data: { id: 'short-v' } });
+    expect(witness.ok()).toBe(true);
     clearPosts();
     await refreshOnline();
-    await page.waitForTimeout(1500);
+    await expect.poll(() => dotOf('short-v')).toBe('unread');
     const dotPersist = await dotOf('short-a');
     const postsPersist = readPostsFor('short-a');
     const persists = dotPersist === 'unread' && postsPersist.length === 0;
     // Actual reopen => exactly one correct read, no other view acked.
     clearPosts();
     await page.locator('.session-row[data-session-id="short-a"] .session-select').click();
-    await expect.poll(() => focusedSecondaryId(), { timeout: 20000 });
-    await page.waitForTimeout(1500);
+    await expect.poll(() => focusedSecondaryId(), { timeout: 20000 }).toBe(proof.phases.shortOpen.viewId);
+    await expect.poll(() => dotOf('short-a')).toBe('idle');
     const dotReopen = await dotOf('short-a');
     const readAfter = await readStateOf('short-a');
     const mine = readPostsFor('short-a');
@@ -452,7 +454,8 @@ try {
     recordPosts(page);
     await page.goto(url);
     await expect(page.locator('#messages')).toContainText('Boot longue', { timeout: 25000 });
-    await page.waitForTimeout(1200);
+    await page.locator('#session-search').fill(cwd);
+    await expect(page.locator('#session-list .session-row')).toHaveCount(6);
     await markUnreadViaMenu('classic-c');
     await expect.poll(() => dotOf('classic-c'), { timeout: 20000 }).toBe('unread');
     const historyBefore = await readStateOf('classic-c');

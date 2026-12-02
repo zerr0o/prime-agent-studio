@@ -4,6 +4,7 @@ import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createRoadmapFixture } from './fixtures/roadmap.mjs';
+import { closeRoadmap, ensureRoadmapOpen, focusedComposer, focusedSendButton } from './fixtures/ui-fix-sidebar-helpers.mjs';
 
 const fixture = await createRoadmapFixture();
 const browser = await launchStudioBrowser({ channel: 'chrome' });
@@ -59,14 +60,20 @@ try {
   await expect(firstPlan).toContainText('Conversations · 2');
   await firstPlan.locator('.rm-secondary').first().locator('summary').click();
   await firstPlan.getByRole('button', { name: 'Session · child-closed', exact: true }).click();
-  await expect(page.locator('#inspector-viewer')).toBeVisible();
-  await expect(page.locator('#inspector-view-body')).toContainText('convolution');
-  await page.locator('#inspector-viewer').getByRole('button', { name: 'Fermer', exact: true }).click();
+  // Multi-instance inspector (docked workspace): the open viewer carries a
+  // unit-suffixed id, so match the open dialog like test-file-links-ui does.
+  const viewer = page.locator('.inspector-viewer[open]');
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator('.inspector-view-body')).toContainText('convolution');
+  await viewer.getByRole('button', { name: 'Fermer', exact: true }).click();
   expect(fixture.calls.length).toBe(0);
   checks.push('A persisted child session link opens the exact inspector transcript without starting a run.');
 
   const page2 = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1280, height: 900 } });
   await open(page2);
+  // Opening the session link may hide the overlay (session navigation takes
+  // focus); reopen to keep testing plan creation, not panel chrome.
+  if (await panel(page).isHidden()) await page.locator('#open-roadmap').click();
   await panel(page).getByRole('button', { name: 'Ajouter un plan', exact: true }).click();
   const editor = page.locator('.rm-editor');
   await editor.getByLabel('Titre', { exact: true }).fill('Brouillon conservé');
@@ -146,9 +153,9 @@ try {
   checks.push(
     'Explicit work creates exactly one normal run with the selected task and a durable conversation link.',
   );
-  await panel(page).getByRole('button', { name: 'Fermer la roadmap' }).click();
-  await page.locator('#composer').fill('/backlog');
-  await page.locator('#send-button').click();
+  await closeRoadmap(page);
+  await (await focusedComposer(page)).fill('/backlog');
+  await (await focusedSendButton(page)).click();
   await expect(panel(page).getByRole('button', { name: 'Backlog', exact: true })).toHaveAttribute(
     'aria-current',
     'page',

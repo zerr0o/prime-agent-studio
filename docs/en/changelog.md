@@ -4,6 +4,14 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.4.12-beta.7
+
+- **Sub-agent without progress**: two explicit actions under the card warning. **Ask the parent to check** sends one message to the parent per quiet period. **Stop this sub-agent** asks for confirmation, also stops the sub-agents it started and tells the parent. This sub-agent is removed from the list, but its transcript file stays on disk. Nothing is automatic, and these actions are absent in read-only mode.
+- **Running tool**: when a command runs during the quiet period, the warning names it (“tool running: …”), so a long command is not mistaken for a stall.
+- **New conversation**: it starts from the default settings, including a default model saved a moment ago. An unsent draft keeps only the choices made explicitly in that draft, including after a reload.
+- **Preferences**: the dialog no longer reopens on top of a manager opened from it (MCP, Connections, Models, Remote access, Commands) when the window is resized.
+- **Documentation and tests**: removed 45 unused screenshots and their generator; interface test scripts brought up to date, with `npm run test:ui:all` to run them all.
+
 ## 4.4.12-beta.6
 
 - **Internal cleanup**: removed unused code, styles, translations and test scripts, and merged duplicated functions. No visible change is expected; this prerelease exists to check that.

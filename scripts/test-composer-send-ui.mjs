@@ -91,6 +91,8 @@ try {
 
     // 1. Immediate lock: visible, read-only, announced; typing changes nothing.
     await input.fill(`Premier message ${layout}`);
+    // Models and setup hydrate after the light bootstrap: Enter is ignored until sending is allowed.
+    await expect(page.locator('#send-button:visible, [data-cvw="send"]:visible').first()).toBeEnabled();
     await input.press('Enter');
     await expect(form).toHaveClass(/is-sending/);
     await expect(form).toHaveAttribute('aria-busy', 'true');

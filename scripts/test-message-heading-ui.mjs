@@ -74,6 +74,25 @@ try {
     ['en-US', 'You'],
   ]) {
     const context = await browser.newContext({ locale, viewport: { width: 1440, height: 960 } });
+    // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+    // renders messages into .cvw-messages and hides the legacy panes.
+    await context.addInitScript(() => {
+      localStorage.setItem(
+        'prime-studio.docking.layout',
+        JSON.stringify({
+          version: 4,
+          enabled: false,
+          root: {
+            kind: 'split',
+            id: 'main',
+            dir: 'row',
+            ratio: 0.68,
+            first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
+            second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'session', 'agents', 'files'], active: 'roadmap' },
+          },
+        }),
+      );
+    });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));

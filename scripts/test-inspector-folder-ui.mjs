@@ -65,7 +65,7 @@ async function openPage({ width = 1440, url = local, preferences, noProject = fa
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => errors.push(error.message));
   if (preferences || noProject)
-    await page.route('**/api/bootstrap', async (route) => {
+    await page.route('**/api/bootstrap*', async (route) => {
       const response = await route.fetch();
       const data = await response.json();
       if (preferences) Object.assign(data.preferences, preferences);

@@ -36,7 +36,7 @@ async function newPage({ windows = true } = {}) {
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   if (!windows) {
-    await page.route('**/api/bootstrap', async (route) => {
+    await page.route('**/api/bootstrap*', async (route) => {
       const response = await route.fetch();
       const data = await response.json();
       data.preferences = { ...data.preferences, openTerminal: false };

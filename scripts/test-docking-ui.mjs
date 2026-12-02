@@ -37,6 +37,9 @@ const DOCK = {
   reset: '#docking-reset',
   workspace: '#dock-workspace',
   dropPreview: '.dock-drop-preview',
+  // Tab-bar drops show the insertion marker, not the zone preview
+  // (public/docking.js showDropPreview: finite tabX -> .dock-tab-insertion).
+  tabInsertion: '.dock-tab-insertion',
   menu: '#docking-context-menu',
   addMenu: '#docking-add-menu',
   moveMenu: '#docking-move-menu',
@@ -231,27 +234,10 @@ const usedShots = {};
 let proofWritten = false;
 
 async function freshShot(name) {
-  // Never overwrite earlier captures: first run keeps the deterministic name,
-  // later collisions get a -2/-3 suffix recorded in the proof file.
-  const { access } = await import('node:fs/promises');
-  const direct = join(OUT_ROOT, name);
-  try {
-    await access(direct);
-  } catch {
-    usedShots[name] = name;
-    return direct;
-  }
-  const dot = name.lastIndexOf('.');
-  for (let n = 2; n < 50; n++) {
-    const alt = `${name.slice(0, dot)}-${n}${name.slice(dot)}`;
-    try {
-      await access(join(OUT_ROOT, alt));
-    } catch {
-      usedShots[name] = alt;
-      return join(OUT_ROOT, alt);
-    }
-  }
-  throw new Error(`No free capture name for ${name}`);
+  // Deterministic overwrite: same name each run, independent of leftovers.
+  await mkdir(OUT_ROOT, { recursive: true });
+  usedShots[name] = name;
+  return join(OUT_ROOT, name);
 }
 function step(text) {
   checks.push(text);
@@ -591,7 +577,9 @@ try {
   );
 
   // ------------------------------------------------ Phase 2: real mouse drags.
-  async function manualDrag(fromBox, toBox, observePreview) {
+  // previewSelector defaults to the pane zone preview; tab-BAR drops show
+  // the insertion marker instead (public/docking.js showDropPreview).
+  async function manualDrag(fromBox, toBox, observePreview, previewSelector = DOCK.dropPreview) {
     await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + fromBox.height / 2);
     await page.mouse.down();
     const steps = 10;
@@ -604,7 +592,7 @@ try {
       );
       if (observePreview && i === Math.floor(steps / 2)) {
         previewSeen = await page
-          .locator(DOCK.dropPreview)
+          .locator(previewSelector)
           .isVisible()
           .catch(() => false);
       }
@@ -615,7 +603,7 @@ try {
     await page.mouse.move(toBox.x, toBox.y);
     if (observePreview && !previewSeen)
       previewSeen = await page
-        .locator(DOCK.dropPreview)
+        .locator(previewSelector)
         .isVisible()
         .catch(() => false);
     await page.mouse.up();
@@ -831,6 +819,8 @@ try {
   await page.locator('button[data-dock-tab="session"]').scrollIntoViewIfNeeded();
   const dragFrom = await page.locator('button[data-dock-tab="session"]').boundingBox();
   const dragTargetBar = await page.locator(`[data-dock-group="${menuTarget.id}"] .dock-tabs`).boundingBox();
+  // Tab-bar drop: the product shows the insertion marker, never the zone
+  // preview (public/docking.js showDropPreview; dropTarget sets tabX on bars).
   const dragPreview = await manualDrag(
     { x: dragFrom.x, y: dragFrom.y, width: dragFrom.width, height: dragFrom.height },
     {
@@ -840,8 +830,9 @@ try {
       height: 4,
     },
     true,
+    DOCK.tabInsertion,
   );
-  assert.equal(dragPreview, true, '.dock-drop-preview must show during the relocation drag');
+  assert.equal(dragPreview, true, '.dock-tab-insertion must show during the relocation drag');
   await expect
     .poll(() => layoutSignature(page).then((sig) => findGroup(sig, menuTarget.id).tabs.includes('session')), {
       timeout: 10000,
@@ -1142,8 +1133,14 @@ try {
   await expect(page.locator('#dock-view-files')).toBeVisible();
   await page.locator('button[data-dock-tab="session"]').click();
   await expect(page.locator('#dock-view-session')).toBeVisible();
+  // Docked multi-conversation routing (public/app.js renderMessages, since
+  // 1e04fb2 independent conversation panes): the host #messages always shows
+  // the primary view, so selecting a session never yanks it. The opened
+  // session renders in its own dynamic .cvw-shell instead.
   await page.locator('#session-list .session-select').filter({ hasText: 'Préparer la distribution' }).click();
-  await expect(page.locator('#messages')).toContainText('Préparer la distribution');
+  await expect(
+    page.locator('.cvw-shell .cvw-messages').filter({ hasText: 'Préparer la distribution' }),
+  ).toContainText('Préparer la distribution');
   await page.locator('#session-list .session-select').filter({ hasText: 'Calibrer la sortie' }).click();
   await expect(page.locator('#messages')).toContainText('Synthèse disponible');
   // No overlay click while docked (classic .roadmap-open CSS would hide the

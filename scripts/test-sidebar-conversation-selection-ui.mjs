@@ -17,7 +17,7 @@ const sessionDir = join(temp, 'sessions');
 for (const dir of [cwdA, cwdB, sessionDir, join(temp, 'data'), join(temp, 'agent')])
   await mkdir(dir, { recursive: true });
 const TITLES = { alpha: 'Alpha calibrer', beta: 'Beta distribuer', gamma: 'Gamma verifier' };
-for (let i = 1; i <= 6; i += 1) TITLES[`extra${i}`] = `Extra numero ${i}`;
+for (let i = 1; i <= 15; i += 1) TITLES[`extra${i}`] = `Extra numero ${i}`;
 let minute = 0;
 for (const [id, title] of Object.entries(TITLES)) {
   const at = new Date(Date.UTC(2026, 9, 1, 10, minute++)).toISOString();
@@ -119,7 +119,7 @@ const sessionsIn = (s) => s.groups.flat().map((id) => s.bound[id]);
 async function clickSession(page, id) {
   const row = page.locator('#session-list .session-select').filter({ hasText: TITLES[id] }).first();
   // The project list shows a few rows first: expand it when needed.
-  for (let i = 0; i < 3 && !(await row.isVisible()); i += 1) {
+  for (let i = 0; i < 8 && !(await row.isVisible()); i += 1) {
     const more = page.locator('#session-list button').filter({ hasText: 'Afficher plus' }).first();
     if (!(await more.isVisible())) break;
     await more.click();
@@ -178,11 +178,19 @@ try {
     'conversations kept',
   );
 
-  // 6. Eight-tab limit: refused with a message, nothing replaced.
-  for (const id of ['extra1', 'extra2', 'extra3']) await clickSession(page, id);
-  await expect.poll(async () => (await snap(page)).groups.flat().length).toBe(8);
+  // 6. Sixteen-tab limit (4bd7314, MAX_CONVERSATIONS=16): refused with a message, nothing replaced.
+  // Fill conv tabs until the cap is reached (overview tabs share the conv budget),
+  // then probe the next unopened session.
+  const extras = ['extra1', 'extra2', 'extra3', 'extra4', 'extra5', 'extra6', 'extra7', 'extra8', 'extra9', 'extra10', 'extra11', 'extra12', 'extra13', 'extra14'];
+  let probe = null;
+  for (const id of extras) {
+    if ((await snap(page)).groups.flat().length >= 16) { probe = id; break; }
+    await clickSession(page, id);
+  }
+  await expect.poll(async () => (await snap(page)).groups.flat().length).toBe(16);
+  if (!probe) probe = 'extra15';
   const full = await snap(page);
-  await clickSession(page, 'extra4');
+  await clickSession(page, probe);
   await expect(page.locator('.toast.error')).toContainText('Fermez un onglet');
   assert.deepEqual(await snap(page), full, 'layout, bindings and focus unchanged');
   await clickSession(page, 'alpha');

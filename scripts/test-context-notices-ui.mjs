@@ -59,6 +59,25 @@ try {
   page.setDefaultTimeout(10000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+  // renders messages into .cvw-messages and leaves #messages empty.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'prime-studio.docking.layout',
+      JSON.stringify({
+        version: 4,
+        enabled: false,
+        root: {
+          kind: 'split',
+          id: 'main',
+          dir: 'row',
+          ratio: 0.68,
+          first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
+          second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'session', 'agents', 'files'], active: 'roadmap' },
+        },
+      }),
+    );
+  });
   await page.goto(`http://127.0.0.1:${app.server.address().port}`);
   await page.locator('#session-list').getByText('Vérifie les notices compactes.', { exact: true }).click();
   const card = (id) => page.locator(`#messages [data-message-id="${id}"]`);

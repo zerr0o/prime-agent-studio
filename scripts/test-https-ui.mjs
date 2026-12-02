@@ -74,11 +74,22 @@ try {
     .toBe(4190);
   await page.locator('#settings-tab-appearance').click();
   await page.locator('#language-select').selectOption('en');
+  const refreshed = page.waitForResponse(
+    (response) =>
+      response.url().includes('/api/remote-access/network') &&
+      response.request().method() === 'GET',
+  );
   await page.locator('#settings-tab-remote').click();
+  await refreshed;
   await expect(card.locator('.network-description')).toHaveText('Install Studio on your phone.');
+  // The remote tab re-renders its cards on every refresh (click fetch, 8 s silent
+  // poller), detaching #network-https mid-action. Anchor the scroll on the stable
+  // panel section and only wait (never act) on the re-rendered toggle.
+  await expect(page.locator('#network-https')).toBeVisible();
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.locator('#network-https').scrollIntoViewIfNeeded();
+    await expect(page.locator('#network-https')).toBeVisible();
+    await page.locator('#settings-panel-remote').scrollIntoViewIfNeeded();
     assert.equal(
       await page.locator('.settings-panels').evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,

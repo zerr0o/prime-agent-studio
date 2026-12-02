@@ -13,12 +13,29 @@ try {
     page.on('pageerror', (e) => errors.push(e.message));
     let providers = [],
       selected = null;
-    await page.route('**/api/bootstrap', async (route) => {
+    // The app hydrates the model catalog separately from bootstrap
+    // (light bootstrap), so stub both or the hydration resets
+    // configuredProviders to null and the setup gate never shows.
+    const patchCatalog = (catalog) => {
+      catalog.configuredProviders = providers;
+      catalog.default = catalog.default || {};
+      catalog.default.model = selected;
+      return catalog;
+    };
+    await page.route('**/api/bootstrap*', async (route) => {
       const response = await route.fetch(),
         data = await response.json();
-      data.models.configuredProviders = providers;
-      data.models.default.model = selected;
+      data.models = patchCatalog(data.models || {});
       await route.fulfill({ response, json: data });
+    });
+    await page.route('**/api/models', async (route) => {
+      if (route.request().method() !== 'GET') {
+        await route.continue();
+        return;
+      }
+      const response = await route.fetch(),
+        data = await response.json();
+      await route.fulfill({ response, json: patchCatalog(data) });
     });
     await page.addInitScript((cwd) => {
       if (!localStorage.getItem('prime-studio.selection'))

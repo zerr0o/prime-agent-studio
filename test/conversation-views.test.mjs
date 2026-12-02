@@ -4,6 +4,7 @@ import {
   PRIMARY_VIEW_ID,
   SIDECAR_VERSION,
   REGISTRY_HARD_CAP,
+  createConversationViews,
   draftKeyFor,
   imageKeyOf,
   legacyBackupKey,
@@ -96,4 +97,47 @@ test('validateSidecar enforces the registry cap', () => {
     validateSidecar({ version: SIDECAR_VERSION, entries: entries.slice(0, REGISTRY_HARD_CAP) }),
     'at cap accepted',
   );
+});
+
+// Exercise the registry without mounting a composer. Only shell creation needs DOM nodes.
+function draftViews(t) {
+  const noop = () => {};
+  const node = () => ({ dataset: {}, childNodes: [], before: noop, append: noop, replaceChildren: noop,
+    getAttribute: () => null, setAttribute: noop, removeAttribute: noop, querySelector: () => null,
+    querySelectorAll: () => [], addEventListener: noop, cloneNode: node });
+  t.after(() => { delete globalThis.document; delete globalThis.ResizeObserver; });
+  globalThis.ResizeObserver = class { observe() {} };
+  globalThis.document = { querySelector: node, getElementById: node, body: node(), createElement: node,
+    createTextNode: node, createComment: node };
+  const store = new Map();
+  return () => createConversationViews({
+    read: (k, fallback) => store.get(k) ?? fallback, write: (k, v) => store.set(k, structuredClone(v)),
+    renderer: { icon: node, reasoningMode: () => 'hidden' }, getDocking: () => null, getHostText: () => '', afterTextRestore: noop,
+    mirrorToGlobal: noop, hostRender: noop, renderNavigation: noop, saveSelection: noop,
+    getControls: () => ({ model: 'configured', thinking: 'low', allowQuestions: true }),
+  });
+}
+
+test('rebinding to a new conversation discards the old draft pick', (t) => {
+  const views = draftViews(t)();
+  views.focused().gen = { model: 'picked' };
+  views.bindFocused({ kind: 'new' });
+  assert.equal(views.focused().gen, null);
+});
+
+test('changing focus never converts displayed defaults to draft picks', (t) => {
+  const views = draftViews(t)();
+  const blank = views.focused();
+  views.focusView(views.createView({ kind: 'new' }).id);
+  assert.equal(blank.gen, null);
+});
+
+test('switching panes and restoring the sidecar keeps only explicit draft fields', (t) => {
+  const reload = draftViews(t);
+  const views = reload();
+  const draft = views.focused();
+  draft.gen = { model: 'picked', allowQuestions: false };
+  views.focusView(views.createView({ kind: 'new' }).id);
+  views.focusView(draft.id);
+  assert.deepEqual(reload().focused().gen, { model: 'picked', allowQuestions: false });
 });

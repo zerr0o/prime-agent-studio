@@ -34,7 +34,7 @@ for (const name of [...desktopRuntimeScripts, 'test-roadmap-native.mjs'])
 await verifyDesktopRuntimeResources(studio);
 const node = join(root, process.platform === 'win32' ? 'node.exe' : 'node');
 await cp(process.execPath, node);
-const npmCli = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+const npmCli = process.env.npm_execpath || join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
 execFileSync(node, [npmCli, 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], {
   cwd: studio,
   windowsHide: true,

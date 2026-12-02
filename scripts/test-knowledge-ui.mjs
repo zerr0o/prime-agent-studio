@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { forceClassicLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,6 +19,9 @@ let gateway;
 await mkdir(resolve('test-results'), { recursive: true });
 try {
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
+  // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+  // renders messages into .cvw-messages and leaves #messages empty.
+  await forceClassicLayout(context);
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => errors.push(error.message));

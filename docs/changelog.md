@@ -4,6 +4,14 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.4.12-beta.7
+
+- **Sous-agent sans progression** : sous l’alerte de la carte, deux actions explicites. **Demander un point au parent** envoie un seul message au parent par période de silence. **Arrêter ce sous-agent** demande confirmation, arrête aussi les sous-agents qu’il a lancés et prévient le parent. Ce sous-agent disparaît de la liste, mais son fichier de conversation reste sur le disque. Rien n’est automatique, et ces actions sont absentes en consultation.
+- **Outil en cours** : quand une commande tourne pendant le silence, l’alerte la nomme (« outil en cours : … »), pour ne pas confondre une longue commande avec un blocage.
+- **Nouvelle conversation** : elle repart des réglages par défaut, y compris un modèle par défaut enregistré à l’instant. Un brouillon non envoyé ne garde que les choix faits explicitement dans ce brouillon, y compris après rechargement.
+- **Préférences** : la fenêtre ne se rouvre plus par-dessus un gestionnaire ouvert depuis elle (MCP, Connexions, Modèles, Accès distant, Commandes) lors d’un redimensionnement.
+- **Documentation et tests** : suppression de 45 captures d’écran inutilisées et de leur générateur ; scripts de test de l’interface remis à jour, avec `npm run test:ui:all` pour les lancer tous.
+
 ## 4.4.12-beta.6
 
 - **Nettoyage interne** : suppression de code, de styles, de traductions et de scripts de test inutilisés, et regroupement de fonctions dupliquées. Aucun changement visible n’est attendu ; cette préversion sert à le contrôler.

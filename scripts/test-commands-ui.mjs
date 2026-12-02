@@ -86,9 +86,26 @@ try {
       isMobile: mobile,
       hasTouch: mobile,
     });
+    // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+    // hides #composer in favour of its pane composer.
     await context.addInitScript((cwd) => {
       if (!localStorage.getItem('prime-studio.selection'))
         localStorage.setItem('prime-studio.selection', JSON.stringify({ cwd, projectOverview: true }));
+      localStorage.setItem(
+        'prime-studio.docking.layout',
+        JSON.stringify({
+          version: 4,
+          enabled: false,
+          root: {
+            kind: 'split',
+            id: 'main',
+            dir: 'row',
+            ratio: 0.68,
+            first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
+            second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'session', 'agents', 'files'], active: 'roadmap' },
+          },
+        }),
+      );
     }, cwd);
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(error.message));

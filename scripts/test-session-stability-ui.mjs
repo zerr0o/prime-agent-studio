@@ -11,6 +11,10 @@ const errors = [],
 try {
   browser = await launchStudioBrowser({ channel: 'chrome' });
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
+  // Classic-host assertions (.project-session-card, #messages); docked default hides them.
+  await context.addInitScript(() => {
+    localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
+  });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror', (error) => errors.push(error.message));
@@ -18,6 +22,11 @@ try {
   const project = (name) => page.locator('.project-row').filter({ hasText: name });
   await project('SoundsPerfect').click();
   await page.locator('[data-session-id="stability-demo"].project-session-card').click();
+  // Grouped activity stacks build their bodies lazily (conversation.js):
+  // expand to mount the agent envelopes.
+  const stack = page.locator('#messages .activity-stack').first();
+  await expect(stack).toBeVisible();
+  if (!(await stack.evaluate((el) => el.open))) await stack.locator('summary').first().click();
   const cards = page.locator('.agent-message');
   await expect(cards).toHaveCount(2);
   await expect(page.locator('#messages')).not.toContainText('Aucun contenu textuel');

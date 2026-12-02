@@ -113,14 +113,6 @@ The `/api/bootstrap` and `/api/overview` responses add `metricsId` to each proje
 
 `test:reasoning` checks the three display modes, sanitized Markdown, tracking of the last two lines on every delta and rotation, Agents panel values, and global/project configuration. The old boolean preference migrates to Hidden or Expanded; new installations use Preview.
 
-Optional live test using the already-configured Luna account (**uses model calls**):
-
-```powershell
-node scripts/smoke-luna.mjs
-```
-
-It uses `openai-codex/gpt-5.6-luna` and isolated sessions in `.local/smoke-sessions`. It verifies a Python tool call to PowerShell with the silent-process fix loaded.
-
 The live delegation, tool-resume and interruption scenario is explicitly launched with `node scripts/smoke-worker-recovery.mjs --run-luna`. It uses only Luna and keeps sessions and reports in `.local/recovery-smoke-workspace/`.
 
 ## Session, Agents and Files panel
@@ -201,38 +193,6 @@ Native session commands go through `prompt` with `streamingBehavior` and `queueI
 `server.mjs` exposes the local API and SSE streams. `lib/store.mjs` reads native sessions and stores preferences. `lib/agent.mjs` manages the CLI, models, events and shutdown. `public/` contains the interface. `runtime/` isolates subprocess fixes. `scripts/` contains launchers and verification tools.
 
 Main routes are `GET /api/bootstrap`, `GET /api/overview`, `GET /api/history?id=…`, the local `/api/model-config` and `/api/model-defaults` routes, `POST /api/projects`, `PATCH /api/projects`, `PATCH /api/sessions`, `POST /api/runs`, `GET /api/runs/:id/events` and `POST /api/runs/:id/stop`. SSE streams accept `Last-Event-ID` to resume events after disconnection.
-
-## Regenerate README screenshots
-
-```powershell
-node scripts/capture-readme.mjs
-```
-
-This command regenerates illustrations **in French and English** from the repository's current HTML, JavaScript and styles. It uses the Chromium installed for Playwright without a visible window. `PRIME_STUDIO_BROWSER` can select another already installed channel, such as `chrome` or `msedge`.
-
-Scenarios are split into three groups in `scripts/readme-captures/`:
-
-| Group       | Views covered                                                                                          |
-| ----------- | ------------------------------------------------------------------------------------------------------ |
-| `core`      | Conversations, projects, import, Roadmap, live messages, questions, attachments, models and subagents. |
-| `tools`     | Providers, MCP, commands, files, knowledge and session context.                                        |
-| `platforms` | Mobile conversation, remote access, notifications, Windows setup and updates.                          |
-
-Each group starts a temporary server on the loopback address with isolated folders and fictional data. No native agent, provider account, real MCP server or user session is used. Engine, desktop and network services may be simulated to display the documented states: **these screenshots illustrate the interface; they do not validate a real connection or Windows installation**.
-
-Screenshots contain no added banners. Fictional data is disclosed in the README, outside the images. Views use dimensions suited to their content: desktop, cropped dialogs and phones. Each language has its own captures and demonstration content.
-
-All requested captures are produced before replacing files in `docs/screenshots/` and `docs/screenshots/en/`. The `test-results/readme-captures.json` report records scenarios, dimensions and image hashes. Temporary servers, browsers and folders are cleaned up after execution, including on failure.
-
-To regenerate only one language or group, or prepare a review without replacing published illustrations:
-
-```powershell
-node scripts/capture-readme.mjs --lang en
-node scripts/capture-readme.mjs --group core
-node scripts/capture-readme.mjs --output .local/readme-preview
-```
-
-`--docs-en` remains an alias for `--lang en`. Specialized test scripts and `scripts/capture-roadmap.mjs` remain available for their own scenarios; they are not needed to rebuild the README illustrations.
 
 ## Context engine V1
 

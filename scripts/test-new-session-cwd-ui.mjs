@@ -70,6 +70,25 @@ try {
       : await launchStudioBrowser({ headless: true });
   const page = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
   page.on('pageerror', (error) => errors.push(String(error?.message || error)));
+  // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+  // focuses its pane composer instead of #composer after a new session.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'prime-studio.docking.layout',
+      JSON.stringify({
+        version: 4,
+        enabled: false,
+        root: {
+          kind: 'split',
+          id: 'main',
+          dir: 'row',
+          ratio: 0.68,
+          first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
+          second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'session', 'agents', 'files'], active: 'roadmap' },
+        },
+      }),
+    );
+  });
   await page.route('**/api/runs', async (route) => {
     const request = route.request();
     if (request.method() === 'POST') {

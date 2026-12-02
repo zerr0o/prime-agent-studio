@@ -60,7 +60,7 @@ try {
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
   let readOnly = false;
-  await page.route('**/api/bootstrap', async (route) => {
+  await page.route('**/api/bootstrap*', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
     body.preferences = { ...body.preferences, readOnly };

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
+import { focusedComposer, focusedMessages, focusedSendButton, focusedStopButton } from './fixtures/ui-fix-sidebar-helpers.mjs';
 
 const temp = await mkdtemp(join(tmpdir(), 'prime-i18n-'));
 const cwd = join(temp, 'Projet'),
@@ -150,18 +151,18 @@ try {
   await expect(page.locator('.assistant-text')).toContainText('Texte utilisateur inchangé.');
   await expect(page.locator('.assistant-text')).toContainText('Texte externe à préserver');
   await expect(page.locator('.assistant-text .markdown-body [data-i18n]')).toHaveCount(0);
-  await page.locator('#composer').fill('Mon brouillon /goal reste en français');
+  await (await focusedComposer(page)).fill('Mon brouillon /goal reste en français');
   if (!(await page.locator('#settings-dialog').isVisible())) await page.locator('#open-settings').click();
   await page.locator('#settings-tab-appearance').click();
 
   await page.locator('#language-select').selectOption('fr');
   await page.locator('#settings-dialog [data-close-dialog]').first().click();
-  await expect(page.locator('#composer')).toHaveValue('Mon brouillon /goal reste en français');
+  await expect(await focusedComposer(page)).toHaveValue('Mon brouillon /goal reste en français');
   await expect(page.locator('.activity-label')).toHaveText('Activité de l’agent');
   await expect(page.locator('.assistant-text')).toContainText(content.split('\n\n')[2]);
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await expect(page.locator('#composer')).toHaveValue('Mon brouillon /goal reste en français');
+  await expect(await focusedComposer(page)).toHaveValue('Mon brouillon /goal reste en français');
   await page.screenshot({ path: join(temp, 'desktop-fr.png'), fullPage: true });
 
   const peer = await context.newPage();
@@ -208,10 +209,10 @@ try {
   await page.locator('#settings-dialog [data-close-dialog]').first().click();
   await expect(page.locator('.activity-count')).toHaveText('1 tool call · 1 reflection');
   await page.screenshot({ path: join(temp, 'desktop-en.png'), fullPage: true });
-  await page.locator('#composer').fill('Test de langue pendant une réponse');
-  await page.locator('#send-button').click();
-  await expect(page.locator('#stop-button')).toBeVisible();
-  await page.locator('#composer').fill('Suite du brouillon');
+  await (await focusedComposer(page)).fill('Test de langue pendant une réponse');
+  await (await focusedSendButton(page)).click();
+  await expect(await focusedStopButton(page)).toBeVisible();
+  await (await focusedComposer(page)).fill('Suite du brouillon');
   await page
     .locator('#attachment-files')
     .setInputFiles({ name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('Document original') });
@@ -221,19 +222,19 @@ try {
 
   await peer.locator('#language-select').selectOption('fr');
   await expect(page.locator('#run-status')).toContainText('L’agent travaille');
-  await expect(page.locator('#composer')).toHaveValue('Suite du brouillon');
+  await expect(await focusedComposer(page)).toHaveValue('Suite du brouillon');
   await expect(page.locator('#image-draft-tray')).toContainText('note.txt');
   await peer.locator('#settings-tab-appearance').click();
 
   await peer.locator('#language-select').selectOption('en');
   await expect(page.locator('#run-status')).toContainText('The agent is working');
   streamInput.onEvent({ kind: 'text', delta: 'La réponse continue après le changement de langue.' });
-  await expect(page.locator('#messages')).toContainText('La réponse continue après le changement de langue.');
+  await expect(await focusedMessages(page)).toContainText('La réponse continue après le changement de langue.');
   const activeAfter = await (await context.request.get(url + '/api/runs')).json();
   expect(activeAfter.runs[0].id).toBe(activeBefore.runs[0].id);
   expect(cancellationCount).toBe(0);
   finishStream();
-  await expect(page.locator('#stop-button')).toBeHidden();
+  await expect(await focusedStopButton(page)).toBeHidden();
   await context.close();
 
   const mobileContext = await browser.newContext({

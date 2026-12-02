@@ -12,6 +12,15 @@ const checks = [],
   errors = [],
   writes = [];
 const panel = (page) => page.locator('#roadmap-panel');
+// Docked workspace (4.3+): the roadmap lives in #dock-workspace where its own
+// header actions are hidden by design (docking.css) and the dock tab chrome
+// owns the close control. Overlay mode keeps the legacy rm-close button.
+async function closeRoadmap(page) {
+  const dockClose = page.locator('[data-dock-close="roadmap"]').first();
+  if ((await dockClose.count()) > 0) await dockClose.click();
+  else await panel(page).getByRole('button', { name: 'Fermer la roadmap', exact: true }).click();
+  await expect(panel(page)).toBeHidden();
+}
 const roadmapFile = join(fixture.cwd, '.prime', 'studio', 'roadmap.json');
 const stored = () => readFile(roadmapFile, 'utf8');
 const change = async (action, params = {}) => {
@@ -90,9 +99,12 @@ async function open({ locale = 'fr-FR', width = 1600, mobile = false, readOnly =
   });
   await page.addInitScript((cwd) => {
     localStorage.setItem('prime-studio.selection', JSON.stringify({ cwd, sessionId: 'calibration-demo' }));
+    // Compact assertions target the overlay host (pre-dock behavior): the
+    // docked host hides expand/close by design (docking.css, updatePresentation).
+    localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
   }, fixture.cwd);
   if (readOnly) {
-    await page.route('**/api/bootstrap', async (route) => {
+    await page.route('**/api/bootstrap*', async (route) => {
       const response = await route.fetch();
       const overview = await response.json();
       overview.preferences = { ...overview.preferences, readOnly: true, remote: true };
@@ -171,7 +183,7 @@ try {
   );
 
   const afterExternal = await stored();
-  await panel(page).getByRole('button', { name: 'Fermer la roadmap', exact: true }).click();
+  await closeRoadmap(page);
   await page.locator('#open-roadmap').click();
   await expect(parentToggle).toHaveAttribute('aria-expanded', 'false');
   await expect(summary.locator('.rm-description')).toBeVisible();
@@ -322,7 +334,7 @@ try {
     await expect(root.locator(':scope > .rm-steps')).toBeVisible();
     await assertNoOverflow(mobile);
     await mobile.screenshot({ path: resolve(out, `mobile-${width}.png`) });
-    await panel(mobile).getByRole('button', { name: 'Fermer la roadmap', exact: true }).click();
+    await closeRoadmap(mobile);
     await expect(mobile.locator('.app-shell')).not.toHaveAttribute('inert', '');
   }
   checks.push(

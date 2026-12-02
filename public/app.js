@@ -916,7 +916,7 @@ async function saveGenerationSettings(patch, view = null) {
   if (convViews && origin && convViews.isFocused(origin.id)) selectedGeneration = { ...previous, ...patch };
   if (!id) {
     if (origin && bindingOk() && !origin.sessionId) {
-      origin.gen = { model: '', thinking: '', allowQuestions: true, sharedMemories: false, ...origin.gen, ...patch };
+      origin.gen = { ...origin.gen, ...patch };
       if (convViews) convViews.persist();
     }
     return;
@@ -2760,12 +2760,6 @@ convViews = createConversationViews({
     (units?.commands || commandsUI)?.restoreDraft();
     resizeComposer(units?.nodes.textarea, view);
   },
-  getControls: () => ({
-    model: $('model-select').value,
-    thinking: $('thinking-select').value,
-    allowQuestions: $('allow-questions').checked,
-    sharedMemories: $('allow-shared-memories')?.checked === true,
-  }),
   hostRender: (force) => renderMessages(force),
   historyRenderOptions: (view) => historyRenderOptions(view),
   renderNavigation: () => renderNavigation(),
@@ -3511,13 +3505,7 @@ function tripleForView(view) {
   };
   // Draft picks belong to unbound new chats only; a stale gen must never
   // override a bound session (cleared on bind, guarded here regardless).
-  if (view?.gen && !view.sessionId)
-    return {
-      model: view.gen.model || '',
-      thinking: view.gen.thinking || '',
-      allowQuestions: view.gen.allowQuestions !== false,
-      sharedMemories: view.gen.sharedMemories === true,
-    };
+  if (view?.gen && !view.sessionId && !view.viewRunId) return { ...defaults, ...view.gen };
   if (view?.sessionId || view?.viewRunId) {
     // Per-field nullish fallback (same semantics as restoreGenerationSettings):
     // the backend legitimately returns partial settings, so each field falls
@@ -3590,13 +3578,7 @@ function restoreGenerationForView(view) {
     restoreGenerationSettings();
     return;
   }
-  const gen = view.gen || {};
-  const triple = {
-    model: gen.model || state.modelCatalogDefault || '',
-    thinking: gen.thinking || '',
-    allowQuestions: gen.allowQuestions !== false,
-    sharedMemories: gen.sharedMemories === true,
-  };
+  const triple = tripleForView(view);
   if (convViews?.composerLive?.() && view.units?.nodes) {
     // Dynamic pane owns its nodes; host keeps primary truth (untouched here).
     writeTripleToNodes(view.units.nodes, triple);

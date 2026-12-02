@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { forceClassicLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import { mkdtemp, mkdir, writeFile, appendFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, basename, sep } from 'node:path';
@@ -358,6 +359,11 @@ try {
     viewport: { width: 1512, height: 982 },
     deviceScaleFactor: 1,
   });
+  // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+  // renders messages into .cvw-messages and gives each pane its own model
+  // triple, so the legacy #messages/#composer/model-picker assertions apply
+  // to the classic layout.
+  await forceClassicLayout(context);
   const page = await context.newPage();
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
   const errors = [];
@@ -368,11 +374,18 @@ try {
     const expectedDisconnect =
       message.text().includes('ERR_INCOMPLETE_CHUNKED_ENCODING') &&
       message.location().url.includes('/events');
+    // The deliberate XSS probe below is stripped by DOMPurify (window.__xss
+    // stays false, no img/script survives in the DOM); sanitizing it still
+    // logs the blocked inline handler from inside vendor/purify.js.
+    const expectedSanitizerBlock =
+      message.text().includes('Executing inline event handler') &&
+      message.location().url.includes('vendor/purify.js');
     if (
       message.type() === 'error' &&
       !message.text().includes('404') &&
       !expectedValidation &&
-      !expectedDisconnect
+      !expectedDisconnect &&
+      !expectedSanitizerBlock
     )
       errors.push(message.text());
   });
@@ -462,6 +475,9 @@ try {
       .getByText('Vérifie la reprise après rechargement.', { exact: true })
       .count(),
   ).toBe(1);
+  // Tool activity renders inside lazy "Agent activity" blocks since 4.3.0-beta.7:
+  // bodies build only when the stack is opened (d72d3f0 group, fb6b20e paging).
+  await page.locator('#messages .activity-stack').first().locator('summary').click();
   await expect(page.locator('#messages .tool-block')).toHaveCount(1);
   report.push('Envoi, streaming, rechargement et reprise sans doublon');
   await page.locator('#new-session').click();
@@ -644,6 +660,8 @@ try {
   await chooseGemini();
   await page.reload();
   await expect(page.locator('#welcome')).toBeVisible();
+  await expect(page.locator('#model-picker-button')).toContainText('Gemini 3 Flash');
+  await page.locator('#new-session').click();
   await expect(page.locator('#model-picker-button')).toContainText('Muse Spark 1.3 Free configuré');
   report.push(
     'Nouvelles conversations et Ctrl+N utilisent le modèle configuré, sans modifier celui des historiques',

@@ -491,7 +491,7 @@ try {
       },
     }),
   );
-  await readonly.route('**/api/bootstrap', async (route) => {
+  await readonly.route('**/api/bootstrap*', async (route) => {
     const response = await route.fetch();
     const data = await response.json();
     data.preferences.readOnly = true;

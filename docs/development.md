@@ -113,14 +113,6 @@ Le chargeur `runtime/subagent-loader.mjs` est ajouté uniquement à l’environn
 
 `test:reasoning` vérifie les trois modes d’affichage, le Markdown nettoyé, le suivi des deux dernières lignes à chaque delta et à la rotation, les valeurs du panneau Agents et la configuration globale/par projet. L’ancien booléen de préférence migre vers Masqué ou Détaillé ; une nouvelle installation utilise Aperçu.
 
-Test réel facultatif avec le compte Luna déjà configuré (**consomme des appels au modèle**) :
-
-```powershell
-node scripts/smoke-luna.mjs
-```
-
-Il utilise `openai-codex/gpt-5.6-luna` et des sessions isolées dans `.local/smoke-sessions`. Il vérifie un appel de l’outil Python vers PowerShell avec le correctif silencieux chargé.
-
 Le scénario réel de délégation, reprise avec outil et interruption se lance explicitement avec `node scripts/smoke-worker-recovery.mjs --run-luna`. Il utilise uniquement Luna et conserve ses sessions et rapports dans `.local/recovery-smoke-workspace/`.
 
 ## Panneau Session, Agents et Fichiers
@@ -201,38 +193,6 @@ Les commandes natives de session passent par `prompt` avec `streamingBehavior` e
 `server.mjs` expose l’API locale et les flux SSE. `lib/store.mjs` lit les sessions natives et conserve les préférences. `lib/agent.mjs` gère le CLI, les modèles, les événements et l’arrêt. `public/` contient l’interface. `runtime/` isole les correctifs de sous-processus. `scripts/` contient les lanceurs et outils de vérification.
 
 Les principales routes sont `GET /api/bootstrap`, `GET /api/overview`, `GET /api/history?id=…`, les routes locales `/api/model-config` et `/api/model-defaults`, `POST /api/projects`, `PATCH /api/projects`, `PATCH /api/sessions`, `POST /api/runs`, `GET /api/runs/:id/events` et `POST /api/runs/:id/stop`. Les flux SSE acceptent `Last-Event-ID` pour reprendre les événements après une déconnexion.
-
-## Régénérer les captures du README
-
-```powershell
-node scripts/capture-readme.mjs
-```
-
-Cette commande régénère les illustrations **en français et en anglais** depuis le HTML, le JavaScript et les styles actuels du dépôt. Elle utilise le Chromium installé pour Playwright, sans fenêtre visible. `PRIME_STUDIO_BROWSER` permet de choisir un autre canal déjà installé, par exemple `chrome` ou `msedge`.
-
-Les scénarios sont séparés en trois groupes dans `scripts/readme-captures/` :
-
-| Groupe      | Vues couvertes                                                                                                 |
-| ----------- | -------------------------------------------------------------------------------------------------------------- |
-| `core`      | Conversations, projets, import, Roadmap, messages en cours, questions, pièces jointes, modèles et sous-agents. |
-| `tools`     | Fournisseurs, MCP, commandes, fichiers, connaissances et contexte de session.                                  |
-| `platforms` | Conversation mobile, accès distant, notifications, préparation Windows et mises à jour.                        |
-
-Chaque groupe démarre un serveur temporaire sur l’adresse de boucle locale, avec des dossiers et des données fictives isolés. Aucun agent natif, compte fournisseur, serveur MCP réel ou session utilisateur n’est utilisé. Les services du moteur, du bureau et du réseau peuvent être simulés pour afficher les états documentés : **ces captures illustrent l’interface, elles ne valident pas une connexion réelle ni une installation Windows**.
-
-Les captures ne comportent aucun bandeau ajouté. La mention des données fictives figure dans le README, hors des images. Les vues utilisent les dimensions adaptées à leur contenu : bureau, dialogue cadré et téléphone. Les deux langues possèdent leurs propres captures et contenus de démonstration.
-
-Toutes les captures demandées sont produites avant le remplacement des fichiers dans `docs/screenshots/` et `docs/screenshots/en/`. Le rapport `test-results/readme-captures.json` conserve les scénarios, dimensions et empreintes des images. Les serveurs, navigateurs et dossiers temporaires sont fermés après exécution, y compris en cas d’échec.
-
-Pour ne régénérer qu’une langue ou un groupe, ou préparer une revue sans remplacer les illustrations publiées :
-
-```powershell
-node scripts/capture-readme.mjs --lang en
-node scripts/capture-readme.mjs --group core
-node scripts/capture-readme.mjs --output .local/readme-preview
-```
-
-`--docs-en` reste un alias de `--lang en`. Les scripts de tests spécialisés et `scripts/capture-roadmap.mjs` restent disponibles pour leurs scénarios propres ; ils ne sont pas nécessaires pour reconstruire les illustrations du README.
 
 ## Moteur de contexte V1
 

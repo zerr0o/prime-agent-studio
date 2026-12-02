@@ -808,7 +808,7 @@ try {
     const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
     await mockPrereleaseUpdates(context);
     const page = await context.newPage();
-    await page.route('**/api/bootstrap', async (route) => {
+    await page.route('**/api/bootstrap*', async (route) => {
       const response = await route.fetch();
       const body = await response.json();
       await route.fulfill({

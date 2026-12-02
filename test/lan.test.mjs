@@ -1046,6 +1046,28 @@ test('LAN full control reaches former local-only routes, consultation stays bloc
   assert.equal((await full.api('/api/health', { headers: fullHeaders })).status, 404);
 });
 
+test('stale sub-agent actions stay write-only over LAN and validate ids upstream', async (t) => {
+  for (const readOnly of [false, true]) {
+    const f = await fixture(t, { readOnly });
+    const Cookie = await f.authenticate();
+    const headers = {
+      Cookie,
+      Origin: `http://127.0.0.1:${f.port}`,
+      'Content-Type': 'application/json',
+    };
+    for (const path of ['/api/inspector/nudge', '/api/inspector/cancel-child']) {
+      const body = JSON.stringify({ cwd: process.cwd(), sessionId: 'root', childId: 'child' });
+      assert.equal((await f.api(path, { method: 'POST', body })).status, 401);
+      assert.equal((await f.api(path, { method: 'POST', headers: { ...headers, Origin: 'http://example.test' }, body })).status, 403);
+      if (readOnly) assert.equal((await f.api(path, { method: 'POST', headers, body })).status, 405);
+      const denied = await f.api(path, { method: 'POST', headers, body: '{}' });
+      // Consultation may only read: the gateway refuses before the route.
+      // Full control reaches the route, where empty ids are rejected.
+      assert.equal(denied.status, readOnly ? 405 : 400, `${path} got ${denied.status}`);
+    }
+  }
+});
+
 test('legacy engine settings require authenticated full control over LAN; retired quota routes stay gone', async (t) => {
   for (const readOnly of [false, true]) {
     const f = await fixture(t, { readOnly });

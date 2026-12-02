@@ -1307,6 +1307,7 @@ export function createApp(options = {}) {
     }
     if (apiRequestId) run.apiRequestId = apiRequestId;
     runs.set(run.id, run);
+    inspector.startSampling(() => runs.values());
     metrics.noteEvent(run, { kind: 'start' });
     try {
       if (body.computerUse === true || (existing?.id && computer.status({ sessionId: existing.id }).enabled))
@@ -1693,6 +1694,20 @@ export function createApp(options = {}) {
             url.searchParams.get('agentId'),
           ),
         );
+      if (method === 'POST' && path === '/api/inspector/nudge') {
+        const body = await readBody(req);
+        return json(
+          res,
+          200,
+          await inspector.nudge(body.cwd, body.sessionId, body.childId, (sessionId, payload) =>
+            liveMessages.send(sessionId, payload),
+          ),
+        );
+      }
+      if (method === 'POST' && path === '/api/inspector/cancel-child') {
+        const body = await readBody(req);
+        return json(res, 200, await inspector.cancelChild(body.cwd, body.sessionId, body.childId));
+      }
       if (method === 'POST' && path === '/api/project-files/open') {
         const body = await readBody(req);
         const file = await filesFor(body.cwd).localFile(body.cwd, body.path);
@@ -2497,6 +2512,7 @@ export function createApp(options = {}) {
     clearTimeout(contextStartup);
     await context.close();
     clearInterval(cleanup);
+    inspector.stopSampling();
     clearTimeout(syncStartup);
     clearTimeout(syncSoonTimer);
     clearInterval(syncTimer);

@@ -55,6 +55,25 @@ try {
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(error.message));
+  // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+  // gives the focused dock tab its own composer and leaves #composer hidden.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'prime-studio.docking.layout',
+      JSON.stringify({
+        version: 4,
+        enabled: false,
+        root: {
+          kind: 'split',
+          id: 'main',
+          dir: 'row',
+          ratio: 0.68,
+          first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
+          second: { kind: 'group', id: 'side-group', panels: [], active: null },
+        },
+      }),
+    );
+  });
   await page.goto(fixture.url);
 
   const overview = await (await fetch(`${fixture.url}/api/overview`)).json();

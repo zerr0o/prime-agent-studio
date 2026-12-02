@@ -375,6 +375,7 @@ fn quit_control_options(
     // Real prod builder for stopDesktop action stop. No pid/kill keys ever.
     serde_json::json!({"action":"stop","dataRoot":data_root,"port":port,"force":force,"resourceDir":resources})
 }
+#[cfg(test)]
 fn control_options_contain_forbidden_pid(options: &serde_json::Value) -> bool {
     // Non-kill proof: our control options never carry pid/kill/signal keys.
     // Ownership/provenance checks live in the control worker, never a raw PID.

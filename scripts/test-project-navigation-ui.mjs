@@ -69,11 +69,18 @@ try {
   checks.push(
     'Recherche interprojets et archives avec contexte du projet, aucune réorganisation pendant un filtre',
   );
+  // Stable manual order (v3.5.0 bd790e8, lib/store.mjs): new sessions join the
+  // top of their group but running activity never reorders, so the running
+  // stability-demo sits 8th and needs the full list to be visible.
+  await sound.getByRole('button', { name: 'Afficher plus de conversations dans SoundsPerfect' }).click();
+  await expect(sound.locator('.session-row')).toHaveCount(8);
   await expect(sound.locator('.project-row')).toHaveAttribute('data-activity', 'running');
   await expect(sound.locator('[data-session-id="stability-demo"]')).toHaveAttribute(
     'data-activity',
     'running',
   );
+  await sound.getByRole('button', { name: 'Afficher moins', exact: true }).click();
+  await expect(sound.locator('.session-row')).toHaveCount(6);
   await expect(project('Atelier').locator('.project-row')).toHaveAttribute('data-activity', 'unread');
   await expect(page.locator('[aria-current="page"].session-select')).toHaveCount(1);
   await expect.poll(async () => (await (await fetch(fixture.url + '/api/runs')).json()).runs.length).toBe(1);

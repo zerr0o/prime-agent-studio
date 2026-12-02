@@ -287,7 +287,7 @@ try {
     patchProjects(data?.projects);
     await route.fulfill({ response, json: data });
   });
-  await page.route('**/api/bootstrap', async (route) => {
+  await page.route('**/api/bootstrap*', async (route) => {
     // Initial projects come from bootstrap; keep sync flags consistent.
     if (route.request().method() !== 'GET') return route.continue();
     const response = await route.fetch();
@@ -1037,7 +1037,7 @@ try {
 
   // Read-only: sync tab hidden like other desktop-only settings.
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.route('**/api/bootstrap', async (route) => {
+  await page.route('**/api/bootstrap*', async (route) => {
     const response = await route.fetch();
     const body = await response.json();
     body.preferences = { ...body.preferences, readOnly: true };

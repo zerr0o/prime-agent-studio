@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
-import { captureEnglishDocumentation } from './documentation-capture.mjs';
 const expect = baseExpect.configure({ timeout: 15000 });
 const root = await mkdtemp(join(tmpdir(), 'prime-studio-providers-ui-'));
 const agentHome = join(root, 'agent'),
@@ -61,6 +60,25 @@ try {
   const page = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1440, height: 960 } });
   page.setDefaultTimeout(15000);
   page.on('pageerror', (e) => errors.push(e.message));
+  // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
+  // gives the focused dock tab its own composer and leaves #composer hidden.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'prime-studio.docking.layout',
+      JSON.stringify({
+        version: 4,
+        enabled: false,
+        root: {
+          kind: 'split',
+          id: 'main',
+          dir: 'row',
+          ratio: 0.68,
+          first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
+          second: { kind: 'group', id: 'side-group', panels: [], active: null },
+        },
+      }),
+    );
+  });
   await page.goto(url);
   await page.locator('#new-session').click();
   await page.locator('#composer').fill('Brouillon conservé pendant la connexion');
@@ -73,7 +91,6 @@ try {
   await expect(page.locator('[data-provider="openai-codex"]')).toContainText('Connecter un compte');
   await mkdir('test-results/engine-0.9.8', { recursive: true });
   await page.screenshot({ path: 'test-results/desktop-providers.png', animations: 'disabled' });
-  await captureEnglishDocumentation(page, 'desktop-providers.png');
   assert.doesNotMatch(await page.locator('#providers-dialog').textContent(), /private-fixture/);
   const search = page.getByRole('searchbox', { name: 'Rechercher un fournisseur' });
   // Web search key: found by "web", key form like any provider, no model count.
