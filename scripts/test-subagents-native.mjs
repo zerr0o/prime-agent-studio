@@ -21,7 +21,7 @@ await Promise.all(
 await writeFile(join(cwd, '.prime/agent/APPEND_SYSTEM.md'), 'EXISTING_APPEND_PROMPT_MUST_SURVIVE');
 const defaults = createSubagentDefaultsStore({ dataDir: join(root, 'data') });
 let policy = await defaults.set({ revision: '', policy: {
-  model: 'fixture/default', thinking: 'high',
+  model: 'fixture/default', thinking: 'high', level3: { model: 'fixture/nested', thinking: 'low' },
 } });
 const deadline = setTimeout(() => { console.error('Native subagent fixture exceeded 120 seconds'); process.exit(1); }, 120000);
 const requests = [],
@@ -58,7 +58,7 @@ const provider = createServer(async (req, res) => {
   if (!phase && body.model === 'default' && !spawned.has('progress-note')) {
     spawned.add('progress-note');
     code =
-      'import rlm\nresult = await rlm.progress_note("NATIVE_PROGRESS_MARKER")\nassert result.accepted\nprint("PROGRESS_RECORDED")';
+      'import rlm\nawait rlm.spawn("GRANDCHILD", name="policy-nested")\nresult = await rlm.progress_note("NATIVE_PROGRESS_MARKER")\nassert result.accepted\nprint("PROGRESS_RECORDED")';
   }
   if (!phase && !code) await until(() => releaseChildren);
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -94,7 +94,7 @@ await writeFile(
         api: 'openai-completions',
         baseUrl: `http://127.0.0.1:${provider.address().port}/v1`,
         apiKey: 'fixture-only',
-        models: ['parent', 'default', 'explicit', 'project'].map((id) => ({
+        models: ['parent', 'default', 'explicit', 'project', 'nested'].map((id) => ({
           id,
           name: id,
           reasoning: true,
@@ -146,6 +146,14 @@ try {
     const snapshot = await client.getInspector(first.sessionId, cwd);
     return snapshot.children.some((child) => child.progressNote === 'NATIVE_PROGRESS_MARKER') && snapshot;
   });
+  await until(() => requests.some((r) => r.model === 'nested'));
+  const childPrompt = requests.find((r) => r.model === 'default').messages.filter((m) => ['system', 'developer'].includes(m.role));
+  assert.match(JSON.stringify(childPrompt), /Model: fixture\/nested[\s\S]*Thinking level: low/);
+  // The live inspector targets root sessions. Check the nested session's native journal.
+  const artifacts = join(agentHome, 'session-artifacts', first.sessionId);
+  const journals = (await readdir(artifacts, { recursive: true })).filter((name) => name.endsWith('.jsonl'));
+  const entries = await Promise.all(journals.map(async (name) => (await readFile(join(artifacts, name), 'utf8')).trim().split('\n').map(JSON.parse)));
+  assert.ok(entries.some((rows) => rows[0]?.rlmDepth === 2 && rows.some((row) => row.type === 'thinking_level_change' && row.thinkingLevel === 'low')));
   const progressChild = live.children.find((child) => child.sessionName === 'policy-default');
   assert.equal(progressChild.progressNote, 'NATIVE_PROGRESS_MARKER');
   assert.ok(Number.isFinite(progressChild.lastActivityAt) && progressChild.lastActivityAt > 0);

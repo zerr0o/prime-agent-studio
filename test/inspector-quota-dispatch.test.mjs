@@ -11,6 +11,16 @@ function body(from, to) {
   return source.slice(start, end);
 }
 
+test('usage shares an in-flight read and caches per linkage revision', async () => {
+  const { quotaUsage } = await import('../public/quota.js');
+  let count = 0;
+  const api = async () => ({ provider: 'anthropic', count: ++count });
+  const fetch = (revision, force) => quotaUsage(api, 'anthropic', revision, force);
+  assert.deepEqual(await Promise.all([fetch('one'), fetch('one', true)]), Array(2).fill({ provider: 'anthropic', count: 1 }));
+  assert.equal((await fetch('one')).count, 1);
+  assert.equal((await fetch('two')).count, 2);
+  assert.equal((await fetch('two', true)).count, 3);
+});
 test('quota dispatch stays gated; hidden changes are fetched on reveal', () => {
   let visible = false;
   const calls = [];
@@ -80,8 +90,10 @@ test('agent refresh requests a metadata recheck for the unchanged context', asyn
   assert.deepEqual(probes, [true, true]);
 });
 
-test('forced probes retain the defaults and provider linkage metadata TTLs', async () => {
+test('forced probes retain the defaults and provider linkage metadata TTLs', async (t) => {
+  const { quotaLink } = await import('../public/quota.js');
   let now = 100000;
+  t.mock.method(Date, 'now', () => now);
   const calls = [];
   const ctx = {
     Date: { now: () => now },
@@ -94,11 +106,12 @@ test('forced probes retain the defaults and provider linkage metadata TTLs', asy
     },
   };
   vm.runInNewContext(
-    `let subagentCache = {}, providerCache = {};
-    ${body('  async function effectiveSubagentModel(', '  function quotaDate(')}
-    globalThis.defaults = effectiveSubagentModel; globalThis.link = codexEntry;`,
+    `let subagentCache = {};
+    ${body('  async function effectiveSubagentModel(', '  function validContextUsage(')}
+    globalThis.defaults = effectiveSubagentModel;`,
     ctx,
   );
+  ctx.link = (provider) => quotaLink(ctx.api, provider);
   const first = await ctx.defaults('/one');
   await ctx.link('openai-codex');
   now += 14999;

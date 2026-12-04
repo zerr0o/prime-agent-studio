@@ -1,7 +1,6 @@
 import { formatMessage as tr, requestLanguage } from './public/i18n-core.js';
 import { createVoice } from './lib/voice.mjs';
 import { createMetrics, metricsProjectId } from './lib/metrics.mjs';
-import { createContextService } from './lib/context-service.mjs';
 import { createServer } from 'node:http';
 import { isModelAvailabilityError } from './lib/model-availability.mjs';
 import { readFile, stat, mkdir } from 'node:fs/promises';
@@ -26,7 +25,7 @@ import { createModelConfigStore } from './lib/model-config.mjs';
 import { createModelDefaultsStore } from './lib/model-defaults.mjs';
 import { createEngineSettingsStore } from './lib/engine-settings.mjs';
 import { createSubagentDefaultsStore } from './lib/subagent-defaults.mjs';
-import { validPolicy, effectivePolicy } from './runtime/subagent-policy.mjs';
+import { validPolicy } from './runtime/subagent-policy.mjs';
 import { directoryForReference, openDirectory } from './lib/open-directory.mjs';
 import { openTerminal } from './lib/open-terminal.mjs';
 import { createDirectoryPicker } from './lib/pick-directory.mjs';
@@ -243,11 +242,6 @@ export function createApp(options = {}) {
       dataDir,
       initialCwd: options.initialCwd || process.env.PRIME_AGENT_GUI_INITIAL_CWD || ROOT,
     });
-  const context = options.context || createContextService({ dataDir, store, index: options.codeIndex });
-  const contextStartup = setTimeout(() => {
-    void context.ensureAll().catch(() => {});
-  }, 0);
-  contextStartup.unref();
   const metrics = createMetrics({
     dataDir,
     sessionDir,
@@ -442,7 +436,6 @@ export function createApp(options = {}) {
       subagentPolicyFile: subagentDefaults.file,
       metricsDir: metrics.rawDir,
       knowledge: { dataDir },
-      codeContext: { dataDir },
       roadmap: { config: roadmapBridge.config },
       computer: { config: computerBridge.config },
     });
@@ -1333,11 +1326,7 @@ export function createApp(options = {}) {
       if (pastudioGated && existing?.id && typeof body.model === 'string' && body.model)
         await store.setConversationSettings(existing.id, { model: body.model });
       await authorize?.();
-      const codeContext = await context.runtimeConfig(worktreeAuth?.projectCwd || cwd, existing?.id);
-      // V1 indexes the registered root only; never expose wrong-root tools in a task worktree.
-      if (worktreeAuth) codeContext.enabled = false;
       run.handle = await runtime.start({
-        codeContext,
         cwd,
         message: run.prompt,
         ...(images.length ? { images } : {}),
@@ -1349,7 +1338,6 @@ export function createApp(options = {}) {
         sharedMemories,
         onEvent: (event) => pushEvent(run, event),
       });
-      void context.notify(metricsProjectId(worktreeAuth?.projectCwd || cwd)).catch(() => {});
       if (existing?.id) await store.consumePastudioModelGate?.(existing.id).catch(() => {});
       if (run.status === 'stopping') void run.handle.cancel();
       Promise.resolve(run.handle.done).then(
@@ -1570,6 +1558,7 @@ export function createApp(options = {}) {
         res.on('close', () => logBoot('aborted'));
         const withMetricsId = (overview) => ({
           ...overview,
+          studioVersion: VERSION,
           projects: overview.projects.map((project) => ({
             ...project,
             metricsId: metricsProjectId(project.cwd),
@@ -1891,14 +1880,14 @@ export function createApp(options = {}) {
         if (cwd) await store.findProject(cwd);
         if (method === 'GET') return json(res, 200, await subagentDefaults.get(cwd));
         if (body.policy !== null) {
-          if (!validPolicy(body.policy))
+          const { level3, ...base } = body.policy || {};
+          if (!validPolicy(base) || (level3 !== undefined && !validPolicy(level3)))
             throw new HttpError(400, tr('server.reglages_des_sous_agents_invalides'));
-          const saved = await subagentDefaults.get(cwd);
-          // Per-role routing was removed in 4.4.1: only general defaults are
-          // validated (legacy `roles` are accepted but stripped on write).
-          const effective = effectivePolicy(cwd ? saved.global : body.policy, cwd ? body.policy : null);
-          if (effective.model) {
-            const catalog = await models();
+          const levels = [base];
+          if (level3) levels.push({ model: level3.model || base.model, thinking: level3.thinking || base.thinking });
+          const catalog = levels.some((level) => level.model) ? await models() : null;
+          for (const effective of levels) {
+            if (!effective.model) continue;
             const model = catalog.models?.find((m) => m.id === effective.model);
             if (!model)
               throw new HttpError(400, tr('server.ce_modele_n_est_pas_disponible_dans_prime_agent'));
@@ -2121,22 +2110,6 @@ export function createApp(options = {}) {
         );
         return json(res, 200, result);
       }
-      const contextRoute = path.match(
-        /^\/api\/projects\/([a-f0-9]{64})\/context(?:\/(events|rebuild|search))?$/,
-      );
-      if (contextRoute) {
-        const [, id, action] = contextRoute;
-        if (!action && method === 'GET')
-          return json(res, 200, await context.get(id, url.searchParams.get('sessionId')));
-        if (!action && method === 'PATCH')
-          return json(res, 200, await context.patch(id, await readBody(req)));
-        if (action === 'events' && method === 'GET')
-          return await context.events(id, url.searchParams.get('sessionId'), req, res);
-        if (action === 'rebuild' && method === 'POST') return json(res, 202, await context.rebuild(id));
-        if (action === 'search' && method === 'POST')
-          return json(res, 200, await context.search(id, await readBody(req)));
-        throw new HttpError(405, 'Method not allowed.');
-      }
       if (method === 'POST' && path === '/api/projects/move')
         return json(res, 200, await store.moveProject(await readBody(req)));
       if (method === 'POST' && path === '/api/sessions/move')
@@ -2150,7 +2123,6 @@ export function createApp(options = {}) {
       }
       if ((method === 'POST' || method === 'PATCH') && path === '/api/projects') {
         const result = await store.project(await readBody(req), method === 'PATCH');
-        void context.ensureAll().catch(() => {});
         return json(res, method === 'POST' ? 201 : 200, result);
       }
       if (method === 'POST' && path === '/api/projects/pick-directory') {
@@ -2509,8 +2481,6 @@ export function createApp(options = {}) {
     providers.close?.();
     commands.close?.();
     closing = true;
-    clearTimeout(contextStartup);
-    await context.close();
     clearInterval(cleanup);
     inspector.stopSampling();
     clearTimeout(syncStartup);
@@ -2533,7 +2503,6 @@ export function createApp(options = {}) {
     worktrees,
     worktreeRoutes,
     runtime,
-    context,
     metrics,
     modelConfig,
     modelDefaults,

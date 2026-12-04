@@ -35,7 +35,7 @@ test('normalizeProjectColor validates at the trust boundary', () => {
   assert.equal(normalizeProjectColor(''), '');
   assert.equal(normalizeProjectColor('#7FA6C9'), '#3b82f6');
   assert.equal(normalizeProjectColor('red'), null);
-  assert.equal(normalizeProjectColor('#ffffff'), null);
+  assert.equal(normalizeProjectColor('#ABCDEF'), '#abcdef');
   assert.equal(normalizeProjectColor(42), null);
   assert.equal(normalizeProjectColor(null), null);
   assert.equal(normalizeProjectColor(['#7fa6c9']), null);
@@ -56,6 +56,7 @@ test('PATCH persists a swatch per project and transparent resets across reload',
   const other = join(root, 'other');
   await mkdir(other, { recursive: true });
   await store.project({ cwd: other });
+  assert.equal((await store.overview()).projects[0].cwd, other);
 
   const tinted = await store.project({ cwd: options.initialCwd, color: '#16a34a' }, true);
   assert.equal(tinted.color, '#16a34a');
@@ -73,10 +74,10 @@ test('PATCH persists a swatch per project and transparent resets across reload',
   assert.equal(overview.projects.find((p) => p.cwd === tinted.cwd).color, undefined);
 });
 
-test('PATCH rejects colors outside the palette', async (t) => {
+test('PATCH rejects malformed colors', async (t) => {
   const { options, store } = await fixture(t);
   await store.project({ cwd: options.initialCwd }, true);
-  for (const color of ['red', '#ffffff', 'javascript:alert(1)', '#7fa6c9;', 'constructor', '__proto__', ['#7fa6c9'], { color: '#7fa6c9' }, null, 42]) {
+  for (const color of ['red', '#fff', 'javascript:alert(1)', '#7fa6c9;', 'constructor', '__proto__', ['#7fa6c9'], { color: '#7fa6c9' }, null, 42]) {
     await assert.rejects(store.project({ cwd: options.initialCwd, color }, true), /400|valeur|Invalid/i);
   }
   const overview = await store.overview();
@@ -97,7 +98,7 @@ test('vivid palette stays distinguishable while legacy pastels migrate in family
   assert.equal(projectFolderColor({ color: '#3B82F6' }), '#3b82f6');
   assert.equal(projectFolderColor({}), '');
   assert.equal(projectFolderColor({ color: 'transparent' }), '');
-  assert.equal(projectFolderColor({ color: '#ffffff' }), '');
+  assert.equal(projectFolderColor({ color: '#ffffff' }), '#ffffff');
   for (const hostile of ['constructor', '__proto__', 'toString']) {
     assert.equal(projectFolderColor({ color: hostile }), '');
   }

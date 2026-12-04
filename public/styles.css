@@ -487,8 +487,24 @@ kbd {
   opacity: 1;
 }
 .project-conversations {
+  position: relative;
   padding: 1px 0 6px 33px;
 }
+.project-conversations:has(.session-row)::before {
+  content: '';
+  position: absolute;
+  inset: 1px auto 6px 27px;
+  border-left: 1px solid var(--project-line, var(--line));
+}
+.projects-disclosure {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  color: inherit;
+  font: inherit;
+}
+.projects-disclosure svg { width: 10px; height: 10px; }
+.projects-disclosure[aria-expanded='true'] svg { transform: rotate(90deg); }
 .project-conversations-empty,
 .project-show-more {
   color: var(--faint);
@@ -505,11 +521,11 @@ kbd {
     flex-basis: 32px;
     min-height: 44px;
   }
-  .project-drag-handle {
-    opacity: 1;
-    width: 28px;
-    flex-basis: 28px;
-    min-height: 44px;
+  .project-drag-handle:not(:focus-visible) {
+    display: none;
+  }
+  .project-header:has(.project-drag-handle) .project-folder-icon {
+    touch-action: none;
   }
   .project-more {
     opacity: 1;
@@ -1581,6 +1597,11 @@ a.sidebar-settings {
   margin-top: 12px;
   padding: 0 3px;
 }
+.composer-quotas:not([hidden]) {
+  display: inline-flex;
+  gap: 8px;
+  margin-right: auto;
+}
 .composer-context-gauge {
   font-size: 10px;
   color: var(--muted);
@@ -1759,6 +1780,7 @@ a.sidebar-settings {
 }
 [data-read-only='true'] .composer-area,
 [data-read-only='true'] .starter-grid,
+[data-read-only='true'] #new-project,
 [data-read-only='true'] #new-session,
 [data-read-only='true'] #add-project,
 [data-read-only='true'] .session-more,
@@ -2296,12 +2318,46 @@ a.sidebar-settings {
   color: var(--muted);
   margin-bottom: 8px;
 }
+.project-color-group input.project-custom-color {
+  appearance: none;
+  flex: 0 0 28px;
+  margin: 0;
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.project-color-group input.project-custom-color:hover,
+.project-color-group input.project-custom-color:focus-visible {
+  background: var(--surface-hover);
+}
+.project-color-group input.project-custom-color.selected {
+  border-color: var(--text);
+}
+.project-custom-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.project-custom-color::-webkit-color-swatch {
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+/* No custom color yet: a hue wheel reads as "any color". */
+.project-custom-color:not(.selected)::-webkit-color-swatch {
+  background: conic-gradient(#ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444);
+}
 .project-color-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 3px;
 }
-.popover-menu .project-color-swatch {
+.project-color-group .project-color-swatch {
+  display: inline-flex;
+  align-items: center;
   width: 28px;
   min-width: 28px;
   min-height: 28px;
@@ -2310,7 +2366,7 @@ a.sidebar-settings {
   border-radius: 50%;
   border: 1px solid transparent;
 }
-.popover-menu .project-color-swatch.selected {
+.project-color-group .project-color-swatch.selected {
   border-color: var(--text);
 }
 .project-color-dot {

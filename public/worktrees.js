@@ -103,7 +103,6 @@ export function createWorktreesUI({
   };
 
   const els = () => ({
-    entry: $('new-task'),
     banner: $('worktree-banner'),
     bannerBranch: $('worktree-banner-branch'),
     bannerPath: $('worktree-banner-path'),
@@ -182,7 +181,6 @@ export function createWorktreesUI({
       state.supported = null;
       state.list = [];
       state.current = null;
-      renderEntry();
       renderBanner();
       renderCreateList();
       return;
@@ -196,7 +194,6 @@ export function createWorktreesUI({
       }
       state.list = [];
       state.current = null;
-      renderEntry();
       renderBanner();
       renderCreateList();
       return;
@@ -205,19 +202,10 @@ export function createWorktreesUI({
     state.cwd = cwd;
     state.list = asArray(data?.worktrees);
     state.current = resolveCurrent(state.list);
-    renderEntry();
     renderBanner();
     renderCreateList();
   }
 
-  function renderEntry() {
-    const { entry } = els();
-    if (!entry) return;
-    const ctx = context();
-    const blocked = ctx.readOnly === true;
-    entry.hidden = blocked || state.supported === false;
-    entry.disabled = state.creating || !ownerCwd();
-  }
 
   function renderBanner() {
     const { banner, bannerBranch, bannerPath, bannerCopy, bannerButton } = els();
@@ -316,7 +304,6 @@ export function createWorktreesUI({
       return;
     }
     state.creating = true;
-    renderEntry();
     showError(ui.error, null);
     try {
       const result = await api(WORKTREE_ENDPOINTS.list, {
@@ -332,7 +319,6 @@ export function createWorktreesUI({
       showError(ui.error, error?.message ? error : String(error));
     } finally {
       state.creating = false;
-      renderEntry();
     }
   }
 
@@ -746,7 +732,6 @@ export function createWorktreesUI({
 
   function bind() {
     const ui = els();
-    if (ui.entry) ui.entry.addEventListener('click', (event) => openCreate(event.currentTarget));
     if (ui.form) {
       for (const radio of ui.form.querySelectorAll('input[name="worktree-mode"]')) {
         radio.addEventListener('change', syncNameField);
@@ -808,7 +793,6 @@ export function createWorktreesUI({
       });
     }
     onLanguageChange(() => {
-      renderEntry();
       renderBanner();
       if (ui.taskDialog?.open) renderTask();
     });
@@ -816,7 +800,6 @@ export function createWorktreesUI({
 
   async function update() {
     const cwd = ownerCwd();
-    renderEntry();
     if (cwd !== state.cwd) await detect(cwd);
     else {
       state.current = resolveCurrent(state.list);

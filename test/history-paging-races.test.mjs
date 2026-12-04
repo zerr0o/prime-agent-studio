@@ -221,6 +221,7 @@ function completionFixture() {
     saveSelection() {},
     scheduleMessages() {},
     refreshModelCatalog() {},
+    refreshSubscriptions() {},
     refreshOverview: async () => {},
     renderNavigation() {},
     composerUpdates: [],
@@ -266,6 +267,27 @@ test('background completion canonicalizes its pane and current globals after foc
     f.paints.filter((id) => id === f.a.id).length >= 2,
     'primary host repaints even if completion began in background',
   );
+});
+
+test('overview during completion keeps the binding until canonical history arrives', async () => {
+  const { f, run } = completionFixture();
+  f.focus(f.a);
+  f.state.viewRunId = run.id;
+  f.state.runs = new Map([[run.id, run]]);
+  f.convViews.views = new Map([[f.a.id, f.a]]);
+  f.convViews.focusedId = () => f.a.id;
+  f.isRunning = (r) => r?.status === 'running';
+  f.hydrateVisibleSessionViews = () => {};
+  vm.runInContext(
+    app.slice(app.indexOf('function adoptVisibleRuns('), app.indexOf('function modelConfigNumber(')),
+    f,
+  );
+  const done = f.finishRun(run, { status: 'completed', sessionId: 'a' });
+  f.adoptVisibleRuns();
+  f.requests[0].resolve(history('a', ['canonical-answer'], null, 0));
+  await done;
+  assert.equal(f.state.history.at(-1).id, 'canonical-answer');
+  assert.equal(f.state.viewRunId, null);
 });
 
 test('late completion cannot replace or clear a newer run in the same session', async () => {

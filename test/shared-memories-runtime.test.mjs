@@ -858,7 +858,6 @@ test('extension compaction/tree hooks filter when off even with context gate dis
     details: { scope: 'global' },
   };
   const user = { role: 'user', content: [{ type: 'text', text: 'work' }] };
-  // No PRIME_STUDIO_CODE_CONFIG in test env: context gate disabled, filter still applies.
   const prep = { previousSummary: 'old', messagesToSummarize: [user, stale], turnPrefixMessages: [notice] };
   handlers.get('session_before_compact')(
     { preparation: prep, signal: {} },

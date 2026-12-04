@@ -108,6 +108,13 @@ const track = (page) => {
   return page;
 };
 const projectRows = (page) => page.locator('#project-list .project-row');
+async function newWorktree(page) {
+  if (await page.locator('#sidebar.mobile-open').count()) await page.locator('#mobile-backdrop').click({ position: { x: 700, y: 120 } });
+  if (!(await page.locator('#inspector-tab-files').isVisible()) || ((await page.viewportSize()).width <= 1080 && !(await page.locator('#details-panel.mobile-open').count()))) await page.locator('#toggle-details').click();
+  await page.locator('#inspector-tab-files').click();
+  await page.locator('#files-worktrees').click();
+  await page.locator('#files-worktree-new').click();
+}
 async function loadedPanel(page) {
   // Diff panel fully loaded: real branch, target and base, no placeholder.
   await expect.poll(async () => page.locator('#wt-meta-branch').textContent()).not.toBe('');
@@ -133,11 +140,11 @@ try {
   await page.goto(url);
   await expect(page.locator('#connection-label')).toContainText('connect', { timeout: 15000 });
   await projectRows(page).filter({ hasText: 'Atelier' }).click();
-  await expect(page.locator('#new-task')).toBeVisible();
+  await expect(page.locator('#new-task')).toHaveCount(0);
   expect(await projectRows(page).count()).toBe(1);
 
   // New conversation dialog: current project by default, name only for worktree.
-  await page.locator('#new-task').click();
+  await newWorktree(page);
   await expect(page.locator('#worktree-dialog')).toBeVisible();
   await expect.poll(async () => page.evaluate(() => document.activeElement?.value)).toBe('current');
   await expect(page.locator('#worktree-name-field')).toBeHidden();
@@ -282,8 +289,9 @@ try {
   expect((await git(src, ['branch', '--list', branch])).stdout).toContain(branch);
   await page.screenshot({ path: join(SHOTS, '06-after-remove-1440.png') });
 
+  await projectRows(page).filter({ hasText: 'Atelier' }).click();
   // Kept worktrees reopen from the owner dialog list without any session.
-  await page.locator('#new-task').click();
+  await newWorktree(page);
   await page.locator('#worktree-form input[name="worktree-mode"][value="isolated"]').check();
   await page.locator('#worktree-name').fill('second chantier');
   await page.locator('#worktree-submit').click();
@@ -297,7 +305,8 @@ try {
     console.log('BANNER2-DUMP:', JSON.stringify(dump).slice(0, 600));
     throw error;
   }
-  await page.locator('#new-task').click();
+  await projectRows(page).filter({ hasText: 'Atelier' }).click();
+  await newWorktree(page);
   await expect(page.locator('#worktree-list li').first()).toBeVisible({ timeout: 15000 });
   await page.screenshot({ path: join(SHOTS, '07-kept-list-1440.png') });
   await page.locator('#worktree-list button').first().click();
@@ -311,11 +320,13 @@ try {
   await expect(narrow.locator('#connection-label')).toContainText('connect', { timeout: 15000 });
   await narrow.locator('#toggle-sidebar').click();
   await projectRows(narrow).filter({ hasText: 'Atelier' }).click();
-  await narrow.locator('#new-task').click();
+  await newWorktree(narrow);
   await narrow.locator('#worktree-form input[name="worktree-mode"][value="isolated"]').check();
   await narrow.locator('#worktree-name').fill('tache etroite');
   await narrow.locator('#worktree-submit').click();
   await expect(narrow.locator('#worktree-banner')).toBeVisible({ timeout: 15000 });
+  if (await narrow.locator('#details-panel.mobile-open').count())
+    await narrow.locator('#close-inspector').click();
   await narrow.screenshot({ path: join(SHOTS, '08-banner-720.png') });
   await narrow.locator('#worktree-banner-button').click();
   await expect(narrow.locator('#worktree-task-dialog')).toBeVisible();
@@ -328,12 +339,13 @@ try {
 
   // English labels render without fallback gaps.
   const english = track(await browser.newPage({ locale: 'en-US', viewport: { width: 1440, height: 960 } }));
+  await english.addInitScript(() => localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false })));
   await english.goto(url);
   await expect(english.locator('#connection-label')).toContainText('connect', { timeout: 15000 });
   await projectRows(english).filter({ hasText: 'Atelier' }).click();
-  await english.locator('#new-task').click();
+  await newWorktree(english);
   await expect(english.locator('#worktree-title')).toContainText('New conversation');
-  await expect(english.locator('#new-task')).toContainText('New worktree');
+  await expect(english.locator('#files-worktree-new')).toContainText('New worktree');
   await english.screenshot({ path: join(SHOTS, '10-create-dialog-en-1440.png') });
 
   expect(errors).toEqual([]);

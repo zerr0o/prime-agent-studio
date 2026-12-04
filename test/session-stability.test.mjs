@@ -129,9 +129,9 @@ test('manual project order persists without changing native session files', asyn
   await f.store.moveProject({ cwd: zed, direction: -1 });
   assert.deepEqual(
     (await createStore(f.options).overview()).projects.map((p) => p.name),
-    ['Alpha', 'Zed', 'Beta'],
+    ['Zed', 'Beta', 'Alpha'],
   );
-  await assert.rejects(f.store.moveProject({ cwd: f.options.initialCwd, direction: -1 }), { status: 409 });
+  await assert.rejects(f.store.moveProject({ cwd: zed, direction: -1 }), { status: 409 });
   assert.equal(await readFile(f.file, 'utf8'), original);
 });
 
@@ -144,9 +144,9 @@ test('project drop uses a destination, persists and rejects missing or different
   await f.store.project({ cwd: zed });
   await f.store.moveProject({ cwd: zed, targetCwd: f.options.initialCwd, position: 'before' });
   const names = async () => (await createStore(f.options).overview()).projects.map((p) => p.name);
+  assert.deepEqual(await names(), ['Beta', 'Zed', 'Alpha']);
+  await f.store.moveProject({ cwd: beta, targetCwd: f.options.initialCwd, position: 'after' });
   assert.deepEqual(await names(), ['Zed', 'Alpha', 'Beta']);
-  await f.store.moveProject({ cwd: zed, targetCwd: beta, position: 'after' });
-  assert.deepEqual(await names(), ['Alpha', 'Beta', 'Zed']);
   await assert.rejects(
     f.store.moveProject({ cwd: zed, targetCwd: join(f.root, 'missing'), position: 'before' }),
     { status: 409 },
@@ -158,7 +158,7 @@ test('project drop uses a destination, persists and rejects missing or different
   await assert.rejects(f.store.moveProject({ cwd: zed, targetCwd: beta, position: 'after' }), {
     status: 409,
   });
-  assert.deepEqual(await names(), ['Alpha', 'Zed', 'Beta']);
+  assert.deepEqual(await names(), ['Zed', 'Alpha', 'Beta']);
 });
 
 test('late receipt acknowledgements preserve newer history and stale histories still advance receipts', async () => {

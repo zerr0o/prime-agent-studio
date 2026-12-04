@@ -55,6 +55,7 @@ export async function createNavigationFixture() {
     }
   }
   await fixture.app.store.patchSession({ id: 'documentation-1', archived: true });
+  await fixture.app.store.markUnread({ id: 'atelier-0' });
   return fixture;
 }
 

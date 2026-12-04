@@ -11,6 +11,7 @@ export function createProjectSorting({ root, canSort, move, refresh, render, rep
     reportError,
     entrySelector: '.project-entry',
     handleSelector: '.project-drag-handle',
+    touchSelector: '.project-folder-icon',
     ignoreSelector: '.project-more',
     startSelector: '.project-row',
     // Conversations own their drag; never let a session row steal a project move.

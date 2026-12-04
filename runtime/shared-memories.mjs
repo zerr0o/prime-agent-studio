@@ -283,8 +283,8 @@ export function keepLocalRefinements(results) {
   return results.filter((result) => !result || result.scope !== 'global');
 }
 
-// Compaction summarizer input: filter the typed preparation records when off,
-// independent of the code-context gate. Ordinary history, previousSummary and
+// Compaction summarizer input: filter the typed preparation records when off.
+// Ordinary history, previousSummary and
 // other preparation fields pass through untouched.
 export function filterCompactionPreparation(preparation, shared) {
   if (shared === true || !preparation || typeof preparation !== 'object') return { changed: false };

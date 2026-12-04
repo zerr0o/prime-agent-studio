@@ -32,19 +32,8 @@ export function createSubagentSettings({
     generation = 0,
     needsLoad = true;
   let context = {},
-    draft = { model: '', thinking: '' };
-  root.innerHTML = `
-    <form class="subagent-form">
-      <div class="subagent-heading">
-        <h3>${project ? tr('ui.sous_agents_du_projet') : tr('agents.subagents')}</h3>
-        ${
-          project
-            ? '<select class="subagent-scope" aria-label="Réglages des sous-agents du projet" data-i18n-aria-label="ui.reglages_des_sous_agents_du_projet"><option value="global" data-i18n="agents.global">Globaux</option><option value="project" data-i18n="ui.ce_projet">Ce projet</option></select>'
-            : `<button id="${saveId}" class="primary-button subagent-save" type="submit" data-i18n="ui.enregistrer">Enregistrer</button>`
-        }
-      </div>
-      <fieldset class="subagent-fields">
-        <div class="subagent-controls">
+    policy = { model: '', thinking: '', level3: { model: '', thinking: '' } };
+  const fields = (prefix) => `<div class="subagent-controls">
           <div class="subagent-model-field"><label id="${prefix}-model-label" data-i18n="ui.modele">Modèle</label>
             <button id="${prefix}-model" class="model-picker-button" type="button" aria-haspopup="dialog" aria-controls="model-dialog" aria-expanded="false">
               <span class="subagent-model-icon"></span>
@@ -56,7 +45,21 @@ export function createSubagentSettings({
             <label for="${prefix}-thinking" data-i18n="ui.reflexion_3">Réflexion</label>
             <select id="${prefix}-thinking"></select>
           </div>
-        </div>
+        </div>`;
+  root.innerHTML = `
+    <form class="subagent-form">
+      <div class="subagent-heading">
+        <h3>${project ? tr('ui.sous_agents_du_projet') : tr('agents.subagents')}</h3>
+        ${
+          project
+            ? '<select class="subagent-scope" aria-label="Réglages des sous-agents du projet" data-i18n-aria-label="ui.reglages_des_sous_agents_du_projet"><option value="global" data-i18n="agents.global">Globaux</option><option value="project" data-i18n="ui.ce_projet">Ce projet</option></select>'
+            : `<button id="${saveId}" class="primary-button subagent-save" type="submit" data-i18n="ui.enregistrer">Enregistrer</button>`
+        }
+      </div>
+      <fieldset class="subagent-fields">
+        ${fields(prefix)}
+        <h3 data-i18n="agents.level3">${tr('agents.level3')}</h3>
+        ${fields(`${prefix}-level3`)}
       </fieldset>
       <p class="subagent-status" role="status"></p>
       ${project ? '' : '<p class="model-defaults-note" data-i18n="ui.valeurs_par_defaut_pour_tous_les_projets_les_reglages_propres_a_u">Valeurs par défaut pour tous les projets. Les réglages propres à un projet se trouvent dans l’onglet Agents d’une session. Les choix explicites restent prioritaires ; les sous-agents déjà créés conservent leurs réglages.</p>'}
@@ -73,13 +76,80 @@ export function createSubagentSettings({
       : String(value).replace(/[^A-Za-z0-9_-]/g, (ch) => `\\${ch}`);
   const byId = (id) => root.querySelector(`#${escapeCssId(id)}`);
   bindText($('.subagent-heading h3'), () => tr(project ? 'ui.sous_agents_du_projet' : 'agents.subagents'));
-  const modelButton = byId(`${prefix}-model`),
-    thinkingSelect = byId(`${prefix}-thinking`);
-  $('.subagent-model-icon').append(icon('model'));
-  $('.model-picker-chevron').append(icon('chevron'));
-  byId(`${prefix}-model-label`).setAttribute('for', modelButton.id);
-  const option = (value, label) => translatedOption(label, value);
-
+  function setupLevel(nested) {
+    const id = nested ? `${prefix}-level3` : prefix;
+    const defaultLabel = nested ? 'agents.inherit_level2' : 'ui.defaut_du_moteur';
+    const defaultDetail = nested ? 'agents.inherit_level2' : 'ui.modele_natif_sinon_parent';
+    const modelButton = byId(`${id}-model`),
+      thinkingSelect = byId(`${id}-thinking`);
+    modelButton.querySelector('.subagent-model-icon').append(icon('model'));
+    modelButton.querySelector('.model-picker-chevron').append(icon('chevron'));
+    byId(`${id}-model-label`).setAttribute('for', modelButton.id);
+    const option = (value, label) => translatedOption(label, value);
+    function paint(preserve = true) {
+      const draft = nested ? policy.level3 : policy;
+      const model = getModels().find((m) => m.id === draft.model);
+      const name =
+        model?.name ||
+        (draft.model ? tr('common.unavailable', { value1: draft.model }) : tr(defaultLabel));
+      modelButton.value = draft.model;
+      bindText(modelButton.querySelector('.model-picker-name'), () => name);
+      bindText(
+        modelButton.querySelector('.model-picker-provider'),
+        () => model?.provider || (draft.model ? tr('ui.modele_indisponible') : tr(defaultDetail)),
+      );
+      bindAttribute(modelButton, 'title', () => draft.model || tr(defaultDetail));
+      bindAttribute(modelButton, 'aria-label', () =>
+        tr('ui.modele_des_sous_agents', { value1: name, value2: model ? ', ' + model.id : '' }),
+      );
+      const levels = model
+        ? model.thinkingLevels || (model.reasoning ? Object.keys(thinkingLabels) : ['off'])
+        : Object.keys(thinkingLabels);
+      thinkingSelect.replaceChildren(option('', () => tr(nested ? 'agents.inherit_level2' : 'ui.niveau_parent')));
+      for (const level of levels) thinkingSelect.append(option(level, thinkingLabels[level] || level));
+      if (draft.thinking && !levels.includes(draft.thinking)) {
+        if (preserve) {
+          const missing = option(draft.thinking, () =>
+            tr('common.unavailable', { value1: thinkingLabels[draft.thinking] || draft.thinking }),
+          );
+          missing.disabled = true;
+          thinkingSelect.append(missing);
+        } else draft.thinking = '';
+      }
+      thinkingSelect.value = draft.thinking;
+    }
+    modelButton.onclick = () => {
+      const draft = nested ? policy.level3 : policy;
+      paint();
+      const turn = generation;
+      openModelPicker({
+        button: modelButton,
+        value: draft.model,
+        get title() {
+          return tr('ui.modele_des_sous_agents_2');
+        },
+        get defaultLabel() {
+          return tr(defaultLabel);
+        },
+        get defaultDetail() {
+          return tr(defaultDetail);
+        },
+        onSelect(model) {
+          if (turn !== generation || busy || !data) return;
+          draft.model = model;
+          paint(false);
+          if (project) void save();
+        },
+      });
+    };
+    thinkingSelect.onchange = () => {
+      const draft = nested ? policy.level3 : policy;
+      draft.thinking = thinkingSelect.value;
+      if (project) void save();
+    };
+    return paint;
+  }
+  const paintLevels = [setupLevel(false), setupLevel(true)];
   function error(message = '') {
     bindText($('.subagent-error'), () => translateKnown(message));
     $('.subagent-error').hidden = !message;
@@ -92,35 +162,7 @@ export function createSubagentSettings({
     else if ($('.subagent-save')) $('.subagent-save').disabled = disabled;
   }
   function render(preserve = true) {
-    const model = getModels().find((m) => m.id === draft.model);
-    const name =
-      model?.name ||
-      (draft.model ? tr('common.unavailable', { value1: draft.model }) : tr('ui.defaut_du_moteur'));
-    modelButton.value = draft.model;
-    bindText($('.model-picker-name'), () => name);
-    bindText(
-      $('.model-picker-provider'),
-      () => model?.provider || (draft.model ? tr('ui.modele_indisponible') : tr('ui.modele_natif_sinon_parent')),
-    );
-    bindAttribute(modelButton, 'title', () => draft.model || tr('ui.modele_natif_sinon_parent'));
-    bindAttribute(modelButton, 'aria-label', () =>
-      tr('ui.modele_des_sous_agents', { value1: name, value2: model ? ', ' + model.id : '' }),
-    );
-    const levels = model
-      ? model.thinkingLevels || (model.reasoning ? Object.keys(thinkingLabels) : ['off'])
-      : Object.keys(thinkingLabels);
-    thinkingSelect.replaceChildren(option('', () => tr('ui.niveau_parent')));
-    for (const level of levels) thinkingSelect.append(option(level, thinkingLabels[level] || level));
-    if (draft.thinking && !levels.includes(draft.thinking)) {
-      if (preserve) {
-        const missing = option(draft.thinking, () =>
-          tr('common.unavailable', { value1: thinkingLabels[draft.thinking] || draft.thinking }),
-        );
-        missing.disabled = true;
-        thinkingSelect.append(missing);
-      } else draft.thinking = '';
-    }
-    thinkingSelect.value = draft.thinking;
+    for (const paint of paintLevels) paint(preserve);
     if (project) $('.subagent-scope').value = data?.project === null ? 'global' : 'project';
     controls();
   }
@@ -151,7 +193,7 @@ export function createSubagentSettings({
       data = response;
       {
         const source = project ? data.effective : data.global;
-        draft = { model: source?.model || '', thinking: source?.thinking || '' };
+        policy = { model: source?.model || '', thinking: source?.thinking || '', level3: { model: source?.level3?.model || '', thinking: source?.level3?.thinking || '' } };
       }
       $('.subagent-reload').hidden = true;
       render();
@@ -173,10 +215,10 @@ export function createSubagentSettings({
       }
     }
   }
-  async function save(policy = { ...draft }) {
+  async function save(selected = policy) {
     if (busy || !data || (project && (context.readOnly || !context.online))) return;
     const turn = ++generation;
-    const body = { revision: data.revision, policy, ...(project ? { cwd } : {}) };
+    const body = { revision: data.revision, policy: selected, ...(project ? { cwd } : {}) };
     busy = true;
     controls();
     error();
@@ -187,7 +229,7 @@ export function createSubagentSettings({
       data = saved;
       {
         const source = project ? data.effective : data.global;
-        draft = { model: source?.model || '', thinking: source?.thinking || '' };
+        policy = { model: source?.model || '', thinking: source?.thinking || '', level3: { model: source?.level3?.model || '', thinking: source?.level3?.thinking || '' } };
       }
       $('.subagent-reload').hidden = true;
       render();
@@ -209,36 +251,9 @@ export function createSubagentSettings({
       }
     }
   }
-  modelButton.onclick = () => {
-    render();
-    const turn = generation;
-    openModelPicker({
-      button: modelButton,
-      value: draft.model,
-      get title() {
-        return tr('ui.modele_des_sous_agents_2');
-      },
-      get defaultLabel() {
-        return tr('ui.defaut_du_moteur');
-      },
-      get defaultDetail() {
-        return tr('ui.modele_natif_sinon_parent');
-      },
-      onSelect(model) {
-        if (turn !== generation || busy || !data) return;
-        draft.model = model;
-        render(false);
-        if (project) void save();
-      },
-    });
-  };
-  thinkingSelect.onchange = () => {
-    draft.thinking = thinkingSelect.value;
-    if (project) void save();
-  };
   if (project)
     $('.subagent-scope').onchange = () => {
-      void save($('.subagent-scope').value === 'global' ? null : { ...draft });
+      void save($('.subagent-scope').value === 'global' ? null : policy);
     };
   $('.subagent-form').onsubmit = (event) => {
     event.preventDefault();
@@ -256,7 +271,7 @@ export function createSubagentSettings({
       busy = false;
       needsLoad = true;
       error();
-      draft = { model: '', thinking: '' };
+      policy = { model: '', thinking: '', level3: { model: '', thinking: '' } };
       render();
     }
     root.hidden = !cwd;

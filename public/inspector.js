@@ -1,4 +1,5 @@
 import { t as tr, bindText, bindAttribute, translateKnown, getLanguage, onLanguageChange } from './i18n.js';
+import { quotaLink, quotaUsage, QUOTA_REFRESH_MS, validQuotaWindow, validQuotaResult, formatQuotaText } from './quota.js';
 import { quotaBar } from './providers.js';
 import { filePresentation, defaultFileView, parentFolder } from './file-presentation.js';
 import { getAllowOutsidePreview } from './file-preview-settings.js';
@@ -775,13 +776,11 @@ export function createInspector({
   let contextSection = null;
   let quotaSnapshots = {};
   let quotaStates = {};
-  const providerCache = {};
   let subagentCache = { cwd: '', at: 0, model: '' };
   let lastQuotaKey = '';
   let lastQuotaProbeKey = '';
   let quotaGeneration = 0;
   // Quota refreshes on its own: on first display, then every 5 minutes while visible.
-  const QUOTA_REFRESH_MS = 5 * 60_000;
   const quotaFetchedAt = {};
   const quotaTimer = setInterval(() => {
     if (!owns('session')) return;
@@ -849,62 +848,6 @@ export function createInspector({
       return '';
     }
   }
-  async function codexEntry(provider) {
-    const now = Date.now();
-    const hit = providerCache[provider];
-    if (hit && now - hit.at < 30000) return hit;
-    try {
-      // Minimal safe linkage metadata: works local + mobile/remote via authenticated gateway.
-      // Never fetches the broad /api/providers list from mobile. Usage is fetched only when linked.
-      const link = await api(`/api/providers/codex-link?${new URLSearchParams({ provider })}`);
-      const revision =
-        typeof link?.revision === 'string' && /^[a-f0-9]{64}$/.test(link.revision) ? link.revision : '';
-      const linked = link?.linked === true && revision !== '';
-      const entry =
-        link && typeof link === 'object' && revision
-          ? { credentialType: linked ? 'oauth' : null, stored: linked, revision }
-          : null;
-      return (providerCache[provider] = { at: now, entry });
-    } catch {
-      return (providerCache[provider] = { at: now, entry: null });
-    }
-  }
-  function quotaDate(value) {
-    const time = new Date(value);
-    if (!Number.isFinite(time.getTime())) return '';
-    const locale = getLanguage() === 'en' ? 'en-US' : 'fr-FR';
-    try {
-      return time.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
-    } catch {
-      return time.toLocaleString();
-    }
-  }
-  function quotaTime(value) {
-    const time = new Date(value);
-    if (!Number.isFinite(time.getTime())) return '';
-    const locale = getLanguage() === 'en' ? 'en-US' : 'fr-FR';
-    try {
-      return time.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
-    }
-  }
-  function validQuotaWindow(window) {
-    return (
-      window &&
-      typeof window.usedPercent === 'number' &&
-      Number.isFinite(window.usedPercent) &&
-      typeof window.remainingPercent === 'number' &&
-      Number.isFinite(window.remainingPercent)
-    );
-  }
-  function validQuotaResult(result) {
-    return (
-      result &&
-      result.available === true &&
-      (validQuotaWindow(result.short) || validQuotaWindow(result.weekly))
-    );
-  }
   function validContextUsage(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
     const contextWindow = value.contextWindow;
@@ -942,29 +885,6 @@ export function createInspector({
       const used = Math.min(100, Math.max(0, Math.round(window.usedPercent * 10) / 10));
       container.append(quotaBar(label, used, 'session-quota-row', 'session-quota-head'));
     }
-  }
-  function formatQuotaText(result) {
-    if (!validQuotaResult(result)) return tr('ui.quota_indisponible');
-    const parts = [];
-    if (typeof result.plan === 'string' && result.plan)
-      parts.push(tr('ui.quota_plan', { plan: result.plan }));
-    for (const [window, key] of [
-      [result.short, 'ui.quota_courte'],
-      [result.weekly, 'ui.quota_hebdo'],
-    ]) {
-      if (!validQuotaWindow(window)) continue;
-      const reset =
-        typeof window.resetAt === 'number' && Number.isFinite(window.resetAt)
-          ? tr('ui.quota_reinitialisation', { date: quotaDate(window.resetAt) })
-          : '';
-      parts.push(tr(key, { used: window.usedPercent, remaining: window.remainingPercent, reset }));
-    }
-    if (!parts.length) return tr('ui.quota_indisponible');
-    if (typeof result.fetchedAt === 'number' && Number.isFinite(result.fetchedAt)) {
-      const time = quotaTime(result.fetchedAt);
-      if (time) parts.push(tr('ui.quota_actualisee', { time }));
-    }
-    return parts.join('\n');
   }
   function renderContext() {
     if (!owns('session')) return;
@@ -1118,16 +1038,16 @@ export function createInspector({
     const note = (text) => node('p', 'inspector-note', () => tr(text));
     // Subscription path: require linked OAuth; refresh on display, every 5 min, or manually.
     // Works local + mobile/remote via sanitized read-only endpoints behind existing PIN auth.
-    const links = await Promise.all(usages.map((usage) => codexEntry(usage)));
+    const links = await Promise.all(usages.map((usage) => quotaLink(api, usage)));
     if (token !== quotaGeneration) return;
     if (current.cwd !== renderCwd || mainModelId() !== renderMain) return;
     const nodes = [];
     if (apiOnly) nodes.push(heading('ui.session_quota_api_title'), note('ui.session_quota_api_note'));
     usages.forEach((usage, index) => {
       const claude = usage === 'anthropic';
-      const entry = links[index].entry;
+      const revision = links[index];
       nodes.push(heading(titles[usage]));
-      if (!(entry && entry.credentialType === 'oauth' && entry.stored)) {
+      if (!revision) {
         nodes.push(note(claude ? 'ui.session_quota_claude_unlinked' : 'ui.session_quota_unlinked'));
         return;
       }
@@ -1154,15 +1074,14 @@ export function createInspector({
         bars.hidden = !bars.childElementCount;
       };
       paint();
-      refresh.onclick = async () => {
+      refresh.onclick = async (event) => {
         if (refresh.disabled) return;
         refresh.disabled = true;
         quotaFetchedAt[usage] = Date.now();
         quotaStates[usage] = 'loading';
         paint();
         try {
-          const params = new URLSearchParams({ provider: usage, revision: entry.revision || '' });
-          const result = await api(`/api/providers/codex-usage?${params}`);
+          const result = await quotaUsage(api, usage, revision, !!event);
           // Never falsely attribute another provider's usage to this block.
           if (validQuotaResult(result) && result.provider === usage) {
             quotaSnapshots[usage] = result;
@@ -2271,7 +2190,6 @@ export function createInspector({
       worktreeNew.onclick = (event) => {
         try {
           if (window.__primeWorktreesUI?.openCreate) window.__primeWorktreesUI.openCreate(event.currentTarget);
-          else $('new-task')?.click();
         } catch (error) {
           toast(() => translateKnown(error.message), true);
         }

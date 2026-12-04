@@ -13,6 +13,7 @@ export function createListSorting({
   externalDrop = null,
   entrySelector,
   handleSelector,
+  touchSelector = handleSelector,
   ignoreSelector,
   startSelector,
   preIgnore = null,
@@ -147,7 +148,7 @@ export function createListSorting({
     if (preIgnore?.(event)) return;
     const entry = event.target.closest(entrySelector);
     const handle = event.target.closest(handleSelector);
-    if (!validEntry(entry) || event.target.closest(ignoreSelector) || (event.pointerType === 'touch' && !handle))
+    if (!validEntry(entry) || event.target.closest(ignoreSelector) || (event.pointerType === 'touch' && !event.target.closest(touchSelector)))
       return;
     if (!handle && !event.target.closest(startSelector)) return;
     gesture = {

@@ -27,9 +27,11 @@ A green dot indicates an active run. A blue dot indicates an unread completed re
 
 ## Organize projects
 
-Drag a project's name with the mouse to change its position. On touchscreens, use the handle beside the **⋯** menu. The rest of the list remains available for scrolling. With the keyboard, move the handle using **Arrow Up** and **Arrow Down**; **Escape** cancels a drag in progress.
+Drag a project's name with the mouse to change its position. On touchscreens, use the folder icon. The rest of the list remains available for scrolling. With the keyboard, move the handle using **Arrow Up** and **Arrow Down**; **Escape** cancels a drag in progress.
 
 The order is saved on the server and shared across devices. Each project stays in its pinned or unpinned group. Reordering is suspended during search, in archives and in read-only remote access.
+
+Collapse the unpinned Projects group on this device. New projects are pinned first, with a color selected at creation. The project menu also offers a custom color. A thin line in the project color connects its visible conversations. Appearance has separate project and conversation orders: manual, recent at startup, or most recently sent. Automatic sorting preserves your manual order.
 
 The project’s **⋯** menu, also available through right-click, opens [project knowledge](knowledge.md). Editing actions are hidden in read-only remote access.
 
@@ -61,7 +63,7 @@ A **Git worktree** provides a dedicated checkout and branch attached to the proj
 
 ### Create and work
 
-In the project, open **New worktree**, choose **Worktree** mode, and enter a name. The conversation stays under the original project. The agent and file explorer use the worktree directory. The **Kept worktrees** list lets you reopen a worktree, even if no conversation has started there yet.
+In **Files → Worktrees**, open **New worktree**, choose **Worktree** mode, and enter a name. The conversation stays under the original project. The agent and file explorer use the worktree directory. The **Kept worktrees** list lets you reopen a worktree, even if no conversation has started there yet.
 
 The project must be a Git repository with at least one commit and an active branch. The isolated directory starts from the current commit. Uncommitted project changes stay in the original directory; they are not copied, stashed, or deleted.
 

@@ -1,4 +1,4 @@
-import { t, bindAttribute, getLanguage } from './i18n.js';
+import { t, bindText, bindAttribute, getLanguage } from './i18n.js';
 
 const PAGE_SIZE = 5;
 const pathKey = (value) =>
@@ -51,9 +51,8 @@ export const LEGACY_PROJECT_FOLDER_MAP = {
 export const LEGACY_PROJECT_FOLDER_COLORS = Object.keys(LEGACY_PROJECT_FOLDER_MAP);
 export function projectFolderColor(project) {
   const raw = typeof project?.color === 'string' ? project.color.toLowerCase() : '';
-  if (PROJECT_FOLDER_COLORS.slice(1).includes(raw)) return raw;
   if (Object.hasOwn(LEGACY_PROJECT_FOLDER_MAP, raw)) return LEGACY_PROJECT_FOLDER_MAP[raw];
-  return '';
+  return /^#[0-9a-f]{6}$/.test(raw) ? raw : '';
 }
 
 // Device that last pushed the active leaf of a conversation, for the origin
@@ -124,6 +123,9 @@ export function createProjectNavigation({
 }) {
   const stored = read('project-disclosures', {});
   const expanded = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+  let projectsOpen = read('unpinned-projects-open', true);
+  const startup = new Map(), sent = new Map();
+  const rank = (mode, key) => (mode === 'sent' && sent.get(key)) || (mode !== 'manual' && startup.get(key)) || 0;
   const limits = new Map();
   let signature = '',
     current;
@@ -137,10 +139,11 @@ export function createProjectNavigation({
     current = context;
     const { projects, projectCwd, sessionId, viewRunId, archived, query, readOnly, runs, unreadIds, sync } =
       context;
+    const { projectOrder = 'manual', sessionOrder = 'manual' } = context;
     const needle = query.trim().toLocaleLowerCase(getLanguage());
     const activeRuns = runs.filter((run) => ['running', 'stopping'].includes(run.status));
     const nextSignature = JSON.stringify([
-      projects,
+      projects, projectOrder, sessionOrder,
       projectCwd,
       sessionId,
       viewRunId,
@@ -170,6 +173,7 @@ export function createProjectNavigation({
         hasPendingQuestion(run),
       ]),
       unreadIds,
+      projectsOpen,
       expanded,
       [...limits],
       getLanguage(),
@@ -181,7 +185,8 @@ export function createProjectNavigation({
       ? document.activeElement.dataset.navigationKey
       : null;
     root.replaceChildren();
-    const items = [...projects].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+    const items = [...projects].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
+      || rank(projectOrder, pathKey(b.cwd)) - rank(projectOrder, pathKey(a.cwd)));
     let group = null,
       rendered = 0;
     for (const p of items) {
@@ -209,6 +214,8 @@ export function createProjectNavigation({
         ...ephemeral,
         ...stored.filter((s) => !s.pinned),
       ];
+      if (sessionOrder !== 'manual') ordered.sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)
+        || rank(sessionOrder, b.id || b.runId) - rank(sessionOrder, a.id || a.runId));
       const matchesProject = `${name} ${p.cwd}`.toLocaleLowerCase(getLanguage()).includes(needle);
       const visible = ordered.filter(
         (s) =>
@@ -222,10 +229,26 @@ export function createProjectNavigation({
       if ((needle && !matchesProject && !visible.length) || (archived && !visible.length)) continue;
       const pinned = Boolean(p.pinned);
       if (group !== pinned) {
-        root.append(text('h2', 'project-group-label', pinned ? 'navigation.pinned' : 'ui.projets'));
+        const heading = el('h2', 'project-group-label');
+        if (pinned) bindText(heading, () => t('navigation.pinned'));
+        else {
+          const toggle = el('button', 'projects-disclosure');
+          toggle.dataset.navigationKey = 'unpinned-section';
+          toggle.disabled = Boolean(needle || archived);
+          toggle.setAttribute('aria-expanded', String(toggle.disabled || projectsOpen));
+          toggle.append(text('span', '', 'ui.projets'), icon('chevron'));
+          toggle.onclick = () => {
+            projectsOpen = !projectsOpen;
+            write('unpinned-projects-open', projectsOpen);
+            render();
+          };
+          heading.append(toggle);
+        }
+        root.append(heading);
         group = pinned;
       }
       rendered++;
+      if (!pinned && !projectsOpen && !needle && !archived) continue;
       const isOpen = Boolean(
         needle ||
         archived ||
@@ -269,6 +292,7 @@ export function createProjectNavigation({
       folderIcon.classList.add('project-folder-icon');
       const folderTint = projectFolderColor(p);
       if (folderTint) {
+        children.style.setProperty('--project-line', folderTint);
         folderIcon.querySelector('svg').style.fill = folderTint;
         folderIcon.style.color = folderTint;
       }
@@ -321,7 +345,7 @@ export function createProjectNavigation({
         openProjectMenu(p.cwd, row);
       };
       header.append(toggle, row);
-      if (!readOnly && items.length > 1 && !needle && !archived) {
+      if (!readOnly && projectOrder === 'manual' && items.length > 1 && !needle && !archived) {
         const handle = el('button', 'project-drag-handle');
         handle.type = 'button';
         handle.dataset.navigationKey = `drag:${key}`;
@@ -387,7 +411,7 @@ export function createProjectNavigation({
               ? selectRun(projectRuns.find((r) => r.id === s.runId))
               : selectSession(s.id, s.cwd);
           item.append(button);
-          if (!readOnly && s.id && !needle && visible.length > 1) {
+          if (!readOnly && sessionOrder === 'manual' && s.id && !needle && visible.length > 1) {
             const handle = el('button', 'session-drag-handle');
             handle.type = 'button';
             handle.dataset.navigationKey = `session-drag:${s.id}`;
@@ -465,6 +489,25 @@ export function createProjectNavigation({
   }
   return {
     render,
+    snapshot(projects) {
+      for (const project of projects) {
+        let latest = 0;
+        for (const s of project.sessions || []) {
+          const time = Date.parse(s.updatedAt) || 0;
+          startup.set(s.id, time);
+          latest = Math.max(latest, time);
+        }
+        startup.set(pathKey(project.cwd), latest);
+      }
+    },
+    sent(cwd, id, runId) {
+      const now = Date.now();
+      for (const key of [pathKey(cwd), id, runId]) if (key) sent.set(key, now);
+      signature = '';
+    },
+    bindSession(runId, id) {
+      if (sent.has(runId)) sent.set(id, sent.get(runId));
+    },
     invalidate() {
       signature = '';
     },

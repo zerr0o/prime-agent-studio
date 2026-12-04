@@ -15,11 +15,11 @@ export function transformSubagentSession(source, { required = false } = {}) {
   };
   replaceOnce(
     'async _startRlmChildRun(prompt, kwargs = {}, spawnCode) {',
-    'async _startRlmChildRun(prompt, kwargs = {}, spawnCode) {\nkwargs = studioApplySubagentDefaults(this._cwd, kwargs);',
+    'async _startRlmChildRun(prompt, kwargs = {}, spawnCode) {\nkwargs = studioApplySubagentDefaults(this._cwd, kwargs, undefined, this._rlmDepth);',
   );
   replaceOnce(
     'const loaderAppendSystemPrompt = this._resourceLoader.getAppendSystemPrompt();',
-    'const loaderAppendSystemPrompt = [...this._resourceLoader.getAppendSystemPrompt(), studioSubagentInstruction(this._cwd)].filter(Boolean);',
+    'const loaderAppendSystemPrompt = [...this._resourceLoader.getAppendSystemPrompt(), studioSubagentInstruction(this._cwd, undefined, this._rlmDepth)].filter(Boolean);',
   );
   replaceOnce(
     'const executionPolicy = firstTurn.payload.executionPolicy;',

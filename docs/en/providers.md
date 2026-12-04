@@ -1,5 +1,7 @@
 # Model providers
 
+The composer shows the highest used percentage for each connected Claude or OpenAI subscription. Hover over it for both windows and reset times.
+
 **English** · [Français](../providers.md) · [← Back to README](../../README.md)
 
 Open **Preferences → Models & agents → Manage connections** on the PC running Studio or from an authenticated remote device with **full control** (LAN, Tailscale or PWA). Provider management is unavailable in consultation mode.

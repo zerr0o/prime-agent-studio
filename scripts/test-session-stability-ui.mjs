@@ -129,7 +129,7 @@ try {
   const touchHandle = phone
     .locator('.project-entry')
     .filter({ hasText: 'SoundsPerfect' })
-    .locator('.project-drag-handle');
+    .locator('.project-folder-icon');
   const touchSource = await touchHandle.boundingBox();
   const touchTarget = await phone.locator('.project-entry').filter({ hasText: 'Atelier' }).boundingBox();
   const cdp = await mobile.newCDPSession(phone);
@@ -138,6 +138,12 @@ try {
       type,
       touchPoints: type === 'touchEnd' ? [] : [{ x, y }],
     });
+  const previous = await phoneOrder();
+  await touch('touchStart', touchSource.x + 60, touchSource.y + touchSource.height / 2);
+  await touch('touchMove', touchSource.x + 60, touchTarget.y + 3);
+  await expect(phone.locator('[data-drop]')).toHaveCount(0);
+  await touch('touchEnd');
+  expect(await phoneOrder()).toEqual(previous);
   await touch('touchStart', touchSource.x + touchSource.width / 2, touchSource.y + touchSource.height / 2);
   await touch('touchMove', touchSource.x + touchSource.width / 2, touchTarget.y + 3);
   await expect(phone.locator('[data-drop="before"]')).toHaveCount(1);
@@ -154,17 +160,17 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.reload();
-  await expect(project('Projet 12')).toHaveCount(1);
-  await expect(page.locator('#project-list')).toContainText('Projet 12');
-  await project('Projet 12').scrollIntoViewIfNeeded();
-  const lastProject = await project('Projet 12').boundingBox();
+  await expect(project('Projet 01')).toHaveCount(1);
+  await expect(page.locator('#project-list')).toContainText('Projet 01');
+  await project('Projet 01').scrollIntoViewIfNeeded();
+  const lastProject = await project('Projet 01').boundingBox();
   const listBounds = await page.locator('#project-list').boundingBox();
   await page.mouse.move(lastProject.x + 70, lastProject.y + lastProject.height / 2);
   await page.mouse.down();
   await page.mouse.move(listBounds.x + 70, listBounds.y + 5, { steps: 12 });
   await expect.poll(() => page.locator('#project-list').evaluate((list) => list.scrollTop)).toBe(0);
   await page.mouse.up();
-  await expect.poll(async () => (await order())[0]).toContain('Projet 12');
+  await expect.poll(async () => (await order())[0]).toContain('Projet 01');
   checks.push('Défilement automatique : un projet en bas d’une longue liste se déplace en tête');
   expect(errors).toEqual([]);
   console.log(JSON.stringify({ passed: true, checks }));

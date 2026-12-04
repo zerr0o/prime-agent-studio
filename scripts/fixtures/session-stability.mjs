@@ -132,6 +132,7 @@ export async function createStabilityFixture() {
   });
   await app.store.project({ cwd: join(root, 'Atelier') });
   await app.store.project({ cwd: join(root, 'Documentation') });
+  await app.store.moveProject({ cwd: join(root, 'Atelier'), direction: -1 });
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${app.server.address().port}`;
   const result = await fetch(url + '/api/runs', {

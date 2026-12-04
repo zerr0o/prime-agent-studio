@@ -21,6 +21,16 @@ async function fixture(t) {
     other: join(dataDir, 'other'),
   };
 }
+test('nested defaults resolve per field at every child depth and respect project replacement', async (t) => {
+  const { store, cwd, other } = await fixture(t);
+  const global = { model: 'fixture/root', thinking: 'high' };
+  const state = await store.set({ revision: '', policy: { ...global, level3: { model: '', thinking: 'low' } } });
+  assert.deepEqual(policyFor(cwd, store.file, 0), global);
+  assert.deepEqual(policyFor(cwd, store.file, 2), { ...global, thinking: 'low' });
+  await store.set({ cwd, revision: state.revision, policy: { ...global, level3: { model: 'fixture/nested', thinking: '' } } });
+  assert.deepEqual(policyFor(cwd, store.file, 1), { model: 'fixture/nested', thinking: 'high' });
+  assert.deepEqual(policyFor(other, store.file, 1), { ...global, thinking: 'low' });
+});
 test('subagent defaults preserve explicit choices, use project overrides and reload atomically', async (t) => {
   const { store, cwd, other } = await fixture(t);
   assert.deepEqual(applySubagentDefaults(cwd, { name: 'child' }, store.file), { name: 'child' });

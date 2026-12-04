@@ -1,5 +1,7 @@
 # Fournisseurs de modèles
 
+Sous le champ de message, chaque abonnement Claude ou OpenAI connecté affiche le pourcentage utilisé le plus élevé. Le survol détaille les fenêtres et leurs dates de réinitialisation.
+
 [English](en/providers.md) · **Français** · [← Retour au README](../README.fr.md)
 
 Ouvrez **Préférences → Modèles et agents → Gérer les connexions** sur le PC qui exécute le Studio ou depuis un appareil distant authentifié en **contrôle complet** (LAN, Tailscale ou PWA). La gestion des fournisseurs est indisponible en mode consultation.

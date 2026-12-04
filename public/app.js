@@ -34,6 +34,7 @@ import {
   createComposer,
   setComposerSending,
 } from './composer.js';
+import { renderFooterQuotas, refreshFooterQuotas } from './quota.js';
 import { createInspector, renderComposerGauge } from './inspector.js';
 import { fileLinkRenderer, bindFileLinks, createReferenceChecker } from './file-links.js';
 import { fetchFilePreviewSettings, onAllowOutsidePreviewChange } from './file-preview-settings.js';
@@ -49,13 +50,11 @@ import {
   createProjectNavigation,
   conversationActivity,
   hasPendingQuestion,
-  PROJECT_FOLDER_COLORS,
   projectFolderColor,
   sessionOriginDevice,
 } from './project-navigation.js';
 import { createKnowledgeBrowser } from './knowledge.js';
 import { createPerformance } from './performance.js';
-import { createContext } from './context.js';
 import { createProjectArchives } from './project-archives.js';
 import { createWorktreesUI } from './worktrees.js';
 import { createRoadmap } from './roadmap.js';
@@ -452,6 +451,9 @@ function renderViewGauge(element, data, view) {
   } });
 }
 
+function refreshSubscriptions(force = false) {
+  if (state.initialized && state.online && !document.hidden) void refreshFooterQuotas(api, force).then(refreshComposerGauges);
+}
 function refreshComposerGauges() {
   if (!state.initialized || document.hidden) return;
   const targets = dockingUI?.active && convViews
@@ -462,6 +464,7 @@ function refreshComposerGauges() {
       ? view?.composerNodes?.contextGauge
       : $('composer-context-gauge');
     if (!element) continue;
+    renderFooterQuotas(element);
     const sessionId = view ? view.sessionId : state.sessionId;
     const cwd = view?.execCwd || view?.projectCwd || execCwdOf();
     const key = metricsKey(cwd, sessionId);
@@ -1542,6 +1545,8 @@ function applyPreferences() {
         ? 'light'
         : 'dark'
       : prefs.theme;
+  for (const key of ['project-order', 'session-order'])
+    for (const select of document.querySelectorAll(`#${key}, [data-panel-id="${key}"]`)) select.value = prefs[key] || 'manual';
   for (const input of document.querySelectorAll('#enter-to-send, [data-panel-id="enter-to-send"]'))
     input.checked = prefs.enterToSend;
   for (const input of document.querySelectorAll('#code-highlight, [data-panel-id="code-highlight"]'))
@@ -1606,9 +1611,6 @@ function applyAccessMode() {
   skipLink.href = state.readOnly ? '#conversation-scroll' : '#composer';
   bindText(skipLink, () => (state.readOnly ? tr('ui.aller_a_la_conversation') : tr('ui.aller_au_message')));
   bindText(document.querySelector('.local-pill'), () => (state.remote ? tr('ui.distant') : 'LOCAL'));
-  bindText(document.querySelector('.settings-shortcut'), () =>
-    state.remote ? tr('ui.cet_appareil') : tr('ui.studio_local'),
-  );
   if (state.readOnly) {
     closeSessionMenu();
     bindText(document.querySelector('#welcome h1'), () => tr('ui.vos_projets_a_portee_de_main'));
@@ -1826,6 +1828,8 @@ function renderProjects() {
   );
   bindAttribute($('show-archived'), 'aria-label', () => $('show-archived').title);
   projectNavigation.render({
+    projectOrder: $('project-order').value,
+    sessionOrder: $('session-order').value,
     projects: state.projects,
     projectCwd: state.projectCwd,
     sessionId: state.sessionId,
@@ -3276,7 +3280,9 @@ function makeLiveMessages(view, images, text, roots) {
     imageComposer: images,
     getContext: () => liveContextFor(view),
     onAccepted: ({ key, text: sent }) => convViews.acceptDraftFor(view, key, sent),
-    onSent: () => {
+    onSent: (_, { context }) => {
+      projectNavigation.sent(view.projectCwd, context.sessionId, context.runId);
+      renderProjects();
       if (convViews?.isFocused(view.id)) saveDraft();
       resizeComposer(roots?.composer || $('composer'), view);
     },
@@ -4144,6 +4150,7 @@ function initializeRun(run, history) {
   run.initialUserEchoSeen = false;
 }
 function upsertSession(id, run) {
+  projectNavigation.bindSession(run.id, id);
   if (!id) return;
   const owner = run.projectCwd || run.cwd;
   const p = state.projects.find((p) => samePath(p.cwd, owner));
@@ -4370,6 +4377,7 @@ function subscribe(run) {
 async function finishRun(run, e) {
   run.replayedDone = true;
   run.status = e.status || 'completed';
+  refreshSubscriptions(true);
   if (run.status === 'failed') void refreshModelCatalog();
   run.endedAt = new Date().toISOString();
   run.source?.close();
@@ -4413,6 +4421,7 @@ async function finishRun(run, e) {
     scheduleMessages();
   }
   if (run.sessionId && (finishOrigin || state.viewRunId === run.id)) {
+    run.loadingFinalHistory = true;
     try {
       const h = await loadRecentViewHistory(run.sessionId, finishOrigin || historyOwner(run.sessionId));
       sessionActivity.observe(h);
@@ -4443,7 +4452,9 @@ async function finishRun(run, e) {
         else scheduleMessages();
         convViews?.refreshTitles();
       }
-    } catch {}
+    } catch {} finally {
+      run.loadingFinalHistory = false;
+    }
   }
   await refreshOverview();
   renderNavigation();
@@ -4532,6 +4543,7 @@ async function sendMessage(event, action = null) {
         sharedMemories: origin ? originTriple?.sharedMemories === true : $('allow-shared-memories')?.checked === true,
       },
     });
+    projectNavigation.sent(cwd, run.sessionId || sessionId, run.id);
     Object.assign(run, {
       initialized: true,
       base,
@@ -4680,7 +4692,8 @@ function adoptVisibleRuns() {
   for (const view of convViews.views.values()) {
     if (!view.viewRunId) continue;
     const bound = state.runs.get(view.viewRunId);
-    if (bound && isRunning(bound)) continue;
+    // finishRun owns this binding until its canonical history request settles.
+    if (isRunning(bound) || bound?.loadingFinalHistory) continue;
     view.viewRunId = null;
     if (!bound || bound.status === 'interrupted') {
       view.dirty = true;
@@ -4989,6 +5002,7 @@ const LIGHT_BOOTSTRAP_TIMEOUT_MS = 8000;
 const BOOTSTRAP_RETRY_DELAYS_MS = [1500, 3000, 5000];
 const HYDRATE_TIMEOUT_MS = 15000;
 function applyBootstrapCore(data) {
+  $('studio-version').textContent = data.studioVersion || '';
   state.studioPreferences = data.studioPreferences;
   state.attachmentsAvailable = data.preferences?.attachments === true;
   state.inspectorAvailable = data.preferences?.inspector === true;
@@ -5000,6 +5014,7 @@ function applyBootstrapCore(data) {
   state.remote = data.preferences?.remote === true || state.readOnly;
   applyAccessMode();
   state.projects = data.projects || [];
+  projectNavigation.snapshot(state.projects);
   sessionActivity.initialize(allSessions());
   // Version and models hydrate separately (hydrateBootstrap): the engine
   // version check and the cold model catalog must not block the list.
@@ -5094,6 +5109,7 @@ async function finishBootstrap() {
     }
     state.projectOverview = Boolean(state.projectCwd && (selection.projectOverview ?? state.remote));
     state.initialized = true;
+    queueMicrotask(refreshSubscriptions);
     // Outside-preview default (global server pref): prefetch so file links
     // know their eligibility before Preferences is ever opened. Failure keeps
     // the enabled default; the settings form surfaces the error on open.
@@ -5272,9 +5288,30 @@ async function confirmSyncLink(cwd, dialog) {
   }
 }
 
+function selectProjectColor(group, color) {
+  group.dataset.color = color;
+  const custom = group.querySelector('input[type=color]');
+  custom.value = color === 'transparent' ? '#000000' : color;
+  let preset = false;
+  for (const swatch of group.querySelectorAll('[data-project-color]')) {
+    const active = color === swatch.dataset.projectColor;
+    preset ||= active;
+    swatch.classList.toggle('selected', active);
+    swatch.setAttribute('aria-checked', String(active));
+  }
+  custom.classList.toggle('selected', !preset);
+}
 function openProjectDialog() {
   if (state.readOnly) return;
   $('project-form').reset();
+  const colors = $('add-project-colors');
+  colors.replaceChildren(...[...$('project-color-group').children].map((node) => node.cloneNode(true)));
+  colors.onclick = (event) => {
+    const swatch = event.target.closest('[data-project-color]');
+    if (swatch) selectProjectColor(colors, swatch.dataset.projectColor);
+  };
+  colors.oninput = (event) => selectProjectColor(colors, event.target.value);
+  selectProjectColor(colors, 'transparent');
   const syncInput = $('project-sync');
   if (syncInput) syncInput.checked = true;
   $('project-error').hidden = true;
@@ -5360,6 +5397,7 @@ async function addProject(e) {
     const body = {
       cwd: $('project-cwd').value.trim(),
       name: $('project-name').value.trim() || undefined,
+      color: $('add-project-colors').dataset.color,
       sync: syncInput ? syncInput.checked : true,
     };
     if (body.sync && syncChoice && syncChoice !== 'auto') body.syncId = syncChoice;
@@ -5424,13 +5462,7 @@ function openProjectMenu(cwd, anchor) {
   if (colorGroup) {
     colorGroup.hidden = state.readOnly;
     const current = projectFolderColor(p) || 'transparent';
-    for (const swatch of colorGroup.querySelectorAll('[data-project-color]')) {
-      const value = String(swatch.dataset.projectColor || '').toLowerCase();
-      const active = value === current;
-      swatch.setAttribute('aria-checked', String(active));
-      swatch.classList.toggle('selected', active);
-      swatch.disabled = state.readOnly;
-    }
+    selectProjectColor(colorGroup, current);
   }
   const projectIndex = state.projects.indexOf(p);
   for (const [action, direction] of [
@@ -5439,7 +5471,7 @@ function openProjectMenu(cwd, anchor) {
   ]) {
     const next = state.projects[projectIndex + direction];
     $('project-menu').querySelector(`[data-project-action="${action}"]`).disabled =
-      state.archived || !!$('session-search').value.trim() || !next || !!next.pinned !== !!p.pinned;
+      $('project-order').value !== 'manual' || state.archived || !!$('session-search').value.trim() || !next || !!next.pinned !== !!p.pinned;
   }
   $('project-menu').hidden = false;
   anchor.setAttribute('aria-expanded', 'true');
@@ -5493,7 +5525,7 @@ async function setProjectFolderColor(color) {
   closeProjectMenu();
   if (!p || state.readOnly) return;
   const value = String(color || '').toLowerCase();
-  if (!PROJECT_FOLDER_COLORS.includes(value)) {
+  if (value !== 'transparent' && !/^#[0-9a-f]{6}$/.test(value)) {
     toast(() => tr('server.valeur_invalide'), true);
     return;
   }
@@ -5576,7 +5608,7 @@ function openSessionMenu(id, anchor) {
     ['down', 1],
   ]) {
     const button = menu.querySelector(`[data-action="${action}"]`);
-    if (button) button.disabled = !siblings[index + direction] || Boolean($('session-search').value.trim());
+    if (button) button.disabled = $('session-order').value !== 'manual' || !siblings[index + direction] || Boolean($('session-search').value.trim());
   }
   menu.hidden = false;
   positionMenus();
@@ -5729,30 +5761,6 @@ for (const id of ['project-knowledge', 'detail-project-knowledge'])
     const selected = project();
     if (selected) knowledgeUI.open(selected, event.currentTarget);
   };
-let contextPopup = null;
-function openContext(context, opener) {
-  if (!contextPopup) {
-    const dialog = document.createElement('dialog');
-    dialog.className = 'modal context-dialog';
-    bindAttribute(dialog, 'aria-label', () => tr('docking.context'));
-    const close = el('button', 'secondary-button');
-    bindText(close, () => tr('ui.fermer'));
-    close.onclick = () => dialog.close();
-    const ui = createContext({ api, getContext: () => contextPopup.context });
-    dialog.append(close, ui.root);
-    document.body.append(dialog);
-    dialog.addEventListener('close', () => {
-      ui.setDocked({ visible: false });
-      contextPopup.opener?.focus({ preventScroll: true });
-    });
-    contextPopup = { dialog, ui };
-  }
-  contextPopup.context = context;
-  contextPopup.opener = opener;
-  contextPopup.dialog.showModal();
-  contextPopup.ui.setDocked({ visible: true });
-}
-$('detail-context').onclick = (event) => openContext(toolContext('session'), event.currentTarget);
 let performancePopup = null;
 function openPerformance(context, opener) {
   if (!performancePopup) {
@@ -5778,7 +5786,6 @@ function openPerformance(context, opener) {
 }
 $('detail-performance').onclick = (event) => openPerformance(toolContext('session'), event.currentTarget);
 function bindToolSession(entry, own) {
-  own('detail-context').onclick = (event) => openContext(toolContext(entry.id), event.currentTarget);
   own('detail-performance').onclick = (event) => openPerformance(toolContext(entry.id), event.currentTarget);
   const context = () => toolContext(entry.id);
   own('copy-project-path').onclick = () => {
@@ -5999,11 +6006,6 @@ function updateToolPanels() {
   dockingUI?.refreshTitles();
 }
 function createToolInstance(entry) {
-  if (entry.kind === 'context') {
-    const ui = createContext({ api, getContext: () => toolContext(entry.id) });
-    document.body.append(ui.root);
-    return { ui, root: ui.root };
-  }
   if (entry.kind === 'performance') {
     const ui = createPerformance({ api, getContext: () => toolContext(entry.id) });
     document.body.append(ui.root);
@@ -6085,6 +6087,7 @@ function makeToolPreferences(entry, scope) {
 function bindToolPreferences(entry) {
   const own = entry.getElement;
   const root = entry.root;
+  bindOrderPreferences(own);
   own('enter-to-send').onchange = (event) => {
     savePreferences({ enterToSend: event.target.checked });
     applyPreferences();
@@ -6362,7 +6365,6 @@ dockingUI = createDocking({
     ...(hasInspectorSplit() ? inspectorUI.roots() : { inspector: $('details-panel') }),
     preferences: $('settings-dialog'),
     ...(toolViews.ensure('performance') ? { performance: toolViews.entries.get('performance').root } : {}),
-    ...(toolViews.ensure('context') ? { context: toolViews.entries.get('context').root } : {}),
   },
   read: readStorage,
   write: writeStorage,
@@ -6621,6 +6623,18 @@ async function commandsAction(name, args) {
 
 commandsUI = makeCommands(convViews.byId(PRIMARY_VIEW_ID), null, null, undefined, undefined, imageComposer);
 liveMessagesUI = makeLiveMessages(convViews.byId(PRIMARY_VIEW_ID), imageComposer);
+function bindOrderPreferences(get) {
+  for (const key of ['project-order', 'session-order']) {
+    const select = get(key);
+    select.value = prefs[key] || 'manual';
+    select.onchange = () => {
+      savePreferences({ [key]: select.value });
+      applyPreferences();
+      renderProjects();
+    };
+  }
+}
+bindOrderPreferences($);
 projectNavigation = createProjectNavigation({
   root: $('session-list'),
   scroller: $('project-list'),
@@ -6653,7 +6667,7 @@ $('project-show-archived').onclick = () => {
   renderSessions();
   renderProjectOverview();
 };
-$('add-project').onclick = openProjectDialog;
+$('new-project').onclick = $('add-project').onclick = openProjectDialog;
 $('project-form').onsubmit = addProject;
 $('project-browse').onclick = browseProjectDirectory;
 $('project-sync').onchange = refreshProjectSyncSelect;
@@ -6680,6 +6694,7 @@ $('open-settings').onclick = () => openSettings();
 // Full control may rotate the remote PIN via the gateway (it signs out remotes, deliberately).
 // Consultation stays blocked via readOnly.
 const remoteAccessUI = createRemoteAccessSettings({ api, isRemote: () => state.readOnly, toast });
+$('project-color-group').onchange = (event) => void setProjectFolderColor(event.target.value);
 $('project-menu').onclick = (e) => {
   const swatch = e.target.closest('[data-project-color]');
   if (swatch) {
@@ -6691,7 +6706,7 @@ $('project-menu').onclick = (e) => {
 };
 projectSorting = createProjectSorting({
   root: $('project-list'),
-  canSort: () => !state.readOnly && !state.archived && !$('session-search').value.trim(),
+  canSort: () => $('project-order').value === 'manual' && !state.readOnly && !state.archived && !$('session-search').value.trim(),
   move: (body) => api('/api/projects/move', { method: 'POST', body }),
   refresh: refreshOverview,
   render: renderProjects,
@@ -6700,7 +6715,7 @@ projectSorting = createProjectSorting({
 sessionSorting = createSessionSorting({
   root: $('session-list'),
   scroller: $('project-list'),
-  canSort: () => !state.readOnly && !$('session-search').value.trim(),
+  canSort: () => $('session-order').value === 'manual' && !state.readOnly && !$('session-search').value.trim(),
   move: (body) => api('/api/sessions/move', { method: 'POST', body }),
   refresh: refreshOverview,
   render: renderProjects,
@@ -6950,7 +6965,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (document.querySelector('.inspector-viewer:modal, .performance-dialog:modal, .context-dialog:modal') || $('knowledge-dialog').open) return;
+    if (document.querySelector('.inspector-viewer:modal, .performance-dialog:modal') || $('knowledge-dialog').open) return;
     closeProjectMenu();
     closeSessionMenu();
     closeSidebar();
@@ -7025,6 +7040,7 @@ onLanguageChange(() => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.initialized) {
+    refreshSubscriptions();
     refreshComposerGauges();
     void refreshOverview();
   }

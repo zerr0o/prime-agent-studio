@@ -36,7 +36,8 @@ export function readPolicyFile(file) {
       !data.projects ||
       typeof data.projects !== 'object' ||
       Array.isArray(data.projects) ||
-      !Object.values(data.projects).every(validPolicy)
+      !Object.values(data.projects).every(validPolicy) ||
+      (data.level3 !== undefined && (!object(data.level3) || !Object.values(data.level3).every(validPolicy)))
     )
       throw new Error();
     return data;
@@ -47,12 +48,15 @@ export function readPolicyFile(file) {
     );
   }
 }
-export function policyFor(cwd, file = process.env.PRIME_STUDIO_SUBAGENT_POLICY) {
+export function policyFor(cwd, file = process.env.PRIME_STUDIO_SUBAGENT_POLICY, depth = 0) {
   const data = readPolicyFile(file);
-  return effectivePolicy(data.global, data.projects[projectKey(cwd)]);
+  const key = projectKey(cwd);
+  const base = effectivePolicy(data.global, data.projects[key]);
+  const nested = depth > 0 && data.level3?.[data.projects[key] ? key : 'global'];
+  return nested ? { model: nested.model || base.model, thinking: nested.thinking || base.thinking } : base;
 }
-export function applySubagentDefaults(cwd, kwargs, file) {
-  const policy = policyFor(cwd, file);
+export function applySubagentDefaults(cwd, kwargs, file, depth) {
+  const policy = policyFor(cwd, file, depth);
   // Compatibility: old conversations may still pass `role`. It is stripped
   // silently and never selects a model; only general defaults apply.
   const { role: _ignoredRole, ...native } = kwargs;
@@ -64,8 +68,8 @@ export function applySubagentDefaults(cwd, kwargs, file) {
     ...native,
   };
 }
-export function subagentInstruction(cwd, file) {
-  const policy = policyFor(cwd, file);
+export function subagentInstruction(cwd, file, depth) {
+  const policy = policyFor(cwd, file, depth);
   if (!policy.model && !policy.thinking) return '';
   return [
     '## Prime Agent Studio — subagent defaults',

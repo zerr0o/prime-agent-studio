@@ -27,9 +27,11 @@ Le point vert signale une exécution en cours. Le point bleu signale une répons
 
 ## Organiser les projets
 
-Glissez le nom du projet à la souris pour changer sa position. Sur écran tactile, utilisez la poignée près du menu **⋯**. Le défilement reste disponible sur le reste de la liste. Au clavier, la poignée se déplace avec **Flèche haut** et **Flèche bas** ; **Échap** annule un glissement en cours.
+Glissez le nom du projet à la souris pour changer sa position. Sur écran tactile, utilisez l’icône du dossier. Le défilement reste disponible sur le reste de la liste. Au clavier, la poignée se déplace avec **Flèche haut** et **Flèche bas** ; **Échap** annule un glissement en cours.
 
 L’ordre est enregistré sur le serveur et partagé entre appareils. Chaque projet reste dans son groupe épinglé ou non épinglé. La réorganisation est suspendue pendant une recherche, dans les archives et en accès distant en consultation.
+
+Le groupe Projets non épinglés peut être replié sur cet appareil. Les nouveaux projets sont épinglés en tête, avec la couleur choisie à la création. Le menu projet propose aussi une couleur personnalisée. Un trait de la couleur du projet relie ses conversations visibles. Dans Apparence, projets et conversations ont chacun leur tri : manuel, activité au démarrage ou dernier envoi. Les tris automatiques ne modifient pas l’ordre manuel.
 
 Le menu **⋯** du projet, également accessible par clic droit, donne accès aux [connaissances du projet](knowledge.md). Les actions de modification sont masquées en accès distant en consultation.
 
@@ -61,7 +63,7 @@ Un **worktree Git** fournit un checkout et une branche dédiés, rattachés au d
 
 ### Créer et travailler
 
-Dans le projet, ouvrez **Nouveau worktree**, choisissez le mode **Worktree** et donnez-lui un nom. La conversation reste rattachée au projet d’origine. L’agent et l’explorateur de fichiers utilisent le dossier du worktree. La liste **Worktrees conservés** permet de reprendre un worktree, même si aucune conversation n’y a encore démarré.
+Dans **Fichiers → Worktrees**, ouvrez **Nouveau worktree**, choisissez le mode **Worktree** et donnez-lui un nom. La conversation reste rattachée au projet d’origine. L’agent et l’explorateur de fichiers utilisent le dossier du worktree. La liste **Worktrees conservés** permet de reprendre un worktree, même si aucune conversation n’y a encore démarré.
 
 Le projet doit être un dépôt Git avec au moins un commit et une branche active. Le dossier isolé démarre depuis le commit courant. Les modifications non commitées du projet restent dans le dossier d’origine ; elles ne sont ni copiées, ni remisées, ni supprimées.
 

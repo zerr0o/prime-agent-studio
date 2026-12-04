@@ -325,6 +325,9 @@ export function createSettings({
     // pre-handshake move (same synchronous boot task) and programmatic closes
     // never do.
     if (bootUpdates && !bootPhase) bootUpdates = false;
+    // A close event is queued: if the dialog was reopened before it ran, it
+    // belongs to the previous session and must not hide the new popup.
+    if (dialog.open) return;
     if (popupOpen) {
       // Main/boot popup session ended: restore dock placement when a tab slot
       // is live, never remove the tab (no transient tabs exist by design).

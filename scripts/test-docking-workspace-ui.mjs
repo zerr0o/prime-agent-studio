@@ -12,7 +12,7 @@
 // allowed and is NOT UI forcing (same rule as scripts/test-docking-ui.mjs).
 //
 // CONTRACT (round-2 docking, V4 geometry): at most 16 conversation panels;
-// panel ids conversation/roadmap/session/agents/files/preferences/performance/context
+// panel ids conversation/roadmap/session/agents/files/preferences/performance
 // plus conv:<id> refs plus tool:<kind>:<nonce> instances.
 // Session/Agents/Files are INDEPENDENT dock tabs (no monolithic inspector tab):
 // the inspector registers live unit roots (#inspector-session/agents/files).
@@ -149,9 +149,8 @@ const DOCK = {
   sessionRow: '.session-row[data-session-id]',
   sessionHandle: '.session-drag-handle',
 };
-// Mirrors TOOL_KINDS (public/docking-layout.js): performance became a singleton
-// in 72485e6, context in dacfda8 (beta.9 lockable tool tabs).
-const SINGLETONS = ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'context'];
+// Mirrors TOOL_KINDS (public/docking-layout.js).
+const SINGLETONS = ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance'];
 const LAYOUT_KEY = 'prime-studio.docking.layout';
 const PRESETS_KEY = 'prime-studio.docking.presets';
 const CONV_KEY = 'prime-studio.docking.conversations';

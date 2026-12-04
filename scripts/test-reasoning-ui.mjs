@@ -148,7 +148,18 @@ async function tailVisible(preview) {
   expect(box.height).toBeLessThanOrEqual(box.line * 2 + 1);
 }
 try {
+  const quotaReads = [];
+  await page.route('**/api/providers/codex-link?*', (route) => route.fulfill({ json: { linked: true, revision: 'a'.repeat(64) } }));
+  await page.route('**/api/providers/codex-usage?*', (route) => {
+    const provider = new URL(route.request().url()).searchParams.get('provider');
+    quotaReads.push(provider);
+    const used = provider === 'anthropic' ? 84 : 62;
+    return route.fulfill({ json: { provider, available: true, short: { usedPercent: 19, remainingPercent: 81 }, weekly: { usedPercent: used, remainingPercent: 100 - used, resetAt: 1800000000000 } } });
+  });
   await page.goto(url);
+  await expect(page.locator('.composer-quotas')).toHaveText('OpenAI 62%Claude 84%');
+  await expect(page.locator('.composer-quotas span').last()).toHaveAttribute('aria-label', /19[\s\S]*84/);
+  assert.deepEqual(quotaReads.sort(), ['anthropic', 'openai-codex']);
   // Project defaults are available before a native session or run exists.
   const draftSettings = page.locator('#project-subagent-settings');
   await page.locator('#inspector-tab-agents').click();
@@ -245,10 +256,11 @@ try {
   await page.locator('[data-model-id="fixture/child"] .model-choice').click();
   await expect(page.locator('#default-subagent-thinking option')).toHaveCount(4);
   await page.locator('#default-subagent-thinking').selectOption('high');
+  await page.locator('#default-subagent-level3-thinking').selectOption('off');
   await page.locator('#save-subagent-defaults').click();
   await expect
     .poll(async () => (await (await fetch(`${url}/api/subagent-defaults`)).json()).global)
-    .toEqual({ model: 'fixture/child', thinking: 'high' });
+    .toEqual({ model: 'fixture/child', thinking: 'high', level3: { model: '', thinking: 'off' } });
   await page.locator('#model-config-dialog [data-close-dialog]').click();
   await expect(page.locator('#settings-dialog')).toBeVisible();
   await page.locator('#settings-dialog .settings-actions [data-close-dialog]').click();
@@ -283,9 +295,11 @@ try {
   const projectUrl = `${url}/api/project-subagent-defaults?cwd=${encodeURIComponent(cwd)}`;
   await expect
     .poll(async () => (await (await fetch(projectUrl)).json()).project)
-    .toEqual({ model: 'fixture/simple', thinking: 'off' });
+    .toEqual({ model: 'fixture/simple', thinking: 'off', level3: { model: '', thinking: 'off' } });
   await expect(settings.locator('.subagent-scope')).toHaveValue('project');
   await expect(page.locator('#model-select')).toHaveValue(mainModel);
+  await page.locator('#project-subagent-level3-thinking').selectOption('off');
+  await expect.poll(async () => (await (await fetch(projectUrl)).json()).project.level3).toEqual({ model: '', thinking: 'off' });
   await page.screenshot({ path: 'test-results/subagent-settings-desktop.png' });
   // A stale tab must surface the conflict instead of overwriting the other editor.
   const current = await (await fetch(projectUrl)).json();

@@ -1,6 +1,6 @@
 {
   "name": "prime-agent-studio",
-  "version": "4.4.12-beta.7",
+  "version": "4.4.12-beta.8",
   "private": true,
   "author": "zerr0o",
   "license": "MIT",
@@ -50,8 +50,6 @@
     "test:docking:resize": "node scripts/test-docking-resize-ui.mjs",
     "test:context-gauge": "node scripts/test-context-gauge-ui.mjs",
     "test:usability": "node scripts/test-response-status-ui.mjs && node scripts/test-context-details-ui.mjs && node scripts/test-navigation-history-e2e-ui.mjs",
-    "test:context": "node scripts/test-context-tab-ui.mjs",
-    "test:context:native": "node scripts/test-code-native.mjs",
     "test:inspector": "node scripts/test-inspector-ui.mjs && node scripts/test-agent-history-ui.mjs && node scripts/test-file-context-ui.mjs && node scripts/test-inspector-folder-ui.mjs && node scripts/test-code-highlight-ui.mjs",
     "test:git-panel": "node scripts/test-git-panel-ui.mjs",
     "test:file-links": "node scripts/test-file-links-ui.mjs",

@@ -31,7 +31,6 @@
     <link rel="stylesheet" href="/public/commands.css" />
     <link rel="stylesheet" href="/public/inspector.css" />
     <link rel="stylesheet" href="/public/performance.css" />
-    <link rel="stylesheet" href="/public/context.css" />
     <link rel="stylesheet" href="/public/docking.css" />
     <link id="cvw-stylesheet" rel="stylesheet" href="/public/conversation-views.css" />
     <link rel="stylesheet" href="/public/conversation-picker.css" />
@@ -71,19 +70,11 @@
           ><span class="local-pill" data-i18n="ui.local">LOCAL</span></a
         >
         <div class="sidebar-top">
-          <button id="new-session" class="new-session-button">
+          <button id="new-project" class="new-session-button">
+            <span data-icon="plus"></span><span data-i18n="projects.new_project">Nouveau projet</span></button
+          ><button id="new-session" type="button">
             <span data-icon="plus"></span><span data-i18n="ui.nouvelle_session">Nouvelle session</span
             ><kbd>Ctrl N</kbd></button
-          ><button
-            id="new-task"
-            type="button"
-            aria-label="Créer une tâche isolée"
-            data-i18n-aria-label="worktrees.creer_tache_title"
-            title="Créer une tâche isolée"
-            data-i18n-title="worktrees.creer_tache_title"
-          >
-            <span data-icon="plus"></span
-            ><span data-i18n="worktrees.nouvelle_tache">Nouvelle tâche</span></button
           ><label class="search-field"
             ><span data-icon="search"></span
             ><input
@@ -157,7 +148,7 @@
           <div class="sidebar-settings-row">
             <button id="open-settings" class="sidebar-settings">
               <span data-icon="settings"></span><span data-i18n="ui.preferences">Préférences</span
-              ><span class="settings-shortcut" data-i18n="ui.studio_local">Studio local</span>
+              ><span class="settings-shortcut" id="studio-version"></span>
             </button>
             <button id="update-available" class="update-available" type="button" hidden>
               <span data-icon="download"></span
@@ -808,9 +799,6 @@
                 <button id="detail-performance" type="button" class="text-button" aria-haspopup="dialog">
                   <span data-icon="activity"></span><span data-i18n="docking.performance">Performance</span>
                 </button>
-                <button id="detail-context" type="button" class="text-button" aria-haspopup="dialog">
-                  <span data-icon="file"></span><span data-i18n="docking.context">Context (Beta)</span>
-                </button>
                 <button
                   id="detail-project-knowledge"
                   type="button"
@@ -1249,6 +1237,7 @@
           >
             <span class="project-color-dot" aria-hidden="true"></span>
           </button>
+          <input type="color" class="project-custom-color" data-i18n-aria-label="projects.custom_color" aria-label="Couleur personnalisée" />
         </div>
       </div>
       <button role="menuitem" data-project-action="archive-export">
@@ -1437,6 +1426,7 @@
           placeholder="Mon projet"
           data-i18n-placeholder="ui.mon_projet"
         />
+        <div id="add-project-colors" class="project-color-group"></div>
         <label class="project-sync-option" for="project-sync">
           <input id="project-sync" name="sync" type="checkbox" checked />
           <span data-i18n="projects.sync_label">Synchroniser ce projet</span>
@@ -1682,6 +1672,22 @@
                   <span data-icon="monitor"></span><span data-i18n="ui.systeme">Système</span>
                 </button>
               </div>
+            </div>
+            <div class="settings-row language-settings">
+              <label for="project-order" data-i18n="navigation.project_order">Ordre des projets</label>
+              <select id="project-order">
+                <option value="manual" data-i18n="navigation.manual">Manuel</option>
+                <option value="startup" data-i18n="navigation.startup">Plus récent au démarrage</option>
+                <option value="sent" data-i18n="navigation.sent">Plus récent à chaque envoi</option>
+              </select>
+            </div>
+            <div class="settings-row language-settings">
+              <label for="session-order" data-i18n="navigation.session_order">Ordre des conversations</label>
+              <select id="session-order">
+                <option value="manual" data-i18n="navigation.manual">Manuel</option>
+                <option value="startup" data-i18n="navigation.startup">Plus récent au démarrage</option>
+                <option value="sent" data-i18n="navigation.sent">Plus récent à chaque envoi</option>
+              </select>
             </div>
             <div class="settings-row">
               <div>

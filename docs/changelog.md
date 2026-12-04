@@ -4,6 +4,23 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.4.12-beta.8
+
+- Le bouton principal ajoute un projet ; Nouvelle session conserve le raccourci Ctrl N. Les worktrees se créent depuis Fichiers → Worktrees.
+- Le groupe Projets non épinglés peut être replié sur cet appareil.
+- Les nouveaux projets sont épinglés en tête, avec la couleur choisie à la création.
+- Le menu projet propose aussi une couleur personnalisée.
+- La version de Studio figure à côté des préférences.
+- Sur écran tactile, faites glisser uniquement l’icône du dossier pour déplacer un projet.
+- Un trait de la couleur du projet relie ses conversations visibles.
+- Dans Apparence, projets et conversations ont chacun leur tri : manuel, activité au démarrage ou dernier envoi.
+
+- Sous le champ de message, chaque abonnement Claude ou OpenAI connecté affiche le pourcentage utilisé le plus élevé. Le survol détaille les fenêtres et leurs dates de réinitialisation.
+- Le niveau 3 règle le modèle et la réflexion des agents créés par des sous-agents. Chaque champ vide hérite du niveau 2. Comme au niveau 2, un projet peut remplacer ces réglages ; la configuration initiale ne les exige pas.
+
+- L’outil Contexte (Bêta), son index de code et les outils d’agent `studio_code_*` sont supprimés. La jauge d’utilisation du contexte, les détails du contexte et les mémoires partagées restent inchangés.
+- Préférences : rouvrir la fenêtre aussitôt après l’avoir fermée (par exemple depuis l’icône de la zone de notification) ne la laisse plus invisible avec la fenêtre figée.
+
 ## 4.4.12-beta.7
 
 - **Sous-agent sans progression** : sous l’alerte de la carte, deux actions explicites. **Demander un point au parent** envoie un seul message au parent par période de silence. **Arrêter ce sous-agent** demande confirmation, arrête aussi les sous-agents qu’il a lancés et prévient le parent. Ce sous-agent disparaît de la liste, mais son fichier de conversation reste sur le disque. Rien n’est automatique, et ces actions sont absentes en consultation.

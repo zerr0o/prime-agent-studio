@@ -1,5 +1,5 @@
 /* Isolated Git task worktrees, sober panel consistent with Studio modals. */
-#new-task {
+#new-session {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -15,15 +15,15 @@
   width: 100%;
   justify-content: center;
 }
-#new-task:hover {
+#new-session:hover {
   background: var(--surface-hover);
   color: var(--text);
 }
-#new-task:disabled {
+#new-session:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-#new-task svg {
+#new-session svg {
   width: 13px;
   height: 13px;
 }

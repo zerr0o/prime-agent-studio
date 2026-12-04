@@ -4,6 +4,23 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.4.12-beta.8
+
+- The primary button adds a project. New session keeps Ctrl N. Create worktrees from Files → Worktrees.
+- Collapse the unpinned Projects group on this device.
+- New projects are pinned first, with a color selected at creation.
+- The project menu also offers a custom color.
+- The Studio version appears beside Preferences.
+- On touchscreens, drag the folder icon to move a project.
+- A thin line in the project color connects its visible conversations.
+- Appearance has separate project and conversation orders: manual, recent at startup, or most recently sent.
+
+- The composer shows the highest used percentage for each connected Claude or OpenAI subscription. Hover over it for both windows and reset times.
+- Level 3 sets the model and reasoning for children spawned by subagents. Each empty field inherits level 2. Like level 2, this can be overridden per project; setup does not require it.
+
+- Removed the Context (Beta) tool, its code index and the `studio_code_*` agent tools. The context usage gauge, context details and shared memories are unchanged.
+- Preferences: reopening the dialog right after closing it (for example from the tray icon) no longer leaves it invisible with the window frozen.
+
 ## 4.4.12-beta.7
 
 - **Sub-agent without progress**: two explicit actions under the card warning. **Ask the parent to check** sends one message to the parent per quiet period. **Stop this sub-agent** asks for confirmation, also stops the sub-agents it started and tells the parent. This sub-agent is removed from the list, but its transcript file stays on disk. Nothing is automatic, and these actions are absent in read-only mode.

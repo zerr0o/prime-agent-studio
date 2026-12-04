@@ -96,9 +96,9 @@ test('primary inner ids derive from mapped logical id, not instance', () => {
 test('subagent id selectors escape colon instance prefixes', () => {
   assert.match(sub, /escapeCssId/);
   assert.match(sub, /CSS\.escape/);
-  assert.match(sub, /byId\(`\$\{prefix\}-model`\)/);
-  assert.match(sub, /byId\(`\$\{prefix\}-thinking`\)/);
-  assert.match(sub, /byId\(`\$\{prefix\}-model-label`\)/);
+  assert.match(sub, /byId\(`\$\{id\}-model`\)/);
+  assert.match(sub, /byId\(`\$\{id\}-thinking`\)/);
+  assert.match(sub, /byId\(`\$\{id\}-model-label`\)/);
   assert.doesNotMatch(sub, /\$\(`#\$\{prefix\}/);
 });
 

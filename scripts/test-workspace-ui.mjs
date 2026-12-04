@@ -93,6 +93,8 @@ const app = createApp({
 await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
 await app.store.project({ cwd, pinned: false }, true);
 await app.store.project({ cwd: other, pinned: false });
+// A new project is placed first: keep Atelier as the default (first) project.
+await app.store.moveProject({ cwd, targetCwd: other, position: 'before' });
 const code = '49283175',
   salt = 'e54d6dd09bb15f7c347b38b671472aa9';
 const gateway = createLanGateway({
