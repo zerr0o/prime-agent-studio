@@ -14,9 +14,13 @@ import { findLatestResumableId } from './response-status.js';
 import { createContextDetails } from './context-details.js';
 import { historyPageUrl, fetchRecentHistory, prependHistoryPage } from './history-pages.js';
 import { reasoningMode } from './reasoning.js';
+import { createModelAutosave, customFieldError } from './model-autosave.js';
+import { createPresetCards, createPresetEditor } from './presets.js';
 import { createSubagentSettings } from './subagent-settings.js';
 import { createRemoteAccessSettings } from './remote-access.js';
 import { createSettings } from './settings.js';
+import { positionMenu } from './sidebar-menu.js';
+import { categoryDrop, setupTagMenu, tagSettings } from './tags.js';
 import { createLiveMessages } from './live-messages.js';
 import { createImageComposer, renderImages } from './images.js';
 import { createMcpSettings } from './mcp.js';
@@ -55,10 +59,12 @@ import {
 } from './project-navigation.js';
 import { createKnowledgeBrowser } from './knowledge.js';
 import { createPerformance } from './performance.js';
+import { voteButtons } from './votes.js';
 import { createProjectArchives } from './project-archives.js';
 import { createWorktreesUI } from './worktrees.js';
 import { createRoadmap } from './roadmap.js';
 import { createDocking } from './docking.js';
+import { createExplorer } from './explorer.js';
 import { clonePanelScope } from './panel-scope.js';
 import { createToolViews, captureToolTarget, resolveToolTarget, sameToolContext } from './tool-views.js';
 import {
@@ -326,6 +332,8 @@ let imageComposer;
 let projectSorting;
 let sessionSorting;
 let projectNavigation;
+const navigationRanks = { startup: new Map(), sent: new Map(), revision: 0 };
+let navigationContext;
 let sessionWheel;
 let liveMessagesUI;
 let commandsUI;
@@ -335,6 +343,7 @@ let roadmapUI;
 let dockingUI;
 let toolViews = null;
 let convViews = null;
+let presetCards = null, focusPresets = false;
 let voiceUI = null;
 const viewHistoryPages = new WeakMap();
 const composerMetrics = new Map();
@@ -633,12 +642,15 @@ const icons = {
   model: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5',
   stop: 'M6 6h12v12H6V6',
   shield: 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7l-9-4Zm-4 9 3 3 5-6',
+  thumb: 'M7 10v11H3V10h4Zm0 0 5-7c2 0 3 1 2 4l-1 3h6a2 2 0 0 1 2 2.5l-1.6 6.7a2 2 0 0 1-2 1.8H10l-3-1',
   copy: 'M9 9h12v12H9V9ZM5 15H3V3h12v2',
   download: 'M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5',
   upload: 'M12 21V9m-5 5 5-5 5 5M3 16v5h18v-5',
   terminal: 'm4 5 6 6-6 6m8 0h8',
+  trash: 'M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6',
   pencil: 'm16 3 5 5L8 21H3v-5L16 3Zm-2 2 5 5',
   pin: 'm9 3 12 12-3 3-5-2-4 4-5-5 4-4-2-5 3-3Zm-3 15-4 4',
+  tag: 'M3 3h8.2l9.8 9.8-8.2 8.2L3 11.2V3Zm4.5 3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z',
   star: 'm12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9L12 2.8Z',
   x: 'm6 6 12 12M6 18 18 6',
   moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
@@ -728,7 +740,6 @@ const state = {
   menuSessionId: null,
   modelFavoritesOnly: false,
   modelConfig: null,
-  modelConfigOriginal: null,
   modelDefaults: null,
   modelCatalogDefault: '',
   modelCatalogRefreshing: false,
@@ -826,6 +837,7 @@ function applyStudioPreferences(preferences) {
   const changed = preferences.allowQuestionsByDefault !== state.studioPreferences?.allowQuestionsByDefault;
   state.studioPreferences = preferences;
   if (changed) restoreGenerationSettings();
+  refreshPresetCards();
 }
 function rememberGenerationSettings(id, settings, revision = 0) {
   const known = generationConfirmed.get(id);
@@ -922,6 +934,7 @@ async function saveGenerationSettings(patch, view = null) {
       origin.gen = { ...origin.gen, ...patch };
       if (convViews) convViews.persist();
     }
+    refreshPresetCards();
     return;
   }
   const entry = { settings: { ...previous, ...patch } };
@@ -1727,6 +1740,7 @@ function updateComposer(view = null) {
   voiceUI?.mount(node('composer-form', 'form'), N?.form ? target : hostVoiceOrigin);
   voiceUI?.refresh();
   if (!sendButton || !stopButton) return;
+  refreshPresetCards();
   if (!view || convViews?.isFocused(target?.id)) renderConfigurationWarning();
   IMG?.update();
   CMD?.update();
@@ -1740,7 +1754,7 @@ function updateComposer(view = null) {
     viewOverview ||
     (!textNow.trim() && !IMG?.hasImages()) ||
     IMG?.blocked() ||
-    setupBlocked ||
+    setupBlocked || presetCards?.applying(target) ||
     !state.projectCwd ||
     state.sending ||
     generationPending.has(viewSessionId) ||
@@ -1752,7 +1766,7 @@ function updateComposer(view = null) {
     state.version?.available === false ||
     project()?.exists === false;
   const settingsDisabled =
-    state.readOnly || !state.online || viewLoading || state.sending || generationPending.has(viewSessionId);
+    state.readOnly || !state.online || viewLoading || state.sending || presetCards?.applying(target) || generationPending.has(viewSessionId);
   if (modelSelect) modelSelect.disabled = settingsDisabled || running;
   if (modelButton) modelButton.disabled = settingsDisabled || running;
   if (allowQuestions) allowQuestions.disabled = settingsDisabled || running;
@@ -1830,6 +1844,8 @@ function renderProjects() {
   projectNavigation.render({
     projectOrder: $('project-order').value,
     sessionOrder: $('session-order').value,
+    tags: state.tags || [],
+    categories: state.categories || [],
     projects: state.projects,
     projectCwd: state.projectCwd,
     sessionId: state.sessionId,
@@ -2718,7 +2734,9 @@ function renderMessage(m, index, nodes = messageNodes, cwd) {
   nodes.set(id, { node: n, signature });
   return n;
 }
+const renderVoteButtons = (target) => voteButtons(target, { api, icon, toast });
 const conversationRenderer = createConversationRenderer({
+  renderVoteButtons,
   windowed: true,
   renderInteractions: (message) => questionsUI?.partsFor(message) || [],
   el,
@@ -2742,6 +2760,7 @@ convViews = createConversationViews({
   write: writeStorage,
   getDocking,
   renderer: {
+    renderVoteButtons,
     windowed: true,
     el,
     icon,
@@ -4643,6 +4662,7 @@ function refreshOverview() {
       try {
         const data = await api('/api/overview');
         applyStudioPreferences(data.studioPreferences);
+        applyTagOverview(data);
         state.projects = data.projects || [];
         const remoteRuns = data.runs || [];
         for (const remote of remoteRuns) {
@@ -4760,7 +4780,6 @@ function selectDefaultModel(id) {
   bindAttribute(button, 'aria-label', () =>
     tr('ui.modele_principal_par_defaut', { value1: name, value2: model ? ', ' + model.id : '' }),
   );
-  $('save-default-model').disabled = id === (state.modelDefaults?.mainModel || '');
 }
 function renderModelConfig() {
   const configuration = state.modelConfig || { models: [] },
@@ -4820,11 +4839,11 @@ function renderModelConfig() {
 function showModelConfigList(focus = false) {
   $('model-config-form').hidden = true;
   $('model-config-list-view').hidden = false;
-  state.modelConfigOriginal = null;
   if (focus) $('add-custom-model').focus();
 }
 function showModelConfigForm(model = null) {
-  state.modelConfigOriginal = model ? { provider: model.provider, id: model.id } : null;
+  customDraft = { original: model ? { provider: model.provider, id: model.id } : null };
+  clearCustomError();
   $('model-config-list-view').hidden = true;
   $('model-config-form').hidden = false;
   bindText($('model-config-form-title'), () =>
@@ -4843,7 +4862,7 @@ function showModelConfigForm(model = null) {
   $('custom-model-output').value = String(model?.maxTokens || 16384);
   $('custom-model-reasoning').checked = model?.reasoning === true;
   $('custom-model-image').checked = model?.input?.includes('image') === true;
-  $('model-config-error').hidden = true;
+  if (!model) scheduleCustomModel(false);
   requestAnimationFrame(() => $(model ? 'custom-model-name' : 'custom-model-provider').focus());
 }
 async function openModelConfig(preferencesOwner = settingsDockApi) {
@@ -4851,6 +4870,8 @@ async function openModelConfig(preferencesOwner = settingsDockApi) {
     toast(() => tr('ui.la_configuration_des_modeles_est_disponible_uniquement_sur_l_ordi'), true);
     return;
   }
+  const focusSection = focusPresets;
+  focusPresets = false;
   // Release the settings top layer (if modal) through the Preferences owner
   // so the popup session survives the async model-picker open that follows.
   preferencesOwner?.prepareDockMove?.();
@@ -4858,6 +4879,7 @@ async function openModelConfig(preferencesOwner = settingsDockApi) {
   bindText($('model-config-loading'), () => tr('ui.chargement_de_la_configuration'));
   $('model-config-content').hidden = true;
   $('model-config-dialog').showModal();
+  if (await modelAutosave.flush()) modelSaveStatus('idle');
   try {
     [state.modelConfig, state.modelDefaults] = await Promise.all([
       api('/api/model-config'),
@@ -4866,10 +4888,15 @@ async function openModelConfig(preferencesOwner = settingsDockApi) {
     renderModelConfig();
     renderModelDefaults();
     void subagentSettings.open();
+    presetEditor.show();
     showModelConfigList();
     $('model-config-loading').hidden = true;
     $('model-config-content').hidden = false;
-    requestAnimationFrame(() => $('default-main-model').focus());
+    requestAnimationFrame(() => {
+      const target = focusSection ? $('preset-settings') : $('default-main-model');
+      target.focus();
+      if (focusSection) target.scrollIntoView({ block: 'center' });
+    });
   } catch (error) {
     const message =
       error.status === 404
@@ -4879,40 +4906,40 @@ async function openModelConfig(preferencesOwner = settingsDockApi) {
     toast(message, true);
   }
 }
-async function saveDefaultModel(model = $('default-main-model').value) {
-  const button = $('save-default-model');
-  button.disabled = true;
-  $('default-main-model').disabled = true;
-  try {
-    const data = await api('/api/model-defaults', { method: 'POST', body: { model } });
-    state.modelDefaults = {
-      mainModel: data.mainModel,
-      subagents: data.subagents,
-    };
-    if (data.catalog) populateModels(data.catalog);
-    renderModelDefaults();
-    toast(() =>
-      data.mainModel
-        ? tr('ui.le_modele_par_defaut_de_l_agent_principal_a_ete_enregistre')
-        : tr('ui.prime_agent_choisira_automatiquement_le_modele_principal'),
-    );
-  } catch (error) {
-    button.disabled = false;
-    toast(
-      () => tr('ui.impossible_d_enregistrer_le_modele_par_defaut', { value1: translateKnown(error.message) }),
-      true,
-    );
-  } finally {
-    $('default-main-model').disabled = false;
-  }
+function modelSaveStatus(status, error) {
+  const output = $('model-autosave-status');
+  output.dataset.state = status;
+  const key = { idle: 'models.autosave', saving: 'common.saving', saved: 'machines.saved', error: 'ui.modification_non_enregistree', invalid: 'ui.modification_non_enregistree' }[status];
+  bindText(output, () => tr(key) + (error ? ' ' + translateKnown(error.message) : ''));
+  if (error && !$('model-config-dialog').open) toast(translateKnown(error.message), true);
 }
-
-async function saveModelConfiguration(event) {
-  event.preventDefault();
-  const form = $('model-config-form');
-  if (!form.reportValidity()) return;
-  const button = $('save-model-config'),
-    body = {
+const modelAutosave = createModelAutosave(modelSaveStatus);
+function saveDefaultModel(model) {
+  if (state.readOnly) return;
+  const picker = $('default-main-model');
+  picker.disabled = true;
+  selectDefaultModel(model);
+  return modelAutosave.schedule(async () => {
+    try {
+      const data = await api('/api/model-defaults', { method: 'POST', body: { model } });
+      state.modelDefaults = { mainModel: data.mainModel, subagents: data.subagents };
+      if (data.catalog) populateModels(data.catalog);
+    } finally {
+      picker.disabled = false;
+      renderModelDefaults();
+    }
+  });
+}
+let customDraft;
+function clearCustomError() {
+  const field = $('model-config-form').querySelector('[aria-invalid]');
+  if (field) { field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); }
+  $('model-config-error').hidden = true;
+}
+function scheduleCustomModel(delayed) {
+  if (state.readOnly) return;
+  clearCustomError();
+  const draft = customDraft, form = $('model-config-form'), body = {
       provider: $('custom-model-provider').value.trim().toLowerCase(),
       id: $('custom-model-id').value.trim(),
       name: $('custom-model-name').value.trim(),
@@ -4923,28 +4950,37 @@ async function saveModelConfiguration(event) {
       input: $('custom-model-image').checked ? ['text', 'image'] : ['text'],
       contextWindow: Number($('custom-model-context').value),
       maxTokens: Number($('custom-model-output').value),
-      ...(state.modelConfigOriginal ? { original: state.modelConfigOriginal } : {}),
     };
-  button.disabled = true;
-  $('model-config-error').hidden = true;
-  try {
+  const invalid = customFieldError(body, state.modelConfig.providers || []);
+  const field = form.querySelector(':invalid') || (invalid && $('custom-model-' + invalid));
+  if (field) {
+    const error = $('model-config-error');
+    field.after(error);
+    error.hidden = false;
+    const hint = {
+      credential: body.credentialEnv ? 'server.la_reference_de_cle_doit_etre_un_nom_de_variable_d_environnement' : 'server.indiquez_la_variable_d_environnement_contenant_la_cle_du_fournis',
+      url: 'models.invalidUrl', output: 'server.la_sortie_maximale_ne_peut_pas_depasser_la_fenetre_de_contexte',
+    }[invalid];
+    bindText(error, () => field.validationMessage || tr(hint || 'models.invalidField'));
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', error.id);
+    modelAutosave.schedule(null);
+    return;
+  }
+  modelAutosave.schedule(async () => {
+    // Resolve the original identity only after the previous create/rename has finished.
+    if (draft.original) body.original = draft.original;
     const data = await api('/api/model-config', { method: 'POST', body });
+    draft.original = { provider: body.provider, id: body.id };
     state.modelConfig = data;
     updateModelsAfterConfiguration(data);
     renderModelConfig();
-    showModelConfigList(true);
-    toast(() => tr('ui.a_ete_enregistre', { value1: body.name }));
-  } catch (error) {
-    bindText($('model-config-error'), () => translateKnown(error.message));
-    $('model-config-error').hidden = false;
-  } finally {
-    button.disabled = false;
-  }
+  }, delayed);
 }
-async function deleteModelConfiguration(index) {
+function deleteModelConfiguration(index) {
   const model = state.modelConfig?.models?.[index];
-  if (!model || !confirm(tr('ui.supprimer_de_prime_agent', { value1: model.name }))) return;
-  try {
+  if (state.readOnly || !model || !confirm(tr('ui.supprimer_de_prime_agent', { value1: model.name }))) return;
+  modelAutosave.write(async () => {
     const data = await api('/api/model-config', {
       method: 'DELETE',
       body: { provider: model.provider, id: model.id },
@@ -4952,10 +4988,7 @@ async function deleteModelConfiguration(index) {
     state.modelConfig = data;
     updateModelsAfterConfiguration(data, `${model.provider}/${model.id}`);
     renderModelConfig();
-    toast(() => tr('ui.a_ete_supprime', { value1: model.name }));
-  } catch (error) {
-    toast(() => tr('ui.impossible_de_supprimer_ce_modele', { value1: translateKnown(error.message) }), true);
-  }
+  });
 }
 function populateModels(catalog, { preserveSelection = false } = {}) {
   state.modelsLoading = false;
@@ -5013,6 +5046,7 @@ function applyBootstrapCore(data) {
   state.readOnly = data.preferences?.readOnly === true;
   state.remote = data.preferences?.remote === true || state.readOnly;
   applyAccessMode();
+  applyTagOverview(data);
   state.projects = data.projects || [];
   projectNavigation.snapshot(state.projects);
   sessionActivity.initialize(allSessions());
@@ -5288,6 +5322,26 @@ async function confirmSyncLink(cwd, dialog) {
   }
 }
 
+function applyTagOverview(data) {
+  state.tags = data.tags || [];
+  state.categories = data.categories || [];
+}
+async function saveTags(body) {
+  if (state.readOnly) return false;
+  try {
+    await api('/api/tags', { method: 'POST', body });
+    await refreshOverview();
+    return true;
+  } catch (error) {
+    toast(translateKnown(error.message), true);
+    return false;
+  }
+}
+function manageTags() {
+  closeSessionMenu();
+  closeProjectMenu();
+  settingsUI.open('tags');
+}
 function selectProjectColor(group, color) {
   group.dataset.color = color;
   const custom = group.querySelector('input[type=color]');
@@ -5416,21 +5470,9 @@ async function addProject(e) {
   }
 }
 let sessionMenuAnchor, projectMenuAnchor, menuProjectCwd;
-function positionMenu(menu, anchor) {
-  if (menu.hidden || !anchor) return;
-  const v = window.visualViewport,
-    left = v?.offsetLeft || 0,
-    top = v?.offsetTop || 0,
-    width = v?.width || innerWidth,
-    height = v?.height || innerHeight;
-  const r = anchor.getBoundingClientRect();
-  menu.style.maxHeight = `${Math.max(80, height - 24)}px`;
-  menu.style.left = `${Math.max(left + 12, Math.min(left + width - menu.offsetWidth - 12, r.right - menu.offsetWidth))}px`;
-  menu.style.top = `${Math.max(top + 12, Math.min(top + height - menu.offsetHeight - 12, r.bottom + 5))}px`;
-}
 function positionMenus() {
-  positionMenu($('session-menu'), sessionMenuAnchor);
-  positionMenu($('project-menu'), projectMenuAnchor);
+  positionMenu($('session-menu'));
+  positionMenu($('project-menu'));
 }
 function closeProjectMenu() {
   $('project-menu').hidden = true;
@@ -5464,18 +5506,25 @@ function openProjectMenu(cwd, anchor) {
     const current = projectFolderColor(p) || 'transparent';
     selectProjectColor(colorGroup, current);
   }
-  const projectIndex = state.projects.indexOf(p);
+  const choices = $('project-tag-choices');
+  choices.hidden = state.readOnly;
+  setupTagMenu(choices, [{ id: null }, ...(state.categories || [])], (id) => (p.category ?? null) === id,
+    async (id) => { closeProjectMenu(); return saveTags({ kind: 'project', cwd, id }); },
+    !state.categories?.length && manageTags, false);
+  const siblings = state.projects.filter((other) => other.category === p.category && (p.category || !!other.pinned === !!p.pinned));
+  if (p.category) siblings.sort((a, b) => a.categoryOrder - b.categoryOrder);
+  const projectIndex = siblings.indexOf(p);
   for (const [action, direction] of [
     ['up', -1],
     ['down', 1],
   ]) {
-    const next = state.projects[projectIndex + direction];
+    const next = siblings[projectIndex + direction];
     $('project-menu').querySelector(`[data-project-action="${action}"]`).disabled =
-      $('project-order').value !== 'manual' || state.archived || !!$('session-search').value.trim() || !next || !!next.pinned !== !!p.pinned;
+      $('project-order').value !== 'manual' || state.archived || !!$('session-search').value.trim() || !next;
   }
   $('project-menu').hidden = false;
   anchor.setAttribute('aria-expanded', 'true');
-  positionMenus();
+  positionMenu($('project-menu'), anchor);
   $('project-menu').querySelector('button:not(:disabled):not([hidden])').focus({ preventScroll: true });
 }
 async function projectMenuAction(action) {
@@ -5597,6 +5646,9 @@ function openSessionMenu(id, anchor) {
   const s = session(id);
   if (!s) return;
   const menu = $('session-menu');
+  setupTagMenu($('session-tag-choices'), state.tags || [], (tag) => s.tags?.includes(tag) === true,
+    (tag, checked) => saveTags({ kind: 'session', sessionId: id, id: tag, checked }),
+    !state.tags?.length && manageTags, true);
   bindText($('pin-label'), () => (s.pinned ? tr('ui.desepingler') : tr('ui.epingler')));
   bindText($('archive-label'), () => (s.archived ? tr('ui.desarchiver') : tr('ui.archiver')));
   const siblings = (
@@ -5611,7 +5663,7 @@ function openSessionMenu(id, anchor) {
     if (button) button.disabled = $('session-order').value !== 'manual' || !siblings[index + direction] || Boolean($('session-search').value.trim());
   }
   menu.hidden = false;
-  positionMenus();
+  positionMenu(menu, anchor);
   anchor.setAttribute('aria-expanded', 'true');
   menu.querySelector('button:not(:disabled):not([hidden])')?.focus({ preventScroll: true });
 }
@@ -5967,7 +6019,7 @@ function toolTitle(id) {
 }
 function toolLockState(id) {
   const entry = toolViews?.entries.get(id);
-  if (!entry) return null;
+  if (!entry || entry.kind === 'explorer') return null;
   const context = toolContext(id);
   return {
     locked: entry.locked,
@@ -5979,6 +6031,7 @@ function updateToolPanels() {
   if (!toolViews) return;
   const updated = new Set();
   for (const entry of toolViews.entries.values()) {
+    if (entry.kind === 'explorer') continue; // Updated with the sidebar, not on chat token events.
     toolViews.context(entry.id);
     if (!entry.ui) continue;
     if (entry.kind === 'session') renderToolSession(entry);
@@ -6006,6 +6059,12 @@ function updateToolPanels() {
   dockingUI?.refreshTitles();
 }
 function createToolInstance(entry) {
+  if (entry.kind === 'explorer') {
+    const ui = createExplorer({ entry, el, icon, makeNavigation, getContext: () => navigationContext,
+      persist: () => toolViews.persist() });
+    document.body.append(ui.root);
+    return { ui, root: ui.root };
+  }
   if (entry.kind === 'performance') {
     const ui = createPerformance({ api, getContext: () => toolContext(entry.id) });
     document.body.append(ui.root);
@@ -6058,16 +6117,8 @@ function makeToolPreferences(entry, scope) {
     instanceId: entry.id,
     isPrimary: entry.id === 'preferences',
     onStudioPreferences: applyStudioPreferences,
+    onTagSettings: (panel) => tagSettings(panel, { state, icon, save: saveTags, selectColor: selectProjectColor, palette: $('project-color-group') }),
     onVoiceSettings: () => voiceUI?.reload(),
-    onEngineSettings: async () => {
-      try {
-        await modelCatalogRequest?.catch(() => {});
-        await refreshModelCatalog();
-      } catch {
-      } finally {
-        updateComposer();
-      }
-    },
     getContext: () => {
       const context = toolContext(entry.id);
       return { ...context, projectCwd: context.unavailable ? null : context.projectCwd };
@@ -6364,6 +6415,7 @@ dockingUI = createDocking({
     roadmap: $('roadmap-panel'),
     ...(hasInspectorSplit() ? inspectorUI.roots() : { inspector: $('details-panel') }),
     preferences: $('settings-dialog'),
+    ...(toolViews.ensure('explorer') ? { explorer: toolViews.entries.get('explorer').root } : {}),
     ...(toolViews.ensure('performance') ? { performance: toolViews.entries.get('performance').root } : {}),
   },
   read: readStorage,
@@ -6635,20 +6687,16 @@ function bindOrderPreferences(get) {
   }
 }
 bindOrderPreferences($);
-projectNavigation = createProjectNavigation({
-  root: $('session-list'),
-  scroller: $('project-list'),
-  el,
-  icon,
-  activityDot,
-  read: readStorage,
-  write: writeStorage,
-  selectProject,
-  selectSession,
-  selectRun,
-  openProjectMenu,
-  openSessionMenu,
-  addProject: openProjectDialog,
+function makeNavigation(options) {
+  return createProjectNavigation({ el, icon, activityDot, selectProject, selectSession, selectRun,
+    openProjectMenu, openSessionMenu, addProject: openProjectDialog, ranks: navigationRanks, ...options });
+}
+projectNavigation = makeNavigation({
+  root: $('session-list'), scroller: $('project-list'), read: readStorage, write: writeStorage,
+  onRendered(context) {
+    navigationContext = context;
+    for (const entry of toolViews.entries.values()) if (entry.kind === 'explorer') entry.ui?.update();
+  },
 });
 applyPreferences();
 $('new-session').onclick = () => newSession();
@@ -6706,6 +6754,7 @@ $('project-menu').onclick = (e) => {
 };
 projectSorting = createProjectSorting({
   root: $('project-list'),
+  externalDrop: categoryDrop(() => !state.readOnly && !state.archived && !$('session-search').value.trim() && state.categories?.length, saveTags),
   canSort: () => $('project-order').value === 'manual' && !state.readOnly && !state.archived && !$('session-search').value.trim(),
   move: (body) => api('/api/projects/move', { method: 'POST', body }),
   refresh: refreshOverview,
@@ -6732,8 +6781,37 @@ sessionSorting = createSessionSorting({
 });
 $('remove-project-form').onsubmit = removeProject;
 $('logout-button').onclick = logout;
+function refreshPresetCards() {
+  if (!presetCards || !convViews || !state.initialized) return;
+  const paint = (root, view) => {
+    if (root && !root.hidden && !view?.sessionId && !view?.viewRunId)
+      presetCards.render(root.querySelector('.preset-grid'), view);
+  };
+  paint($('welcome'), hostComposerView());
+  if (convViews.isDocked()) for (const view of convViews.views.values()) paint(view.shell?.welcome, view);
+}
+const presetEditor = createPresetEditor({ $, state, api, openModelPicker, icon, autosave: modelAutosave, applyStudioPreferences });
+presetCards = createPresetCards({ api, state, icon, toast, updateComposer, refresh: refreshPresetCards, modelName: modelDisplayName,
+  current: (view) => ({ main: tripleForView(view), cwd: view ? view.projectCwd : state.projectCwd }),
+  openEditor() {
+    settingsUI.open('models');
+    focusPresets = true;
+    $('open-model-config').click();
+  },
+  setMain(view, main, reset) {
+    if (!view || convViews.byId(view.id) !== view) return;
+    if (reset) {
+      if (view.gen) { delete view.gen.model; delete view.gen.thinking; }
+    } else view.gen = { ...view.gen, ...main };
+    convViews.persist();
+    if (convViews.isFocused(view.id)) restoreGenerationSettings();
+    else writeTripleToNodes(view.units?.nodes, tripleForView(view));
+    updateComposer(view);
+  },
+});
 const subagentSettings = createSubagentSettings({
-  api,
+  api: (url, options) => options?.method === 'POST'
+    ? modelAutosave.write(() => api(url, options)) : api(url, options),
   root: $('subagent-settings'),
   getModels: () => state.models,
   openModelPicker,
@@ -6754,14 +6832,21 @@ $('default-main-model').onclick = () => {
     get defaultDetail() {
       return tr('ui.laisser_prime_agent_choisir_le_modele_principal');
     },
-    onSelect: selectDefaultModel,
+    onSelect: saveDefaultModel,
   });
 };
-$('save-default-model').onclick = () => void saveDefaultModel();
 $('add-custom-model').onclick = () => showModelConfigForm();
-$('cancel-model-config').onclick = () => showModelConfigList(true);
-$('cancel-model-config-bottom').onclick = () => showModelConfigList(true);
-$('model-config-form').onsubmit = saveModelConfiguration;
+$('back-model-config').onclick = async () => { await modelAutosave.flush(); showModelConfigList(true); };
+const customForm = $('model-config-form');
+customForm.oninput = ({ target }) => {
+  if (target.matches('input:not([type=checkbox])')) scheduleCustomModel(true);
+};
+customForm.onchange = ({ target }) => {
+  if (target.matches('select, input[type=checkbox]')) scheduleCustomModel(false);
+};
+customForm.onfocusout = () => void modelAutosave.flush();
+customForm.onsubmit = (e) => { e.preventDefault(); void modelAutosave.flush(); };
+$('model-config-dialog').addEventListener('close', () => void modelAutosave.flush());
 $('custom-model-list').onclick = (event) => {
   const editButton = event.target.closest('[data-edit-model]'),
     deleteButton = event.target.closest('[data-delete-model]');
@@ -6946,19 +7031,6 @@ document.querySelectorAll('dialog').forEach((d) =>
     }
   }),
 );
-// Delegation also covers welcome cards created later in docked conversation panes.
-// Shell activation focuses the owner first; never write into the parked host.
-document.addEventListener('click', (event) => {
-  const card = event.target.closest('.welcome [data-prompt]');
-  if (!card || state.readOnly) return;
-  const units = dockingUI?.active ? focusedUnits() : null;
-  if (units) units.text.set(card.dataset.prompt);
-  else setComposerText(card.dataset.prompt);
-  saveDraft();
-  resizeComposer();
-  (units?.nodes.textarea || $('composer')).focus();
-  if (!state.projectCwd) openProjectDialog();
-});
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#project-menu') && !e.target.closest('.project-more')) closeProjectMenu();
   if (!e.target.closest('#session-menu') && !e.target.closest('.session-more')) closeSessionMenu();

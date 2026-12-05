@@ -26,6 +26,8 @@ The daily chart shows cost or tokens. The model table ranks your own work by cos
 
 Metrics load when the view opens, after a run finishes while it is visible, or with **Refresh**, without periodic polling. History backfill, incomplete reads and read limits show a notice with **Retry**. The ledger retains 90 days. Unlike the Session usage block, it includes recorded compaction summaries.
 
+**Model feedback** ranks models by percentage of positive votes for the selected project and period (using the vote date). Next to **Copy** under a final answer, choose thumbs up or thumbs down. Select the same thumb again to clear your vote. In **Agents**, you can also vote on the saved result of a finished subagent. The table shows separate totals for the main agent and subagents. Votes stay on this PC and do not sync.
+
 ## Agents
 
 Subagent settings are available as soon as a new conversation opens, before its first message. They depend on the selected project; changing them creates neither a Prime Agent session nor an agent.

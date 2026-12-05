@@ -1,0 +1,52 @@
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+}
+.preset-card {
+  display: flex; align-items: center; gap: 9px; min-height: 42px; min-width: 0;
+  padding: 8px 12px; text-align: left; overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text);
+}
+.preset-card svg { flex: 0 0 16px; height: 16px; color: var(--muted); }
+.preset-card:hover { background: var(--surface-hover); }
+.preset-card[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-bg); }
+.preset-card[aria-pressed='true'] svg { color: var(--accent); }
+#preset-settings { margin-top: 16px; }
+.preset-row, .preset-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.preset-row strong { margin-right: auto; overflow-wrap: anywhere; min-width: 0; }
+.preset-actions { justify-content: flex-end; }
+#preset-form fieldset { border: 0; border-top: 1px solid var(--line); padding: 8px 0; margin: 8px 0; min-width: 0; }
+#preset-form legend { font-weight: 600; color: var(--text); padding-right: 8px; }
+#preset-form > input { width: 100%; }
+/* Level 3 heading: breathing room after the level 2 pickers. */
+.subagent-fields > h3 { margin: 18px 0 8px; }
+/* Preset card: title, then main → level 2 → level 3 models, top to bottom. */
+.preset-card.has-chain {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  align-content: start;
+  column-gap: 9px;
+  row-gap: 6px;
+  padding: 10px 12px;
+}
+.preset-chain {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.preset-chain > span:not(.preset-chain-arrow) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preset-chain-arrow { display: inline-flex; padding-left: 3px; color: var(--faint, var(--muted)); }
+.preset-card .preset-chain-arrow svg { flex: 0 0 10px; width: 10px; height: 10px; }

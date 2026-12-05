@@ -215,16 +215,12 @@ async function paneSuggestions(p, tabId) {
     const frame = document.getElementById(`dock-view-${id}`);
     if (!frame) {
       // classic/host fallback: global welcome cards
-      const cards = [...document.querySelectorAll('#welcome .starter-card')].map(
-        (b) => b.getAttribute('data-prompt') || '',
-      );
+      const cards = document.querySelectorAll('#welcome .preset-card');
       const w = document.getElementById('welcome');
       const r = w?.getBoundingClientRect();
       return { scope: 'host', count: cards.length, welcomeVisible: !!w && !w.hidden && (r?.height || 0) > 5 };
     }
-    const cards = [...frame.querySelectorAll('.starter-card, [data-prompt]')].map((b) =>
-      (b.getAttribute('data-prompt') || '').slice(0, 40),
-    );
+    const cards = [...frame.querySelectorAll('.preset-card')].map((b) => b.textContent);
     return { scope: 'pane', count: cards.length, sample: cards.slice(0, 2) };
   }, tabId);
 }
@@ -408,7 +404,7 @@ try {
   await page.locator('#open-model-config').click();
   await page.locator('#default-main-model').click();
   await page.locator('[data-model-id="fixture/updated"] .model-choice').click();
-  await page.locator('#save-default-model').click();
+  await expect(page.locator('#model-autosave-status')).toHaveAttribute('data-state', 'saved');
   await expect(page.locator('#default-main-model')).toBeEnabled();
   await page.locator('#model-config-dialog [data-close-dialog]').click();
   await page.locator('#settings-dialog .settings-actions [data-close-dialog]').click();
@@ -424,40 +420,16 @@ try {
   rec('ctrl-n-adds-tab', addedCtrl, `before=${preCtrl.length} after=${postCtrl.length}`);
   await shot('qa-after-ctrl-n.png');
 
-  // --- Suggestion click fills the OWNING pane only, starts no run ---
-  const suggTab = freshId || secondId || 'conversation';
-  await page
-    .locator(`button[data-dock-tab="${suggTab}"]`)
-    .click()
-    .catch(() => {});
-  const hostBefore = await page
-    .locator('#composer')
-    .inputValue()
-    .catch(() => '');
-  const cardScope = await page.evaluate((id) => {
-    const f = document.getElementById(`dock-view-${id}`);
-    const card = f
-      ? f.querySelector('.welcome [data-prompt]')
-      : document.querySelector('#welcome [data-prompt]');
-    if (!card) return { found: false };
-    card.click();
-    return { found: true, prompt: (card.getAttribute('data-prompt') || '').slice(0, 40) };
-  }, suggTab);
-  await page.waitForTimeout(600);
-  const paneText = await page.evaluate((id) => {
-    const f = document.getElementById(`dock-view-${id}`);
-    const ta = f ? f.querySelector('[data-cvw="composer"]') : null;
-    return {
-      pane: ta ? ta.value.slice(0, 60) : null,
-      host: document.getElementById('composer')?.value.slice(0, 60) || '',
-    };
-  }, suggTab);
-  const suggFillsOwner =
-    cardScope.found && (paneText.pane || paneText.host).length > 0 && starts.length === 0;
-  // Owner check: a dynamic pane's text must land in its own composer, never the parked host.
-  const ownerOk = suggTab === 'conversation' ? true : (paneText.pane || '').length > 0;
-  rec('suggestion-fills-owner', suggFillsOwner && ownerOk, JSON.stringify({ ...cardScope, paneText }));
-  await shot('qa-suggestion-fill.png');
+  // Reset a non-primary new chat: leave its composer draft and host untouched.
+  const suggTab = freshId || secondId;
+  await page.locator(`button[data-dock-tab="${suggTab}"]`).click();
+  const hostBefore = await page.locator('#composer').inputValue();
+  const owner = page.locator(`[id="dock-view-${suggTab}"]`);
+  const before = await owner.locator('[data-cvw="composer"]').inputValue();
+  await owner.locator('[data-preset="default"]').click();
+  await expect(paneModel(suggTab)).toContainText('Fixture updated');
+  rec('preset-applies-to-owner', (await owner.locator('[data-cvw="composer"]').inputValue()) === before &&
+    (await page.locator('#composer').inputValue()) === hostBefore && starts.length === 0, suggTab);
 
   // --- Project-menu New session from ANOTHER project (no prior selectProject) ---
   await page
@@ -573,7 +545,7 @@ try {
       svg: w.querySelectorAll('svg').length,
       dataIcon: w.querySelectorAll('[data-icon]').length,
       i18n: w.querySelectorAll('[data-i18n]').length,
-      cards: w.querySelectorAll('[data-prompt]').length,
+      cards: w.querySelectorAll('[data-preset]').length,
       dupIds: w.querySelectorAll('[id]').length,
     };
   }, projFresh || freshId);
@@ -609,15 +581,11 @@ try {
   try {
     if (!langTab) throw new Error('no empty dynamic tab for the language switch');
     await page.locator(`button[data-dock-tab="${langTab}"]`).click();
-    const frCard = await page.evaluate((id) => {
-      const card = document.getElementById(`dock-view-${id}`)?.querySelector('.welcome [data-prompt]');
-      return card
-        ? { text: card.textContent.trim().slice(0, 60), prompt: card.getAttribute('data-prompt') }
-        : null;
-    }, langTab);
-    if (!frCard) throw new Error('no welcome card in the pane (baseline has no clone)');
+    const defaultCard = page.locator(`[id="dock-view-${langTab}"] [data-preset="default"]`);
+    await expect(defaultCard).toHaveText('Par défaut');
     await page.locator('#open-settings').click();
     await expect(page.locator('#settings-dialog')).toBeVisible({ timeout: 10000 });
+    await page.locator('#settings-tab-appearance').click();
     await page.locator('#language-select').selectOption('en');
     await page.waitForTimeout(900);
     await page
@@ -625,33 +593,9 @@ try {
       .click()
       .catch(() => page.keyboard.press('Escape'));
     await page.waitForTimeout(600);
-    const enCard = await page.evaluate((id) => {
-      const card = document.getElementById(`dock-view-${id}`)?.querySelector('.welcome [data-prompt]');
-      const host = document.querySelector('#welcome [data-prompt]');
-      return card
-        ? {
-            text: card.textContent.trim().slice(0, 60),
-            prompt: card.getAttribute('data-prompt'),
-            hostPrompt: host?.getAttribute('data-prompt') || null,
-          }
-        : null;
-    }, langTab);
-    const translated = !!enCard && enCard.prompt !== frCard.prompt && enCard.prompt === enCard.hostPrompt;
-    const startsPreEn = starts.length;
-    await page.evaluate((id) => {
-      document.getElementById(`dock-view-${id}`)?.querySelector('.welcome [data-prompt]')?.click();
-    }, langTab);
-    await page.waitForTimeout(600);
-    const enPaneText = await page.evaluate((id) => {
-      const ta = document.getElementById(`dock-view-${id}`)?.querySelector('[data-cvw="composer"]');
-      return ta ? ta.value.slice(0, 80) : null;
-    }, langTab);
-    enOk =
-      translated &&
-      !!enPaneText &&
-      enPaneText === enCard.prompt?.slice(0, 80) &&
-      starts.length === startsPreEn;
-    enDetail = `fr=${JSON.stringify(frCard?.text)} en=${JSON.stringify(enCard?.text)} paneMatch=${enPaneText === enCard?.prompt?.slice(0, 80)} runs=${starts.length - startsPreEn}`;
+    await expect(defaultCard).toHaveText('Default');
+    enOk = true;
+    enDetail = 'Default card translated in its own pane';
     await shot('qa-lang-en.png');
     await page.locator('#open-settings').click();
     await expect(page.locator('#settings-dialog')).toBeVisible({ timeout: 10000 });

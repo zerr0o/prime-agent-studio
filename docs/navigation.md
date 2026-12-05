@@ -31,7 +31,7 @@ Glissez le nom du projet à la souris pour changer sa position. Sur écran tacti
 
 L’ordre est enregistré sur le serveur et partagé entre appareils. Chaque projet reste dans son groupe épinglé ou non épinglé. La réorganisation est suspendue pendant une recherche, dans les archives et en accès distant en consultation.
 
-Le groupe Projets non épinglés peut être replié sur cet appareil. Les nouveaux projets sont épinglés en tête, avec la couleur choisie à la création. Le menu projet propose aussi une couleur personnalisée. Un trait de la couleur du projet relie ses conversations visibles. Dans Apparence, projets et conversations ont chacun leur tri : manuel, activité au démarrage ou dernier envoi. Les tris automatiques ne modifient pas l’ordre manuel.
+Les bandeaux **Épinglés**, **Projets** et ceux des catégories indiquent le nombre de projets. Cliquez sur un bandeau (ou appuyez sur Entrée lorsqu’il a le focus) pour replier sa section sur cet appareil. Les nouveaux projets sont épinglés en tête, avec la couleur choisie à la création. Le menu projet propose aussi une couleur personnalisée. Un trait de la couleur du projet relie ses conversations visibles. Dans Apparence, projets et conversations ont chacun leur tri : manuel, activité au démarrage ou dernier envoi. Les tris automatiques ne modifient pas l’ordre manuel.
 
 Le menu **⋯** du projet, également accessible par clic droit, donne accès aux [connaissances du projet](knowledge.md). Les actions de modification sont masquées en accès distant en consultation.
 
@@ -40,6 +40,20 @@ Chaque conversation dispose aussi d’un menu **⋯** pour la renommer, l’épi
 Utilisez **Marquer comme non lu** dans ce menu pour marquer la dernière réponse terminée non lue sur tous les appareils. Si la conversation est ouverte, Studio revient à la vue d’ensemble du projet et conserve son brouillon pour éviter une relecture immédiate. Rouvrir la conversation marque la réponse visible comme lue. Les conversations vides ne changent pas.
 
 Les couleurs des projets teintent aussi leurs épingles et celles des conversations épinglées inactives. Les anciennes couleurs pastel utilisent automatiquement la nuance vive correspondante. Les projets sans couleur restent neutres ; les indicateurs d’exécution, de réponse non lue et de question gardent leur priorité.
+
+## Tags et catégories
+
+Dans **Préférences → Tags et catégories**, créez deux listes indépendantes. Chaque libellé accepte l’une des cinq couleurs ou une couleur personnalisée. Utilisez **+ Ajouter** pour créer un libellé, le crayon **Modifier** pour changer son nom ou sa couleur, et la corbeille **Supprimer** pour le retirer après confirmation.
+
+- **Conversations** : clic droit (ou **…**) → **Tags**. Cochez autant de tags que nécessaire sans fermer le menu. Ils apparaissent sous le titre. Supprimer un tag le retire de toutes les conversations.
+- **Projets** : déposez un projet sur une catégorie en haut de la liste (sur écran tactile, faites-le glisser par son icône de dossier). Le menu **… → Catégorie** propose la même affectation. Un projet appartient à une seule catégorie ; **Aucune** ou la suppression de sa catégorie le remet dans sa section habituelle, sans modifier son épinglage.
+- Les libellés, les couleurs et les affectations sont enregistrés sur le serveur et suivent la synchronisation entre PC pour les projets inclus. L’ouverture des catégories est propre à chaque appareil. En consultation, le classement reste visible mais n’est pas modifiable.
+
+## Ouvrir un explorateur filtré
+
+Dans l’espace modulable, faites un clic droit sur un onglet puis **Ajouter un onglet → Explorateur**. Ouvrez-en un deuxième pour comparer deux listes. Choisissez des **Catégories** pour garder les projets correspondants, puis des **Tags** pour ne voir que les conversations correspondantes. Un projet sans conversation correspondante disparaît quand les tags sont filtrés.
+
+Sans case cochée, le filtre n’exclut rien. **Sans catégorie** et **Sans tag** ciblent les éléments non classés. **Au moins un** accepte une conversation portant l’un des tags cochés ; **Tous** exige chaque choix. Les filtres sont conservés par onglet sur cet appareil. Cliquez pour naviguer, ou utilisez le même menu contextuel que dans la barre latérale. Pour réordonner les éléments ou parcourir les archives, utilisez la barre latérale, qui reste aussi le navigateur du mode classique.
 
 ## Importer et exporter des conversations (.pastudio)
 

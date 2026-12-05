@@ -21,6 +21,8 @@
     <script src="/public/theme.js"></script>
     <script src="/public/viewport.js" defer></script>
     <link rel="stylesheet" href="/public/styles.css" />
+    <link rel="stylesheet" href="/public/tags.css" />
+    <link rel="stylesheet" href="/public/presets.css" />
     <link rel="stylesheet" href="/public/conversation.css" />
     <link rel="stylesheet" href="/public/live-messages.css" />
     <link rel="stylesheet" href="/public/images.css" />
@@ -31,6 +33,7 @@
     <link rel="stylesheet" href="/public/commands.css" />
     <link rel="stylesheet" href="/public/inspector.css" />
     <link rel="stylesheet" href="/public/performance.css" />
+    <link rel="stylesheet" href="/public/explorer.css" />
     <link rel="stylesheet" href="/public/docking.css" />
     <link id="cvw-stylesheet" rel="stylesheet" href="/public/conversation-views.css" />
     <link rel="stylesheet" href="/public/conversation-picker.css" />
@@ -437,8 +440,8 @@
                 <p class="welcome-description">
                   <span data-i18n="ui.un_agent_votre_code_et_toutes_vos_idees">
                     Un agent, votre code et toutes vos idées.</span
-                  ><br /><span data-i18n="ui.choisissez_une_piste_ou_commencez_simplement_a_ecrire"
-                    >Choisissez une piste, ou commencez simplement à écrire.
+                  ><br /><span data-i18n="presets.tip"
+                    >Choisissez un preset ou commencez à écrire.
                   </span>
                 </p>
                 <div id="welcome-project" class="welcome-project">
@@ -447,58 +450,7 @@
                     >Ajoutez un projet pour commencer</span
                   >
                 </div>
-                <div class="starter-grid">
-                  <button
-                    class="starter-card"
-                    data-prompt="Explore ce projet et explique-moi son architecture, ses principaux composants et comment le lancer."
-                    data-i18n-data-prompt="ui.explore_ce_projet_et_explique_moi_son_architecture_ses_principaux"
-                  >
-                    <span class="starter-icon" data-icon="compass"></span
-                    ><span
-                      ><strong data-i18n="ui.explorer_le_projet">Explorer le projet</strong
-                      ><small data-i18n="ui.comprendre_avant_de_construire"
-                        >Comprendre avant de construire</small
-                      ></span
-                    ><span class="starter-arrow" data-icon="arrow-up-right"></span></button
-                  ><button
-                    class="starter-card"
-                    data-prompt="Aide-moi à développer une nouvelle fonctionnalité dans ce projet. Commence par explorer le code, puis demande-moi ce que je souhaite ajouter."
-                    data-i18n-data-prompt="ui.aide_moi_a_developper_une_nouvelle_fonctionnalite_dans_ce_projet"
-                  >
-                    <span class="starter-icon" data-icon="code"></span
-                    ><span
-                      ><strong
-                        ><span data-i18n="ui.creer_une_fonctionnalite">Créer une fonctionnalité</span></strong
-                      ><small data-i18n="ui.donner_vie_a_la_prochaine_idee"
-                        >Donner vie à la prochaine idée</small
-                      ></span
-                    ><span class="starter-arrow" data-icon="arrow-up-right"></span></button
-                  ><button
-                    class="starter-card"
-                    data-prompt="Analyse ce projet pour repérer les bugs et les cas limites. Présente les problèmes concrets avec leurs emplacements et propose des corrections."
-                    data-i18n-data-prompt="ui.analyse_ce_projet_pour_reperer_les_bugs_et_les_cas_limites_presen"
-                  >
-                    <span class="starter-icon" data-icon="bug"></span
-                    ><span
-                      ><strong><span data-i18n="ui.resoudre_un_probleme">Résoudre un problème</span></strong
-                      ><small data-i18n="ui.trouver_la_cause_corriger_le_code"
-                        >Trouver la cause, corriger le code</small
-                      ></span
-                    ><span class="starter-arrow" data-icon="arrow-up-right"></span></button
-                  ><button
-                    class="starter-card"
-                    data-prompt="Fais une revue de qualité du projet : lisibilité, robustesse, tests et maintenabilité. Propose des améliorations concrètes, classées par priorité."
-                    data-i18n-data-prompt="ui.fais_une_revue_de_qualite_du_projet_lisibilite_robustesse_tests_e"
-                  >
-                    <span class="starter-icon" data-icon="sparkles"></span
-                    ><span
-                      ><strong><span data-i18n="ui.ameliorer_l_existant">Améliorer l’existant</span></strong
-                      ><small data-i18n="ui.prendre_du_recul_sur_votre_code"
-                        >Prendre du recul sur votre code</small
-                      ></span
-                    ><span class="starter-arrow" data-icon="arrow-up-right"></span>
-                  </button>
-                </div>
+                <div class="preset-grid" role="group" aria-label="Presets" data-i18n-aria-label="presets.title"></div>
                 <section class="setup-gate" hidden>
                   <div class="welcome-eyebrow">
                     <span class="eyebrow-line"></span
@@ -1085,6 +1037,8 @@
       </main>
     </div>
     <div id="session-menu" class="popover-menu" role="menu" hidden>
+      <button id="session-tag-choices" role="menuitem" aria-expanded="false" aria-controls="session-tag-list"><span data-icon="tag"></span><span data-i18n="tags.tags">Tags</span></button>
+      <div id="session-tag-list" class="tag-options" role="group" aria-label="Tags" data-i18n-aria-label="tags.tags" hidden></div>
       <button role="menuitem" data-action="rename">
         <span data-icon="pencil"></span><span data-i18n="ui.renommer">Renommer</span></button
       ><button role="menuitem" data-action="pin">
@@ -1134,6 +1088,8 @@
         <span data-icon="terminal"></span
         ><span data-i18n="ui.ouvrir_powershell_ici">Ouvrir PowerShell ici</span>
       </button>
+      <button id="project-tag-choices" role="menuitem" aria-expanded="false" aria-controls="project-tag-list"><span data-icon="folder"></span><span data-i18n="tags.category">Catégorie</span></button>
+      <div id="project-tag-list" class="tag-options" role="group" aria-label="Catégorie" data-i18n-aria-label="tags.category" hidden></div>
       <button role="menuitem" data-project-action="pin">
         <span data-icon="pin"></span><span id="project-pin-label" data-i18n="ui.epingler">Épingler</span>
       </button>
@@ -1566,6 +1522,9 @@
           >
             <span data-icon="sun"></span><span data-i18n="settings.appearance">Apparence</span>
           </button>
+          <button id="settings-tab-tags" role="tab" aria-selected="false" aria-controls="settings-panel-tags" tabindex="-1" data-settings-tab="tags">
+            <span data-icon="tag"></span><span data-i18n="tags.title">Tags et catégories</span>
+          </button>
           <button
             id="settings-tab-models"
             role="tab"
@@ -1638,6 +1597,7 @@
           </button>
         </nav>
         <div class="settings-panels">
+          <section id="settings-panel-tags" class="settings-panel" role="tabpanel" tabindex="0" aria-labelledby="settings-tab-tags" hidden></section>
           <section
             id="settings-panel-appearance"
             class="settings-panel"
@@ -2654,6 +2614,7 @@
           <p data-i18n="ui.les_definitions_sont_enregistrees_localement_dans_prime_agent">
             Les définitions sont enregistrées localement dans Prime Agent.
           </p>
+          <p id="model-autosave-status" role="status"></p>
         </div>
         <button
           class="icon-button"
@@ -2682,9 +2643,6 @@
                 >
                 <h3 data-i18n="ui.modeles_par_defaut">Modèles par défaut</h3>
               </div>
-              <button id="save-default-model" class="primary-button" type="button" disabled>
-                <span data-icon="check"></span><span data-i18n="ui.enregistrer">Enregistrer </span>
-              </button>
             </div>
             <div class="model-defaults-grid subagent-controls">
               <div class="subagent-model-field">
@@ -2718,11 +2676,13 @@
             </p>
           </article>
           <article id="subagent-settings" class="model-defaults-card subagent-settings"></article>
-          <article
-            id="engine-settings"
-            class="model-defaults-card engine-settings"
-            aria-labelledby="engine-settings-heading"
-          ></article>
+          <article id="preset-settings" class="model-defaults-card" tabindex="-1" aria-labelledby="preset-title">
+            <div class="subagent-heading"><h3 id="preset-title" data-i18n="presets.title">Presets</h3>
+              <button type="button" class="secondary-button" id="preset-add"><span data-icon="plus"></span><span data-i18n="presets.create">Créer un preset</span></button>
+            </div>
+            <p class="model-defaults-note" data-i18n="presets.summary">Jusqu’à quatre configurations pour les nouvelles conversations.</p>
+            <div id="preset-list"></div><form id="preset-form" class="subagent-form" hidden></form>
+          </article>
           <div class="model-config-section-heading">
             <div>
               <h3 data-i18n="ui.vos_modeles_personnalises">Vos modèles personnalisés</h3>
@@ -2760,7 +2720,7 @@
               >
               <h3 id="model-config-form-title" data-i18n="ui.ajouter_un_modele">Ajouter un modèle</h3>
             </div>
-            <button id="cancel-model-config" class="secondary-button" type="button" data-i18n="ui.retour">
+            <button id="back-model-config" class="secondary-button" type="button" data-i18n="ui.retour">
               Retour
             </button>
           </div>
@@ -2857,19 +2817,6 @@
             l’identification déjà configurée pour ce fournisseur.
           </p>
           <div id="model-config-error" class="form-error" role="alert" hidden></div>
-          <div class="modal-actions">
-            <button
-              id="cancel-model-config-bottom"
-              class="secondary-button"
-              type="button"
-              data-i18n="ui.annuler"
-            >
-              Annuler
-            </button>
-            <button id="save-model-config" class="primary-button" type="submit">
-              <span data-icon="check"></span><span data-i18n="ui.enregistrer">Enregistrer </span>
-            </button>
-          </div>
         </form>
       </div>
     </dialog>

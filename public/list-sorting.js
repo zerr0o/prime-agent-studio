@@ -67,6 +67,7 @@ export function createListSorting({
     gesture.external =
       !!externalDrop?.isEnabled?.() &&
       !!externalDrop.preview({
+        entry: gesture.entry,
         clientX: gesture.x,
         clientY: gesture.y,
       });
@@ -137,6 +138,7 @@ export function createListSorting({
     else render();
   }
   root.addEventListener('pointerdown', (event) => {
+    suppressClickUntil = 0; // A new physical click is never the previous drag's release.
     if (
       (!canSort() && !externalDrop?.isEnabled?.()) ||
       saving ||
@@ -209,7 +211,7 @@ export function createListSorting({
   root.addEventListener(
     'click',
     (event) => {
-      if (performance.now() < suppressClickUntil) {
+      if (event.detail !== 0 && performance.now() < suppressClickUntil) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }

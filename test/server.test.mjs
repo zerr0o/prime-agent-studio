@@ -114,34 +114,6 @@ test('retired model choices are rejected for messages and defaults without switc
   assert.equal(runtime.controls[0].input.model, 'openrouter/minimax/minimax-m3');
 });
 
-test('removed engine values are write-rejected and read as legacy only', async (t) => {
-  const runtime = fakeRuntime();
-  runtime.getModels = async () => ({
-    models: [
-      { id: 'test/vision', input: ['text', 'image'], availability: 'available' },
-      { id: 'test/text', input: ['text'], availability: 'available' },
-    ],
-  });
-  const f = await fixture(t, { runtime });
-  const empty = (await f.api('/api/engine-settings')).json;
-  assert.equal(empty.revision, null);
-  assert.equal(empty.hasLegacy, false);
-  assert.deepEqual(empty.items, []);
-  for (const body of [
-    { imageModel: 'test/vision' },
-    { auxiliaryModel: 'test/vision' },
-    { providerBackupModel: 'test/vision' },
-    { nativeSubagentDefaultModel: 'test/vision' },
-    { defaultServiceTier: 'flex' },
-    { autonomous: { maxTurns: 4 } },
-  ]) {
-    const result = await f.api('/api/engine-settings', { method: 'POST', body });
-    assert.equal(result.status, 400, `${JSON.stringify(body)}: ${result.text}`);
-  }
-  assert.equal((await f.api('/api/engine-settings')).json.hasLegacy, false);
-  assert.equal(runtime.controls.length, 0, 'Rejected writes start no run');
-});
-
 test('image turns stay refused on text-only models when only a legacy imageModel is saved', async (t) => {
   const png = PNG_BASE64;
   const textId = 'test/text',
@@ -156,10 +128,7 @@ test('image turns stay refused on text-only models when only a legacy imageModel
   });
   const f = await fixture(t, { runtime });
   const images = [{ type: 'image', mimeType: 'image/png', data: png }];
-  // A pre-removal settings.json still carries the saved value: Studio reports
-  // it as legacy but never consults it, behaving as when it was unset.
   await writeFile(join(f.agentHome, 'settings.json'), JSON.stringify({ imageModel: visionId }), 'utf8');
-  assert.deepEqual((await f.api('/api/engine-settings')).json.items, ['imageModel']);
   const refused = await f.run({ model: textId, message: 'Look', images });
   assert.equal(refused.status, 400);
   assert.equal(runtime.controls.length, 0, 'Refused images start no run');
@@ -971,53 +940,6 @@ test('subagent general defaults validate model availability and thinking; legacy
   assert.equal(legacy.status, 200, legacy.text);
   assert.deepEqual(legacy.json.global, { model: '', thinking: '' });
   assert.deepEqual(legacy.json.effective, { model: '', thinking: '' });
-});
-
-test('legacy engine settings report leftovers and reset them without touching the rest', async (t) => {
-  const f = await fixture(t, {});
-  await writeFile(join(f.agentHome, 'settings.json'), JSON.stringify({
-    theme: 'storm',
-    auxiliaryModel: 'openai/summary',
-    imageModel: 'openai/vision',
-    providerBackupModel: 'openai/fallback',
-    subagentDefaultModel: 'openai/sub',
-    defaultServiceTier: 'priority',
-    autonomous: { maxTurns: 6, maxTokens: 'unlimited' },
-  }), 'utf8');
-  const dataDir = join(f.root, 'local');
-  await mkdir(dataDir, { recursive: true });
-  await writeFile(join(dataDir, 'quota-fallback.json'), JSON.stringify({ revision: 2, automatic: true, models: ['openai/a'] }), 'utf8');
-  await writeFile(join(dataDir, 'budget-settings.json'), JSON.stringify({ revision: 3, period: 'day', run: { tokens: 500, estimatedCost: null }, projects: {} }), 'utf8');
-  const detected = (await f.api('/api/engine-settings')).json;
-  assert.equal(detected.hasLegacy, true);
-  assert.deepEqual(detected.items, [
-    'auxiliaryModel',
-    'imageModel',
-    'providerBackupModel',
-    'subagentDefaultModel',
-    'defaultServiceTier',
-    'autonomous',
-    'quotaFallback',
-    'budgets',
-  ]);
-  const reset = await f.api('/api/engine-settings', { method: 'POST', body: { revision: detected.revision } });
-  assert.equal(reset.status, 200, reset.text);
-  assert.equal(reset.json.hasLegacy, false);
-  assert.deepEqual(reset.json.items, []);
-  assert.deepEqual(JSON.parse(await readFile(join(f.agentHome, 'settings.json'), 'utf8')), { theme: 'storm' });
-  for (const name of ['quota-fallback.json', 'budget-settings.json'])
-    await assert.rejects(readFile(join(dataDir, name), 'utf8'), { code: 'ENOENT' });
-  assert.equal((await f.api('/api/engine-settings')).json.hasLegacy, false);
-});
-
-test('legacy reset is revision protected and rejects removed setting writes', async (t) => {
-  const f = await fixture(t, {});
-  await writeFile(join(f.agentHome, 'settings.json'), JSON.stringify({ auxiliaryModel: 'openai/a' }), 'utf8');
-  const detected = (await f.api('/api/engine-settings')).json;
-  assert.equal((await f.api('/api/engine-settings', { method: 'POST', body: { auxiliaryModel: 'openai/b' } })).status, 400);
-  assert.equal((await f.api('/api/engine-settings', { method: 'POST', body: { revision: 'x' } })).status, 400);
-  assert.equal((await f.api('/api/engine-settings', { method: 'POST', body: { revision: detected.revision.slice(0, -1) + '0' } })).status, 409);
-  assert.equal((await f.api('/api/engine-settings')).json.hasLegacy, true);
 });
 
 test('retired quota and budget routes stay gone', async (t) => {

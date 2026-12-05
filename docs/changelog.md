@@ -4,6 +4,42 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.5.0
+
+Version stable. Elle regroupe les préversions 4.4.12-beta.2 à 4.4.12-beta.9.
+
+- **Tags et catégories** : créez-les dans Préférences → Tags et catégories, chacun avec un nom et une couleur. Clic droit sur une conversation → Tags pour en cocher un ou plusieurs ; ils s'affichent en capsules sous le titre. Les catégories regroupent les projets en tête de l'espace de travail : glissez un projet dessus ou utilisez clic droit → Catégorie. Tout se synchronise avec l'autre PC.
+- **Onglet Explorateur** (mode docking) : la liste des projets et conversations, filtrée par catégories et par tags. Ouvrez-en plusieurs ; chacun garde ses filtres.
+- **Presets d'agents** : jusqu'à quatre configurations nommées (agent principal, sous-agents de niveau 2 et de niveau 3, chacun avec sa réflexion). Une nouvelle conversation propose Par défaut, vos presets et Créer un preset ; chaque carte affiche ses trois modèles. Un clic applique la configuration sans rien envoyer.
+- **Sous-agents de niveau 3** : modèle et réflexion des agents créés par des sous-agents, pour tous les projets ou pour un seul.
+- **Votes** : pouce haut ou bas sous chaque réponse terminée et sous chaque résultat de sous-agent. Performance → Avis par modèle classe les modèles.
+- **Quotas d'abonnement** : le pourcentage utilisé de vos abonnements Claude et OpenAI s'affiche sous le champ de message.
+- **Barre latérale** : bouton Nouveau projet, sections Catégories, Épinglés et Projets en bandeaux repliables, couleur de dossier libre, tri automatique des projets et des conversations, version de Studio à côté des préférences.
+- **Configurer les modèles** : chaque modification s'enregistre seule. Le panneau Anciens réglages détectés est remplacé par un nettoyage automatique au démarrage.
+- **Sous-agent sans progression** : une alerte apparaît après cinq minutes sans nouvelle, avec Demander un point au parent et Arrêter ce sous-agent.
+- **Google** : les modèles Gemini passent par le fournisseur Google avec clé API. Les anciennes sessions `gemini/...` restent lisibles.
+- **Retiré** : l'outil Contexte (Bêta), son index de code et les outils d'agent `studio_code_*`.
+- **Corrections** : Préférences ne restent plus invisibles avec la fenêtre figée après une réouverture rapide ; une conversation terminée ne reste plus non lue après défilement ; le modèle choisi reste propre à chaque conversation. Important nettoyage interne du code.
+
+## 4.4.12-beta.9
+
+- Préférences → Tags et catégories : créez vos tags et vos catégories, chacun avec un nom et une couleur.
+- Clic droit sur une conversation → Tags : cochez un ou plusieurs tags. Ils s'affichent en capsules sous le titre.
+- Les catégories s'affichent en tête de l'espace de travail. Glissez un projet dessus ou utilisez clic droit → Catégorie. Un projet classé quitte Épinglés et Projets.
+- Les tags, les catégories et leurs attributions se synchronisent avec l'autre PC.
+- Presets d'agents : jusqu'à quatre configurations nommées (agent principal, sous-agents de niveau 2 et de niveau 3, chacun avec sa réflexion), dans Configurer les modèles.
+- Une nouvelle conversation propose Par défaut, vos presets et Créer un preset. Un clic applique la configuration sans rien envoyer ; avec un projet, l'onglet Agents passe en mode Ce projet.
+- Chaque carte de preset affiche ses trois modèles, de l'agent principal au niveau 3.
+- Le panneau Anciens réglages détectés est supprimé : ces réglages sont nettoyés une fois, au démarrage.
+- Pouce haut ou bas sous chaque réponse terminée et sous le résultat de chaque sous-agent. Performance → Avis par modèle classe les modèles.
+- La couleur libre d'un dossier est ronde et s'affiche correctement dans la fenêtre Nouveau projet.
+- Catégories, Épinglés et Projets sont séparés par des bandeaux avec leur nombre de projets ; chaque section se replie, Épinglés compris.
+- Les menus Tags et Catégorie restent à leur place à l'ouverture.
+- Préférences → Tags et catégories : boutons stylo (nom et couleur) et corbeille.
+- Configurer les modèles enregistre chaque modification ; les boutons Enregistrer disparaissent. Un modèle personnalisé s'enregistre dès que ses champs obligatoires sont valides.
+- Nouvel onglet Explorateur (mode docking) : la liste des projets et conversations, filtrée par catégories et par tags (au moins un ou tous, avec Sans catégorie et Sans tag). Ouvrez-en plusieurs ; chacun garde ses filtres.
+- Messages vocaux : les listes déroulantes ont toutes la même largeur.
+
 ## 4.4.12-beta.8
 
 - Le bouton principal ajoute un projet ; Nouvelle session conserve le raccourci Ctrl N. Les worktrees se créent depuis Fichiers → Worktrees.

@@ -8,32 +8,7 @@ import {
 } from './i18n.js';
 import { thinkingLabels } from './reasoning.js';
 
-export function createSubagentSettings({
-  api,
-  root,
-  getModels,
-  openModelPicker,
-  icon,
-  toast,
-  project = false,
-  prefix: prefixOverride,
-  instanceId,
-}) {
-  // Scoped prefix for multi-instance hosts. Default preserves legacy IDs.
-  // Clones pass a unique prefix (e.g. `tool-agents-<nonce>--project-subagent`)
-  // so model/thinking/save IDs never collide across instances. All lookups
-  // stay scoped to `root`, so duplicate legacy IDs cannot leak across roots.
-  const prefix = prefixOverride || (project ? 'project-subagent' : 'default-subagent');
-  const saveId = !project && !prefixOverride ? 'save-subagent-defaults' : `${prefix}-save`;
-  void instanceId;
-  let data = null,
-    cwd = '',
-    busy = false,
-    generation = 0,
-    needsLoad = true;
-  let context = {},
-    policy = { model: '', thinking: '', level3: { model: '', thinking: '' } };
-  const fields = (prefix) => `<div class="subagent-controls">
+export const modelThinkingFields = (prefix) => `<div class="subagent-controls">
           <div class="subagent-model-field"><label id="${prefix}-model-label" data-i18n="ui.modele">Modèle</label>
             <button id="${prefix}-model" class="model-picker-button" type="button" aria-haspopup="dialog" aria-controls="model-dialog" aria-expanded="false">
               <span class="subagent-model-icon"></span>
@@ -46,6 +21,49 @@ export function createSubagentSettings({
             <select id="${prefix}-thinking"></select>
           </div>
         </div>`;
+
+export function paintThinking(thinkingSelect, draft, model, defaultKey, preserve = true) {
+  const option = (value, label) => translatedOption(label, value);
+  const levels = model
+    ? model.thinkingLevels || (model.reasoning ? Object.keys(thinkingLabels) : ['off'])
+    : Object.keys(thinkingLabels);
+  thinkingSelect.replaceChildren(option('', () => tr(defaultKey)));
+  for (const level of levels) thinkingSelect.append(option(level, thinkingLabels[level] || level));
+  if (draft.thinking && !levels.includes(draft.thinking)) {
+    if (preserve) {
+      const missing = option(draft.thinking, () =>
+        tr('common.unavailable', { value1: thinkingLabels[draft.thinking] || draft.thinking }),
+      );
+      missing.disabled = true;
+      thinkingSelect.append(missing);
+    } else draft.thinking = '';
+  }
+  thinkingSelect.value = draft.thinking;
+}
+
+export function createSubagentSettings({
+  api,
+  root,
+  getModels,
+  openModelPicker,
+  icon,
+  project = false,
+  prefix: prefixOverride,
+  instanceId,
+}) {
+  // Scoped prefix for multi-instance hosts. Default preserves legacy IDs.
+  // Clones pass a unique prefix (e.g. `tool-agents-<nonce>--project-subagent`)
+  // so model/thinking/save IDs never collide across instances. All lookups
+  // stay scoped to `root`, so duplicate legacy IDs cannot leak across roots.
+  const prefix = prefixOverride || (project ? 'project-subagent' : 'default-subagent');
+  void instanceId;
+  let data = null,
+    cwd = '',
+    busy = false,
+    generation = 0,
+    needsLoad = true;
+  let context = {},
+    policy = { model: '', thinking: '', level3: { model: '', thinking: '' } };
   root.innerHTML = `
     <form class="subagent-form">
       <div class="subagent-heading">
@@ -53,13 +71,13 @@ export function createSubagentSettings({
         ${
           project
             ? '<select class="subagent-scope" aria-label="Réglages des sous-agents du projet" data-i18n-aria-label="ui.reglages_des_sous_agents_du_projet"><option value="global" data-i18n="agents.global">Globaux</option><option value="project" data-i18n="ui.ce_projet">Ce projet</option></select>'
-            : `<button id="${saveId}" class="primary-button subagent-save" type="submit" data-i18n="ui.enregistrer">Enregistrer</button>`
+            : ''
         }
       </div>
       <fieldset class="subagent-fields">
-        ${fields(prefix)}
+        ${modelThinkingFields(prefix)}
         <h3 data-i18n="agents.level3">${tr('agents.level3')}</h3>
-        ${fields(`${prefix}-level3`)}
+        ${modelThinkingFields(`${prefix}-level3`)}
       </fieldset>
       <p class="subagent-status" role="status"></p>
       ${project ? '' : '<p class="model-defaults-note" data-i18n="ui.valeurs_par_defaut_pour_tous_les_projets_les_reglages_propres_a_u">Valeurs par défaut pour tous les projets. Les réglages propres à un projet se trouvent dans l’onglet Agents d’une session. Les choix explicites restent prioritaires ; les sous-agents déjà créés conservent leurs réglages.</p>'}
@@ -85,7 +103,6 @@ export function createSubagentSettings({
     modelButton.querySelector('.subagent-model-icon').append(icon('model'));
     modelButton.querySelector('.model-picker-chevron').append(icon('chevron'));
     byId(`${id}-model-label`).setAttribute('for', modelButton.id);
-    const option = (value, label) => translatedOption(label, value);
     function paint(preserve = true) {
       const draft = nested ? policy.level3 : policy;
       const model = getModels().find((m) => m.id === draft.model);
@@ -102,21 +119,7 @@ export function createSubagentSettings({
       bindAttribute(modelButton, 'aria-label', () =>
         tr('ui.modele_des_sous_agents', { value1: name, value2: model ? ', ' + model.id : '' }),
       );
-      const levels = model
-        ? model.thinkingLevels || (model.reasoning ? Object.keys(thinkingLabels) : ['off'])
-        : Object.keys(thinkingLabels);
-      thinkingSelect.replaceChildren(option('', () => tr(nested ? 'agents.inherit_level2' : 'ui.niveau_parent')));
-      for (const level of levels) thinkingSelect.append(option(level, thinkingLabels[level] || level));
-      if (draft.thinking && !levels.includes(draft.thinking)) {
-        if (preserve) {
-          const missing = option(draft.thinking, () =>
-            tr('common.unavailable', { value1: thinkingLabels[draft.thinking] || draft.thinking }),
-          );
-          missing.disabled = true;
-          thinkingSelect.append(missing);
-        } else draft.thinking = '';
-      }
-      thinkingSelect.value = draft.thinking;
+      paintThinking(thinkingSelect, draft, model, nested ? 'agents.inherit_level2' : 'ui.niveau_parent', preserve);
     }
     modelButton.onclick = () => {
       const draft = nested ? policy.level3 : policy;
@@ -138,14 +141,14 @@ export function createSubagentSettings({
           if (turn !== generation || busy || !data) return;
           draft.model = model;
           paint(false);
-          if (project) void save();
+          void save();
         },
       });
     };
     thinkingSelect.onchange = () => {
       const draft = nested ? policy.level3 : policy;
       draft.thinking = thinkingSelect.value;
-      if (project) void save();
+      void save();
     };
     return paint;
   }
@@ -159,7 +162,6 @@ export function createSubagentSettings({
     $('.subagent-fields').hidden = project && (!data || $('.subagent-scope').value === 'global');
     $('.subagent-fields').disabled = disabled;
     if (project) $('.subagent-scope').disabled = disabled;
-    else if ($('.subagent-save')) $('.subagent-save').disabled = disabled;
   }
   function render(preserve = true) {
     for (const paint of paintLevels) paint(preserve);
@@ -237,7 +239,6 @@ export function createSubagentSettings({
       document.dispatchEvent(
         new CustomEvent('subagent-defaults-changed', { detail: { source: root, cwd: project ? cwd : null } }),
       );
-      if (!project) toast(() => tr('ui.reglages_des_sous_agents_enregistres'));
     } catch (e) {
       if (turn !== generation) return;
       status(() => tr('ui.modification_non_enregistree'));
@@ -257,7 +258,6 @@ export function createSubagentSettings({
     };
   $('.subagent-form').onsubmit = (event) => {
     event.preventDefault();
-    void save();
   };
   $('.subagent-reload').onclick = () => void load();
   function update(next = context) {

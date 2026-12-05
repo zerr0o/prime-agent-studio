@@ -514,8 +514,8 @@ test('runtime start refuses any run while a fallback model is configured', async
   ])
     await assert.rejects(
       runtime.start(input),
-      /Anciens réglages détectés.*Réinitialiser/,
-      'refusal points at the legacy reset, whatever the requested provider',
+      /providerBackupModel.*settings\.json/,
+      'refusal names the remaining native setting, whatever the requested provider',
     );
   // Cleared fallback proceeds past the guard and the fixture CLI completes.
   await writeFile(settingsFile, JSON.stringify({}));

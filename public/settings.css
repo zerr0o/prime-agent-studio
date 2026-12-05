@@ -910,6 +910,10 @@
 .voice-settings-row .engine-field {
   width: 100%;
 }
+.voice-settings-row .engine-field select {
+  display: block;
+  width: min(100%, 22rem);
+}
 .voice-settings-row .engine-field > select {
   margin-top: 12px;
 }

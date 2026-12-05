@@ -74,7 +74,7 @@ export function createPerformance({ api, getContext }) {
     body.replaceChildren();
     if (!data) return;
     const totals = data.day.totals;
-    if (!hasMeasurements(totals)) return;
+    if (!hasMeasurements(totals)) { renderFeedback(); return; }
     const kpis = node('dl', 'performance-kpis');
     function kpi(label, value, hint = '') {
       const item = node('div');
@@ -159,7 +159,32 @@ export function createPerformance({ api, getContext }) {
     modelHead.append(sortLabel);
     body.append(modelHead, table(data.model.groups, false));
     if (data.project) body.append(node('h3', '', t('performance.projects')), table(data.project.groups, true));
+    renderFeedback();
     body.append(node('p', 'performance-note', t('metrics.costNote')), node('p', 'performance-note', t('performance.retention')));
+  }
+  function renderFeedback() {
+    body.append(node('h3', '', t('votes.title')));
+    if (!data.model.feedback?.length) {
+      body.append(node('p', 'performance-note', t('votes.empty')));
+      return;
+    }
+    const table = node('table', 'performance-table');
+    table.dataset.group = 'feedback';
+    const labels = ['performance.model', 'votes.up', 'votes.down', 'votes.positive', 'votes.main', 'votes.child'].map((key) => t(key));
+    const header = table.createTHead().insertRow();
+    for (const label of labels) {
+      const cell = node('th', '', label); cell.scope = 'col'; header.append(cell);
+    }
+    const tbody = table.createTBody();
+    for (const r of data.model.feedback) {
+      const tr = tbody.insertRow();
+      [r.key, number(r.up), number(r.down), percent(r.positive), number(r.main), number(r.child)].forEach((value, i) => {
+        const cell = node(i ? 'td' : 'th', '', value);
+        if (!i) cell.scope = 'row';
+        cell.dataset.label = labels[i]; tr.append(cell);
+      });
+    }
+    body.append(table);
   }
   function table(rows, projects) {
     const table = node('table', 'performance-table');
@@ -214,7 +239,7 @@ export function createPerformance({ api, getContext }) {
       const values = await Promise.all(groups.map((groupBy) => api(`/api/metrics/summary?${query}&groupBy=${groupBy}`, { signal: controller.signal })));
       if (token !== generation || !visible) return;
       data = Object.fromEntries(groups.map((group, i) => [group, values[i]]));
-      state = values.some((v) => v.backfilling) ? 'backfilling' : values.some((v) => v.truncated) ? 'truncated' : values.some((v) => !v.complete) ? 'incomplete' : !hasMeasurements(data.day.totals) ? 'empty' : 'ready';
+      state = values.some((v) => v.backfilling) ? 'backfilling' : values.some((v) => v.truncated) ? 'truncated' : values.some((v) => !v.complete) ? 'incomplete' : !hasMeasurements(data.day.totals) && !data.model.feedback?.length ? 'empty' : 'ready';
       render();
     } catch (error) {
       if (token !== generation || error.name === 'AbortError') return;
@@ -228,6 +253,7 @@ export function createPerformance({ api, getContext }) {
   const stopLanguage = onLanguageChange(render);
   const onVisible = () => { if (visible && !document.hidden) void refresh(); };
   document.addEventListener('visibilitychange', onVisible);
+  document.addEventListener('answer-vote-saved', onVisible);
   return {
     root, update,
     setDocked(next) {
@@ -245,7 +271,8 @@ export function createPerformance({ api, getContext }) {
     },
     destroy() {
       generation++; controller?.abort(); clearTimeout(timer);
-      stopLanguage(); document.removeEventListener('visibilitychange', onVisible); root.remove();
+      stopLanguage(); document.removeEventListener('visibilitychange', onVisible);
+      document.removeEventListener('answer-vote-saved', onVisible); root.remove();
     },
   };
 }

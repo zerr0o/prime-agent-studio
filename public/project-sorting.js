@@ -1,10 +1,12 @@
 // Pointer events work inside WebView2 and allow a touch handle without blocking list scrolling.
 import { createListSorting } from './list-sorting.js';
 
-export function createProjectSorting({ root, canSort, move, refresh, render, reportError }) {
+export function createProjectSorting({ root, canSort, move, refresh, render, reportError, externalDrop }) {
   return createListSorting({
     root,
     canSort,
+    externalDrop,
+    externalBody: (entry, { x, y }) => ({ cwd: entry.dataset.cwd, x, y }),
     move,
     refresh,
     render,
@@ -20,7 +22,7 @@ export function createProjectSorting({ root, canSort, move, refresh, render, rep
     validEntry: (entry) => !!entry,
     draggingClass: 'project-dragging',
     sortingClass: 'project-sorting',
-    groupOf: (entry, all) => all.filter((other) => other.dataset.pinned === entry.dataset.pinned),
+    groupOf: (entry, all) => all.filter((other) => other.dataset.category === entry.dataset.category && (entry.dataset.category || other.dataset.pinned === entry.dataset.pinned)),
     limitOf: (group, all, bounds) => {
       const first = group[0]?.getBoundingClientRect(),
         last = group.at(-1)?.getBoundingClientRect();
@@ -37,8 +39,8 @@ export function createProjectSorting({ root, canSort, move, refresh, render, rep
     targetKey: 'targetCwd',
     idOf: (entry) => entry.dataset.cwd,
     targetIdOf: (target) => target.dataset.cwd,
-    keyboardGroupOf: (entry, all) => all,
+    keyboardGroupOf: (entry, all) => all.filter((other) => other.dataset.category === entry.dataset.category),
     keyboardBody: (entry, next, direction) =>
-      next && next.dataset.pinned === entry.dataset.pinned ? { cwd: entry.dataset.cwd, direction } : null,
+      next && (entry.dataset.category || next.dataset.pinned === entry.dataset.pinned) ? { cwd: entry.dataset.cwd, direction } : null,
   });
 }

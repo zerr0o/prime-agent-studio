@@ -35,9 +35,11 @@ const titles = {
   agents: 'docking.agents',
   files: 'docking.files',
   preferences: 'docking.preferences',
+  explorer: 'docking.explorer',
   performance: 'docking.performance',
 };
 const tabPaths = {
+  explorer: 'M3 4h6l2 3h10v13H3V4Zm3 7h12M6 15h8',
   performance: 'M4 3v18h17M8 17v-5m5 5V7m5 10V4',
   conversation: 'M21 4H3v13h5l4 4 4-4h5V4Z',
   roadmap: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15',

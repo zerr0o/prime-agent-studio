@@ -1,7 +1,6 @@
 import { t as tr, translateKnown, translateDOM, onLanguageChange, bindText } from './i18n.js';
 import { createDesktopUpdates } from './desktop-updates.js';
 import { createInteractionSettings } from './interaction-settings.js';
-import { createEngineSettings } from './engine-settings.js';
 import { createComputerPreferences } from './computer-preferences.js';
 import { createVoiceSettings } from './voice-settings.js';
 import { createSyncSettings } from './sync-settings.js';
@@ -21,7 +20,7 @@ export function createSettings({
   copyText,
   toast,
   onStudioPreferences = () => {},
-  onEngineSettings = () => {},
+  onTagSettings = () => {},
   onComputerPreferences = () => {},
   onVoiceSettings = () => {},
   getModels,
@@ -42,7 +41,6 @@ export function createSettings({
   const scope = { getElement: scoped ? getElement : null, domId, instanceId, isPrimary };
   const updates = createDesktopUpdates({ api, getContext, ...scope });
   const interactions = createInteractionSettings({ api, getContext, onStudioPreferences, ...scope });
-  const engineSettings = createEngineSettings({ api, getContext, onChanged: onEngineSettings, ...scope });
   const computerPreferences = createComputerPreferences({
     api,
     getContext,
@@ -135,6 +133,7 @@ export function createSettings({
       if (id === 'api' && !getContext().readOnly && !getContext().remote) void publicApi.refresh();
       if (id === 'sync' && !getContext().readOnly) void syncSettings.refresh();
       if (id === 'appearance' && !getContext().readOnly) void filePreview.refresh();
+      if (id === 'tags' && !getContext().readOnly) onTagSettings($('settings-panel-tags'));
       if (id === 'system') {
         void refreshSystem();
         void refreshAutostart();
@@ -143,7 +142,6 @@ export function createSettings({
       if (id === 'updates') void updates.refresh();
       if (id === 'models') {
         void interactions.refreshDefault();
-        engineSettings.update();
       }
       if (id === 'tools') {
         computerPreferences.update();
@@ -217,6 +215,7 @@ export function createSettings({
     const context = getContext();
     for (const tab of tabs)
       tab.hidden =
+        (context.readOnly && tab.dataset.settingsTab === 'tags') ||
         (context.readOnly && tab.dataset.settingsTab === 'models') ||
         (context.readOnly && tab.dataset.settingsTab === 'tools') ||
         ((context.readOnly || context.remote) && tab.dataset.settingsTab === 'api') ||
@@ -1310,7 +1309,7 @@ export function createSettings({
     if (primary) window.__PRIME_STUDIO_OPEN_PREFERENCES__ = (tab) => openPopup(tab || 'updates');
   } catch {}
   return {
-    open: () => openPopup(),
+    open: openPopup,
     dismiss: () => {
       returnFrom = undefined;
       returnButton = undefined;
@@ -1385,7 +1384,7 @@ export function createSettings({
       try {
         offLanguage?.();
       } catch {}
-      for (const child of [updates, interactions, engineSettings, computerPreferences, voiceSettings, syncSettings, publicApi, filePreview])
+      for (const child of [updates, interactions, computerPreferences, voiceSettings, syncSettings, publicApi, filePreview])
         try {
           child?.dispose?.();
         } catch {}

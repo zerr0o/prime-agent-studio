@@ -74,7 +74,7 @@ export function translateDOM(root = document) {
   const apply = (node) => {
     if (node.closest('[data-i18n-ignore]')) return;
     if (node.dataset.i18n && !bound.get(node)?.has('text')) bindText(node, () => t(node.dataset.i18n));
-    for (const name of ['title', 'placeholder', 'aria-label', 'data-prompt', 'content']) {
+    for (const name of ['title', 'placeholder', 'aria-label', 'content']) {
       const key = node.getAttribute('data-i18n-' + name);
       if (key && !bound.get(node)?.has(name)) bindAttribute(node, name, () => t(key));
     }
@@ -82,7 +82,7 @@ export function translateDOM(root = document) {
   if (root.nodeType === 1) apply(root);
   root
     .querySelectorAll?.(
-      '[data-i18n], [data-i18n-title], [data-i18n-placeholder], [data-i18n-aria-label], [data-i18n-data-prompt], [data-i18n-content]',
+      '[data-i18n], [data-i18n-title], [data-i18n-placeholder], [data-i18n-aria-label], [data-i18n-content]',
     )
     .forEach(apply);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ALL);

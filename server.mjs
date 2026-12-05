@@ -1,5 +1,6 @@
 import { formatMessage as tr, requestLanguage } from './public/i18n-core.js';
 import { createVoice } from './lib/voice.mjs';
+import { createVotes } from './lib/votes.mjs';
 import { createMetrics, metricsProjectId } from './lib/metrics.mjs';
 import { createServer } from 'node:http';
 import { isModelAvailabilityError } from './lib/model-availability.mjs';
@@ -242,7 +243,9 @@ export function createApp(options = {}) {
       dataDir,
       initialCwd: options.initialCwd || process.env.PRIME_AGENT_GUI_INITIAL_CWD || ROOT,
     });
+  const votes = createVotes(dataDir);
   const metrics = createMetrics({
+    votes,
     dataDir,
     sessionDir,
     artifactDir: join(agentHome, 'session-artifacts'),
@@ -820,14 +823,13 @@ export function createApp(options = {}) {
       )
         throw new HttpError(409, 'Turn off desktop permissions to change the engine.');
     }
+    if (Object.hasOwn(body, 'presets')) {
+      const { revision, presets, ...extra } = body;
+      if (!Number.isSafeInteger(revision) || Object.keys(extra).length)
+        throw new HttpError(400, tr('server.demande_invalide'));
+      return store.setStudioPreferences({ presets }, revision);
+    }
     return store.setStudioPreferences(body);
-  }
-  // The only engine-settings write left: reset (delete) every removed
-  // setting on explicit user action. Removed values stay untouched otherwise.
-  async function resetEngineSettings(body) {
-    if (!body || typeof body !== 'object' || Array.isArray(body))
-      throw new HttpError(400, tr('server.reglages_moteur_invalides'));
-    return engineSettings.reset(body);
   }
   function activeRuns() {
     return [...runs.values()]
@@ -1632,8 +1634,10 @@ export function createApp(options = {}) {
           runtime: await status(),
           activeRuns: activeRuns().length,
         });
+      if (path === '/api/votes' && method === 'PUT')
+        return json(res, 200, await votes.set(await readBody(req), { store, inspector, projectId: metricsProjectId }));
       if (path === '/api/metrics/summary' && method === 'GET')
-        return json(res, 200, await metrics.summary(Object.fromEntries(url.searchParams)));
+        return json(res, 200, await metrics.summary({ ...Object.fromEntries(url.searchParams), feedback: true }));
       if (path === '/api/system/logs' && method === 'POST') {
         await readBody(req);
         const logs = join(dataDir, 'logs');
@@ -1671,7 +1675,7 @@ export function createApp(options = {}) {
         return json(
           res,
           200,
-          await inspector.inspect(url.searchParams.get('cwd'), url.searchParams.get('sessionId')),
+          await votes.agents(await inspector.inspect(url.searchParams.get('cwd'), url.searchParams.get('sessionId'))),
         );
       if (method === 'GET' && path === '/api/inspector/history')
         return json(
@@ -1904,10 +1908,6 @@ export function createApp(options = {}) {
       }
       if (method === 'POST' && path === '/api/model-defaults')
         return json(res, 200, await setDefaultModel(await readBody(req)));
-      if (method === 'GET' && path === '/api/engine-settings')
-        return json(res, 200, await engineSettings.get());
-      if (method === 'POST' && path === '/api/engine-settings')
-        return json(res, 200, await resetEngineSettings(await readBody(req)));
       if (method === 'POST' && path === '/api/model-config')
         return json(res, 200, await configuredModels(modelConfig.upsert(await readBody(req))));
       if (method === 'DELETE' && path === '/api/model-config')
@@ -2094,7 +2094,7 @@ export function createApp(options = {}) {
         const limit = parseHistoryLimit(limitRaw);
         if (limit === null) throw new HttpError(400, 'Invalid cursor. Send limit with before.');
         const { messages, historyPage } = pageHistoryMessages(history, { limit, before: beforeRaw });
-        return await historyJson(req, res, 200, { ...history, messages, historyPage });
+        return await historyJson(req, res, 200, { ...history, messages: url.searchParams.get('feedback') === '1' ? await votes.decorate(history, messages) : messages, historyPage });
       }
       if (method === 'POST' && (path === '/api/sessions/read' || path === '/api/sessions/unread')) {
         const body = await readBody(req);
@@ -2110,6 +2110,7 @@ export function createApp(options = {}) {
         );
         return json(res, 200, result);
       }
+      if (method === 'POST' && path === '/api/tags') return json(res, 200, await store.editTags(await readBody(req)));
       if (method === 'POST' && path === '/api/projects/move')
         return json(res, 200, await store.moveProject(await readBody(req)));
       if (method === 'POST' && path === '/api/sessions/move')
@@ -2553,6 +2554,7 @@ if (isDirectInvocation(import.meta.url)) {
     );
     process.exitCode = 1;
   });
+  await app.engineSettings.migrate().catch((error) => console.warn(`Legacy settings cleanup: ${error.message}`));
   // B2: replay-or-rollback pending .pastudio imports before accepting traffic.
   await app.projectArchives.recoverPending().catch(() => {});
   app.server.listen(port, '127.0.0.1', () => {

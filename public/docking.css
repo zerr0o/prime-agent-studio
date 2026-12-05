@@ -662,7 +662,7 @@
   .dock-panel .welcome h1 {
     font-size: 30px;
   }
-  .dock-panel .starter-grid {
+  .dock-panel .preset-grid {
     grid-template-columns: 1fr;
   }
   .dock-panel .messages {

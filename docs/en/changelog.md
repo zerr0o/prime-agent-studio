@@ -4,6 +4,42 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.5.0
+
+Stable release. It groups the 4.4.12-beta.2 to 4.4.12-beta.9 prereleases.
+
+- **Tags and categories**: create them in Preferences → Tags and categories, each with a name and a color. Right-click a conversation → Tags to check one or more; they show as capsules under the title. Categories group projects at the top of the workspace: drag a project onto one or use right-click → Category. Everything syncs with the other PC.
+- **Explorer tab** (docking mode): the projects and conversations list, filtered by categories and tags. Open several; each keeps its filters.
+- **Agent presets**: up to four named configurations (main agent, level 2 and level 3 sub-agents, each with its thinking level). A new conversation offers Default, your presets and Create a preset; each card shows its three models. A click applies the configuration without sending anything.
+- **Level 3 sub-agents**: model and thinking level for agents created by sub-agents, for all projects or for one.
+- **Votes**: thumbs up or down under each completed answer and under each sub-agent result. Performance → Model feedback ranks the models.
+- **Subscription quotas**: the used percentage of your Claude and OpenAI subscriptions shows under the message field.
+- **Sidebar**: New project button, Categories, Pinned and Projects sections as collapsible bands, custom folder color, automatic sorting of projects and conversations, Studio version next to Preferences.
+- **Configure models**: each change saves automatically. The Legacy settings detected panel is replaced by an automatic cleanup at startup.
+- **Sub-agent without progress**: an alert appears after five silent minutes, with Ask the parent for an update and Stop this sub-agent.
+- **Google**: Gemini models go through the Google provider with an API key. Old `gemini/...` sessions stay readable.
+- **Removed**: the Context (Beta) tool, its code index and the `studio_code_*` agent tools.
+- **Fixes**: Preferences no longer stay invisible with a frozen window after a quick reopen; a finished conversation no longer stays unread after scrolling; the chosen model stays specific to each conversation. Major internal code cleanup.
+
+## 4.4.12-beta.9
+
+- Preferences → Tags and categories: create your tags and categories, each with a name and a color.
+- Right-click a conversation → Tags: check one or more tags. They show as capsules under the title.
+- Categories show at the top of the workspace. Drag a project onto one or use right-click → Category. A categorized project leaves Pinned and Projects.
+- Tags, categories and their assignments sync with the other PC.
+- Agent presets: up to four named configurations (main agent, level 2 and level 3 sub-agents, each with its thinking level), in Configure models.
+- A new conversation offers Default, your presets and Create a preset. A click applies the configuration without sending anything; with a project, the Agents tab switches to This project.
+- Each preset card shows its three models, from the main agent down to level 3.
+- The Legacy settings detected panel is removed: these settings are cleaned once, at startup.
+- Thumbs up or down under each completed answer and under each sub-agent result. Performance → Model feedback ranks the models.
+- A folder's custom color is round and displays correctly in the New project dialog.
+- Categories, Pinned and Projects are separated by bands showing their project count; every section collapses, Pinned included.
+- The Tags and Category menus stay in place when they open.
+- Preferences → Tags and categories: pencil (name and color) and trash buttons.
+- Configure models saves each change; the Save buttons are gone. A custom model saves as soon as its required fields are valid.
+- New Explorer tab (docking mode): the projects and conversations list, filtered by categories and tags (any or all, with No category and No tag). Open several; each keeps its filters.
+- Voice messages: all dropdowns have the same width.
+
 ## 4.4.12-beta.8
 
 - The primary button adds a project. New session keeps Ctrl N. Create worktrees from Files → Worktrees.

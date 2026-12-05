@@ -148,7 +148,7 @@ try {
   await expect(gate).toBeVisible({ timeout: 1000 });
   const step = (id) => gate.locator(`[data-setup-step="${id}"]`);
   await expect(gate).toBeVisible();
-  await expect(page.locator('#welcome .starter-grid')).toBeHidden();
+  await expect(page.locator('#welcome .preset-grid')).toBeHidden();
   await expect(page.locator('#configuration-warning')).toBeHidden();
   await expect(step('provider')).toHaveAttribute('data-state', 'current');
   await expect(step('main')).toHaveAttribute('data-state', 'pending');
@@ -192,7 +192,7 @@ try {
   // 3. Subagents: one click reuses the main model.
   await step('subagent').locator('[data-setup-action="subagent-same"]').click();
   await expect(gate).toBeHidden();
-  await expect(page.locator('#welcome .starter-grid')).toBeVisible();
+  await expect(page.locator('#welcome .preset-grid')).toBeVisible();
   const policy = JSON.parse(await readFile(join(dataDir, 'subagent-defaults.json'), 'utf8'));
   assert.equal(policy.global.model, 'anthropic/claude-sonnet-4-6');
   await expect(page.locator('#composer')).not.toHaveAttribute('placeholder', /Terminez la configuration/);

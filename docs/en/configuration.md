@@ -32,7 +32,7 @@ The [translation documentation](translations.md) describes the single table, fal
 
 ### Before the first message
 
-While the setup is incomplete, a new conversation shows three steps instead of the suggestions: **Connect a provider**, **Main agent model** and **Subagent model**. Sending the first message stays disabled until they are done. Without a connection, the engine default model fails (401 error): these steps prevent a first message that cannot succeed.
+While the setup is incomplete, a new conversation shows three steps instead of presets: **Connect a provider**, **Main agent model** and **Subagent model**. Sending the first message stays disabled until they are done. Without a connection, the engine default model fails (401 error): these steps prevent a first message that cannot succeed.
 
 - A provider counts as connected once it offers at least one usable model.
 - Both models must come from a connected provider. **Use the same** reuses the main model for subagents.
@@ -64,7 +64,7 @@ The model and thinking selectors beside the message field belong to the current 
 
 You can change thinking while the agent is working. The engine applies the supported level to subsequent model calls, without interrupting the current call or tool. A message confirms acceptance; if it fails, the selector returns to its previous value. Choose the model between runs.
 
-Open **Preferences → Models & agents → Configure** on the PC. The first area chooses the main agent’s default model with the conversation selector, its integrated search and shared favorites. Click **Save** to apply the choice. This area writes only the native `defaultProvider` and `defaultModel` fields in `~/.prime/agent/settings.json`, as in Prime Agent 0.9.1. The choice applies to Studio’s selector and future launches. **Prime Agent automatic selection** removes these two fields. **New session**, **Ctrl+N** and opening an empty conversation use this default model even if a different model was selected in the previous conversation. An unsent draft keeps its explicit model choice when you switch panes or reload Studio. Existing conversations restore the model from their history.
+Open **Preferences → Models & agents → Configure** on the PC. The first area chooses the main agent’s default model with the conversation selector, its integrated search and shared favorites. Selections are saved immediately. The status at the top of the window shows when saving finishes. This area writes only the native `defaultProvider` and `defaultModel` fields in `~/.prime/agent/settings.json`, as in Prime Agent 0.9.1. The choice applies to Studio’s selector and future launches. **Prime Agent automatic selection** removes these two fields. **New session**, **Ctrl+N** and opening an empty conversation use this default model even if a different model was selected in the previous conversation. An unsent draft keeps its explicit model choice when you switch panes or reload Studio. Existing conversations restore the model from their history.
 
 The **Subagents** area, verified with Prime Agent **0.9.7**, defines the default model and reasoning level for all projects. The model button opens the same selector as conversations: identical catalog, integrated search by name, provider or ID, and shared favorites. Available levels depend on the selected model. **Engine default** uses the native default model, or the parent model when none is set. **Parent level** preserves reasoning-level inheritance.
 
@@ -76,21 +76,17 @@ Studio adds a dynamic instruction to the system prompt without replacing `SYSTEM
 
 Settings are stored in `.local/subagent-defaults.json`, separately from native files. New delegations and subsequent agent turns use updated values, including in a session already loaded by Studio. Existing subagents retain their model and level. Concurrent changes from another tab require reloading settings before saving. Sessions launched independently of Studio retain Prime Agent’s behavior.
 
-The same screen also adds, edits or removes custom definitions in `~/.prime/agent/models.json`, then refreshes the selector. Existing advanced fields are preserved. For a new provider, enter an environment variable’s **name**, never its secret value. The server accepts only the four protocols documented by Prime Agent and blocks URLs containing credentials, query parameters or fragments. HTTPS is required except for local loopback services. An address associated with existing credentials cannot be replaced from the form, to prevent accidentally sending a key to another server.
+The same screen also adds, edits or removes custom definitions in `~/.prime/agent/models.json`, then refreshes the selector. Edits save automatically after a short typing pause, when you leave a field, or when you close the dialog. A missing or invalid required field is marked, and the definition stays unchanged. Existing advanced fields are preserved. For a new provider, enter an environment variable’s **name**, never its secret value. The server accepts only the four protocols documented by Prime Agent and blocks URLs containing credentials, query parameters or fragments. HTTPS is required except for local loopback services. An address associated with existing credentials cannot be replaced from the form, to prevent accidentally sending a key to another server.
 
 Before writing, Studio saves a `models.json.prime-studio.bak` or `settings.json.prime-studio.bak` copy in the same folder. The configurator and its write routes are available on the PC and from authenticated remote devices with full control, but not in consultation mode. Already-configured models remain available in the phone’s selector.
 
-### Legacy settings detected
+### Presets
 
-The **advanced models**, **autonomous budgets**, **quota fallback** and **caps** settings are no longer managed by Studio: their card was removed from the **Configure** screen, and Studio no longer uses them for its own features. Already saved values stay in `settings.json`, where the engine may still apply some of them, for example the auxiliary model for summaries or the service tier. An image sent to a text-only model is always refused, even if an image model is saved.
+In **Preferences → Models & agents → Configure models**, save up to four named presets. Each stores the main agent model and thinking level, plus separate choices for level 2 and level 3 subagents. Creating, renaming, and editing save automatically once the preset has a name. Deleting it requires confirmation.
 
-When such values exist, a **Legacy settings detected** card appears in their place, lists what was found in plain words, and offers a single **Reset** button. This button deletes at once the affected `settings.json` keys (`auxiliaryModel`, `imageModel`, `providerBackupModel`, `subagentDefaultModel`, `defaultServiceTier`, `autonomous`) plus the quota fallback and budget data files, without touching other keys. Nothing changes without this explicit click. After the reset, the card disappears.
+In an empty conversation, click a preset to set the composer and save the subagent choices for **This project**. Nothing is sent. **Default** restores the global composer values and removes the project override. The selected card matches the current settings. Without a project, only the composer changes; global subagent settings are never overwritten. **Create a preset** opens the preset section.
 
-While a **fallback model** (`providerBackupModel`) stays configured, Studio refuses to start a run: the native retry would silently switch provider and billing on quota or outage. The refusal message points to **Preferences → Models & agents → Configure models → Legacy settings detected → Reset**.
-
-Git commit-message suggestions now always use the global default model, as when no auxiliary model was configured.
-
-The reset goes through the native `FileSettingsStorage` lock, keeps other keys and a `settings.json.prime-studio.bak` backup. A stale revision returns a 409 conflict: reload before resetting. Both detection and reset require full control, like the former write; in consultation, the whole **Configure models** section stays hidden.
+On the first server startup after upgrading, Studio automatically removes the retired engine settings (including the fallback model), quota fallback and budget files. The cleanup is logged and preserves unrelated native settings and the native settings backup. If you manually configure `providerBackupModel` afterwards, remove it from `settings.json` before starting a conversation.
 
 ## Data and configuration
 

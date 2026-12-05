@@ -561,7 +561,6 @@ try {
     await page.evaluate(() => document.body.innerText + JSON.stringify({ ...localStorage })),
   ).not.toContain('"public"');
 
-  const previousConversationModel = await page.locator('#model-select').inputValue();
   await page.locator('#default-main-model').click();
   await expect(page.locator('#model-search')).toBeFocused();
   await expect(page.locator('#model-dialog-title')).toHaveText('Modèle principal par défaut');
@@ -587,10 +586,7 @@ try {
   await page.locator('#model-search').fill('muse spark 1 3');
   await page.locator('[data-model-id="opencode/muse-spark-1.3-contributor-free"] .model-choice').click();
   await expect(page.locator('#default-main-model')).toContainText('Muse Spark 1.3 Free');
-  await expect(page.locator('#model-select')).toHaveValue(previousConversationModel);
-  await expect(page.locator('#save-default-model')).toBeEnabled();
-  await page.locator('#save-default-model').click();
-  await expect(page.locator('#save-default-model')).toBeDisabled();
+  await expect(page.locator('#model-autosave-status')).toHaveAttribute('data-state', 'saved');
   await expect
     .poll(async () => {
       try {
@@ -611,7 +607,10 @@ try {
   await page.locator('#model-search').fill('automatique');
   await page.locator('#model-list .model-choice').click();
   await expect(page.locator('#default-main-model')).toHaveAttribute('value', '');
-  await expect(page.locator('#save-default-model')).toBeEnabled();
+  await expect(page.locator('#model-autosave-status')).toHaveAttribute('data-state', 'saved');
+  await page.locator('#default-main-model').click();
+  await page.locator('[data-model-id="opencode/muse-spark-1.3-contributor-free"] .model-choice').click();
+  await expect(page.locator('#model-autosave-status')).toHaveAttribute('data-state', 'saved');
   await page.locator('#model-config-dialog [data-close-dialog]').click();
   await expect(page.locator('#settings-dialog')).toBeVisible();
   await page.locator('#settings-dialog .settings-actions [data-close-dialog]').click();
@@ -630,7 +629,7 @@ try {
   await expect(page.locator('#model-config-form')).toBeVisible();
   await expect(page.locator('#custom-model-url')).toHaveValue('https://opencode.ai/zen/v1');
   await page.locator('#custom-model-name').fill('Muse Spark 1.3 Free configuré');
-  await page.locator('#save-model-config').click();
+  await page.locator('#back-model-config').click();
   await expect(page.locator('#model-config-list-view')).toBeVisible();
   await expect(page.locator('#custom-model-list')).toContainText('Muse Spark 1.3 Free configuré');
   await page.locator('#model-config-dialog [data-close-dialog]').click();

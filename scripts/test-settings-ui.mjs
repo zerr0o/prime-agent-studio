@@ -18,6 +18,8 @@ try {
   await expect(page.getByRole('tabpanel', { name: 'Apparence', exact: true })).toBeVisible();
   await page.locator('#settings-tab-appearance').focus();
   await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#settings-tab-tags')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   await expect(page.locator('#settings-tab-models')).toBeFocused();
   await expect(page.locator('#model-config-settings')).toBeVisible();
   await expect(page.locator('#provider-settings')).toBeVisible();

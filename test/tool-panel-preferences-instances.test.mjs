@@ -209,7 +209,6 @@ globalThis.matchMedia = () => ({ matches: false, addEventListener: () => {}, rem
 const { createInteractionSettings } = await import('../public/interaction-settings.js');
 const { createComputerPreferences, __resetSharedComputerForTests } =
   await import('../public/computer-preferences.js');
-const { createEngineSettings } = await import('../public/engine-settings.js');
 const { createSyncSettings } = await import('../public/sync-settings.js');
 const { createPublicApiSettings } = await import('../public/api-settings.js');
 
@@ -347,53 +346,4 @@ test('computer model/thinking confirm in one instance and read fresh in the othe
   assert.deepEqual(documentGetElementByIdCalls, []);
   pa.dispose();
   pb.dispose();
-});
-
-// ---------- Engine: unique dynamic ids, independent legacy state ----------
-test('legacy card ids are unique per instance and reset state stays independent', async () => {
-  documentGetElementByIdCalls.length = 0;
-  const calls = [];
-  const api = async (path, options) => {
-    calls.push({ path, method: options?.method || 'GET' });
-    if ((options?.method || 'GET') === 'POST')
-      return { revision: 'f'.repeat(64), hasLegacy: false, items: [] };
-    return { revision: 'e'.repeat(64), hasLegacy: true, items: ['auxiliaryModel', 'budgets'] };
-  };
-  const mk = (scope, primary, context) =>
-    createEngineSettings({
-      api,
-      getContext: context,
-      onChanged: () => {},
-      getElement: scope.getElement,
-      domId: scope.domId,
-      isPrimary: primary,
-    });
-  const a = makeScope('A');
-  const b = makeScope('B');
-  const ea = mk(a, true, quietContext);
-  const eb = mk(b, false, () => ({ readOnly: true, remote: true, projectCwd: '/proj' }));
-  assert.ok(ea.root);
-  assert.ok(eb.root);
-  await ea.open();
-  await eb.open();
-  const createdIds = createdElements.map((el) => el.id).filter(Boolean);
-  assert.ok(createdIds.includes('A:reset-legacy-settings'));
-  assert.ok(createdIds.includes('B:reset-legacy-settings'));
-  assert.ok(!createdIds.includes('reset-legacy-settings'));
-  // Primary instance keeps the dialog heading id; clones skip it.
-  const headings = createdElements.filter((el) => el.id === 'engine-settings-heading');
-  assert.equal(headings.length, 1);
-  // Full-control instance shows the reset button; the read-only instance hides it.
-  const buttonA = createdElements.find((el) => el.id === 'A:reset-legacy-settings');
-  const buttonB = createdElements.find((el) => el.id === 'B:reset-legacy-settings');
-  assert.equal(buttonA.hidden, false);
-  assert.equal(buttonB.hidden, true);
-  // Both instances loaded detection; reset posts the locked revision once.
-  assert.deepEqual(calls.filter((call) => call.method === 'GET').length >= 2, true);
-  await buttonA.onclick();
-  assert.deepEqual(calls.at(-1), { path: '/api/engine-settings', method: 'POST' });
-  // Global singletons only (model dialogs); owned ids never escape.
-  for (const id of documentGetElementByIdCalls) assert.ok(GLOBAL_DIALOG_ALLOWLIST.has(id), id);
-  ea.dispose();
-  eb.dispose();
 });

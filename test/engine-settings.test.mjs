@@ -23,6 +23,19 @@ async function fixture(t, settings) {
   return { agentHome, dataDir, store: createEngineSettingsStore({ agentHome, dataDir }) };
 }
 
+test('startup migration removes the fallback once, logs no values, and preserves later edits', async (t) => {
+  const { agentHome, dataDir, store } = await fixture(t, JSON.stringify({ theme: 'dark', providerBackupModel: 'test/fallback' }));
+  const logs = [];
+  await store.migrate((msg) => logs.push(msg));
+  assert.deepEqual(JSON.parse(await readFile(store.file, 'utf8')), { theme: 'dark' });
+  assert.equal(logs.length, 1);
+  assert.doesNotMatch(logs[0], /test\/fallback/);
+  await writeFile(store.file, JSON.stringify({ theme: 'light', providerBackupModel: 'test/intentional' }));
+  await createEngineSettingsStore({ agentHome, dataDir }).migrate((msg) => logs.push(msg));
+  assert.equal(logs.length, 1);
+  assert.equal(JSON.parse(await readFile(store.file, 'utf8')).providerBackupModel, 'test/intentional');
+});
+
 test('starts clean when nothing was ever saved', async (t) => {
   const { store } = await fixture(t);
   const state = await store.get();

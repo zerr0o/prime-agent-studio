@@ -222,15 +222,12 @@ try {
   await expect(page.locator('#settings-dialog')).toBeVisible();
   await expect(page.locator('#settings-tab-updates')).toHaveAttribute('aria-selected', 'true');
   assert.equal(browser.contexts()[0].pages().length, 1, 'normal settings never opens a duplicate window');
-  // The removed advanced-model pickers are gone; with no legacy values the
-  // legacy card stays hidden and Escape changes nothing.
+  // Model configuration lists the preset editor.
   await page.locator('#settings-tab-models').click();
   await page.locator('#open-model-config').click();
   await expect(page.locator('#model-config-loading')).toBeHidden({ timeout: 45000 });
   await expect(page.locator('#model-config-content')).toBeVisible({ timeout: 45000 });
-  await expect(page.locator('#engine-settings')).toBeHidden({ timeout: 45000 });
-  assert.equal(await page.locator('[data-engine-model]').count(), 0);
-  assert.equal(await page.locator('#reset-legacy-settings').count(), 0);
+  await expect(page.locator('#preset-settings')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.evaluate(() => document.querySelector('#model-config-dialog').close());
   await page.locator('#settings-tab-updates').click();

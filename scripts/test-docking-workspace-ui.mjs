@@ -76,7 +76,7 @@ const SOURCE_SURFACE = [
   'public/panel-scope.js',
   'public/desktop-updates.js',
   'public/interaction-settings.js',
-  'public/engine-settings.js',
+  'public/presets.js',
   'public/computer-preferences.js',
   'public/sync-settings.js',
   'public/api-settings.js',
@@ -2083,8 +2083,8 @@ try {
     .evaluateAll((nodes) => nodes.map((node) => node.dataset.dockAdd));
   assert.deepEqual(
     [...addValues].sort(),
-    ['new-conversation', ...SINGLETONS].sort(),
-    'AddTab menu is short: new-conversation plus the 7 singletons only',
+    ['new-conversation', 'explorer', ...SINGLETONS].sort(),
+    'AddTab menu is short: new-conversation, Explorer (multi-instance) and the singletons only',
   );
   step('AddTab submenu lists exactly new-conversation + 7 singletons (no conv: instances).');
   const tabsBeforeChooser = await convTabIds(page);

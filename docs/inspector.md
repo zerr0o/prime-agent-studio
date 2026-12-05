@@ -26,6 +26,8 @@ Le graphique quotidien montre le coût ou les tokens. Le tableau des modèles cl
 
 Les mesures se chargent à l’ouverture, à la fin d’une exécution si la vue est visible, ou avec **Actualiser**, sans interrogation périodique. Une reprise d’historique, une lecture incomplète ou une limite atteinte sont signalées avec **Réessayer**. Le journal conserve 90 jours. Contrairement au bloc Session, il inclut les résumés de compaction enregistrés.
 
+**Avis par modèle** classe les modèles selon leur pourcentage d’avis positifs, pour le projet et la période choisis (date du vote). Sous une réponse finale, à côté de **Copier**, choisissez le pouce vers le haut ou vers le bas. Cliquez à nouveau sur le pouce sélectionné pour retirer votre avis. Dans **Agents**, vous pouvez aussi voter sur le résultat enregistré d’un sous-agent terminé. Le tableau distingue l’agent principal et les sous-agents. Les avis restent sur ce PC, sans synchronisation.
+
 ## Agents
 
 Les réglages des sous-agents sont accessibles dès l’ouverture d’une nouvelle conversation, avant le premier message. Ils dépendent du projet choisi ; aucune session Prime Agent ni aucun agent ne sont créés pour les modifier.

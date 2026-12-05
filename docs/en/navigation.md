@@ -31,7 +31,7 @@ Drag a project's name with the mouse to change its position. On touchscreens, us
 
 The order is saved on the server and shared across devices. Each project stays in its pinned or unpinned group. Reordering is suspended during search, in archives and in read-only remote access.
 
-Collapse the unpinned Projects group on this device. New projects are pinned first, with a color selected at creation. The project menu also offers a custom color. A thin line in the project color connects its visible conversations. Appearance has separate project and conversation orders: manual, recent at startup, or most recently sent. Automatic sorting preserves your manual order.
+The **Pinned**, **Projects** and category headers show their project counts. Click a header (or press Enter while it has focus) to collapse that section on this device. New projects are pinned first, with a color selected at creation. The project menu also offers a custom color. A thin line in the project color connects its visible conversations. Appearance has separate project and conversation orders: manual, recent at startup, or most recently sent. Automatic sorting preserves your manual order.
 
 The project’s **⋯** menu, also available through right-click, opens [project knowledge](knowledge.md). Editing actions are hidden in read-only remote access.
 
@@ -40,6 +40,20 @@ Each conversation also has a **⋯** menu to rename, pin or unpin it, archive or
 Use **Mark as unread** in this menu to mark the last completed response unread on all devices. If the conversation is open, Studio returns to its project overview and saves its draft so it does not immediately become read again. Opening the conversation again marks the visible response read. Empty conversations are unchanged.
 
 Project colors also tint project pins and idle pinned conversations. Existing pastel assignments automatically use the matching vivid swatch. Uncolored projects remain neutral; running, unread and question indicators keep their existing priority.
+
+## Tags and categories
+
+Use **Preferences → Tags and categories** to create two independent lists. Give each label one of the five colors or a custom color. Use **+ Add** to create a label, the **Edit** pencil to change its name or color, and the **Delete** trash button to remove it after confirmation.
+
+- **Conversations**: right-click (or use **…**) → **Tags**. Check any number of tags without closing the menu. They appear under the conversation title. Deleting a tag removes it from all conversations.
+- **Projects**: drop a project on a category at the top of the list (on touchscreens, drag its folder icon). You can also use **… → Category**. A project belongs to one category at a time. Choose **None** or delete its category to return it to its original section without changing its pinned status.
+- Labels, colors, and assignments are stored on the server. They sync between PCs for included projects. Category disclosure is local to each device. In read-only mode the organization is visible but cannot be changed.
+
+## Open a filtered Explorer
+
+In the dockable workspace, right-click a tab and choose **Add Tab → Explorer**. Open a second Explorer to compare two lists. Select **Categories** to keep matching projects, then **Tags** to keep matching conversations. Projects without matching conversations disappear when a tag filter is active.
+
+Leave a list unchecked to show everything. **No category** and **No tag** select unassigned items. **Any** matches at least one checked tag; **All** requires every choice. Each tab keeps its filters on this device. Click to navigate, or use the same context menu as in the sidebar. Use the sidebar to reorder items or browse archives. It also remains the navigator in classic mode.
 
 ## Import and export conversations (.pastudio)
 

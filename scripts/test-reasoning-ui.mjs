@@ -227,7 +227,7 @@ try {
   await page.locator('#settings-tab-models').click();
 
   await page.locator('#open-model-config').click();
-  await expect(page.locator('#save-subagent-defaults')).toBeEnabled();
+  await expect(page.locator('#default-subagent-model')).toBeEnabled();
   const controlStyle = await page.evaluate(() => {
     const model = document.querySelector('#default-subagent-model');
     const thinking = document.querySelector('#default-subagent-thinking');
@@ -257,7 +257,6 @@ try {
   await expect(page.locator('#default-subagent-thinking option')).toHaveCount(4);
   await page.locator('#default-subagent-thinking').selectOption('high');
   await page.locator('#default-subagent-level3-thinking').selectOption('off');
-  await page.locator('#save-subagent-defaults').click();
   await expect
     .poll(async () => (await (await fetch(`${url}/api/subagent-defaults`)).json()).global)
     .toEqual({ model: 'fixture/child', thinking: 'high', level3: { model: '', thinking: 'off' } });

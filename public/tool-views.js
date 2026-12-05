@@ -61,6 +61,13 @@ function validTarget(value) {
   };
 }
 
+// Empty string is the explicit “without” choice; an empty selection means unrestricted.
+export function explorerFilters(value) {
+  const ids = (list) => Array.isArray(list)
+    ? [...new Set(list.filter((id) => typeof id === 'string' && /^[\w-]{0,200}$/.test(id)))] : [];
+  return { categories: ids(value?.categories), tags: ids(value?.tags), all: value?.all === true };
+}
+
 export function validateToolBindings(value) {
   if (
     !value ||
@@ -77,7 +84,8 @@ export function validateToolBindings(value) {
     const target = item.locked ? validTarget(item.target) : null;
     // An unreadable lock stays locked/unavailable. Never silently follow a
     // different active conversation after partial storage loss.
-    entries.push({ id: item.id, locked: item.locked, target });
+    entries.push({ id: item.id, locked: item.locked, target,
+      ...(toolKindOf(item.id) === 'explorer' && { filters: explorerFilters(item.filters) }) });
   }
   return { version: 1, entries };
 }
@@ -184,7 +192,7 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
   const persist = () =>
     write(TOOL_STORAGE_KEY, {
       version: 1,
-      entries: [...entries.values()].map(({ id, locked, target }) => ({ id, locked, target })),
+      entries: [...entries.values()].map(({ id, locked, target, filters }) => ({ id, locked, target, ...(filters && { filters }) })),
     });
   function context(id) {
     const entry = entries.get(id);

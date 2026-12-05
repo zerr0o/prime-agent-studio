@@ -4,6 +4,14 @@
 .assistant-turn .message-actions {
   margin-left: 0;
 }
+.answer-votes { display: inline-flex; gap: 2px; }
+.message-actions .answer-votes button { justify-content: center; min-width: 24px; min-height: 24px; border-radius: 4px; }
+.answer-votes [data-vote="down"] svg { transform: rotate(180deg); }
+.message-actions .answer-votes [aria-pressed="true"] { color: var(--accent-text); background: var(--accent-bg); }
+[data-read-only="true"] .answer-votes { display: none; }
+.message-actions.agent-vote-actions { opacity: 1; margin: 0 0 4px; }
+/* A given vote stays visible without hover. */
+.message-actions:has(.answer-votes [aria-pressed="true"]) { opacity: 1; }
 .assistant-text {
   min-width: 0;
 }

@@ -363,7 +363,7 @@ kbd {
   scrollbar-gutter: stable;
 }
 .project-group-label {
-  margin: 16px 12px 7px;
+  margin: 12px 0 5px;
   font-size: 11px;
   font-weight: 550;
   color: var(--faint);
@@ -497,12 +497,21 @@ kbd {
   border-left: 1px solid var(--project-line, var(--line));
 }
 .projects-disclosure {
-  display: inline-flex;
-  gap: 5px;
+  display: flex;
   align-items: center;
-  color: inherit;
+  gap: 7px;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--muted);
   font: inherit;
 }
+.projects-disclosure:not(:disabled):hover { background: var(--surface-hover); color: var(--text); }
+.projects-disclosure:focus-visible { outline-offset: -2px; }
+.projects-disclosure:disabled { opacity: 1; cursor: default; }
+.project-group-count { margin-left: auto; font-size: 10px; font-variant-numeric: tabular-nums; }
 .projects-disclosure svg { width: 10px; height: 10px; }
 .projects-disclosure[aria-expanded='true'] svg { transform: rotate(90deg); }
 .project-conversations-empty,
@@ -1250,63 +1259,11 @@ a.sidebar-settings {
   height: 12px;
   color: var(--accent);
 }
-.starter-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.starter-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  padding: 17px 14px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
-  position: relative;
-  min-width: 0;
-}
-.starter-card:hover {
-  border-color: #87809e;
-  background: var(--surface-hover);
-}
-.starter-icon {
-  color: var(--accent);
-  align-self: flex-start;
-  margin-top: 2px;
-}
-.starter-icon svg {
-  width: 17px;
-  height: 17px;
-}
-.starter-card strong {
-  font-size: 11px;
-  font-weight: 550;
-  display: block;
-  white-space: nowrap;
-}
-.starter-card small {
-  display: block;
-  color: var(--muted);
-  font-size: 9px;
-  margin-top: 5px;
-  line-height: 1.4;
-}
-.starter-arrow {
-  color: var(--faint);
-  margin-left: auto;
-  align-self: flex-start;
-}
-.starter-arrow svg {
-  width: 12px;
-  height: 12px;
-}
-/* First-message setup (setup-gate.js): replaces the starter cards until a
+/* First-message setup (setup-gate.js): replaces the preset cards until a
    provider and the main and subagent models are ready. */
 [data-setup-required] .welcome > .welcome-eyebrow,
 [data-setup-required] .welcome-description,
-[data-setup-required] .starter-grid {
+[data-setup-required] .preset-grid {
   display: none;
 }
 .setup-gate {
@@ -1779,7 +1736,7 @@ a.sidebar-settings {
   color: var(--faint);
 }
 [data-read-only='true'] .composer-area,
-[data-read-only='true'] .starter-grid,
+[data-read-only='true'] .preset-grid,
 [data-read-only='true'] #new-project,
 [data-read-only='true'] #new-session,
 [data-read-only='true'] #add-project,
@@ -2318,7 +2275,7 @@ a.sidebar-settings {
   color: var(--muted);
   margin-bottom: 8px;
 }
-.project-color-group input.project-custom-color {
+.project-color-group input.project-custom-color[type='color'] {
   appearance: none;
   flex: 0 0 28px;
   margin: 0;
@@ -2332,11 +2289,11 @@ a.sidebar-settings {
   box-shadow: none;
   cursor: pointer;
 }
-.project-color-group input.project-custom-color:hover,
-.project-color-group input.project-custom-color:focus-visible {
+.project-color-group input.project-custom-color[type='color']:hover,
+.project-color-group input.project-custom-color[type='color']:focus-visible {
   background: var(--surface-hover);
 }
-.project-color-group input.project-custom-color.selected {
+.project-color-group input.project-custom-color[type='color'].selected {
   border-color: var(--text);
 }
 .project-custom-color::-webkit-color-swatch-wrapper {
@@ -2803,15 +2760,6 @@ a.sidebar-settings {
   .welcome-symbol {
     margin-bottom: 28px;
   }
-  .starter-card {
-    padding: 19px 17px;
-  }
-  .starter-card strong {
-    font-size: 12px;
-  }
-  .starter-card small {
-    font-size: 10px;
-  }
   .composer-area {
     padding-bottom: 28px;
   }
@@ -2855,19 +2803,6 @@ a.sidebar-settings {
   }
   .welcome-symbol {
     margin-bottom: 19px;
-  }
-  .starter-card {
-    gap: 9px;
-    padding: 15px 11px;
-  }
-  .starter-card small {
-    font-size: 8px;
-  }
-  .starter-arrow {
-    display: none;
-  }
-  .starter-card strong {
-    font-size: 10px;
   }
   .composer-area {
     padding: 0 25px 19px;
@@ -2914,12 +2849,6 @@ a.sidebar-settings {
   .welcome {
     max-width: 730px;
     padding: 45px 43px 30px;
-  }
-  .starter-card small {
-    font-size: 9px;
-  }
-  .starter-card strong {
-    font-size: 11px;
   }
   .composer-area {
     max-width: 790px;
@@ -3086,22 +3015,6 @@ a.sidebar-settings {
   .welcome-project {
     margin-bottom: 25px;
   }
-  .starter-card {
-    padding: 15px 12px;
-  }
-  .starter-grid {
-    gap: 8px;
-  }
-  .starter-card strong {
-    font-size: 10px;
-  }
-  .starter-card small {
-    font-size: 8px;
-  }
-  .starter-card .starter-icon svg {
-    width: 15px;
-    height: 15px;
-  }
   .composer-area {
     padding: 0 16px 16px;
   }
@@ -3175,15 +3088,6 @@ a.sidebar-settings {
   .welcome-description {
     font-size: 11px;
   }
-  .starter-grid {
-    grid-template-columns: 1fr;
-  }
-  .starter-card {
-    padding: 12px;
-  }
-  .starter-card small {
-    font-size: 9px;
-  }
   .welcome-symbol {
     margin-bottom: 14px;
   }
@@ -3238,10 +3142,6 @@ a.sidebar-settings {
   .welcome-project {
     margin-bottom: 22px;
   }
-  .starter-card {
-    padding-top: 14px;
-    padding-bottom: 14px;
-  }
   .context-section {
     padding-bottom: 20px;
     margin-bottom: 20px;
@@ -3281,8 +3181,7 @@ a.sidebar-settings {
   margin-top: 10px;
 }
 .project-row,
-.session-row,
-.starter-card {
+.session-row {
   min-height: 38px;
 }
 .new-session-button {
@@ -3300,19 +3199,6 @@ a.sidebar-settings {
 }
 .breadcrumb {
   font-size: 12px;
-}
-.starter-card strong {
-  font-size: 13px;
-  white-space: normal;
-  line-height: 1.4;
-}
-.starter-card small {
-  font-size: 11px;
-  line-height: 1.6;
-}
-.starter-card {
-  padding: 17px 14px;
-  align-items: flex-start;
 }
 .welcome-description {
   font-size: 14px;
@@ -3439,15 +3325,6 @@ a.sidebar-settings {
   .composer-footnote #send-hint {
     display: none;
   }
-  .starter-card {
-    padding: 14px 12px;
-  }
-  .starter-card strong {
-    font-size: 12px;
-  }
-  .starter-card small {
-    font-size: 10px;
-  }
   .model-controls select {
     font-size: 11px;
     max-width: 165px;
@@ -3480,15 +3357,6 @@ a.sidebar-settings {
   }
   .welcome-description {
     font-size: 13px;
-  }
-  .starter-card strong {
-    font-size: 13px;
-  }
-  .starter-card small {
-    font-size: 11px;
-  }
-  .starter-card {
-    padding: 14px 12px;
   }
   .message-body,
   .message.user .message-body {
@@ -4003,6 +3871,13 @@ a.sidebar-settings {
   font-size: 11px;
   line-height: 1.5;
 }
+#model-autosave-status {
+  color: var(--muted);
+}
+#model-autosave-status[data-state="error"],
+#model-autosave-status[data-state="invalid"] {
+  color: var(--amber);
+}
 .model-config-loading {
   min-height: 190px;
   padding: 70px 26px;
@@ -4185,12 +4060,6 @@ a.sidebar-settings {
   color: var(--text);
   font-family: var(--font-mono);
   font-size: 9px;
-}
-.engine-settings {
-  margin-top: 18px;
-}
-.engine-status {
-  margin: 10px 0 0;
 }
 .model-config-section-heading {
   margin-top: 26px;

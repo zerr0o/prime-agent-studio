@@ -872,7 +872,6 @@ test('LAN control authenticates and validates writes before reaching the agent',
     ['POST', '/api/model-defaults', '{}'],
     ['GET', '/api/subagent-defaults'],
     ['POST', '/api/subagent-defaults', '{}'],
-    ['GET', '/api/engine-settings'],
     ['GET', '/api/studio-preferences'],
     ['GET', '/api/desktop-notifications'],
     ['GET', '/api/system'],
@@ -921,7 +920,6 @@ test('LAN full control reaches former local-only routes, consultation stays bloc
     '/api/model-defaults',
     '/api/subagent-defaults',
     `/api/subagent-defaults?cwd=${encodeURIComponent(full.cwd)}`,
-    '/api/engine-settings',
     '/api/studio-preferences',
     '/api/desktop-notifications',
     '/api/system',
@@ -969,7 +967,6 @@ test('LAN full control reaches former local-only routes, consultation stays bloc
     ['DELETE', '/api/model-config', '{}'],
     ['POST', '/api/model-defaults', '{}'],
     ['POST', '/api/subagent-defaults', '{}'],
-    ['POST', '/api/engine-settings', '{}'],
     ['PATCH', '/api/studio-preferences', '{}'],
     ['POST', '/api/passkeys/revoke', '{}'],
     ['POST', '/api/remote-access/code', '{}'],
@@ -1005,7 +1002,6 @@ test('LAN full control reaches former local-only routes, consultation stays bloc
     ['GET', '/api/model-config', undefined],
     ['GET', '/api/model-defaults', undefined],
     ['GET', '/api/subagent-defaults', undefined],
-    ['GET', '/api/engine-settings', undefined],
     ['GET', '/api/studio-preferences', undefined],
     ['GET', '/api/desktop-notifications', undefined],
     ['GET', '/api/system', undefined],
@@ -1015,7 +1011,6 @@ test('LAN full control reaches former local-only routes, consultation stays bloc
     ['GET', '/api/worktrees', undefined],
     ['POST', '/api/providers/key', '{}'],
     ['POST', '/api/model-config', '{}'],
-    ['POST', '/api/engine-settings', '{}'],
     ['PATCH', '/api/studio-preferences', '{}'],
     ['PUT', '/api/sync', '{}'],
     ['POST', '/api/sync/run', '{}'],
@@ -1066,18 +1061,6 @@ test('legacy engine settings require authenticated full control over LAN; retire
       assert.equal((await f.api(path, { method })).status, 401);
       const response = await f.api(path, { method, headers: { Cookie }, ...(body !== undefined ? { body } : {}) });
       assert.ok([404, 405].includes(response.status), `${method} ${path} got ${response.status}`);
-    }
-    // Legacy detection and reset keep the former engine-settings gating.
-    assert.equal((await f.api('/api/engine-settings')).status, 401);
-    const detected = await f.api('/api/engine-settings', { headers: { Cookie } });
-    assert.equal(detected.status, readOnly ? 404 : 200, detected.text);
-    const reset = await f.api('/api/engine-settings', {
-      method: 'POST', body: '{}', headers: { Cookie, 'Content-Type': 'application/json' },
-    });
-    if (readOnly) assert.ok([404, 405].includes(reset.status), `reset got ${reset.status}`);
-    else {
-      assert.equal(reset.status, 200, reset.text);
-      assert.equal(reset.json.hasLegacy, false);
     }
     const retry = await f.api('/api/runs/00000000-0000-0000-0000-000000000000/quota-retry', {
       method: 'POST', body: JSON.stringify({ model: 'test/model' }),

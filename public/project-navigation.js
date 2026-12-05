@@ -1,4 +1,6 @@
-import { t, bindText, bindAttribute, getLanguage } from './i18n.js';
+import { t, bindAttribute, getLanguage } from './i18n.js';
+
+import { appendTags, categoryGroups, sectionHeading } from './tags.js';
 
 const PAGE_SIZE = 5;
 const pathKey = (value) =>
@@ -120,11 +122,16 @@ export function createProjectNavigation({
   openProjectMenu,
   openSessionMenu,
   addProject,
+  reorder = true,
+  idPrefix = '',
+  ranks = { startup: new Map(), sent: new Map(), revision: 0 },
+  onRendered,
 }) {
   const stored = read('project-disclosures', {});
   const expanded = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
-  let projectsOpen = read('unpinned-projects-open', true);
-  const startup = new Map(), sent = new Map();
+  const sectionOpen = { pinned: read('pinned-projects-open', true), unpinned: read('unpinned-projects-open', true) };
+  const categoryClosed = read('category-disclosures', {}) || {};
+  const { startup, sent } = ranks;
   const rank = (mode, key) => (mode === 'sent' && sent.get(key)) || (mode !== 'manual' && startup.get(key)) || 0;
   const limits = new Map();
   let signature = '',
@@ -139,11 +146,12 @@ export function createProjectNavigation({
     current = context;
     const { projects, projectCwd, sessionId, viewRunId, archived, query, readOnly, runs, unreadIds, sync } =
       context;
-    const { projectOrder = 'manual', sessionOrder = 'manual' } = context;
+    const { projectOrder = 'manual', sessionOrder = 'manual', tags = [], categories = [] } = context;
     const needle = query.trim().toLocaleLowerCase(getLanguage());
     const activeRuns = runs.filter((run) => ['running', 'stopping'].includes(run.status));
     const nextSignature = JSON.stringify([
-      projects, projectOrder, sessionOrder,
+      ranks.revision, context.filtered, context.tagSelection,
+      projects, projectOrder, sessionOrder, tags, categories, categoryClosed,
       projectCwd,
       sessionId,
       viewRunId,
@@ -173,21 +181,35 @@ export function createProjectNavigation({
         hasPendingQuestion(run),
       ]),
       unreadIds,
-      projectsOpen,
+      sectionOpen,
       expanded,
       [...limits],
       getLanguage(),
     ]);
     if (nextSignature === signature) return;
     signature = nextSignature;
+    onRendered?.(context);
     const scroll = scroller.scrollTop;
     const focused = root.contains(document.activeElement)
       ? document.activeElement.dataset.navigationKey
       : null;
     root.replaceChildren();
-    const items = [...projects].sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned))
-      || rank(projectOrder, pathKey(b.cwd)) - rank(projectOrder, pathKey(a.cwd)));
-    let group = null,
+    const items = [...projects].sort((a, b) => {
+      if (a.category !== b.category) return String(a.category || '').localeCompare(String(b.category || ''));
+      if (!a.category && !!a.pinned !== !!b.pinned) return Number(!!b.pinned) - Number(!!a.pinned);
+      return rank(projectOrder, pathKey(b.cwd)) - rank(projectOrder, pathKey(a.cwd))
+        || (a.categoryOrder || 0) - (b.categoryOrder || 0);
+    });
+    const tagsById = new Map(tags.map((item) => [item.id, item]));
+    const searching = Boolean(needle || archived);
+    const groups = categoryGroups(root, categories, categoryClosed, searching, (id) => {
+      categoryClosed[id] = !categoryClosed[id];
+      write('category-disclosures', categoryClosed);
+      render();
+    }, icon);
+    if (context.matchSession) for (const section of groups.values()) section.hidden = true;
+    const counts = new Map();
+    let heading, group = null,
       rendered = 0;
     for (const p of items) {
       const key = pathKey(p.cwd),
@@ -219,47 +241,44 @@ export function createProjectNavigation({
       const matchesProject = `${name} ${p.cwd}`.toLocaleLowerCase(getLanguage()).includes(needle);
       const visible = ordered.filter(
         (s) =>
-          Boolean(s.archived) === archived &&
+          Boolean(s.archived) === archived && (!context.matchSession || context.matchSession(s)) &&
           (!needle ||
             matchesProject ||
             String(s.title || '')
               .toLocaleLowerCase(getLanguage())
               .includes(needle)),
       );
-      if ((needle && !matchesProject && !visible.length) || (archived && !visible.length)) continue;
+      if (!visible.length && ((needle && !matchesProject) || archived || context.matchSession)) continue;
       const pinned = Boolean(p.pinned);
-      if (group !== pinned) {
-        const heading = el('h2', 'project-group-label');
-        if (pinned) bindText(heading, () => t('navigation.pinned'));
-        else {
-          const toggle = el('button', 'projects-disclosure');
-          toggle.dataset.navigationKey = 'unpinned-section';
-          toggle.disabled = Boolean(needle || archived);
-          toggle.setAttribute('aria-expanded', String(toggle.disabled || projectsOpen));
-          toggle.append(text('span', '', 'ui.projets'), icon('chevron'));
-          toggle.onclick = () => {
-            projectsOpen = !projectsOpen;
-            write('unpinned-projects-open', projectsOpen);
+      const category = groups.get(p.category);
+      if (category) category.hidden = false;
+      const section = pinned ? 'pinned' : 'unpinned';
+      if (!category && group !== section) {
+        heading = sectionHeading(text('span', '', pinned ? 'navigation.pinned' : 'ui.projets'), `${section}-section`,
+          sectionOpen[section], searching, () => {
+            sectionOpen[section] = !sectionOpen[section];
+            write(`${section}-projects-open`, sectionOpen[section]);
             render();
-          };
-          heading.append(toggle);
-        }
+          }, icon);
         root.append(heading);
-        group = pinned;
+        group = section;
       }
+      const groupHeading = category?.firstElementChild || heading;
+      counts.set(groupHeading, (counts.get(groupHeading) || 0) + 1);
       rendered++;
-      if (!pinned && !projectsOpen && !needle && !archived) continue;
+      if (!searching && (category ? categoryClosed[p.category] : !sectionOpen[section])) continue;
       const isOpen = Boolean(
         needle ||
         archived ||
-        (expanded[key] ?? ((pinned && visible.length > 0) || key === pathKey(projectCwd))),
+        (expanded[key] ?? (context.filtered || (pinned && visible.length > 0) || key === pathKey(projectCwd))),
       );
       const entry = el('div', 'project-entry');
       entry.dataset.cwd = p.cwd;
+      if (category) entry.dataset.category = p.category;
       entry.dataset.pinned = String(pinned);
       const header = el('div', 'project-header');
       const children = el('div', 'project-conversations');
-      children.id = `project-conversations-${items.indexOf(p)}`;
+      children.id = `${idPrefix}project-conversations-${items.indexOf(p)}`;
       children.hidden = !isOpen;
       const toggle = el('button', 'project-toggle');
       toggle.type = 'button';
@@ -345,7 +364,7 @@ export function createProjectNavigation({
         openProjectMenu(p.cwd, row);
       };
       header.append(toggle, row);
-      if (!readOnly && projectOrder === 'manual' && items.length > 1 && !needle && !archived) {
+      if (reorder && !readOnly && projectOrder === 'manual' && items.length > 1 && !needle && !archived) {
         const handle = el('button', 'project-drag-handle');
         handle.type = 'button';
         handle.dataset.navigationKey = `drag:${key}`;
@@ -386,6 +405,7 @@ export function createProjectNavigation({
           button.setAttribute('aria-current', active ? 'page' : 'false');
           bindAttribute(button, 'title', () => s.title || t('ui.sans_titre'));
           button.append(el('span', 'session-title', () => s.title || t('ui.nouvelle_session')));
+          appendTags(button, s.tags, tagsById);
           item.dataset.projectColor = folderTint || 'transparent';
           const origin = s.id ? sessionOriginDevice(s.id, sync) : null;
           if (origin) {
@@ -411,7 +431,7 @@ export function createProjectNavigation({
               ? selectRun(projectRuns.find((r) => r.id === s.runId))
               : selectSession(s.id, s.cwd);
           item.append(button);
-          if (!readOnly && sessionOrder === 'manual' && s.id && !needle && visible.length > 1) {
+          if (reorder && !readOnly && sessionOrder === 'manual' && s.id && !needle && visible.length > 1) {
             const handle = el('button', 'session-drag-handle');
             handle.type = 'button';
             handle.dataset.navigationKey = `session-drag:${s.id}`;
@@ -462,19 +482,20 @@ export function createProjectNavigation({
           children.append(less);
         }
       }
-      root.append(entry);
+      (category || root).append(entry);
     }
+    for (const [header, count] of counts) header.querySelector('.project-group-count').textContent = count;
     if (!rendered) {
       const empty = text(
         'div',
         'sidebar-empty',
-        needle
+        needle || context.filtered
           ? 'ui.aucune_session_ne_correspond_a_votre_recherche'
           : archived
             ? 'ui.aucune_session_archivee'
             : 'ui.vos_projets_au_meme_endroit',
       );
-      if (!projects.length && !readOnly) {
+      if (!projects.length && !context.filtered && !readOnly) {
         const add = text('button', '', 'ui.ajouter_un_dossier');
         add.onclick = addProject;
         empty.append(add);
@@ -490,6 +511,7 @@ export function createProjectNavigation({
   return {
     render,
     snapshot(projects) {
+      ranks.revision++;
       for (const project of projects) {
         let latest = 0;
         for (const s of project.sessions || []) {
@@ -501,12 +523,16 @@ export function createProjectNavigation({
       }
     },
     sent(cwd, id, runId) {
+      ranks.revision++;
       const now = Date.now();
       for (const key of [pathKey(cwd), id, runId]) if (key) sent.set(key, now);
       signature = '';
     },
     bindSession(runId, id) {
-      if (sent.has(runId)) sent.set(id, sent.get(runId));
+      if (sent.has(runId)) {
+        sent.set(id, sent.get(runId));
+        ranks.revision++;
+      }
     },
     invalidate() {
       signature = '';

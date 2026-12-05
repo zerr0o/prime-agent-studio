@@ -29,9 +29,9 @@ try {
       : page.locator(`.cvw-shell[data-view="${id}"] [data-cvw="composer"]`);
   };
   await expect(sound.locator('.session-row')).toHaveCount(5);
-  await expect(page.locator('.project-group-label')).toHaveText(['Épinglés', 'Projets']);
+  await expect(page.locator('.project-group-label')).toHaveText(['Épinglés2', 'Projets1']);
   await expect(page.locator('#studio-version')).toHaveText(/^\d+\.\d+\.\d+/);
-  const disclosure = page.locator('.projects-disclosure');
+  const disclosure = page.locator('[data-navigation-key="unpinned-section"]');
   await disclosure.focus();
   await page.keyboard.press('Space');
   await expect(project('Documentation')).toHaveCount(0);

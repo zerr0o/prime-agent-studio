@@ -2,7 +2,7 @@
 export const HISTORY_PAGE_SIZE = 80;
 
 export function historyPageUrl(id, before = null) {
-  const query = new URLSearchParams({ id, limit: String(HISTORY_PAGE_SIZE) });
+  const query = new URLSearchParams({ id, limit: String(HISTORY_PAGE_SIZE), feedback: '1' });
   if (before) query.set('before', before);
   return `/api/history?${query}`;
 }

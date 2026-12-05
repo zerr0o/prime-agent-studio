@@ -22,6 +22,7 @@ import {
 import { placeViewportMenu } from './file-links.js';
 import { thinkingLabel } from './reasoning.js';
 import { languageForPath, enhanceFileBlock } from './code-highlight.js';
+import { voteButtons } from './votes.js';
 import { createSubagentSettings } from './subagent-settings.js';
 
 export function shouldAttemptExternalPreview(error, { readOnly = false, allowOutside = true } = {}) {
@@ -1155,6 +1156,7 @@ export function createInspector({
     const active = list.contains(document.activeElement) ? document.activeElement : null;
     const focusedId = active?.closest('[data-agent-id]')?.dataset.agentId;
     const actionId = active?.closest('[data-agent-actions]')?.dataset.agentActions;
+    const voteKey = active?.closest('.answer-votes')?.dataset.voteKey;
     list.replaceChildren();
     const seen = new Set(),
       overdue = new Set();
@@ -1227,6 +1229,7 @@ export function createInspector({
       );
       card.onclick = () => openAgent(agent);
       list.append(card);
+      if (agent.feedback && !current.readOnly) list.append(agentVoteActions(agent));
       // Stale-child actions live next to the warned card, never inside it:
       // the card itself is a <button>. Real buttons, keyboard reachable, and
       // their clicks never open the card history. Hidden in read-only mode.
@@ -1252,6 +1255,7 @@ export function createInspector({
       [...list.children]
         .find((element) => element.dataset.agentId === focusedId)
         ?.focus({ preventScroll: true });
+    if (voteKey) list.querySelector(`[data-vote-key="${CSS.escape(voteKey)}"] [data-vote="${active.dataset.vote}"]`)?.focus({ preventScroll: true });
     if (actionId) list.querySelector(`[data-agent-actions="${CSS.escape(actionId)}"] [data-action="${active.dataset.action}"]`)?.focus({ preventScroll: true });
     // Forget action state for agents that no longer show the warning.
     for (const id of [...staleActions.keys()]) if (!overdue.has(id)) staleActions.delete(id);
@@ -3238,7 +3242,14 @@ export function createInspector({
     });
     return block;
   }
-  function renderAgentHistory(messages) {
+  function agentVoteActions(agent) {
+    const actions = node('div', 'message-actions agent-vote-actions');
+    actions.append(voteButtons(agent.feedback, { api, icon, toast }, {
+      rootId: current.sessionId, agentId: agent.id, cwd: current.cwd,
+    }));
+    return actions;
+  }
+  function renderAgentHistory(messages, agent) {
     let activity = [];
     const flush = () => {
       if (activity.length) body.append(agentActivity(activity));
@@ -3263,6 +3274,7 @@ export function createInspector({
         ),
       );
       if (message.text) article.append(markdown(message.text));
+      if (agent.feedback && agent.feedback.messageId === message.id && !current.readOnly) article.append(agentVoteActions(agent));
       if (error) article.append(node('div', 'message-error', () => error));
       body.append(article);
       if (work) activity.push(message);
@@ -3295,7 +3307,7 @@ export function createInspector({
       body.replaceChildren();
       if (data.truncated)
         body.append(node('p', 'inspector-note', () => tr('ui.les_150_derniers_messages_sont_affiches')));
-      renderAgentHistory(data.messages);
+      renderAgentHistory(data.messages, agent);
       if (!body.querySelector('.inspector-message, .inspector-activity')) {
         empty(body, () => tr('ui.aucun_message_enregistre_pour_le_moment'));
         return;

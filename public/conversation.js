@@ -60,6 +60,7 @@ export function createConversationRenderer({
   copyText,
   reasoningMode,
   renderMessage,
+  renderVoteButtons,
   renderInteractions = () => [],
   windowed = false,
   window: windowOpts = {},
@@ -249,6 +250,7 @@ export function createConversationRenderer({
       m.attachments,
       m.streaming,
       m.stopReason,
+      m.feedback,
       stopKind,
       showContinue,
     ]);
@@ -278,6 +280,7 @@ export function createConversationRenderer({
         );
         copy.onclick = () => copyText(m.text, () => tr('ui.message_copie'));
         actions.append(copy);
+        if (m.feedback && !m.streaming && renderVoteButtons) actions.append(renderVoteButtons(m.feedback));
         node.append(actions);
       }
       if (!node.childNodes.length)

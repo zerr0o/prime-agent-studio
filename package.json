@@ -1,6 +1,6 @@
 {
   "name": "prime-agent-studio",
-  "version": "4.4.12-beta.8",
+  "version": "4.5.0",
   "private": true,
   "author": "zerr0o",
   "license": "MIT",
@@ -97,7 +97,7 @@
     "test:components:download": "node scripts/test-components-download.mjs --download",
     "test:mcp:packaged": "node scripts/test-mcp-packaged.mjs .desktop-build/studio",
     "test:mcp:ui": "node scripts/test-mcp-settings-ui.mjs",
-    "test:engine-settings": "node --test test/engine-settings.test.mjs && node scripts/test-engine-settings-ui.mjs",
+    "test:presets": "node --test test/presets.test.mjs test/engine-settings.test.mjs && node scripts/test-presets-ui.mjs",
     "test:skills": "node scripts/test-skills-ui.mjs",
     "test:terminal": "node --test test/open-terminal.test.mjs && node scripts/test-terminal-ui.mjs",
     "test:terminal:native": "node scripts/test-open-terminal.mjs",

@@ -500,6 +500,27 @@ test('read state follows the conversation to the other PC, including after an up
   assert.equal((await A.sync.run()).lastSync.sent, 0, 'once only');
 });
 
+test('a beta.8 peer can republish a ref without understanding its tag records', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-sync-tags-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
+  const objectStore = localStore(join(root, 'r2'));
+  const machine = (name) => createMachine(root, objectStore, new Set(), name, [['Projet']]);
+  const A = await machine('A'), B = await machine('B');
+  const config = { url: URL_, accessKeyId: 'id', secretAccessKey: 'fixture', passphrase: 'fixture-sync-passphrase' };
+  await A.sync.configure({ ...config, device: 'A' });
+  await B.sync.configure({ ...config, device: 'B' });
+  const { syncTags } = await import('../lib/tags.mjs');
+  const Adata = { 'tag:stable': { at: 1, label: 'Review', color: '#123abc' } }, Bdata = {};
+  A.store.syncTags = (...args) => syncTags(Adata, ...args);
+  await A.sync.run();
+  delete A.store.syncTags; // Same ref-writing path as beta.8; force a rewrite.
+  A.store.setColor('Projet', '#3b82f6');
+  await A.sync.run();
+  B.store.syncTags = (...args) => syncTags(Bdata, ...args);
+  await B.sync.run();
+  assert.deepEqual(Bdata, Adata);
+});
+
 test('roadmaps sync three-way with plan colors, project colors and device colors', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'studio-sync-roadmap-'));
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
