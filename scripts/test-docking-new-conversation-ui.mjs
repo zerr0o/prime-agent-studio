@@ -21,6 +21,7 @@
 // new-session-cwd expectations) assert rebind-in-place; the user requirement
 // overrides them. They are NOT edited here — flagged to parent instead.
 
+import { openDockMenu } from './fixtures/dock-menu.mjs';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
@@ -141,11 +142,7 @@ async function addTabNewConversation(p) {
   const grp = await p.evaluate(
     () => [...document.querySelectorAll('[data-dock-group]')][0]?.dataset.dockGroup || null,
   );
-  await p
-    .locator(`[data-dock-group="${grp}"]`)
-    .locator('.dock-bar > .dock-chrome-button:not([data-dock-close])')
-    .first()
-    .click();
+  await openDockMenu(p, { group: grp });
   await expect(p.locator('#docking-context-menu')).toBeVisible({ timeout: 10000 });
   await p.locator('#docking-context-menu [aria-controls="docking-add-menu"]').click();
   await expect(p.locator('#docking-add-menu')).toBeVisible({ timeout: 10000 });

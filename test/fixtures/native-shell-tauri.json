@@ -1,0 +1,6 @@
+{
+  "identifier": "com.primeagent.studio.native-test",
+  "build": {
+    "frontendDist": "../test/fixtures/native-shell"
+  }
+}

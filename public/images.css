@@ -65,6 +65,66 @@
   font-size: 20px;
   cursor: pointer;
 }
+.image-draft.element-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  max-width: 100%;
+  height: 34px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+}
+.element-card-open, .element-card .image-remove, .element-card-preview button {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.element-card-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(230px, 70vw);
+  padding: 2px 6px;
+  min-width: 0;
+  font: inherit;
+  font-size: 12px;
+}
+.element-card-open span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.element-card-open img { width: 34px; height: 24px; border-radius: 3px; object-fit: contain; }
+.element-card .image-remove { position: static; width: 24px; height: 26px; font-size: 17px; color: var(--muted); }
+.element-card button:hover, .element-card-preview button:hover { background: var(--surface-hover); }
+.element-card-preview {
+  width: min(430px, 92vw);
+  max-height: 82dvh;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.element-card-preview::backdrop { background: #0006; }
+.element-card-preview header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.element-card-preview button { font: inherit; font-size: 12px; padding: 5px 8px; }
+.element-card-preview small, .element-card-placeholder { color: var(--muted); }
+.element-card-preview > img, .element-card-placeholder {
+  display: block;
+  box-sizing: border-box;
+  margin: 10px 0;
+  max-width: 100%;
+  max-height: 28dvh;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.element-card-placeholder { padding: 10px; font-size: 12px; }
+.element-card-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 10px 0 0; font: 12px/1.5 var(--font-mono); }
 .image-draft-note {
   margin: 3px 0 8px;
   color: var(--muted);

@@ -1,5 +1,6 @@
 import { t as tr, bindText, bindAttribute, translateKnown } from './i18n.js';
 import { composerText, setComposerText, setComposerSending } from './composer.js';
+import { attachmentMessage } from './images.js';
 import { queuedAgentMessage } from './agent-messages.js';
 const icons = {
   edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z',
@@ -424,8 +425,7 @@ export function createLiveMessages({
     const imageDraft = imageComposer?.snapshot();
     const images = imageDraft?.images || [];
     const files = imageDraft?.files || [];
-    const message =
-      getText().trim() || (images.length || files.length ? tr('ui.analyse_les_pieces_jointes') : '');
+    const message = attachmentMessage(getText(), imageDraft);
     if (!message || sending || !editable() || current.stopping || imageComposer?.blocked()) return true;
     const originalDraft = getText(),
       originalRevision = draftRevision,

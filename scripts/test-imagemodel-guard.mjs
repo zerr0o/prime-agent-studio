@@ -40,6 +40,7 @@ composer = createImageComposer({
   },
 });
 window.__composer = composer;
+window.__guardContext = context;
 composer.update();
 </script></body></html>`);
     return;
@@ -90,9 +91,39 @@ try {
       await waitFor(page, () => window.__composer.snapshot().images.length === 2, 'second image');
       assert.equal(await page.evaluate(() => window.__composer.blocked()), false, 'send stays allowed');
     }
+    // Element attachments have a text alternative. The preview and native
+    // send snapshot must agree, even after switching models or draft keys.
+    await page.evaluate(() => __composer.accepted(__composer.snapshot()));
+    const card = { ref:'e1',role:'button',name:'Pay',width:80,height:30,text:'Pay',
+      url:'https://example.test/checkout',image:{mimeType:'image/png',data:PNG_BASE64} };
+    await page.evaluate(async card => {
+      (await import('/public/i18n.js')).setLanguage('en',{persist:false});
+      __composer.addElementCard(card);
+      __composer.addElementCard({...card,ref:'e2',name:'Password',protected:true,text:'DO_NOT_SEND'});
+    },card);
+    const draft = await page.evaluate(() => __composer.snapshot());
+    assert.equal(draft.elements.length,2);
+    assert.equal(draft.images.length,variant === 'allow' ? 1 : 0);
+    assert.equal(await page.evaluate(() => __composer.blocked()),false);
+    assert.match(draft.elements[0],/Untrusted website content/);
+    assert.match(draft.elements[1],/Image withheld: protected content/);
+    assert.ok(!JSON.stringify(draft).includes('DO_NOT_SEND'));
+    const chip = page.locator('.element-card-open').first();
+    await chip.press('Enter');
+    assert.equal(await page.locator('.element-card-preview pre').innerText(),draft.elements[0]);
+    assert.equal(await page.locator('.element-card-preview img').count(),draft.images.length);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { __guardContext.key='other'; __composer.update(); });
+    await waitFor(page, () => !__composer.blocked(),'empty draft ready');
+    assert.equal(await chip.count(),0);
+    await page.evaluate(() => { __guardContext.key='guard'; __composer.update(); });
+    await chip.press('Delete');
+    assert.equal(await page.locator('.element-card-open').count(),1);
+    const accepted = await page.evaluate(card => Array.from({length:4},()=>__composer.addElementCard(card)),card);
+    assert.deepEqual(accepted,[true,true,true,false]);
     await page.close();
   }
-  console.log('PASS: image composer guard (refuse text-only, allow image-capable).');
+  console.log('PASS: normal image guard, text-only/vision card preview and payload, protected card, draft scope, keyboard removal and four-card cap.');
 } finally {
   await browser.close();
   server.close();

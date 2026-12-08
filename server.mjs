@@ -59,6 +59,7 @@ import { createRoadmapBridge, createRoadmapCallerResolver } from './lib/roadmap-
 import { createRoadmapRoutes } from './lib/roadmap-routes.mjs';
 import { createRoadmapSessionResolver } from './lib/roadmap-session.mjs';
 import { createComputerUseManager, modelSupportsImages } from './lib/computer-use.mjs';
+import { createStudioBrowser } from './lib/browser-studio.mjs';
 import { createComputerUseBridge } from './lib/computer-use-bridge.mjs';
 import { createProjectArchives } from './lib/project-archives.mjs';
 import { createConversationSync } from './lib/conversation-sync.mjs';
@@ -131,6 +132,7 @@ const publicRun = ({
   worktreeId,
   projectCwd,
   computerUse,
+  browser,
   quota,
   budget,
 }) => {
@@ -153,6 +155,7 @@ const publicRun = ({
     ...(typeof worktreeId === 'string' && worktreeId ? { worktreeId } : {}),
     ...(typeof projectCwd === 'string' && projectCwd ? { projectCwd } : {}),
     ...(computerUse === undefined ? {} : { computerUse: !!computerUse }),
+    ...(browser ? { browser: true } : {}),
     ...(quota ? { quota } : {}),
     ...(budget ? { budget } : {}),
   };
@@ -241,6 +244,7 @@ export function createApp(options = {}) {
     createStore({
       sessionDir,
       dataDir,
+      onSessionArchived: sid => browser.manager.close(sid),
       initialCwd: options.initialCwd || process.env.PRIME_AGENT_GUI_INITIAL_CWD || ROOT,
     });
   const votes = createVotes(dataDir);
@@ -300,6 +304,7 @@ export function createApp(options = {}) {
     } catch {}
     return {
       allowQuestionsByDefault: true,
+      askBeforeNewDomain: false,
       computerBackend: 'native',
       computerModel: '',
       computerThinking: '',
@@ -348,10 +353,12 @@ export function createApp(options = {}) {
     readEdges: options.readInspectorEdges,
     includeModel: true,
   });
+  const browser = createStudioBrowser({ store, runs, pushEvent, askBeforeNewDomain: async () => (await store.getStudioPreferences?.())?.askBeforeNewDomain === true, connectNative: options.connectNative, protectedPorts: () => [server.address()?.port, ...remoteNetwork.listenerPorts(), 9222, 9223].filter(Boolean) });
   const computerBridge =
     options.computerBridge ||
     createComputerUseBridge({
       manager: computer,
+      browserTool: browser.tool,
       resolveCaller: async (identity) => {
         const caller = await computerIdentity(identity);
         return {
@@ -829,7 +836,9 @@ export function createApp(options = {}) {
         throw new HttpError(400, tr('server.demande_invalide'));
       return store.setStudioPreferences({ presets }, revision);
     }
-    return store.setStudioPreferences(body);
+    const saved = await store.setStudioPreferences(body);
+    if (Object.hasOwn(body, 'askBeforeNewDomain')) await browser.manager.setAskBeforeNewDomain(saved.askBeforeNewDomain);
+    return saved;
   }
   function activeRuns() {
     return [...runs.values()]
@@ -878,12 +887,14 @@ export function createApp(options = {}) {
         void store
           .setConversationSettings(event.sessionId, {
             ...(run.allowQuestions !== undefined ? { allowQuestions: run.allowQuestions } : {}),
+            ...(run.browser ? { browser: true } : {}),
             ...(run.sharedMemories !== undefined ? { sharedMemories: run.sharedMemories } : {}),
           })
           .catch(console.error);
     }
     if (event.kind === 'done') {
       if (run.finished) return;
+      browser.revoke(run);
       run.finished = true;
       roadmapBridge.revokeOwner(run.id);
       void computerBridge.revokeOwner(run.id);
@@ -1079,7 +1090,7 @@ export function createApp(options = {}) {
     );
   }
 
-  async function startRun(body, { authorize, apiRequestId } = {}) {
+  async function startRun(body, { authorize, apiRequestId, browserLanguage } = {}) {
     await authorize?.();
     // Admission revision for the Computer Use opt-in: slow validation
     // follows, and a stop landing meanwhile must win. A stale grant is
@@ -1247,6 +1258,7 @@ export function createApp(options = {}) {
       throw new HttpError(400, tr('server.demande_invalide'));
     if (body.sharedMemories !== undefined && typeof body.sharedMemories !== 'boolean')
       throw new HttpError(400, tr('server.demande_invalide'));
+    if (body.browser !== undefined && typeof body.browser !== 'boolean') throw new HttpError(400, 'Invalid browser flag.');
     if (body.computerUse !== undefined && typeof body.computerUse !== 'boolean')
       throw new HttpError(400, 'Invalid computerUse flag. Send true to enable desktop control for this run.');
     // Native-only engine: an explicit computerUseBackend is only legitimate
@@ -1274,6 +1286,7 @@ export function createApp(options = {}) {
     // Explicit resume override persists authoritatively even if native reuses
     // the session without emitting a session event. Serialized in the store
     // so a later binding write cannot silently revert an opt-out.
+    if (existing?.id && !authorize && body.browser !== undefined) await store.setConversationSettings(existing.id, { browser: body.browser });
     if (existing?.id && body.sharedMemories !== undefined) {
       await store.setConversationSettings(existing.id, { sharedMemories });
     }
@@ -1287,6 +1300,8 @@ export function createApp(options = {}) {
       thinking: selectedThinking || null,
       allowQuestions,
       sharedMemories,
+      browser: !authorize && (body.browser ?? settings?.browser === true),
+      browserLanguage: browserLanguage || 'fr',
       interactions: [],
       prompt: body.message.trim() || tr('ui.analyse_les_pieces_jointes'),
       seq: 0,
@@ -1330,6 +1345,7 @@ export function createApp(options = {}) {
       await authorize?.();
       run.handle = await runtime.start({
         cwd,
+        browserLanguage: run.browserLanguage,
         message: run.prompt,
         ...(images.length ? { images } : {}),
         sessionId: existing?.id,
@@ -1387,6 +1403,7 @@ export function createApp(options = {}) {
   worktreeRoutesPlaceholder.current = worktreeRoutes;
   async function stopRun(run) {
     if (!run.finished) {
+      browser.revoke(run);
       run.status = 'stopping';
       roadmapBridge.revokeOwner(run.id);
       await computerBridge.revokeOwner(run.id);
@@ -1395,6 +1412,7 @@ export function createApp(options = {}) {
     return { stopped: true, ...withComputerFlag(run) };
   }
   async function respondRun(run, body) {
+    if (body?.id?.startsWith?.('browser-')) return browser.respond(run, body);
     if (run.finished || run.status !== 'running' || !run.handle?.respond)
       throw new HttpError(409, tr('questions.closed'));
     try {
@@ -1511,6 +1529,7 @@ export function createApp(options = {}) {
           version: VERSION,
           pid: process.pid,
           status: 'ok',
+          nativeBrowserOnly: true,
           instanceId: process.env.PRIME_AGENT_GUI_INSTANCE || null,
         });
       if (method === 'GET' && path === '/api/bootstrap') {
@@ -2293,7 +2312,9 @@ export function createApp(options = {}) {
             409,
             tr('server.un_agent_travaille_dans_ce_projet_attendez_sa_fin_avant_de_le_re'),
           );
-        return json(res, 200, await store.removeProject(project.cwd));
+        const removed = await store.removeProject(project.cwd);
+        await browser.manager.closeProject(project.cwd);
+        return json(res, 200, removed);
       }
       if (method === 'PATCH' && path === '/api/conversation-settings')
         return json(res, 200, await conversationSettings.update(await readBody(req)));
@@ -2329,6 +2350,7 @@ export function createApp(options = {}) {
       // Computer Use: session-scoped real desktop lease. Enabling needs a
       // selected existing session or the current run. Disable/stop only
       // clear desktop input, never the agent run or the server.
+      if (path.startsWith('/api/browser/')) return await browser.http({ path, method, url, req, res, json, readBody });
       if (method === 'GET' && path === '/api/computer-use') {
         return json(
           res,
@@ -2349,7 +2371,7 @@ export function createApp(options = {}) {
       }
       if (method === 'GET' && path === '/api/runs') return json(res, 200, { runs: activeRuns() });
       if (method === 'POST' && path === '/api/runs')
-        return json(res, 201, await startRun(await readBody(req)));
+        return json(res, 201, await startRun(await readBody(req), { browserLanguage: requestLanguage(req.headers) }));
       const runRoute = path.match(/^\/api\/runs\/([a-f0-9-]+)\/(events|stop|interactions)$/);
       if (runRoute) {
         const run = runs.get(runRoute[1]);
@@ -2488,6 +2510,7 @@ export function createApp(options = {}) {
     clearTimeout(syncSoonTimer);
     clearInterval(syncTimer);
     await roadmapBridge.close();
+    await browser.close();
     await computerBridge.close();
     await computer.close();
     await runtime.close();
@@ -2516,6 +2539,7 @@ export function createApp(options = {}) {
     roadmapBridge,
     computer,
     computerBridge,
+    browserManager: browser.manager,
     projectArchives,
     projectGit,
     projectGitSuggest,

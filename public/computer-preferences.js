@@ -1,5 +1,6 @@
 import { t as tr, bindText, bindAttribute, translateKnown, onLanguageChange } from './i18n.js';
 
+
 // Single desktop engine: the custom native integration only.
 
 // Module-shared confirmed snapshot (global PC setting, not per-root view
@@ -147,6 +148,11 @@ export function createComputerPreferences({
     }
     // The thinking select reuses the standard Studio reasoning levels
     // (same options as the composer selector).
+    const domainSwitch = $('ask-before-new-domain');
+    if (domainSwitch) {
+      domainSwitch.checked = sharedComputer?.askBeforeNewDomain === true;
+      domainSwitch.disabled = locked() || getContext()?.remote === true || busy || !known;
+    }
     const thinkingSelect = $('computer-thinking');
     if (thinkingSelect) {
       thinkingSelect.disabled = locked() || busy || !known;
@@ -176,7 +182,7 @@ export function createComputerPreferences({
         model = typeof prefs?.computerModel === 'string' ? prefs.computerModel : '';
         thinking = typeof prefs?.computerThinking === 'string' ? prefs.computerThinking : '';
         known = true;
-        publishComputer({ backend, model, thinking }, incomingRev);
+        publishComputer({ backend, model, thinking, askBeforeNewDomain: prefs?.askBeforeNewDomain === true }, incomingRev);
       }
       showError(false);
     } catch (error) {
@@ -263,7 +269,7 @@ export function createComputerPreferences({
       thinking = next.thinking;
       changed = true;
     }
-    if (changed) render();
+    if (changed || $('ask-before-new-domain')) render();
   }
   function start() {
     if (started) {
@@ -275,6 +281,13 @@ export function createComputerPreferences({
     if (sharedComputer) onShared(sharedComputer);
     const button = $('computer-model-button');
     if (button) button.onclick = () => openPicker();
+    const domainSwitch = $('ask-before-new-domain');
+    if (domainSwitch) domainSwitch.onchange = () => {
+      if (domainSwitch.disabled || locked() || getContext()?.remote === true) return render();
+      return patchPreference({ askBeforeNewDomain: domainSwitch.checked }, (prefs) => {
+        publishComputer({ askBeforeNewDomain: prefs.askBeforeNewDomain === true }, revisionNumber(prefs.revision));
+      });
+    };
     const thinkingSelect = $('computer-thinking');
     if (thinkingSelect)
       thinkingSelect.onchange = () => {
@@ -286,41 +299,35 @@ export function createComputerPreferences({
     render();
   }
 
-  async function saveThinkingPref(field, wanted, apply) {
-    if (locked() || busy || !known) return false;
-    const previous = apply();
-    apply(wanted);
+  async function patchPreference(body, confirm, rollback) {
     busy = true;
     render();
     try {
-      const result = await api('/api/studio-preferences', {
-        method: 'PATCH',
-        body: { [field]: wanted },
-      });
-      apply(typeof result?.[field] === 'string' ? result[field] : '');
+      const prefs = await api('/api/studio-preferences', { method: 'PATCH', body });
       showError(false);
-      render();
-      publishComputer({ thinking }, revisionNumber(result?.revision));
-      try {
-        await onChanged({ backend, model, thinking });
-      } catch {}
+      await confirm(prefs);
       return true;
     } catch (error) {
-      apply(previous);
+      rollback?.();
       showError(error?.message || 'computer.preferencesError');
-      render();
       return false;
     } finally {
       busy = false;
       render();
     }
   }
-  function saveThinking(next) {
-    const wanted = typeof next === 'string' ? next : '';
-    return saveThinkingPref('computerThinking', wanted, (value) => {
-      if (value === undefined) return thinking;
-      thinking = value;
-    });
+  async function saveThinking(next) {
+    if (locked() || busy || !known) return false;
+    const previous = thinking;
+    thinking = typeof next === 'string' ? next : '';
+    return patchPreference({ computerThinking: thinking }, async (prefs) => {
+      thinking = typeof prefs?.computerThinking === 'string' ? prefs.computerThinking : '';
+      render();
+      publishComputer({ thinking }, revisionNumber(prefs?.revision));
+      try {
+        await onChanged({ backend, model, thinking });
+      } catch {}
+    }, () => { thinking = previous; });
   }
 
   const ownedRoot = () =>

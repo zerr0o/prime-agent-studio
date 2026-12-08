@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { join, resolve } from 'node:path';
 import { probeHealth, isDirectInvocation, readJson, sleep } from './launcher-common.mjs';
 import { stopServer } from './stop-server.mjs';
-import { startDesktop } from './desktop-start.mjs';
+import { startDesktop, readNativeStdin } from './desktop-start.mjs';
 import {
   resolveOwnership,
   verifyManagedTarget,
@@ -376,6 +376,7 @@ export async function stopDesktop(options, deps = {}) {
 if (isDirectInvocation(import.meta.url)) {
   try {
     const options = JSON.parse(process.argv[2]);
+    await readNativeStdin(options);
     const useProgress = options.progress === true;
     const onProgress = useProgress ? undefined : undefined;
     // Progress lines are emitted inside restart/stop when options.progress is

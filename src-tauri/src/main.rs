@@ -2,6 +2,14 @@
 
 mod components;
 mod desktop_port;
+#[cfg(windows)]
+mod native_browser;
+#[cfg(windows)]
+mod native_channel;
+#[cfg(windows)]
+mod native_host;
+#[cfg(windows)]
+mod native_png;
 mod directory_picker;
 mod notifications;
 #[cfg(test)]
@@ -543,7 +551,7 @@ async fn desktop_port_set_inner(
                 detail,
                 false,
             );
-        }))
+        }), None)
     })
     .await
     .map_err(|_| "server_stop_failed".to_string())
@@ -676,6 +684,8 @@ async fn desktop_start(
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .is_some_and(|request| request["version"] == app_version);
     let allow_unconfigured = allow_unconfigured.unwrap_or(false);
+    #[cfg(windows)]
+    let native_app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let options = serde_json::json!({"resourceDir":resources,"dataRoot":root,"port":port,"legacyRoot":legacy,"allowUnconfigured":allow_unconfigured});
         // Drop the marker only for a verified current backend; any other
@@ -691,7 +701,10 @@ async fn desktop_start(
             }
         }
         if pending_restart {
-            let restart = run_desktop_control(&resources, &options);
+            let restart = run_desktop_control_with_phases(&resources, &options, None, {
+                #[cfg(windows)] { Some(&native_app) }
+                #[cfg(not(windows))] { None }
+            });
             // Keep restart-after-update.json until restart is confirmed.
             // A busy server needs a fresh, explicit confirmation in main.
             if let Ok(value) = restart {
@@ -703,10 +716,13 @@ async fn desktop_start(
         }
         let mut command = Command::new(resources.join("node.exe"));
         command.arg(resources.join("studio/scripts/desktop-start.mjs"))
-            .arg(serde_json::json!({"resourceDir":resources,"dataRoot":root,"port":port,"legacyRoot":legacy,"allowUnconfigured":allow_unconfigured}).to_string())
             .current_dir(&resources);
         #[cfg(windows)] { use std::os::windows::process::CommandExt; command.creation_flags(0x08000000); }
-        let output = command.output().map_err(|e| format!("Impossible de lancer le Studio. / Could not start Studio: {e}"))?;
+        #[cfg(windows)]
+        let output = native_channel::launch(&mut command, options, native_app);
+        #[cfg(not(windows))]
+        let output = command.arg(options.to_string()).output();
+        let output = output.map_err(|e| format!("Impossible de lancer le Studio. / Could not start Studio: {e}"))?;
         if !output.status.success() { return Err(String::from_utf8_lossy(&output.stderr).chars().take(3000).collect::<String>()) }
         let mut value = serde_json::from_slice::<serde_json::Value>(&output.stdout).map_err(|e| e.to_string())?;
         if pending_restart { value["showUpdates"] = true.into(); }
@@ -765,12 +781,13 @@ fn run_desktop_control(
     resources: &PathBuf,
     options: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    run_desktop_control_with_phases(resources, options, None)
+    run_desktop_control_with_phases(resources, options, None, None)
 }
 fn run_desktop_control_with_phases(
     resources: &PathBuf,
     options: &serde_json::Value,
     on_phase: Option<&dyn Fn(serde_json::Value)>,
+    _pair_app: Option<&tauri::AppHandle>,
 ) -> Result<serde_json::Value, String> {
     use std::io::{BufRead, BufReader};
     use std::process::Stdio;
@@ -778,9 +795,11 @@ fn run_desktop_control_with_phases(
     let mut opts = options.clone();
     // Production relays restart/stop JSONL phases when the worker supports it.
     // Tests stay isolated: no live spawn there, this path is not covered by unit tests.
-    if opts.get("action").and_then(|a| a.as_str()).is_some_and(|a| a != "status") {
+    if on_phase.is_some() {
         opts["progress"] = true.into();
     }
+    #[cfg(windows)]
+    let pair = _pair_app.and_then(|app| native_channel::Bootstrap::prepare(&mut command, &mut opts, app));
     command
         .arg(resources.join("studio/scripts/desktop-control.mjs"))
         .arg(opts.to_string())
@@ -793,6 +812,8 @@ fn run_desktop_control_with_phases(
         command.creation_flags(0x08000000);
     }
     let mut child = command.spawn().map_err(|_| "server_status_failed")?;
+    #[cfg(windows)]
+    if let (Some(p), Some(app)) = (&pair, _pair_app) { p.write(&mut child, app); }
     let mut last: Option<serde_json::Value> = None;
     if let Some(stdout) = child.stdout.take() {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -827,6 +848,10 @@ fn run_desktop_control_with_phases(
         return Err(reason);
     }
     if let Some(value) = last {
+        #[cfg(windows)]
+        if output.status.success() && is_restart_success(&value) {
+            if let (Some(p), Some(app)) = (pair, _pair_app) { p.finish(&value, app.clone()); }
+        }
         return Ok(value);
     }
     // Fallback for workers that print one JSON blob without newlines.
@@ -896,7 +921,7 @@ async fn desktop_server_restart(
             let stage = phase.get("stage").and_then(|s| s.as_str()).unwrap_or("working");
             let detail = phase.get("detail").and_then(|s| s.as_str()).unwrap_or("");
             updates::track_operation_progress(&app_for_phases, &track_for_phases, stage, 0, None, detail, false);
-        }))
+        }), Some(&app_for_phases))
     })
     .await
     .map_err(|_| "server_restart_failed".to_string())
@@ -1038,6 +1063,14 @@ fn main() {
             desktop_choose_legacy,
             desktop_logs,
             desktop_start,
+            #[cfg(windows)]
+            native_host::native_pane_layout,
+            #[cfg(windows)]
+            native_host::native_browser_directory_ticket,
+            #[cfg(windows)]
+            native_host::native_pane_mount,
+            #[cfg(windows)]
+            native_host::native_pane_freeze,
             desktop_update_status,
             updates::desktop_update_operation,
             updates::desktop_update_cancel,
@@ -1116,6 +1149,10 @@ fn main() {
                     .permission("allow-desktop-update-check")
                     .permission("allow-desktop-update-install"),
             )?;
+            #[cfg(windows)]
+            app.add_capability(tauri::ipc::CapabilityBuilder::new("native-browser-pane")
+                .window("main").remote(format!("http://127.0.0.1:{port}/*"))
+                .permission("allow-native-browser-directory-ticket").permission("allow-native-pane-mount").permission("allow-native-pane-layout").permission("allow-native-pane-freeze"))?;
             let webview_data = root.join("webview");
             let window_file = root.join(window_state::FILE);
             let error_log = root.join("desktop-error.log");
@@ -1184,11 +1221,16 @@ fn main() {
             })
             .on_navigation(move |url| {
                 if is_studio_url(url, port) {
+                    #[cfg(windows)]
+                    native_host::reset_document();
                     studio_entered.store(true, Ordering::Relaxed);
                     return true;
                 }
                 if is_launcher_url(url) {
-                    return allow_launcher_navigation(url, studio_entered.load(Ordering::Relaxed));
+                    let allowed = allow_launcher_navigation(url, studio_entered.load(Ordering::Relaxed));
+                    #[cfg(windows)]
+                    if allowed { native_host::reset_document(); }
+                    return allowed;
                 }
                 open_external_link(&navigation_app, url);
                 false

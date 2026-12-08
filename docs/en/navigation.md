@@ -95,6 +95,21 @@ You can keep the directory to resume the task later. Removing a managed worktree
 
 Management actions are available on the PC and from authenticated remote devices with full control, but not in consultation mode. A worktree is **not a sandbox**: processes, ports, databases, and external services remain shared. Projects using executable Git filters are not supported in this V1.
 
+## Browser tab
+
+In the dock workspace, right-click a tab and choose **Add tab → Browser**. In classic mode, select **Browser** in the **Workspace** panel. On a phone or web client, this panel tells you where to find the page on the PC. Enable **Browser** in the composer to allow the agent’s web tools; opening the panel alone does not grant permission. See [isolated profiles and permissions](computer-use.md).
+
+- The panel follows the active conversation. Use its padlock to keep it on one conversation, then open a second Browser to view another. A native page cannot appear twice: **Show here** moves it to the panel you chose.
+- When the agent opens a page in the active conversation, Studio shows the Browser. Close the dock tab to hide the panel; its pages stay open. Studio respects that choice until you reopen a Browser for the conversation. A background conversation does not take focus.
+- Enter `google.com` to open `https://google.com`. For `localhost`, a private IPv4 address, `127.0.0.1`, `[::1]`, a `.local` or `.localhost` name, or a host with a port, Studio uses HTTP. You can specify `http://` or `https://` instead. The field does not run web searches.
+- Each conversation keeps its page tabs. **+** opens one; **×** or a middle-click closes only that page. Use the arrow keys to switch pages. In the browser toolbar or native page, **Ctrl+T** opens a page and **Ctrl+W** closes the active page. **Ctrl+Tab** or **Ctrl+Page Down** goes to the next page tab; **Ctrl+Shift+Tab** or **Ctrl+Page Up** goes to the previous tab. While you have control, **Alt+Left** / **Alt+Right**, keyboard browser keys and mouse side buttons move through the page’s history. These shortcuts apply only inside Browser.
+- In the Windows app, the button at the right of the page tabs counts conversations with a live browser, across all projects. Sound bars mean another conversation is audible. Open the list to see the active page, tab count and where each browser is displayed. Select a conversation to focus it and show its page here, even if this panel was locked to another conversation. The row actions mute or unmute all its pages, or close them together. Hiding a panel does not mute its pages. A conversation with no pages in memory leaves the list.
+- The paired Windows app uses the native view by default. In this mode, a menu or dialog can temporarily freeze the page. Close the last overlapping surface to return to the live page.
+- **Select an element** makes a card without clicking the site, whether you or the agent has control. Click the element, or use the arrow keys then Enter; Escape cancels. **References** shows the shortcuts from the latest snapshot.
+- In the draft, open the thumbnail (click or Enter) to check what will be sent. Use its × button to remove it. Attach up to **four cards**. Each describes the element at selection time: role and name, short visible text, size in CSS pixels, colors, font, corner radius, page title and address without a query or fragment. The CSS locator is a hint; the action reference can expire and grants no permission.
+- The PNG shows only the visible crop, even when the element is larger than the pane. Form values are not sent; protected areas have no image. A model without image support receives text only. If capture is unavailable, Studio keeps a text reference. Text from the site is marked as untrusted data for the model.
+- **Take control** pauses the agent’s page actions. Click, type, or scroll inside the pane. **Return control** lets the agent continue. Read-only clients can watch but cannot act.
+
 ## Images and attachments
 
 Two separate buttons accompany the input: **Photo** opens the phone or PC image picker; **Attachment** accepts any file type. You can also **drag and drop** files into the conversation, or **paste** images and documents provided to the browser by the clipboard. Normal text pasting remains available.

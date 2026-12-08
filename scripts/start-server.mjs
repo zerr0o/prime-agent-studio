@@ -29,6 +29,7 @@ export async function startServer({
   root = APP_ROOT,
   port = parsePort(),
   timeout = 18000,
+  nativeBootstrap,
   node = process.execPath,
   env = process.env,
 } = {}) {
@@ -45,19 +46,28 @@ export async function startServer({
 
     await rotateLog(paths.serverLog);
     const output = openSync(paths.serverLog, 'a', 0o600);
-    const instanceId = randomUUID();
+    const paired = process.platform === 'win32' && nativeBootstrap?.v === 1 &&
+      ['instance', 'launchNonce', 'shellNonce', 'requests', 'replies'].every((k) => typeof nativeBootstrap[k] === 'string' && /^[a-f0-9]{64}$/.test(nativeBootstrap[k]));
+    const instanceId = paired ? nativeBootstrap.instance : randomUUID();
+    const childEnv = { ...env, PORT: String(port), PRIME_AGENT_GUI_INSTANCE: instanceId };
+    delete childEnv.PRIME_NATIVE_BOOTSTRAP_FD;
+    if (paired) childEnv.PRIME_NATIVE_BOOTSTRAP_FD = '3';
     let child;
     let spawnFailure;
     let exitCode;
     try {
       child = spawn(node, [join(root, 'server.mjs')], {
         cwd: root,
-        env: { ...env, PORT: String(port), PRIME_AGENT_GUI_INSTANCE: instanceId },
+        env: childEnv,
         windowsHide: true,
         detached: true,
         shell: false,
-        stdio: ['ignore', output, output],
+        stdio: paired ? ['ignore', output, output, 'pipe'] : ['ignore', output, output],
       });
+      if (paired) {
+        // Backend receives only this private handle. Failure cannot change the desktop transport.
+        child.stdio[3].on('error', () => {}).end(`${JSON.stringify(nativeBootstrap)}\n`);
+      }
       child.on('error', (error) => {
         spawnFailure = error;
       });

@@ -848,10 +848,22 @@ test('LAN control authenticates and validates writes before reaching the agent',
   }
   const large = JSON.stringify({ cwd, message: 'x'.repeat(512 * 1024) });
   assert.equal((await api('/api/runs', { method: 'POST', headers: valid, body: large })).status, 413);
+  assert.equal((await api('/api/studio-preferences', { method: 'PATCH', headers: valid,
+    body: JSON.stringify({ askBeforeNewDomain: false }) })).status, 403);
   // Unknown routes and lifecycle/health endpoints stay private even for full control.
   for (const [method, path] of [
     ['POST', '/api/health'],
     ['GET', '/api/health'],
+    // Browser pane I/O belongs to the mounted desktop, even for full-control LAN clients.
+    ['GET', '/api/browser/stream'],
+    ['GET', '/api/browser/live-stream'],
+    ['POST', '/api/browser/live-watch'],
+    ['POST', '/api/browser/live-mute'],
+    ['POST', '/api/browser/live-close'],
+    ['GET', '/api/browser/snapshot'],
+    ['POST', '/api/browser/control'],
+    ['POST', '/api/browser/navigate'],
+    ['POST', '/api/browser/pick'],
     ['POST', '/api/bootstrap'],
     ['DELETE', '/api/sessions'],
     ['PATCH', '/api/runs'],

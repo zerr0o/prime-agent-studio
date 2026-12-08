@@ -269,6 +269,7 @@ export function createInspector({
   getContext,
   markdown,
   onClose,
+  onTabChange,
   getModels,
   openModelPicker,
   icon,
@@ -328,12 +329,14 @@ export function createInspector({
       session: document.getElementById('inspector-tab-session'),
       agents: document.getElementById('inspector-tab-agents'),
       files: document.getElementById('inspector-tab-files'),
+      browser: document.getElementById('inspector-tab-browser'),
     };
     let currentTab = 'session';
     function facadeSetTab(value, focus = false) {
-      if (!isInspectorUnit(value)) return;
+      if (!Object.hasOwn(tabButtons, value)) return;
+      const previousTab = currentTab;
       currentTab = value;
-      for (const key of INSPECTOR_UNIT_IDS) {
+      for (const key of Object.keys(tabButtons)) {
         const button = tabButtons[key];
         if (button) {
           button.setAttribute('aria-selected', String(key === currentTab));
@@ -342,17 +345,18 @@ export function createInspector({
         const section = document.getElementById(`inspector-${key}`);
         if (section) section.hidden = key !== currentTab;
       }
+      onTabChange?.(value, previousTab);
       if (focus) tabButtons[currentTab]?.focus();
       if (value === 'files') children.files?.update?.();
       else children[value]?.update?.();
     }
-    for (const key of INSPECTOR_UNIT_IDS) {
+    for (const key of Object.keys(tabButtons)) {
       const button = tabButtons[key];
       if (!button || button.dataset.inspectorBound) continue;
       button.dataset.inspectorBound = 'true';
       button.onclick = () => facadeSetTab(key);
       button.onkeydown = (event) => {
-        const keys = INSPECTOR_UNIT_IDS.filter((item) => !tabButtons[item]?.disabled);
+        const keys = Object.keys(tabButtons).filter((item) => tabButtons[item] && !tabButtons[item].disabled);
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         facadeSetTab(

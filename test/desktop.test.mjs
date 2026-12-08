@@ -6,7 +6,7 @@ import { join, dirname, resolve, toNamespacedPath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { startDesktop, importLegacyData } from '../scripts/desktop-start.mjs';
+import { startDesktop, importLegacyData, readNativeStdin } from '../scripts/desktop-start.mjs';
 import { pathsFor } from '../scripts/launcher-common.mjs';
 
 async function fixture(t) {
@@ -51,16 +51,39 @@ test(
     assert.equal(result.stdout, 'true');
   },
 );
-test('desktop reuses a running server without importing data or invoking a launcher', async (t) => {
+test('cold starts and restarts accept bootstrap only from bounded private stdin', async () => {
+  const options = { nativeBootstrap: { v: 9 } };
+  await readNativeStdin(options, []);
+  assert.equal(options.nativeBootstrap, undefined);
+  options.nativeStdin = true;
+  await readNativeStdin(options, [Buffer.from('{"v":'), Buffer.from('1}\n')]);
+  assert.deepEqual(options.nativeBootstrap, { v: 1 });
+  for (const data of ['bad bootstrap value', ' '.repeat(1025)]) {
+    await assert.rejects(readNativeStdin(options, [Buffer.from(data)]), { message: 'Invalid desktop bootstrap' });
+    assert.equal(options.nativeBootstrap, undefined);
+  }
+});
+
+test('desktop reuses a native-only server without importing data or invoking a launcher', async (t) => {
   const f = await fixture(t);
   const result = await startDesktop(f, {
-    probe: async () => ({ state: 'ready', health: { pid: 42, version: '2.7.0' } }),
+    probe: async () => ({ state: 'ready', health: { pid: 42, version: '2.7.0', nativeBrowserOnly: true } }),
     start: () => {
       throw new Error('must not start');
     },
   });
   assert.equal(result.pid, 42);
   assert.equal(result.reused, true);
+  await assert.rejects(readdir(f.dataRoot), { code: 'ENOENT' });
+});
+test('desktop refuses a standalone or legacy backend without touching its data or restarting it', async (t) => {
+  const f = await fixture(t);
+  for (const nativeBrowserOnly of [false, undefined]) {
+    await assert.rejects(startDesktop(f, {
+      probe: async () => ({ state: 'ready', health: { pid: 42, nativeBrowserOnly } }),
+      start: () => assert.fail('must not start'),
+    }), /Let its runs finish/);
+  }
   await assert.rejects(readdir(f.dataRoot), { code: 'ENOENT' });
 });
 test('desktop refuses an occupied port before changing data', async (t) => {
@@ -165,7 +188,7 @@ test('manual app update exposes a version-aware guide without restarting a warm 
     JSON.stringify({ identity: 'a'.repeat(64), version: '3.7.0-beta.1' }),
   );
   const deps = {
-    probe: async () => ({ state: 'ready', health: { pid: 42, version: '3.6.2' } }),
+    probe: async () => ({ state: 'ready', health: { pid: 42, version: '3.6.2', nativeBrowserOnly: true } }),
     quickReceipt: () => {
       throw new Error('no heavy setup on warm reuse');
     },
@@ -180,7 +203,7 @@ test('manual app update exposes a version-aware guide without restarting a warm 
   await assert.rejects(readdir(f.dataRoot), { code: 'ENOENT' });
   const current = await startDesktop(f, {
     ...deps,
-    probe: async () => ({ state: 'ready', health: { pid: 42, version: '3.7.0-beta.1' } }),
+    probe: async () => ({ state: 'ready', health: { pid: 42, version: '3.7.0-beta.1', nativeBrowserOnly: true } }),
   });
   assert.equal(current.showUpdates, undefined);
 });

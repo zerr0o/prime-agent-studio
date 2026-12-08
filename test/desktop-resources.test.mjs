@@ -53,14 +53,12 @@ test('upgrading 2.8.0 repairs missing helpers while preserving the active server
     JSON.stringify({ identity: desktop280Identity, version: '2.8.0' }),
   );
   await writeFile(join(scripts, 'provider-auth-worker.mjs'), 'preserved existing worker');
-  const result = await startDesktop(f, {
+  await assert.rejects(startDesktop(f, {
     probe: async () => ({ state: 'ready', health: { pid: 123, version: '2.8.0' } }),
     start: () => {
       throw new Error('Must not restart an active server');
     },
-  });
-  assert.equal(result.pid, 123);
-  assert.equal(result.reused, true);
+  }), /Let its runs finish/);
   assert.equal(
     await readFile(join(scripts, 'provider-auth-worker.mjs'), 'utf8'),
     'preserved existing worker',

@@ -35,10 +35,12 @@ const titles = {
   agents: 'docking.agents',
   files: 'docking.files',
   preferences: 'docking.preferences',
+  browser: 'docking.browser',
   explorer: 'docking.explorer',
   performance: 'docking.performance',
 };
 const tabPaths = {
+  browser: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Z',
   explorer: 'M3 4h6l2 3h10v13H3V4Zm3 7h12M6 15h8',
   performance: 'M4 3v18h17M8 17v-5m5 5V7m5 10V4',
   conversation: 'M21 4H3v13h5l4 4 4-4h5V4Z',
@@ -119,6 +121,7 @@ export function createDocking({
   toast,
   titleOf,
   onActivatePanel,
+  onClosePanel,
   onCreateConversation,
   onChooseConversation,
   onDropConversation,
@@ -222,7 +225,7 @@ export function createDocking({
   // Agencement stays minimal: mode toggle + Reset + named presets below.
   // No Panels legend: the red panel-buttons section was removed entirely.
   // Panel opening and keyboard moves live in the tab context menu (real
-  // buttons, reachable via the ⋯ chrome button or the ContextMenu key).
+  // buttons, reachable from a tab by right-click, long press or keyboard).
   const footer = el('footer', 'docking-footer');
   const reset = button(
     () => tr('docking.reset'),
@@ -476,19 +479,30 @@ export function createDocking({
   menu.id = 'docking-context-menu';
   menu.setAttribute('role', 'menu');
   bindAttribute(menu, 'aria-label', () => tr('docking.tab_menu'));
-  const addMenu = el('div', 'dock-menu');
-  addMenu.id = 'docking-add-menu';
-  addMenu.setAttribute('role', 'menu');
-  bindAttribute(addMenu, 'aria-label', () => tr('docking.add_tab'));
-  menu.hidden = addMenu.hidden = true;
-  document.body.append(menu, addMenu);
+  function submenu(id, key) {
+    const popup = el('div', 'dock-menu');
+    popup.id = id;
+    popup.setAttribute('role', 'menu');
+    bindAttribute(popup, 'aria-label', () => tr(key));
+    return popup;
+  }
+  const addMenu = submenu('docking-add-menu', 'docking.add_tab');
+  const moveMenu = submenu('docking-move-menu', 'docking.move_to');
+  const menus = [menu, addMenu, moveMenu];
+  document.body.append(...menus);
   let menuOrigin = null;
-  let addMenuButton = null;
+  let submenuAnchor = null;
+  const closeSubmenu = () => {
+    addMenu.hidden = moveMenu.hidden = true;
+    submenuAnchor?.setAttribute('aria-expanded', 'false');
+    submenuAnchor = null;
+  };
   const closeMenu = (restoreFocus = false) => {
-    menu.hidden = addMenu.hidden = true;
-    addMenuButton?.setAttribute('aria-expanded', 'false');
+    menu.hidden = true;
+    closeSubmenu();
     if (restoreFocus && menuOrigin?.isConnected) menuOrigin.focus({ preventScroll: true });
   };
+  closeMenu();
   function menuItem(text, action, disabled = false) {
     const item = button(text, action);
     item.setAttribute('role', 'menuitem');
@@ -509,6 +523,8 @@ export function createDocking({
       action();
     };
     const placeSubmenu = (popup, anchor) => {
+      closeSubmenu();
+      submenuAnchor = anchor;
       popup.hidden = false;
       anchor.setAttribute('aria-expanded', 'true');
       const rect = anchor.getBoundingClientRect();
@@ -555,30 +571,48 @@ export function createDocking({
         addMenu.append(item);
       }
     };
-    const openAdd = (focus = true) => {
-      addMenu.replaceChildren();
-      buildAddMenu();
-      placeSubmenu(addMenu, addMenuButton);
-      if (focus) addMenu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
-    };
-    addMenuButton = menuItem(
-      () => tr('docking.add_tab'),
-      () => openAdd(),
-    );
-    addMenuButton.classList.add('dock-menu-submenu');
-    addMenuButton.setAttribute('aria-haspopup', 'menu');
-    addMenuButton.setAttribute('aria-expanded', 'false');
-    addMenuButton.setAttribute('aria-controls', addMenu.id);
-    addMenuButton.onpointerenter = () => openAdd(false);
-    addMenuButton.onkeydown = (key) => {
-      if (key.key === 'ArrowRight') {
-        key.preventDefault();
-        key.stopPropagation();
-        openAdd();
-      }
-    };
+    function submenuItem(popup, key, build) {
+      const open = (focus) => {
+        popup.replaceChildren();
+        build();
+        placeSubmenu(popup, item);
+        if (focus) popup.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+      };
+      const item = menuItem(() => tr(key), () => open(true));
+      item.classList.add('dock-menu-submenu');
+      item.setAttribute('aria-haspopup', 'menu');
+      item.setAttribute('aria-expanded', 'false');
+      item.setAttribute('aria-controls', popup.id);
+      item.onpointerenter = () => open(false);
+      item.onkeydown = (event) => {
+        if (event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        event.stopPropagation();
+        open(true);
+      };
+      return item;
+    }
+    const addMenuButton = submenuItem(addMenu, 'docking.add_tab', buildAddMenu);
+    // Keep add entries available to assistive clients before the submenu opens.
     buildAddMenu();
-    const group = groupsOf(layout).find((group) => group.id === groupId);
+    const groups = groupsOf(layout);
+    const group = groups.find((group) => group.id === groupId);
+    const moveButton = submenuItem(moveMenu, 'docking.move_to', () => {
+      for (const [index, target] of groups.entries()) {
+        for (const [zone, key] of Object.entries(zoneTitles)) {
+          if (target === group && (zone === 'center' || target.panels.length === 1)) continue;
+          const destination = () => `${index + 1}. ${label(target.active)} · ${tr(key)}`;
+          const option = menuItem(destination, finish(() =>
+            commit(movePanel(layout, { panel: id, targetGroupId: target.id, zone }), id)));
+          option.dataset.dockMove = target.id;
+          option.dataset.dockZone = zone;
+          moveMenu.append(option);
+        }
+      }
+    });
+    moveButton.disabled = !id || (groups.length === 1 && group.panels.length < 2);
+    const close = menuItem(() => tr('ui.fermer'), finish(() => removePanel(id)), !id);
+    if (id) close.dataset.dockClose = id;
     const closeOthers = menuItem(
       () => tr('docking.close_others'),
       finish(() => removeOtherPanels(groupId, id)),
@@ -587,11 +621,8 @@ export function createDocking({
     closeOthers.dataset.dockCloseOthers = groupId;
     menu.append(
       addMenuButton,
-      menuItem(
-        () => tr('ui.fermer'),
-        finish(() => removePanel(id)),
-        !id,
-      ),
+      moveButton,
+      close,
       closeOthers,
       menuItem(
         () => tr('docking.title'),
@@ -605,6 +636,14 @@ export function createDocking({
         }),
       ),
     );
+    const lockState = id && toolStateOf?.(id);
+    if (lockState) {
+      const lock = menuItem(() => tr(lockState.locked ? 'docking.unlock' : 'docking.lock'),
+        finish(() => { onToggleToolLock?.(id); refreshToolStates(); focusTab(id); }),
+        lockState.unavailable && !lockState.locked);
+      lock.dataset.dockMenuLock = id;
+      menu.insertBefore(lock, close);
+    }
     menu.hidden = false;
     const rect = origin.getBoundingClientRect();
     placeViewportMenu(
@@ -615,11 +654,10 @@ export function createDocking({
     addMenuButton.focus({ preventScroll: true });
   }
   function popupKeys(event, popup) {
-    if (event.key === 'ArrowLeft' && popup === addMenu) {
+    if (event.key === 'ArrowLeft' && popup !== menu) {
       event.preventDefault();
-      popup.hidden = true;
-      addMenuButton?.setAttribute('aria-expanded', 'false');
-      addMenuButton?.focus();
+      submenuAnchor?.focus();
+      closeSubmenu();
       return;
     }
     if (event.key === 'Tab') {
@@ -638,9 +676,9 @@ export function createDocking({
           : (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
     items[index]?.focus({ preventScroll: true });
   }
-  for (const popup of [menu, addMenu]) popup.addEventListener('keydown', (event) => popupKeys(event, popup));
+  for (const popup of menus) popup.addEventListener('keydown', (event) => popupKeys(event, popup));
   document.addEventListener('pointerdown', (event) => {
-    if (!menu.hidden && ![menu, addMenu].some((popup) => popup.contains(event.target)))
+    if (!menu.hidden && !menus.some((popup) => popup.contains(event.target)))
       closeMenu();
   });
   window.addEventListener('resize', () => closeMenu());
@@ -874,6 +912,33 @@ export function createDocking({
       tab.classList.toggle('is-focused', isConversationPanel(id) && !!isFocusedPanel?.(id));
       tab.id = `dock-tab-${id}`;
       tab.draggable = true;
+      tab.setAttribute('aria-haspopup', 'menu');
+      tab.setAttribute('aria-keyshortcuts', 'Shift+F10 Delete Control+w');
+      let hold, startX, startY, held = false;
+      const cancelHold = () => clearTimeout(hold);
+      tab.onpointerdown = (event) => {
+        cancelHold();
+        held = false;
+        if (event.pointerType !== 'touch' || !event.isPrimary) return;
+        startX = event.clientX;
+        startY = event.clientY;
+        hold = setTimeout(() => {
+          if (!tab.isConnected || dragged) return;
+          held = true;
+          openContextMenu(event, model.id, tab, id);
+        }, 500);
+      };
+      tab.onpointermove = (event) => {
+        if (Math.hypot(event.clientX - startX, event.clientY - startY) > 8) cancelHold();
+      };
+      tab.onpointercancel = tab.onpointerup = tab.onpointerleave = cancelHold;
+      tab.addEventListener('click', (event) => {
+        if (held && event.detail) {
+          held = false;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+      }, true);
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', String(id === model.active));
       tab.tabIndex = id === model.active ? 0 : -1;
@@ -906,6 +971,12 @@ export function createDocking({
         removePanel(id);
       };
       tab.onkeydown = (event) => {
+        if (event.key === 'Delete' || (event.ctrlKey && event.key.toLowerCase() === 'w')) {
+          event.preventDefault();
+          event.stopPropagation();
+          removePanel(id);
+          return;
+        }
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
         const index =
@@ -944,20 +1015,7 @@ export function createDocking({
       tabs.append(item);
     }
     bar.append(tabs);
-    const options = button(
-      '⋯',
-      (event) => openContextMenu(event, model.id, event.currentTarget, model.active),
-      'dock-chrome-button',
-    );
-    bindAttribute(options, 'aria-label', () => tr('docking.tab_menu'));
-    options.setAttribute('aria-haspopup', 'menu');
-    bar.append(options);
-    if (model.active) {
-      const close = button('×', () => removePanel(model.active), 'dock-chrome-button');
-      close.dataset.dockClose = model.active;
-      bindAttribute(close, 'aria-label', () => tr('docking.close', { panel: label(model.active) }));
-      bar.append(close);
-    } else
+    if (!model.active)
       content.append(
         button(
           () => tr('docking.add'),
@@ -1199,7 +1257,7 @@ export function createDocking({
     }
   }
   // index (optional) inserts a closed panel at that position of groupId.
-  function openPanel(id, groupId, index) {
+  function openPanel(id, groupId, index, zone = 'center') {
     if (!active || !isPanelId(id) || !panels[id]) return;
     if (!canOpenPanel(id)) {
       if (isConversationPanel(id)) toast?.(() => tr('docking.conversation_limit'), true);
@@ -1210,7 +1268,7 @@ export function createDocking({
     const target = groupsOf(layout).find((group) => group.id === groupId);
     commit(
       target && target !== group
-        ? movePanel(layout, { panel: id, targetGroupId: target.id, index })
+        ? movePanel(layout, { panel: id, targetGroupId: target.id, index, zone })
         : group
           ? activatePanel(layout, id)
           : movePanel(layout, { panel: id, targetGroupId: groupsOf(layout)[0].id }),
@@ -1327,7 +1385,10 @@ export function createDocking({
     const group = groupsOf(layout).find((group) => group.id === groupId);
     if (!active || !group?.panels.includes(keepId) || group.panels.length < 2) return;
     let next = activatePanel(layout, keepId);
-    for (const id of group.panels) if (id !== keepId) next = closePanel(next, id);
+    for (const id of group.panels) if (id !== keepId) {
+      next = closePanel(next, id);
+      onClosePanel?.(id);
+    }
     // If the focused conversation was parked while keeping a tool, retain a
     // visible conversation context, but return keyboard focus to the kept tab.
     const closedFocus = group.panels.some((id) => id !== keepId && isFocusedPanel?.(id));
@@ -1344,6 +1405,8 @@ export function createDocking({
   function removePanel(id) {
     if (!active) return;
     const next = closePanel(layout, id);
+    if (next === layout) return;
+    onClosePanel?.(id);
     const remaining = groupsOf(next)
       .map((group) => group.active)
       .filter(Boolean);

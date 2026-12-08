@@ -1,4 +1,28 @@
 import { t as tr, bindText, bindAttribute, translateKnown } from './i18n.js';
+// Called by both the preview and the attachment snapshot at send time, so
+// language and image capability always match the destination conversation.
+export function elementCardText(card, sendsImage) {
+  const label = card.name ? `${card.role} « ${card.name} »` : card.role;
+  const parts = [card.fallback ? `${tr('browser.element')} ${card.ref}` : `${tr('browser.element')} : ${label}`];
+  if (card.fallback) parts.push(label);
+  else {
+    parts.push(`${card.width}×${card.height} px`);
+    if (card.partial) parts.push(tr('browser.elementPartial'));
+    if (card.styles) {
+      const s = card.styles;
+      parts.push(tr('browser.elementStyles', { bg:s.backgroundColor, fg:s.color,
+        font:[s.fontWeight,s.fontSize,s.fontFamily].filter(Boolean).join(' '), radius:s.borderRadius }));
+    }
+    if (card.locator) parts.push(tr('browser.elementLocator', { hint:card.locator }));
+    if (card.title) parts.push(card.title);
+  }
+  if (card.url) parts.push(card.url);
+  if (!card.fallback && card.ref) parts.push(tr('browser.elementRef', { ref:card.ref }));
+  return [tr('browser.elementWarning'), `[${parts.join(' · ')}]`, card.protected ? '' : card.text,
+    card.protected ? tr('browser.elementProtected') : !card.fallback && !sendsImage ? tr('browser.elementTextOnly') : '']
+    .filter(Boolean).join('\n');
+}
+
 // The textarea edits ordinary arguments. Selected commands are separate,
 // removable tokens; serialization remains plain text for drafts and Prime Agent.
 // Several skill chips can stack (multi-skill). Other sources stay single.
@@ -15,8 +39,10 @@ function createComposerScope(getTextarea) {
   let extraChips = [];
   let selectedAll = false;
   const input = () => getTextarea();
-  const prefix = () => commands.map((entry) => `/${entry.name} `).join('');
-  const composerCommand = () => commands[0] || null;
+  const prefix = () => commands.map((entry) => `${entry.token || '/' + entry.name} `).join('');
+  const display = (entry) => entry.token ? entry.name : `/${entry.name}`;
+  const removeLabel = (entry) => entry.token ? tr('browser.remove', { ref: entry.name.split(' · ')[0] }) : tr('ui.retirer_la_commande', { value1: entry.name });
+  const composerCommand = () => commands.find(entry => !entry.token) || null;
   const composerText = () => prefix() + (input()?.value || '');
 
   function render() {
@@ -28,14 +54,14 @@ function createComposerScope(getTextarea) {
     textarea.closest('.composer-input-row')?.classList.toggle('has-command-chip', commands.length > 0);
     if (active) {
       chip.dataset.kind =
-        active.source === 'skill' ? 'skill' : active.source === 'prompt' ? 'prompt' : 'command';
-      bindText(label, () => `/${active.name}`);
+        active.token ? 'browser' : active.source === 'skill' ? 'skill' : active.source === 'prompt' ? 'prompt' : 'command';
+      bindText(label, () => display(active));
       bindAttribute(
         chip,
         'title',
         () => `${label.textContent} · ${translateKnown(active.description) || ''}`,
       );
-      bindAttribute(remove, 'aria-label', () => tr('ui.retirer_la_commande', { value1: active.name }));
+      bindAttribute(remove, 'aria-label', () => removeLabel(active));
       if (label.id) textarea.setAttribute('aria-describedby', label.id);
       else textarea.removeAttribute('aria-describedby');
     } else textarea.removeAttribute('aria-describedby');
@@ -51,15 +77,15 @@ function createComposerScope(getTextarea) {
       const node = document.createElement('span');
       node.className = 'composer-command composer-command-extra';
       node.dataset.kind =
-        entry.source === 'skill' ? 'skill' : entry.source === 'prompt' ? 'prompt' : 'command';
+        entry.token ? 'browser' : entry.source === 'skill' ? 'skill' : entry.source === 'prompt' ? 'prompt' : 'command';
       const name = document.createElement('span');
       name.className = 'composer-command-label';
-      bindText(name, () => `/${entry.name}`);
+      bindText(name, () => display(entry));
       const del = document.createElement('button');
       del.type = 'button';
       bindText(del, () => '×');
-      bindAttribute(del, 'aria-label', () => tr('ui.retirer_la_commande', { value1: entry.name }));
-      bindAttribute(node, 'title', () => `/${entry.name} · ${translateKnown(entry.description) || ''}`);
+      bindAttribute(del, 'aria-label', () => removeLabel(entry));
+      bindAttribute(node, 'title', () => `${display(entry)} · ${translateKnown(entry.description) || ''}`);
       del.onclick = () => clearAt(index + 1);
       node.append(name, del);
       wrap.append(node);
@@ -97,6 +123,12 @@ function createComposerScope(getTextarea) {
   function selectComposerCommand(value, args = '') {
     const textarea = input();
     if (!textarea) return;
+    if (value.source === 'browser' && value.token) {
+      if (!commands.some(item => item.token === value.token)) commands.push(value);
+      selectedAll = false; syncExtras(); render();
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
     const entry = { name: value.name, source: value.source, description: value.description };
     const allSkills = commands.length === 0 || commands.every((item) => item.source === 'skill');
     if (entry.source === 'skill' && allSkills) {

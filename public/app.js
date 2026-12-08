@@ -7,6 +7,7 @@ import {
   onLanguageChange,
   translateKnown,
 } from './i18n.js';
+import { browserOperationErrorKey } from './browser-operation-error.js';
 import { marked } from '/vendor/marked.js';
 import DOMPurify from '/vendor/purify.js';
 import { createConversationRenderer } from './conversation.js';
@@ -22,7 +23,7 @@ import { createSettings } from './settings.js';
 import { positionMenu } from './sidebar-menu.js';
 import { categoryDrop, setupTagMenu, tagSettings } from './tags.js';
 import { createLiveMessages } from './live-messages.js';
-import { createImageComposer, renderImages } from './images.js';
+import { attachmentMessage, createImageComposer, renderImages } from './images.js';
 import { createMcpSettings } from './mcp.js';
 import { createProviderSettings } from './providers.js';
 import { setupState, createSetupGate } from './setup-gate.js';
@@ -81,6 +82,7 @@ import { createPasskeySettings } from './passkeys.js';
 import { createVoiceUI } from './voice.js';
 import { createQuestions } from './questions.js';
 import { createComputerUse } from './computer-use.js';
+import { createBrowserPanels, paintBrowserOption, renderBrowserTool } from './browser.js';
 import { createPushSettings } from './push.js';
 import {
   initSyncMonitor,
@@ -613,6 +615,13 @@ const toolTemplates = {
   passkeys: $('passkey-dialog').cloneNode(true),
 };
 const icons = {
+  globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Z',
+  speaker: 'M11 5 6 9H3v6h3l5 4ZM15 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12',
+  'speaker-muted': 'M11 5 6 9H3v6h3l5 4ZM16 9l6 6m0-6-6 6',
+  crosshair: 'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM12 1v5m0 12v5M1 12h5m12 0h5',
+  hand: 'M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-12 5l-5-6a1.5 1.5 0 0 1 2-2l3 2Z',
+  lock: 'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3',
+  hash: 'M10 3 6 21M18 3l-4 18M3 9h18M2 15h18',
   plus: 'M12 5v14M5 12h14',
   bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4',
   search: 'm21 21-4.4-4.4M19 10.5a8.5 8.5 0 1 1-17 0 8.5 8.5 0 0 1 17 0',
@@ -1501,16 +1510,19 @@ async function api(path, { method = 'GET', body, signal } = {}) {
     !pushWrite
   )
     throw new Error(tr('ui.cette_connexion_permet_de_consulter_les_sessions'));
-  const r = await fetch(path, {
-    method,
-    signal,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  let data;
+  let r, data;
   try {
+    r = await fetch(path, {
+      method,
+      signal,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
     data = await r.json();
-  } catch {
+  } catch (error) {
+    const key = typeof path === 'string' && path.startsWith('/api/browser/') && browserOperationErrorKey(error);
+    if (key) throw new Error(tr(key));
+    if (!r) throw error;
     throw new Error(tr('ui.le_serveur_a_renvoye_une_reponse_illisible'));
   }
   if (!r.ok) {
@@ -1707,7 +1719,64 @@ function resizeComposer(textarea = null, view = null) {
 // Per-view composer refresh. Defaults to the focused view; explicit views
 // update background panes. Units missing (primary pre-enable, classic) falls
 // back to the host singletons, which mirror the focused view — identical.
+const browserPanels = createBrowserPanels({ api, icon, toast,
+  getContext:()=>({online:state.online, readOnly:state.readOnly}),
+  getBrowserSessionInfo:(sid,cwd)=>{
+    const p=browserSessionProject(sid,cwd);
+    return { title:p?.sessions?.find(s=>s.id===sid)?.title || convViews?.titleOf(convViews.bySession(sid)?.id) || sid,
+      projectName:p?.name || p?.cwd || '', projectColor:p && projectFolderColor(p) };
+  },
+  onSelectBrowserSession,
+  onPick:(sid,ref)=>{
+    const focused=convViews.focused();
+    const view=focused?.sessionId===sid ? focused : [...convViews.views.values()].find(v=>v.sessionId===sid && convViews.liveUnits(v));
+    if (!view || view.loading || view.unavailable || state.readOnly) return false;
+    const editor=convViews.liveUnits(view);
+    if ((!editor && hostComposerView()!==view) || (editor?.nodes?.textarea || $('composer')).disabled) return false;
+    if (state.attachmentsAvailable && ref.card) return (editor?.images || imageComposer).addElementCard(ref.card);
+    (editor?.text.select || selectComposerCommand)({...ref, card:undefined, token:`${tr('browser.elementWarning')}\n${ref.token}`});
+    return true;
+  },
+});
+const suppressKey='browser.closedPanels', closedPanels=readStorage(suppressKey,[]);
+const suppressedBrowserSessions=new Set(Array.isArray(closedPanels) ? closedPanels : []);
+function browserPanelClosed(sid) {
+  if (!sid || suppressedBrowserSessions.has(sid)) return;
+  suppressedBrowserSessions.add(sid); writeStorage(suppressKey,[...suppressedBrowserSessions]);
+}
+function browserPanelOpened(sid) {
+  if (suppressedBrowserSessions.delete(sid)) writeStorage(suppressKey,[...suppressedBrowserSessions]);
+}
+let watchedBrowserSid=null, watchStarted=0, probing=false;
+function browserWatchTarget() {
+  const view=convViews?.focused(), sid=view?.sessionId;
+  return window.__PRIME_STUDIO_DESKTOP__===true && !document.hidden && state.online && !state.readOnly &&
+    sid && !view.loading && !view.unavailable && !browserPanels.shows(sid) && !suppressedBrowserSessions.has(sid) ? sid : null;
+}
+function syncBrowserPanels() {
+  if (!convViews || !state.initialized) return;
+  browserPanels.sync(getVisibleBrowserHosts());
+  const sid=browserWatchTarget();
+  if (sid!==watchedBrowserSid) { watchedBrowserSid=sid; watchStarted=Date.now(); }
+}
+async function probeBrowserOpen() {
+  const sid=watchedBrowserSid, started=watchStarted;
+  if (!sid || probing || browserWatchTarget()!==sid) return;
+  probing=true;
+  try {
+    const {agentOpenedAt}=await api(`/api/browser/state?${new URLSearchParams({sessionId:sid,presence:'1'})}`);
+    if (started===watchStarted && browserWatchTarget()===sid && agentOpenedAt>=started) {
+      watchStarted=agentOpenedAt+1; showBrowserForSession(sid);
+    }
+  } catch { /* Offline; check again only while this conversation is focused. */ }
+  finally { probing=false; }
+}
+if (window.__PRIME_STUDIO_DESKTOP__===true) {
+  setInterval(probeBrowserOpen,1500);
+  document.addEventListener('visibilitychange',syncBrowserPanels);
+}
 function updateComposer(view = null) {
+  syncBrowserPanels();
   contextDetailsUI?.update();
   refreshComposerGauges();
   const target = view || convViews?.focused();
@@ -1771,6 +1840,8 @@ function updateComposer(view = null) {
   if (modelButton) modelButton.disabled = settingsDisabled || running;
   if (allowQuestions) allowQuestions.disabled = settingsDisabled || running;
   if (allowShared) allowShared.disabled = settingsDisabled || running;
+  paintBrowserOption({ box: node('allow-browser', 'allowBrowser'), view: target, sessionId: target ? target.sessionId : state.sessionId,
+    disabled: settingsDisabled, api, persist: () => convViews?.persist(), toast });
   Q?.update();
   if (thinkingSelect) {
     thinkingSelect.disabled = settingsDisabled || (running && (!viewSessionId || run?.status !== 'running'));
@@ -2525,6 +2596,7 @@ function renderTool(t, messageId, cwd) {
   );
   d.append(summary);
   const content = el('div', 'tool-content');
+  if (t.name?.startsWith('browser_') && renderBrowserTool({ t, d, summary, content, status, el, icon, stringify })) return d;
   if (t.name === 'question') {
     let result;
     try {
@@ -3456,6 +3528,7 @@ function hostComposerNodes() {
     allowQ: pick('allow-questions'),
     allowSM: pick('allow-shared-memories'),
     allowCU: pick('allow-computer-use'),
+    allowBrowser: pick('allow-browser'),
     send: pick('send-button'),
     stop: pick('stop-button'),
     runStatus: pick('run-status'),
@@ -4293,6 +4366,7 @@ function applyRunEvent(run, e) {
         if (t)
           Object.assign(t, {
             result: incoming.text,
+            ...(incoming.details ? { details: incoming.details } : {}),
             isError: incoming.isError,
             status: incoming.isError ? 'error' : 'done',
           });
@@ -4318,6 +4392,7 @@ function applyRunEvent(run, e) {
       if (t)
         Object.assign(t, {
           result: e.result,
+          ...(e.details ? { details: e.details } : {}),
           isError: e.isError,
           status: e.kind === 'tool_end' ? (e.isError ? 'error' : 'done') : 'running',
         });
@@ -4511,7 +4586,7 @@ async function sendMessage(event, action = null) {
   const originalDraft = originText,
     originalDraftKey = originKey || draftKey();
   const message =
-      originalDraft.trim() || (images.length || files.length ? tr('ui.analyse_les_pieces_jointes') : ''),
+      attachmentMessage(originalDraft, imageDraft),
     // The loaded session of the origin view is the authoritative send target:
     // globals always mirror the focused view, but the origin wins on paper so
     // a send can never file under a stale global id after a view switch.
@@ -4556,6 +4631,7 @@ async function sendMessage(event, action = null) {
         ...(files.length ? { files } : {}),
         ...(sessionId ? { sessionId } : {}),
         ...(computerUse ? { computerUse: true } : {}),
+        ...(!sessionId && !action && origin?.gen?.browser === true ? { browser: true } : {}),
         model: effectiveModel,
         thinking: origin ? originTriple?.thinking ?? '' : $('thinking-select').value || state.modelCatalogThinking || '',
         allowQuestions: origin ? !!originTriple?.allowQuestions : $('allow-questions').checked,
@@ -6057,8 +6133,16 @@ function updateToolPanels() {
   }
   computerUseUI?.update();
   dockingUI?.refreshTitles();
+  syncBrowserPanels();
 }
 function createToolInstance(entry) {
+  if (entry.kind === 'browser') {
+    if (entry.id === 'browser') return { root: $('inspector-browser') };
+    const root = el('div', 'browser-tool-panel');
+    root.hidden = true;
+    document.body.append(root);
+    return { root };
+  }
   if (entry.kind === 'explorer') {
     const ui = createExplorer({ entry, el, icon, makeNavigation, getContext: () => navigationContext,
       persist: () => toolViews.persist() });
@@ -6297,6 +6381,13 @@ inspectorUI = createInspector({
     agents: () => toolContext('agents'),
     files: () => toolContext('files'),
   },
+  onTabChange: (tab, previous) => {
+    if (dockingUI?.active) return;
+    const sid = convViews?.focused()?.sessionId;
+    if (tab === 'browser') browserPanelOpened(sid);
+    else if (previous === 'browser') browserPanelClosed(sid);
+    syncBrowserPanels();
+  },
   onClose: () => {
     $('toggle-details').click();
     $('toggle-details').focus();
@@ -6376,9 +6467,85 @@ roadmapUI = toolViews.ensure('roadmap').ui;
 Object.assign(toolViews.entries.get('preferences'), { root: $('settings-dialog'), getElement: $ });
 // Shared dock-state sync: safe to call before the settings UI exists
 // (settingsDockApi is still null then) and after it is created.
+function browserSessionProject(sid,cwd) {
+  const view=convViews?.bySession(sid);
+  return state.projects.find(p=>p.sessions?.some(s=>s.id===sid)) ||
+    state.projects.find(p=>samePath(p.cwd,view?.projectCwd || cwd));
+}
+async function onSelectBrowserSession(hostId,sid,cwd) {
+  if (state.readOnly || !state.online) return false;
+  const project=browserSessionProject(sid,cwd);
+  if (!project || await selectSession(sid,project.cwd)===false) return false;
+  const view=convViews.focused();
+  if (view?.sessionId!==sid || view.unavailable || state.readOnly) return false;
+  if (dockingUI?.active) {
+    const group=groupsOf(dockingUI.getLayout()).find(g=>g.panels.includes(hostId));
+    if (!group) return false; // Closed while the sidebar selection was loading.
+    const entry=toolViews.entries.get(hostId);
+    if (entry?.locked && toolContext(hostId).sessionId!==sid) {
+      entry.target=captureToolTarget(view,resolveToolTarget(null,toolSnapshot()).run);
+      toolViews.persist();
+      updateToolPanels();
+    }
+    if (group.active!==hostId) dockingUI.openPanel(hostId);
+  }
+  browserPanelOpened(sid);
+  syncBrowserPanels();
+  return true;
+}
+function getVisibleBrowserHosts() {
+  if (!toolViews) return [];
+  if (!dockingUI?.active) {
+    const panel = $('details-panel');
+    const host = $('inspector-browser');
+    if (host.hidden || panel.hidden || (innerWidth <= 1080 && !panel.classList.contains('mobile-open'))) return [];
+    const focused = convViews?.focused();
+    return [{ id: 'browser', host, sessionId: focused?.sessionId, unavailable: !!focused?.unavailable }];
+  }
+  return dockingUI.visiblePanels().filter(id => toolKindOf(id) === 'browser').map(id => {
+    const { sessionId, unavailable } = toolContext(id);
+    const entry = toolViews.entries.get(id);
+    return { id, host: entry.root, locked: entry.locked, sessionId, unavailable };
+  });
+}
+
+// A fresh browser opens next to, not on top of, the user's conversation.
+function showBrowserForSession(sid) {
+  if (!sid || convViews?.focused()?.sessionId !== sid) return;
+  if (!dockingUI?.active) {
+    if (innerWidth <= 1080) $('details-panel').classList.add('mobile-open');
+    else if (!prefs.details) {
+      prefs.details = true;
+      savePreferences({ details: true });
+    }
+    applyPreferences();
+    inspectorUI.setTab('browser');
+    return;
+  }
+  const groups = groupsOf(dockingUI.getLayout());
+  const matches = (id) => toolKindOf(id) === 'browser' && !toolContext(id).unavailable && toolContext(id).sessionId === sid;
+  const open = groups.flatMap(group => group.panels).find(matches);
+  if (open) dockingUI.openPanel(open);
+  else {
+    const entry = toolForContext('browser', resolveToolTarget(null, toolSnapshot()));
+    if (!entry) return;
+    const tools = groups.find(group => !isConversationPanel(group.active));
+    const target = tools || groups.find(group => group.active === convViews.focusedId()) || groups[0];
+    dockingUI.openPanel(entry.id, target.id, undefined, tools ? 'center' : 'right');
+  }
+}
+
 function syncDockingState() {
   const active = !!dockingUI?.active;
   const visible = active ? dockingUI.visiblePanels() : [];
+  const browser = $('inspector-browser');
+  if (active) {
+    browser.removeAttribute('role');
+    browser.removeAttribute('aria-labelledby');
+  } else {
+    browser.setAttribute('role', 'tabpanel');
+    browser.setAttribute('aria-labelledby', 'inspector-tab-browser');
+  }
   inspectorUI?.setDocked?.(active, visible, (id) => dockingUI.openPanel(id));
   if (!toolViews) return;
   for (const entry of toolViews.entries.values()) {
@@ -6413,6 +6580,7 @@ dockingUI = createDocking({
       ? convViews.shellEntries()
       : { conversation: document.querySelector('.conversation-column') }),
     roadmap: $('roadmap-panel'),
+    browser: toolViews.ensure('browser').root,
     ...(hasInspectorSplit() ? inspectorUI.roots() : { inspector: $('details-panel') }),
     preferences: $('settings-dialog'),
     ...(toolViews.ensure('explorer') ? { explorer: toolViews.entries.get('explorer').root } : {}),
@@ -6424,6 +6592,9 @@ dockingUI = createDocking({
   titleOf: (id) => toolTitle(id) ?? convViews?.titleOf(id) ?? undefined,
   toolStateOf: toolLockState,
   onToggleToolLock: (id) => toolViews.toggleLock(id),
+  onClosePanel: (id) => {
+    if (toolKindOf(id) === 'browser') browserPanelClosed(toolContext(id).sessionId);
+  },
   onCreateTool: (kind) => {
     try {
       const entry = toolViews.createView(kind);
@@ -6478,6 +6649,7 @@ dockingUI = createDocking({
   onDropConversation: async ({ sessionId, projectCwd } = {}) =>
     openConversationView({ sessionId, projectCwd }),
   onActivatePanel: (id) => {
+    if (toolKindOf(id) === 'browser') browserPanelOpened(toolContext(id).sessionId);
     if (!historyBootDone) {
       if (convViews?.activateFromDock(id)) afterViewFocused();
       return;
@@ -6535,6 +6707,7 @@ dockingUI = createDocking({
       hydrateVisibleSessionViews();
       if (visiblePanels.includes(PRIMARY_VIEW_ID)) renderHostPrimary();
     }
+    syncBrowserPanels();
     resizeDockedConversation();
   },
   onResize: resizeDockedConversation,
@@ -6868,6 +7041,10 @@ $('toggle-details').onclick = () => {
   if (innerWidth <= 1080) $('details-panel').classList.toggle('mobile-open');
   else prefs.details = !prefs.details;
   savePreferences({ details: prefs.details });
+  if ($('inspector-tab-browser').getAttribute('aria-selected') === 'true') {
+    const open = innerWidth <= 1080 ? $('details-panel').classList.contains('mobile-open') : prefs.details;
+    (open ? browserPanelOpened : browserPanelClosed)(convViews?.focused()?.sessionId);
+  }
   applyPreferences();
 };
 $('scroll-bottom').onclick = () => scrollBottom(true);

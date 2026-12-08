@@ -1,0 +1,410 @@
+import { normalizeBrowserAddress } from './browser-address.js';
+import { createBrowserDirectory, createBrowserSessionMenu } from './browser-session-menu.js';
+import { createNativePane } from './browser-native.js';
+import { t as tr, bindText, bindAttribute } from './i18n.js';
+
+export function browserReference(item, url) {
+  try {
+    const parsed = new URL(url);
+    url = /^https?:$/.test(parsed.protocol) ? parsed.origin + parsed.pathname : '';
+  } catch { url = ''; }
+  const label = item.name ? `${item.role} « ${item.name} »` : item.role;
+  return { source: 'browser', name: `${item.ref} · ${label}`, description: url,
+    token: `[${tr('browser.element')} ${item.ref} · ${label} · ${url}]` };
+}
+let paneNumber=0;
+export function createBrowserViewer({ api, getContext, icon, toast, onPick }) {
+  const root = document.createElement('section');
+  root.className = 'browser-panel';
+  bindAttribute(root, 'aria-label', () => tr('browser.label'));
+  if (window.__PRIME_STUDIO_DESKTOP__ !== true) {
+    root.classList.add('browser-notice');
+    bindText(root, () => tr('browser.desktopOnly'));
+    return { root, sync() {}, dispose() { root.remove(); } };
+  }
+  let sid, stream, ready = false, state = {}, refsOn = true, picking = false, hit, seq = 0;
+  let choosing = false;
+  root.innerHTML = `<div class="browser-strip"><div role="tablist" class="browser-tab-list"></div></div><form class="browser-row browser-nav"><label class="browser-url"><input type="text" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr"></label></form>
+    <div class="browser-row browser-tools"><span class="browser-status" role="status"><i></i><span></span></span></div>
+    <div class="browser-approval" hidden></div><div class="browser-stage"><div class="browser-empty"></div><div class="browser-frame" hidden><button type="button" class="browser-picker" hidden></button></div></div>
+    <footer class="browser-foot"><span></span><output></output></footer>`;
+  const $ = (s) => root.querySelector(s);
+  const nav = $('form'), field = $('input'), tools = $('.browser-tools'), empty = $('.browser-empty'),
+    frame = $('.browser-frame'), stage = $('.browser-stage'), input = $('.browser-picker'),
+    approval = $('.browser-approval'), status = $('.browser-status');
+  const label = (n, key) => bindAttribute(n, 'aria-label', () => tr(key));
+  label(field, 'browser.url'); label(input, 'browser.keys');
+  bindAttribute(field, 'placeholder', () => tr('browser.url'));
+  const message = document.createElement('p');
+  field.before(icon('lock')); empty.append(icon('globe'), message);
+  const foot = $('.browser-foot span'); foot.append(icon('monitor'), document.createElement('span'));
+  function button(parent, key, glyph, click, text = false) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.action = key;
+    const title = () => tr(`browser.${key}`);
+    bindAttribute(b, 'title', title); bindAttribute(b, 'aria-label', title);
+    if (glyph) b.append(icon(glyph));
+    if (text) { const l = document.createElement('span'); bindText(l, title); b.append(l); }
+    b.onclick = click; parent.append(b); return b;
+  }
+  const query = () => new URLSearchParams({ sessionId: sid });
+  const write = () => !!sid && sid === getContext().sessionId && !getContext().readOnly;
+  async function post(route, body, silent = false) {
+    if (!write()) return;
+    const owner = stream;
+    try { return await api(`/api/browser/${route}`, { method: 'POST', body: { sessionId: sid, ...body } }); }
+    catch (e) { if (!silent && owner === stream) toast(e.message, true); }
+  }
+  let mountable=false, lastOverlay='', wantedOverlay, paintingOverlay=false;
+  const native=createNativePane({stage,frame,
+    retryPair:id=>api('/api/browser/native-retry',{method:'POST',body:{sessionId:id}}),
+    mount:(id,ticket)=>api('/api/browser/mount',{method:'POST',body:{sessionId:id,ticket}}),
+    report:(id,reason)=>api('/api/browser/native-report',{method:'POST',body:{sessionId:id,reason}}).catch(()=>{}), refresh:()=>{ update(); paint(); }});
+  const blocked=()=>!ready || !native.local || state.transport!=='native' || !!state.nativeReason;
+  function syncOverlay() {
+    if (blocked() || !state.binding || !write()) return;
+    const data={binding:state.binding,epoch:state.epoch,generation:state.generation,refs:refsOn,hit:picking && hit?.ref || null};
+    const key=JSON.stringify([data,state.refs?.map(r=>r.ref),state.lastAction?.ref,state.control]);
+    if (key===lastOverlay) return; lastOverlay=key; wantedOverlay={data,s:stream};
+    if (!paintingOverlay) void (async()=>{
+      paintingOverlay=true;
+      try { while(wantedOverlay) { const {data,s}=wantedOverlay; wantedOverlay=null; if (s===stream) await post('overlay',data,true); } }
+      finally { paintingOverlay=false; }
+    })();
+  }
+  const strip=$('.browser-tab-list'); label(strip,'browser.tabs');
+  const named = tab => tab.title || (tab.url && tab.url!=='about:blank' ? tab.url : tr('browser.newTab'));
+  let stripKey, focusAddress=false;
+  async function tabAction(action,id) {
+    if (!ready || !write() || blocked()) return;
+    if (action==='select' && id===state.activeTab || action==='close' && !id) return;
+    const owner=stream; focusAddress=action==='new';
+    if (!await post(`tab-${action}`,id ? {id} : {}) && stream===owner) focusAddress=false;
+  }
+  const add=button(strip.parentElement,'newTab','plus',()=>tabAction('new'));
+  function paintTabs(unavailable) {
+    const items=state.tabs || [], active=state.activeTab, disabled=!ready || !write() || unavailable;
+    add.disabled=disabled;
+    const key=JSON.stringify([items,active,disabled]); if (stripKey===key) return; stripKey=key;
+    const oldFocus=strip.contains(document.activeElement), focusedId=document.activeElement?.closest('[data-tab-id]')?.dataset.tabId;
+    strip.replaceChildren();let selected, restore;
+    for (const tab of items) {
+      const wrap=document.createElement('span'); wrap.className='browser-tab'; wrap.dataset.tabId=tab.id; wrap.setAttribute('role','presentation');
+      const main=document.createElement('button'), title=document.createElement('span'), close=document.createElement('button');
+      main.type=close.type='button';main.setAttribute('role','tab');main.setAttribute('aria-selected',String(tab.id===active));
+      main.setAttribute('aria-controls',stage.id);main.tabIndex=tab.id===active?0:-1;main.disabled=disabled;
+      const retired=tab.evicted && tab.id!==active;
+      const tabLabel=()=>retired ? `${tr('browser.reopen')} · ${named(tab)}` : named(tab);
+      title.className='browser-tab-title'; const globe=icon('globe'); globe.classList.add('browser-tab-icon');
+      main.append(globe,title);bindText(title,tabLabel);bindAttribute(main,'title',tabLabel);
+      close.className='browser-tab-close';close.tabIndex=tab.id===active?0:-1;close.disabled=disabled;close.append(icon('x'));
+      const closeName=()=>tr('browser.closeTab',{title:named(tab)});bindAttribute(close,'aria-label',closeName);bindAttribute(close,'title',closeName);
+      main.onclick=()=>tabAction(retired ? 'reopen' : 'select',tab.id);close.onclick=()=>tabAction('close',tab.id);
+      wrap.onmousedown=e=>{ if (e.button===1) e.preventDefault(); };
+      wrap.onauxclick=e=>{ if (e.button===1) { e.preventDefault(); e.stopPropagation(); if (!disabled) void tabAction('close',tab.id); } };
+      main.onkeydown=e=>{ const i=items.indexOf(tab), n=items.length;
+        if(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if(e.key==='Delete') { e.preventDefault(); void tabAction('close',tab.id);return; }
+        const j={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key]; if(j===undefined)return;
+        e.preventDefault();e.stopPropagation();strip.children[j].firstChild.focus();if (!items[j].evicted) void tabAction('select',items[j].id);
+      };
+      wrap.append(main,close);strip.append(wrap);if(tab.id===active)selected=main;if(tab.id===focusedId)restore=main;
+    }
+    if (oldFocus) (restore||selected||add).focus({preventScroll:true});
+    if (selected) {
+      const r=selected.parentElement.getBoundingClientRect(),s=strip.getBoundingClientRect();
+      if(r.left<s.left)strip.scrollLeft+=r.left-s.left;else if(r.right>s.right)strip.scrollLeft+=r.right-s.right;
+    }
+  }
+  stage.id=`browser-stage-${++paneNumber}`; stage.setAttribute('role','tabpanel'); label(stage,'browser.frame');
+  const actions = ['back','forward','reload'].map((action,i) => button(nav, action,
+    ['arrow-left','arrow-right','refresh'][i], () => post('navigate', { action, tabId:state.activeTab })));
+  nav.append(field.parentElement);
+  const addressError=document.createElement('span'); addressError.className='browser-address-error';
+  addressError.id=`browser-address-error-${paneNumber}`; addressError.setAttribute('role','status');
+  field.setAttribute('aria-describedby',addressError.id); field.after(addressError);
+  bindText(addressError,()=>tr('browser.invalidAddress'));
+  function invalidAddress(value) { field.setAttribute('aria-invalid',String(value)); addressError.hidden=!value; }
+  invalidAddress(false); field.oninput=()=>invalidAddress(false);
+  nav.onsubmit=e=>{ e.preventDefault(); if (field.disabled) return;
+    const url=normalizeBrowserAddress(field.value); invalidAddress(!url);
+    if (url) { field.value=url; void post('navigate',{url}); }
+  };
+  const refreshRefs = () => api(`/api/browser/snapshot?${query()}`).catch(e => toast(e.message, true));
+  const refs = button(tools,'refs','hash', () => { refsOn = !refsOn; paint(); if (refsOn) void refreshRefs(); }, true);
+  const pick = button(tools,'pick','crosshair', () => { setPick(!picking); if (picking) { if (!state.refs?.length) void refreshRefs(); input.focus(); } }, true);
+  const retry = button(empty,'retry',null,() => { native.retry(sid); update(); paint(); },true);
+  const reopen = button(empty,'reopen',null,() => tabAction('reopen',state.activeTab),true);
+  const control = button(tools,'take','hand', () => post('control', { tabId:state.activeTab, control: state.control === 'user' ? 'agent' : 'user' }), true);
+  let hintTimer;
+  function clearHint() { clearTimeout(hintTimer); control.classList.remove('browser-control-hint'); }
+  function hint(e) {
+    if (!native.local || native.blocked || control.disabled || state.control!=='agent' ||
+      !state.binding || state.binding!==e.detail?.binding || state.epoch!==e.detail.epoch) return;
+    clearHint(); void control.offsetWidth; control.classList.add('browser-control-hint');
+    hintTimer=setTimeout(clearHint,matchMedia('(prefers-reduced-motion: reduce)').matches ? 1500 : 1200);
+  }
+  window.addEventListener('studio:browser-control-hint',hint);
+  function setPick(value) { picking = value; hit = null; ++seq; paint(); }
+  async function describe(item, id) {
+    if (!item?.ref || !picking || id !== seq || !write()) return;
+    const generation = state.generation;
+    if (item.generation !== undefined && item.generation !== generation) return;
+    const result = await post('describe-picked', {tabId:state.activeTab,generation,ref:item.ref,ticket:native.pickTicket});
+    // Never use an unverified AX name for a fallback. Only the server knows
+    // whether that label or its painted pixels can contain editable data.
+    if (id !== seq || !picking || !write() || result?.ref !== item.ref) return;
+    const reference = browserReference(result, result.url);
+    const card = result.card || {fallback:true,ref:result.ref,role:result.role,name:result.name,url:reference.description};
+    if (onPick(sid, {...reference,card})) setPick(false);
+  }
+  async function choose(pt, item) {
+    if (choosing || !picking || blocked() || native.blocked) return;
+    choosing = true;
+    const id = ++seq;
+    try {
+      if (pt) item = await post('pick', {...pt,tabId:state.activeTab});
+      await describe(item, id);
+    } finally { choosing = false; }
+  }
+  function nativePick(event) {
+    const p = event.detail;
+    if (!p || p.binding !== state.binding || p.epoch !== state.epoch || p.generation !== state.generation) return;
+    void choose({x:p.x,y:p.y});
+  }
+  window.addEventListener('studio:browser-pick',nativePick);
+  function resize() {
+    $('output').textContent=native.local ? `${stage.clientWidth} × ${stage.clientHeight}` : '';
+    native.schedule();
+  }
+  const observer = new ResizeObserver(resize); observer.observe(stage);
+  function paint() {
+    const selected = state.tabs?.find(tab => tab.id === state.activeTab);
+    const evicted = selected?.evicted === true;
+    const page = !evicted && !!state.url && state.url!=='about:blank', user = state.control === 'user', ro = getContext().readOnly;
+    const mode = sid && !ready ? 'connecting' : !page ? 'idle' : user ? 'user' : 'agent';
+    bindText(foot.lastChild, () => tr(state.hiddenAction ? 'browser.paneRequired' : 'browser.native'));
+    status.dataset.mode = mode; bindText(status.lastElementChild, () => tr(`browser.${mode}`));
+    native.state(ready && page && !blocked() ? state : {});
+    const unavailable=blocked();
+    paintTabs(unavailable);
+    const reason=native.reason || state.nativeReason;
+    const why=()=>tr('browser.nativeUnavailable',{reason:tr(`browser.reason.${reason}`)});
+    bindText(message, () => !sid ? tr('browser.session') : native.errorKey ? tr(native.errorKey) : reason ? why() : unavailable ?
+      tr(ro ? 'browser.desktopOnly' : 'browser.connecting') :
+      evicted ? tr(selected.evictionReason==='policy' ? 'browser.policyClosed' : 'browser.memoryClosed') : tr('browser.empty'));
+    frame.hidden = !page || unavailable || !!native.errorKey; empty.hidden = !frame.hidden;
+    retry.hidden=!sid || !native.reason || ro;
+    reopen.hidden=!evicted || unavailable || ro;
+    if (document.activeElement !== field) field.value = (evicted ? selected.url : page && state.url) || '';
+    field.disabled = !sid || ro || evicted || unavailable || (page && !user);
+    actions[0].disabled = field.disabled || !user || !selected?.canGoBack;
+    actions[1].disabled = field.disabled || !user || !selected?.canGoForward;
+    actions[2].disabled = field.disabled || !page;
+    refs.disabled = !page || unavailable; control.disabled = !ready || (!page && !selected?.canGoBack && !selected?.canGoForward) || ro || unavailable;
+    pick.disabled=control.disabled || !page;
+    native.picker(picking && !pick.disabled);
+    refs.setAttribute('aria-pressed', String(refsOn)); pick.setAttribute('aria-pressed',String(picking));
+    const cLabel = () => tr(`browser.${user ? 'release' : 'take'}`);
+    bindText(control.lastChild,cLabel); bindAttribute(control,'title',cLabel); bindAttribute(control,'aria-label',cLabel);
+    control.dataset.owner=user ? 'user' : 'agent';
+    if (user || control.disabled) clearHint();
+    input.hidden = pick.disabled || !picking;
+    const p = state.pendingApproval;
+    approval.hidden = !p;
+    if (p && (approval.dataset.id !== p.id || approval.dataset.ro !== String(ro))) {
+      approval.replaceChildren(); const title = document.createElement('strong');
+      bindText(title, () => tr(p.fresh ? 'browser.freshDomain' : 'browser.newDomain', {host:p.host})); approval.append(title);
+      for (const choice of ['once','always','deny']) button(approval,choice,null,() => post('approval',{id:p.id,choice}),true).disabled = ro;
+      approval.dataset.id = p.id; approval.dataset.ro = String(ro);
+    }
+    resize(); syncOverlay();
+  }
+  let readOnly, previousEligibility;
+  function update() {
+    const ctx = getContext();
+    const next = !document.hidden && ctx.online && !ctx.unavailable ? ctx.sessionId : null;
+    const eligible=!!next && mountable && !ctx.readOnly;
+    const changed=ctx.readOnly!==readOnly || eligible!==previousEligibility;
+    readOnly=ctx.readOnly; previousEligibility=eligible;
+    native.mount(eligible ? ctx.sessionId : null);
+    // Subscribe after pairing so an old pre-mount error cannot undo a successful Retry.
+    if (next === sid && !!stream===!!(next && !native.pending)) { if (changed) setPick(false); return; }
+    clearHint(); invalidAddress(false); native.state({}); lastOverlay=''; wantedOverlay=null; sid = next; focusAddress=false; stream?.close(); stream = null; ready = false; state = {}; field.value = ''; setPick(false);
+    if (!sid || native.pending) return;
+    const s = stream = new EventSource(`/api/browser/stream?${query()}`);
+    s.addEventListener('state', e => {
+      if (s !== stream) return; const nextState = JSON.parse(e.data);
+      const switched=nextState.activeTab!==state.activeTab;
+      if(switched){clearHint();invalidAddress(false);field.value='';picking=false;hit=null;++seq;}
+      if (nextState.url !== state.url || nextState.generation !== state.generation) { hit = null; ++seq; }
+      state = nextState; ready = true;
+      if (native.local && (state.nativeReason || state.transport!=='native')) native.unavailable(state.nativeReason || 'binding');
+      if (typeof state.enabled === 'boolean') setBrowserPermission(sid, state.enabled); paint();
+      if (switched && focusAddress && !field.disabled) { focusAddress=false; field.focus(); }
+    });
+    s.addEventListener('shortcut', e => {
+      if (s !== stream || !native.local || native.blocked || !write() || state.control !== 'user') return;
+      const key = JSON.parse(e.data); if (key.binding === state.binding && key.epoch === state.epoch) shortcut(key.action);
+    });
+    s.onerror = () => { if (s === stream) { ready = false; setPick(false); } }; // Native SSE retries.
+  }
+  function shortcut(action) {
+    if (action === 'new') void tabAction('new');
+    else if (action === 'close') void tabAction('close',state.activeTab);
+    else if (action === 'address' && !field.disabled) { field.focus(); field.select(); }
+    else if (action === 'nextTab' || action === 'prevTab') {
+      // Cycling never recreates an evicted controller or grants page input.
+      const tabs=state.tabs?.filter(t=>!t.evicted) || [];
+      const i=tabs.findIndex(t=>t.id===state.activeTab);
+      if (i>=0 && tabs.length>1) {
+        const tab=tabs[(i + tabs.length + (action==='nextTab' ? 1 : -1)) % tabs.length];
+        strip.querySelector(`[data-tab-id="${CSS.escape(tab.id)}"] [role=tab]`)?.focus({preventScroll:true});
+        void tabAction('select',tab.id);
+      }
+    } else if (action==='back' || action==='forward' || action==='reload') actions[['back','forward','reload'].indexOf(action)].click();
+  }
+  // Cancel every stage of a side click; request exactly once (on release).
+  for (const type of ['mousedown','mouseup','auxclick']) root.addEventListener(type, e => {
+    if (e.button!==3 && e.button!==4) return;
+    e.preventDefault(); e.stopPropagation();
+    if (type==='mouseup') shortcut(e.button===3 ? 'back' : 'forward');
+  });
+  root.addEventListener('keydown', e => {
+    let action;
+    if (!e.isComposing && !e.metaKey) {
+      if (e.ctrlKey && !e.altKey) {
+        if (e.key==='Tab') action=e.shiftKey ? 'prevTab' : 'nextTab';
+        else if (!e.shiftKey) action={pagedown:'nextTab',pageup:'prevTab',t:'new',w:'close',l:'address'}[e.key.toLowerCase()];
+      } else if (!e.ctrlKey && !e.shiftKey) {
+        action=e.altKey ? {ArrowLeft:'back',ArrowRight:'forward'}[e.key] : {BrowserBack:'back',BrowserForward:'forward',F5:'reload'}[e.key];
+      }
+    }
+    if (action) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) shortcut(action); return; }
+    if (e.key === 'Escape' && picking) { e.preventDefault(); e.stopPropagation(); setPick(false); pick.focus(); return; }
+    if (e.target !== input || !picking || e.isComposing) return;
+    if (e.key === 'Enter') { e.preventDefault(); void choose(null, hit); }
+    else if (e.key.startsWith('Arrow')) { e.preventDefault(); const items = state.refs || [], i = items.findIndex(r => r.ref === hit?.ref); hit = items[(i + (['ArrowLeft','ArrowUp'].includes(e.key) ? -1 : 1) + items.length) % items.length]; syncOverlay(); }
+  });
+  const leave=()=>native.release(); window.addEventListener('pagehide',leave);
+  document.addEventListener('visibilitychange',update);
+  return { root, sync(allowNative) { mountable=allowNative; update(); },
+    dispose() { clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); native.release(); stream?.close(); stream = null; ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',update); root.remove(); }
+  };
+}
+
+// Ownership is about visible tool instances, not conversation views. Keep the
+// existing owner across dock reorders; only an explicit takeover overrides it.
+export function chooseBrowserOwners(hosts, current = new Map(), preferred = null) {
+  const owners = new Map();
+  for (const { id, sessionId, unavailable } of hosts) {
+    if (!sessionId || unavailable) continue;
+    if (!owners.has(sessionId) || current.get(sessionId) === id) owners.set(sessionId,id);
+  }
+  if (preferred && hosts.some(h => !h.unavailable && h.sessionId === preferred.sessionId && h.id === preferred.id))
+    owners.set(preferred.sessionId,preferred.id);
+  return owners;
+}
+
+export function createBrowserPanels({ api, icon, toast, getContext, onPick, getBrowserSessionInfo=()=>null, onSelectBrowserSession }) {
+  const panels = new Map();
+  let owners = new Map(), visible = [];
+  const writable=()=>getContext().online && !getContext().readOnly;
+  const directory=createBrowserDirectory({api,eligible:()=>visible.length>0 && writable(),changed:paintMenus});
+  function paintMenus() { for (const p of panels.values()) p.menu?.update(); }
+  function sync(hosts, preferred) {
+    visible = hosts;
+    owners = chooseBrowserOwners(hosts,owners,preferred);
+    // Release every obsolete display ticket before a replacement can mount,
+    // including the case where two panels exchange conversations in one turn.
+    for (const [id,p] of panels) {
+      const target = hosts.find(h => h.id === id && h.host === p.host && h.sessionId === p.sessionId);
+      if (target && p.conflict === isConflict(target)) continue;
+      p.menu?.dispose(); p.dispose(); panels.delete(id);
+    }
+    for (const target of hosts) {
+      const {id,host,sessionId} = target;
+      if (!panels.has(id)) {
+        const conflict = isConflict(target);
+        if (conflict) {
+          const box = document.createElement('section'), label = document.createElement('p'), button = document.createElement('button');
+          box.className='browser-panel browser-conflict'; button.type='button'; button.dataset.action='showHere';
+          bindText(label,()=>tr('browser.shownElsewhere')); bindText(button,()=>tr('browser.showHere'));
+          button.onclick=()=>{ if (writable()) { sync(visible,{id,sessionId}); host.querySelector('.browser-url input')?.focus(); } };
+          const strip=document.createElement('div'), content=document.createElement('div'); strip.className='browser-strip'; content.className='browser-conflict-message';
+          content.append(label,button); box.append(strip,content); host.append(box);
+          panels.set(id,{host,sessionId,conflict,showHere:button,dispose:()=>box.remove()});
+        } else {
+          const viewer = createBrowserViewer({api,icon,toast,onPick,getContext:()=>({...getContext(),sessionId})});
+          host.append(viewer.root);
+          panels.set(id,{host,sessionId,conflict,viewer,dispose:()=>viewer.dispose()});
+        }
+        const p=panels.get(id), strip=host.querySelector('.browser-strip');
+        if (strip) p.menu=createBrowserSessionMenu({strip,icon,toast,getInfo:getBrowserSessionInfo,
+          getSource:()=>panels.get(id)===p ? directory.getSource() : null,
+          shownHere:s=>owners.get(s)===id,retargetsLock:s=>visible.some(h=>h.id===id && h.locked && h.sessionId!==s),
+          select:async (s,cwd)=>{
+            if (!writable() || !await onSelectBrowserSession?.(id,s,cwd)) return;
+            sync(visible,{id,sessionId:s});
+            panels.get(id)?.host.querySelector('[data-action=browserSessions]:not([hidden])')?.focus({preventScroll:true});
+          },
+        });
+      }
+      const p=panels.get(id); p.viewer?.sync(!target.unavailable);
+      if (p.showHere) p.showHere.disabled=!writable();
+    }
+    directory.sync(); paintMenus();
+  }
+  function isConflict({id,sessionId,unavailable}) {
+    return window.__PRIME_STUDIO_DESKTOP__===true && !!sessionId && !unavailable && owners.get(sessionId)!==id;
+  }
+  return {sync,shows:sid=>owners.has(sid),dispose() { sync([]); directory.dispose(); }};
+}
+
+// One binding per editor: late replies must never paint a different conversation.
+const optionBindings = new WeakMap();
+export function setBrowserPermission(sid, enabled) {
+  for (const box of document.querySelectorAll('#allow-browser,[data-cvw="allow-browser"]')) {
+    const binding = optionBindings.get(box);
+    if (binding?.sid === sid) { binding.version++; box.checked = enabled; }
+  }
+}
+export function paintBrowserOption({ box, view, sessionId, disabled, api, persist, toast }) {
+  if (!box) return;
+  let b = optionBindings.get(box);
+  if (!b || b.sid !== sessionId || b.view !== view) {
+    b = { sid: sessionId, view, version: 0 }; optionBindings.set(box,b);
+    box.checked = sessionId ? false : !!view?.gen?.browser;
+    if (sessionId) api(`/api/browser/state?${new URLSearchParams({sessionId})}`).then(s => {
+      if (optionBindings.get(box) === b && !b.version) box.checked = s.enabled === true;
+    }).catch(() => {});
+    box.onchange = async () => {
+      if (box.disabled) return;
+      if (!sessionId) { if (view) { view.gen = {...view.gen, browser:box.checked}; persist(); } return; }
+      const enabled = box.checked; ++b.version; b.saving = true; box.disabled = true;
+      try { await api('/api/browser/permission',{method:'POST',body:{sessionId,enabled}}); setBrowserPermission(sessionId,enabled); }
+      catch (e) { if (optionBindings.get(box) === b) box.checked = !enabled; toast(e.message,true); }
+      finally { b.saving = false; if (optionBindings.get(box) === b) box.disabled = b.disabled; }
+    };
+  }
+  if (!sessionId) box.checked = !!view?.gen?.browser;
+  b.disabled = disabled; box.disabled = disabled || !!b.saving;
+}
+
+const actions = { open:'globe', snapshot:'code', click:'crosshair', type:'pencil', press:'terminal', navigate:'compass', screenshot:'monitor' };
+export function renderBrowserTool({ t, d, summary, content, status, el, icon, stringify }) {
+  const action = t.name?.startsWith('browser_') && t.name.slice(8);
+  if (!Object.hasOwn(actions,action)) return false;
+  const info = t.details || t.result?.details || {}, a = t.args || {}, ref = info.ref || a.ref || '';
+  const params = { url: String(info.url || a.url || '').replace(/^https?:\/\//i,''), count:info.count ?? '…',
+    text:String(a.text ?? '').slice(0,100), key:a.key || '', target:ref + (info.name ? ` (${info.name})` : '') };
+  const label = () => action === 'navigate' ? tr(`browser.${['back','forward','reload'].includes(a.action) ? a.action : 'reload'}`) : tr(`browser.${action}`,params);
+  d.classList.add('browser-card'); summary.replaceChildren(icon(actions[action]),el('strong','tool-name',() => tr('browser.label')),
+    el('span','browser-card-label', () => `· ${label()}`), el('span', `tool-status${t.isError ? ' error' : ''}`), icon('chevron','chevron'));
+  const marker = summary.querySelector('.tool-status'); bindAttribute(marker,'aria-label', () => status);
+  if (t.status === 'done' && !t.isError) marker.append(icon('check')); else bindText(marker, () => status);
+  const text = stringify(t.result);
+  content.append(el('h4','',() => tr(action === 'snapshot' && !t.isError ? 'browser.tree' : 'ui.resultat_2')));
+  content.append(el('pre','browser-result', () => text || tr('ui.en_attente_du_resultat')));
+  d.append(content); return true;
+}
+

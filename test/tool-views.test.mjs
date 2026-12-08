@@ -131,7 +131,7 @@ test('malformed, duplicated and unknown instance references are rejected', () =>
       { id: 'roadmap', locked: false },
       { id: 'roadmap', locked: true },
     ],
-    Array.from({ length: 65 }, (_, i) => ({ id: `tool:files:v${i}`, locked: false })),
+    Array.from({ length: 66 }, (_, i) => ({ id: `tool:files:v${i}`, locked: false })),
   ])
     assert.equal(validateToolBindings({ version: 1, entries }), null);
 });
@@ -237,14 +237,15 @@ test('a full tool registry reopens a parked same-kind pin without stealing an op
     getSnapshot: () => snapshot,
     create: (entry) => ({ root: { id: entry.id } }),
   });
-  assert.equal(views.entries.size, 64);
+  assert.equal(views.entries.size, 65);
+  assert.ok(views.ensure('browser'), 'the browser primary fits alongside all prior bindings');
   const reopened = views.createView('files');
   assert.equal(reopened.id, 'tool:files:parked');
   assert.equal(views.context(reopened.id).sessionId, 'session-a');
   assert.equal(views.entries.get('tool:files:open').locked, false);
   snapshot.panelIds.push(reopened.id);
   assert.equal(views.createView('files'), null);
-  assert.equal(views.entries.size, 64);
+  assert.equal(views.entries.size, 65);
 });
 
 test('unreadable binding metadata keeps primary targets unavailable until explicit unlock', () => {

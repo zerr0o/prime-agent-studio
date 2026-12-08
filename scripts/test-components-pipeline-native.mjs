@@ -49,7 +49,7 @@ import {createServer} from 'node:http';
 let active = true;
 createServer((req,res) => {
   res.setHeader('Content-Type','application/json');
-  if(req.url === '/api/health') res.end(JSON.stringify({service:'prime-agent-gui',status:'ok',pid:process.pid,instanceId:process.env.PRIME_AGENT_GUI_INSTANCE,version:'${oldVersion}'}));
+  if(req.url === '/api/health') res.end(JSON.stringify({service:'prime-agent-gui',status:'ok',nativeBrowserOnly:true,pid:process.pid,instanceId:process.env.PRIME_AGENT_GUI_INSTANCE,version:'${oldVersion}'}));
   else if(req.url === '/api/runs') res.end(JSON.stringify({runs: active ? [{id:'synthetic',status:'running'}] : []}));
   else if(req.url === '/api/version') res.end(JSON.stringify({available:true,version:'0.9.4'}));
   else if(req.url === '/test-idle') {active=false;res.end('{}');}

@@ -1,4 +1,5 @@
 import { t as tr, bindText, bindAttribute, translateKnown } from './i18n.js';
+import { elementCardText } from './composer.js';
 const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_FILE = 4 * 1024 * 1024,
   MAX_TOTAL = 8 * 1024 * 1024;
@@ -12,6 +13,15 @@ const node = (tag, className, text) => {
   if (text) bindText(value, () => text);
   return value;
 };
+
+// Explicitly allow a card image only when the selected model declares image
+// input. A catalog entry without input metadata is text-only for this path.
+const hasPixels = item => item.type === 'image' || (item.type === 'element' && !!item.data && !item.card.protected);
+const cardImagesAllowed = context => context.available !== false && context.input?.includes('image') === true;
+export function attachmentMessage(text, draft) {
+  return [text.trim(), ...(draft?.elements || [])].filter(Boolean).join('\n\n') ||
+    (draft?.images?.length || draft?.files?.length ? tr('ui.analyse_les_pieces_jointes') : '');
+}
 
 export function renderImages(images) {
   const gallery = node('div', 'message-images');
@@ -143,6 +153,7 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
   textarea.before(tray, inputRow);
   inputRow.append(textarea, controls);
   inputRow.after(note);
+  let preview;
   let currentKey = '',
     signature = '';
   const notify = () => queueMicrotask(onChange);
@@ -242,14 +253,18 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
       context.disabled,
       context.available,
       incompatible(),
+      cardImagesAllowed(context),
     ]);
     if (signature === next) return;
     signature = next;
+    preview?.close();
     tray.replaceChildren();
     tray.hidden = !value.items.length;
     for (const item of value.items) {
       const card = node('div', 'image-draft');
-      const img = item.type === 'image' ? node('img') : node('span', 'file-draft-name', () => item.name);
+      const img = item.type === 'element' ? elementChip(item, context) :
+        item.type === 'image' ? node('img') : node('span', 'file-draft-name', () => item.name);
+      if (item.type === 'element') card.classList.add('element-card');
       if (item.type === 'image') {
         img.src = source(item);
         bindAttribute(img, 'alt', () => item.name);
@@ -259,11 +274,16 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
       bindAttribute(remove, 'aria-label', () => tr('common.removeName', { value1: item.name }));
       remove.disabled = !!context.disabled;
       remove.onclick = () => {
+        if (textarea.readOnly) return;
         value.items = value.items.filter((image) => image.id !== item.id);
         value.revision++;
         void write(context.key, value);
         update();
         notify();
+        textarea.focus({preventScroll:true});
+      };
+      if (item.type === 'element') img.onkeydown = event => {
+        if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); remove.click(); }
       };
       bindAttribute(card, 'title', () => item.name);
       card.append(img, remove);
@@ -274,6 +294,8 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
         ? tr('ui.brouillon_conserve_les_pieces_jointes_attendent_la_mise_a_jour_du')
         : incompatible()
           ? tr('ui.ce_modele_ne_prend_pas_en_charge_les_images_choisissez_un_modele')
+          : !cardImagesAllowed(context) && value.items.some(item => item.type === 'element' && hasPixels(item))
+            ? tr('browser.elementTextOnly')
           : value.pending
             ? tr('ui.preparation_des_pieces_jointes')
             : value.items.length
@@ -281,6 +303,62 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
               : '',
     );
     note.hidden = !note.textContent;
+  }
+  function elementChip(item, context) {
+    const { card } = item, sendPixels = hasPixels(item) && cardImagesAllowed(context);
+    const open = node('button', 'element-card-open'); open.type = 'button';
+    open.setAttribute('aria-haspopup','dialog');
+    bindAttribute(open,'aria-label',() => tr('browser.elementPreview',{name:item.name}));
+    if (hasPixels(item)) {
+      const thumb = node('img'); thumb.src = source(item); thumb.alt = ''; open.append(thumb);
+    }
+    open.append(node('span', '', () => item.name));
+    open.onclick = () => {
+      const dialog = node('dialog', 'element-card-preview');
+      preview = dialog;
+      bindAttribute(dialog, 'aria-label', () => tr('browser.elementTitle'));
+      const header = node('header'), close = node('button', '', () => tr('ui.fermer')); close.type = 'button';
+      header.append(node('strong', '', () => tr('browser.elementTitle')), close);
+      dialog.append(header, node('small', '', () => tr('browser.elementPreviewIntro')));
+      if (sendPixels) {
+        const image = node('img'); image.src = source(item); image.alt = item.name; dialog.append(image);
+      } else {
+        dialog.append(node('p','element-card-placeholder',() => tr(card.protected ? 'browser.elementProtected' :
+          hasPixels(item) ? 'browser.elementTextOnly' : 'browser.elementNoCrop')));
+      }
+      dialog.append(node('pre','',() => elementCardText(card,sendPixels)));
+      document.body.append(dialog);
+      close.onclick = () => dialog.close();
+      dialog.onclick = event => {
+        if (event.target !== dialog) return;
+        const r = dialog.getBoundingClientRect();
+        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+      };
+      dialog.onclose = () => { if (preview === dialog) preview = null; dialog.remove(); };
+      dialog.showModal();
+    };
+    return open;
+  }
+  function fits(value, isImage, size) {
+    const kind = value.items.filter(isImage ? hasPixels : item => item.type === 'file');
+    return value.items.length < 8 && (!isImage || kind.length < 4) &&
+      kind.reduce((total,item) => total + item.size, size) <= (isImage ? MAX_TOTAL : 20 * 1024 * 1024);
+  }
+  function addElementCard({image, ...card}) {
+    const context = getContext(), value = entry(context.key);
+    if (context.disabled || value.loading || textarea.readOnly) return false;
+    if (value.items.filter(item => item.type === 'element').length >= 4) {
+      onError(new Error(tr('browser.elementLimit'))); return false;
+    }
+    if (card.protected) card.text = '';
+    const data = !card.protected && image?.mimeType === 'image/png' && typeof image.data === 'string' ? image.data : '';
+    const size = Math.floor(data.length * 3 / 4) - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+    if (value.items.length >= 8 || size > MAX_FILE || (data && !fits(value,true,size))) {
+      onError(new Error(tr('ui.limite_8_pieces_jointes_dont_4_images_8_mo_d_images_et_20_mo_de_f'))); return false;
+    }
+    const name = [card.fallback && card.ref, card.role, card.name].filter(Boolean).join(' · ');
+    value.items.push({id:crypto.randomUUID(),type:'element',name,card,data,size,mimeType:'image/png'});
+    value.revision++; void write(context.key,value); update(); notify(); return true;
   }
   async function addFiles(files, photosOnly = false) {
     const context = getContext(),
@@ -307,13 +385,7 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
           onError(new Error(tr('ui.limite_de_mo', { value1: file.name, value2: isImage ? 4 : 10 })));
           continue;
         }
-        const fits = () =>
-          value.items.length < 8 &&
-          (!isImage || value.items.filter((item) => item.type === 'image').length < 4) &&
-          value.items.filter((item) => item.type === type).reduce((total, item) => total + item.size, 0) +
-            file.size <=
-            (isImage ? MAX_TOTAL : 20 * 1024 * 1024);
-        if (!fits()) {
+        if (!fits(value,isImage,file.size)) {
           onError(new Error(tr('ui.limite_8_pieces_jointes_dont_4_images_8_mo_d_images_et_20_mo_de_f')));
           break;
         }
@@ -334,7 +406,7 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
           }
         }
         // Recheck after asynchronous decoding, since another paste may have completed.
-        if (!fits()) break;
+        if (!fits(value,isImage,file.size)) break;
         value.items.push({
           id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
           name: file.name || tr('ui.image_collee'),
@@ -398,6 +470,7 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
   // removed, textarea unwrapped to its original position) and detaches every
   // listener, so a rebuilt unit on the same nodes never double-handles.
   function destroy() {
+    preview?.close();
     try {
       textarea.removeEventListener('paste', onPaste);
     } catch {}
@@ -476,6 +549,7 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
     update,
     peek,
     migrateItems,
+    addElementCard,
     destroy,
     destroySubscriptions,
     hasImages: () => entry().items.length > 0,
@@ -493,9 +567,11 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
       return {
         key: getContext().key,
         ids: value.items.map((image) => image.id),
+        elements: value.items.filter(item => item.type === 'element')
+          .map(item => elementCardText(item.card, hasPixels(item) && cardImagesAllowed(getContext()))),
         images: value.items
-          .filter((item) => item.type === 'image')
-          .map(({ type, mimeType, data }) => ({ type, mimeType, data })),
+          .filter(item => item.type === 'image' || (hasPixels(item) && cardImagesAllowed(getContext())))
+          .map(({ mimeType, data }) => ({ type:'image', mimeType, data })),
         files: value.items.filter((item) => item.type === 'file').map(({ name, data }) => ({ name, data })),
       };
     },

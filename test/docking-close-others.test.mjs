@@ -41,6 +41,7 @@ function invoke(group, keep, current = layout, active = true, focused = 'convers
     groupsOf,
     activatePanel,
     closePanel,
+    onClosePanel: () => {},
     isConversationPanel,
     isFocusedPanel: (id) => id === focused,
     commit: (next, focus) => commits.push({ next, focus }),

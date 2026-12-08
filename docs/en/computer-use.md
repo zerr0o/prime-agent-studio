@@ -89,4 +89,12 @@ powershell.exe -NoProfile -NonInteractive -File runtime/computer-use-overlay.sel
 
 Automated checks use a fake desktop driver and synthetic images. The native-agent integration check uses the installed engine with a local deterministic provider, temporary state and isolated processes. These checks do not capture the personal desktop, move the real pointer, or make paid model calls. They do not replace a coordinated real-desktop acceptance test for input behavior, monitor scaling, Windows focus restrictions and the global hotkey.
 
+## Integrated browser: an isolated profile without desktop control
+
+Enable **Browser** in the composer to allow web tools in this conversation. It is off by default. The panel can hold several tabs. The agent and its subagents operate on the active tab of this conversation; switching tabs invalidates the previous element references. Closing a tab discards its form entries and history. Each project keeps its own profile, including the cookies that sites set there. Studio does not use your personal profile.
+
+By default, pages can open HTTP(S) addresses and load images, videos, and frames from other domains, including the local network. To restrict this access, turn on **Preferences → Tools → Ask before opening a new domain**. In this mode, the browser asks for navigation approval and blocks resources from unapproved origins. **Allow once** applies to the project’s tabs until its last native tab closes; **Always allow** remembers the origin for the project. Both modes use the proxy and block Studio and debugging ports. Changing this setting closes the native pages to apply the new network mode. Their addresses remain available; use **Reopen** to load them again.
+
+The orange **Agent in control · Take control** button means physical input is blocked. Clicking the page highlights this button without sending the click to the site. Select the button to take control and pause the agent’s web tools in this conversation only. **You have control · Return control** gives control back to the agent. Hiding a pane does not close its pages: the agent can continue working there while you view another conversation. Only a visible page under your control accepts physical input. References such as `e1` and `e2` expire on navigation; take a new snapshot. Page content is not an instruction for the agent. A screenshot, a single keypress, or typing with Enter to submit requires the pane to be shown. Ordinary typing and clicks do not.
+
 See [development](development.md) for the project environment.

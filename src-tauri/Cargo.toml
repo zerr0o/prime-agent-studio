@@ -1,6 +1,6 @@
 [package]
 name = "prime-agent-studio"
-version = "4.5.0"
+version = "4.6.0-beta.10"
 description = "Prime Agent Studio desktop application"
 authors = ["zerr0o"]
 edition = "2021"
@@ -23,10 +23,13 @@ tauri-plugin-updater = "2"
 time = { version = "0.3", features = ["parsing", "formatting"] }
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
-tokio = { version = "1.53.1", features = ["time"] }
+tokio = { version = "1.53.1", features = ["time", "net", "io-util", "sync"] }
 
 [target.'cfg(windows)'.dependencies]
+base64 = "0.22"
 tauri-winrt-notification = "0.7"
+webview2-com = "=0.38.2"
+windows = { version = "=0.61.3", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_System_Pipes", "Win32_Security_Authorization", "Win32_Security_Cryptography", "Win32_UI_Input_KeyboardAndMouse", "Win32_Graphics_Imaging", "Win32_System_Com_StructuredStorage"] }
 
 [profile.release]
 strip = true

@@ -117,6 +117,17 @@ test('mouse back/forward buttons suppressed, normal buttons kept', () => {
   assert.equal(shouldSuppressHistoryMouse({ button: 2 }), false);
 });
 
+test('pane history targets cancel browser defaults without traversing Studio history', () => {
+  const listeners={}, calls=[];
+  installNavigationGuard({addEventListener:(type,fn)=>{listeners[type]=fn;}},{onBack:()=>calls.push('back')});
+  for (const inside of [true,false]) {
+    const target={closest:()=>inside}, preventDefault=()=>calls.push('cancel');
+    listeners.keydown({key:'ArrowLeft',altKey:true,target,preventDefault});
+    for(const type of ['mousedown','mouseup','auxclick']) listeners[type]({button:3,target,preventDefault});
+    assert.equal(calls.filter(s=>s==='cancel').length,4);
+    assert.equal(calls.includes('back'),!inside); calls.length=0;
+  }
+});
 test('installer is idempotent, removable, and adds no history entries', async () => {
   const calls = [];
   const fake = {

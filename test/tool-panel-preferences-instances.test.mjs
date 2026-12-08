@@ -335,6 +335,12 @@ test('computer model/thinking confirm in one instance and read fresh in the othe
   await pa.saveThinking('high');
   assert.equal(pb.getThinking(), 'high');
   assert.equal(b.getElement('computer-thinking').value, 'high');
+  const domainSwitch = a.getElement('ask-before-new-domain');
+  assert.equal(domainSwitch.checked, false);
+  domainSwitch.checked = true;
+  await domainSwitch.onchange();
+  assert.deepEqual(calls.at(-1).body, { askBeforeNewDomain: true });
+  assert.equal(b.getElement('ask-before-new-domain').checked, true);
   assert.deepEqual(changed, [
     ['a', { backend: 'native', model: 'm/meta-vision', thinking: '' }],
     ['a', { backend: 'native', model: 'm/meta-vision', thinking: 'high' }],
@@ -346,4 +352,27 @@ test('computer model/thinking confirm in one instance and read fresh in the othe
   assert.deepEqual(documentGetElementByIdCalls, []);
   pa.dispose();
   pb.dispose();
+});
+
+test('browser panels restore independent locks and resume following the focused conversation', async () => {
+  const { createToolViews } = await import('../public/tool-views.js');
+  const project = { cwd: 'C:/project', sessions: [{ id: 'a' }, { id: 'b' }] };
+  const views = ['a', 'b'].map(key => ({ id: `conv:${key}`, nonce: key, projectCwd: project.cwd, sessionId: key }));
+  const snapshot = { projects: [project], views, focused: views[0] };
+  let storage;
+  const restore = () => createToolViews({ read: () => storage, write: (_, data) => { storage = data; },
+    getSnapshot: () => snapshot, create: () => ({ root: makeElement('div') }) });
+  const tools = restore();
+  const following = tools.ensure('browser');
+  const pinned = tools.createView('browser');
+  assert.notEqual(following.root, pinned.root);
+  assert.equal(tools.toggleLock(pinned.id), true);
+  snapshot.focused = views[1];
+  assert.equal(tools.context(following.id).sessionId, 'b');
+  assert.equal(tools.context(pinned.id).sessionId, 'a');
+  const restored = restore();
+  assert.equal(restored.context(following.id).sessionId, 'b');
+  assert.equal(restored.context(pinned.id).sessionId, 'a');
+  assert.equal(restored.toggleLock(pinned.id), true);
+  assert.equal(restored.context(pinned.id).sessionId, 'b');
 });

@@ -324,7 +324,15 @@ export function createConversationRenderer({
     const parts = [];
     let activity = [];
     const flush = () => {
-      if (activity.length) parts.push(activityPart(turn, activity));
+      if (activity.length && activity.every(m => m.role === 'assistant' && !m.thinking && !m.error && !m.attachments?.length && m.tools?.length && m.tools.every(t => t.name?.startsWith('browser_')))) {
+        // Each action already has its own disclosure. Avoid a second enclosing disclosure.
+        for (const m of activity) for (const t of m.tools) {
+          const key = `browser:${m.id}:${t.id}`, signature = JSON.stringify(t);
+          let part = turn.parts.get(key);
+          if (part?.signature !== signature) { part = { key, signature, node: renderTool(t, m.id) }; turn.parts.set(key, part); }
+          parts.push(part);
+        }
+      } else if (activity.length) parts.push(activityPart(turn, activity));
       activity = [];
     };
     for (const m of messages) {

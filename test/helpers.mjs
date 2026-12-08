@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -207,6 +208,47 @@ export function gateMethod(target, method) {
 }
 
 const screenshotBytes = Buffer.from('fake-screenshot-bytes').toString('base64');
+
+export function fakeBrowserPipe({ connected = true, failMethod, intercept } = {}) {
+  let receive, bound;
+  const calls = [];
+  const event = (event, params, sessionId) => receive({ ...bound, event, params, sessionId });
+  const disconnect = () => { connected = false; receive({ event: 'disconnected' }); };
+  const connectNative = listener => {
+    receive = listener;
+    return {
+      get connected() { return connected; }, close: disconnect, reset: disconnect, retry: async () => connected,
+      async call(op, tab, epoch, payload = {}, signal) {
+        const result = intercept?.({ op, tab, epoch, payload, signal, receive });
+        if (result !== undefined) return result;
+        calls.push({ op, tab, epoch, ...payload });
+        if (op === 'open') {
+          receive({tab, epoch, event:'titleChanged', params:{title:'Fixture'}});
+          return { binding: tab, proxyPort: payload.proxyPort, projectKey: payload.projectKey };
+        }
+        if (op === 'activate') bound = { tab, epoch };
+        if (op === 'capture') return { data: screenshotBytes };
+        if (payload.method === failMethod && payload.sessionId) throw Error('guard unsupported');
+        switch (payload.method) {
+          case 'Page.getFrameTree': return { frameTree: { frame: { id: 'main' } } };
+          case 'Page.getLayoutMetrics': return { cssVisualViewport: { clientWidth: 320, clientHeight: 240 } };
+          case 'Page.navigate': event('Page.frameNavigated', { frame: { id: 'main', url: payload.params.url } }); break;
+          case 'Accessibility.getFullAXTree': return { nodes: [{ nodeId: '1', backendDOMNodeId: 1, role: { value: 'button' }, name: { value: 'Submit' } }] };
+          case 'DOMSnapshot.captureSnapshot': return { strings: [], documents: [{ nodes: { backendNodeId: [1], attributes: [[]], parentIndex: [-1] }, layout: { nodeIndex: [0], bounds: [[10, 20, 40, 30]] } }] };
+          case 'DOM.getBoxModel': return { model: { border: [10, 20, 50, 20, 50, 50, 10, 50] } };
+          case 'DOM.describeNode': return { node: { localName: 'button' } };
+        }
+        return {};
+      },
+    };
+  };
+  function offerMount(sid) {
+    const ticket = randomBytes(32).toString('hex');
+    receive({ tab: '', epoch: 0, event: 'mount', params: { sid, ticket } });
+    return ticket;
+  }
+  return { connectNative, event, disconnect, reconnect: () => { connected = true; }, offerMount, calls };
+}
 
 export function fakeDriver(hooks = {}, image = screenshotBytes) {
   const calls = [];

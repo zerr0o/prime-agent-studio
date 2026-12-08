@@ -25,7 +25,7 @@
 // Sidebar sessions drag with the POINTER session-sorting gesture (6px
 // threshold, mouse down/move/up; HTML5 dragstart is prevented): drops resolve
 // through openConversationView (registered project/session validated, existing
-// owner view reused, no runs). Group ellipsis (⋯) intentionally opens the
+// owner view reused, no runs). Right-clicking a dock tab opens the
 // context menu (Unity parity); the Layout/Agencement dialog is reached via the
 // menu item docking.title afterwards. Preset overwrite/delete use the INLINE
 // confirm (#docking-preset-confirm/cancel), never window.confirm: any native
@@ -46,6 +46,7 @@
 // Until every probe below passes, the test reports status "blocked" with the
 // exact contract gaps instead of failing with an obscure timeout.
 
+import { openDockMenu, closeDockTab } from './fixtures/dock-menu.mjs';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
@@ -123,7 +124,6 @@ const DOCK = {
   bar: '.dock-bar',
   group: '[data-dock-group]',
   tab: 'button[data-dock-tab]',
-  ellipsis: '.dock-bar > .dock-chrome-button:not([data-dock-close])',
   contextMenu: '#docking-context-menu',
   addMenu: '#docking-add-menu',
   addOption: '#docking-add-menu [data-dock-add]',
@@ -664,11 +664,11 @@ async function openLayoutDialog(page) {
   await page.locator(DOCK.openButton).click();
   await expect(page.locator(DOCK.dialog)).toBeVisible({ timeout: 10000 });
 }
-async function openLayoutDialogViaEllipsis(page, groupId = 'conversation-group') {
-  // New Unity path: the group ellipsis (⋯) intentionally opens the context
+async function openLayoutDialogViaTabMenu(page, groupId = 'conversation-group') {
+  // New Unity path: right-clicking the active tab opens the context
   // menu, NOT the dialog. Selecting Agencement/Layout afterwards is the
   // legitimate feature path, not a test weakening.
-  await page.locator(`[data-dock-group="${groupId}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: groupId });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page
     .locator(DOCK.contextMenu)
@@ -677,24 +677,17 @@ async function openLayoutDialogViaEllipsis(page, groupId = 'conversation-group')
   await expect(page.locator(DOCK.dialog)).toBeVisible({ timeout: 10000 });
 }
 // Real drag/Add pathways (the manual-move form #docking-panel/target/zone/move,
-// the red-section data-dock-open buttons, AND the tab context-menu Move
-// submenu are removed as user-authorized; creation lives in the Add submenu,
-// moves live in real pointer drags via manualDrag). Selectors use quoted
+// and the red-section data-dock-open buttons have been removed). Here moves
+// use real pointer drags via manualDrag. Selectors use quoted
 // attributes: conv:/tool: ids carry colons and never use #id selectors.
-async function assertMoveAbsent(page, label) {
-  // The Move submenu must stay absent wherever a move used to be offered.
-  assert.equal(
-    await page.locator(DOCK.moveMenu).count(),
-    0,
-    `#docking-move-menu must be absent (${label})`,
-  );
-  assert.equal(await page.locator('[data-dock-move]').count(), 0, `No [data-dock-move] items may exist (${label})`);
+async function assertMoveClosed(page, label) {
+  await expect(page.locator(DOCK.moveMenu), `Move submenu hidden outside the tab menu (${label})`).toBeHidden();
 }
 async function dragMoveToGroup(page, tabId, targetGroupId) {
   // Center move via real pointer drag onto the target tab BAR: the tab joins
   // the target group as its active tab (insertion marker visible mid-drag;
   // bar drops never show the zone preview, see T3 and showDropPreview).
-  await assertMoveAbsent(page, `pre-dragMove:${tabId}`);
+  await assertMoveClosed(page, `pre-dragMove:${tabId}`);
   await page.locator(`button[data-dock-tab="${tabId}"]`).scrollIntoViewIfNeeded();
   const from = await page.locator(`button[data-dock-tab="${tabId}"]`).boundingBox();
   const bar = await page.locator(`[data-dock-group="${targetGroupId}"] .dock-tabs`).boundingBox();
@@ -712,14 +705,14 @@ async function dragMoveToGroup(page, tabId, targetGroupId) {
       { timeout: 15000 },
     )
     .toBe(true);
-  await assertMoveAbsent(page, `post-dragMove:${tabId}`);
+  await assertMoveClosed(page, `post-dragMove:${tabId}`);
 }
 async function dragSplitZone(page, tabId, zone) {
   // Edge split via real pointer drag of the tab to the <zone> edge of its
   // own group. The caller guarantees a multi-tab origin group.
   const origin = (await layoutSignature(page)).groups.find((group) => group.tabs.includes(tabId));
   assert.ok(origin, `A live group holding ${tabId} must exist for the ${zone} split`);
-  await assertMoveAbsent(page, `pre-dragSplit:${tabId}`);
+  await assertMoveClosed(page, `pre-dragSplit:${tabId}`);
   await page.locator(`button[data-dock-tab="${tabId}"]`).scrollIntoViewIfNeeded();
   const from = await page.locator(`button[data-dock-tab="${tabId}"]`).boundingBox();
   const box = await page.locator(`[data-dock-group="${origin.id}"]`).boundingBox();
@@ -742,15 +735,15 @@ async function dragSplitZone(page, tabId, zone) {
   await expect
     .poll(() => layoutSignature(page).then((sig) => sig.groups.length), { timeout: 15000 })
     .toBeGreaterThanOrEqual(groupsBefore);
-  await assertMoveAbsent(page, `post-dragSplit:${tabId}`);
+  await assertMoveClosed(page, `post-dragSplit:${tabId}`);
 }
 async function menuAdd(page, groupId, addValue) {
-  // Real Add pathway: group ellipsis opens the context menu, the Add submenu
+  // Real Add pathway: right-clicking the active tab opens the context menu, the Add submenu
   // entry creates (tool kinds mint instances via the parent) or reopens the
   // closed primary (never the removed dialog controls).
-  await page.locator(`[data-dock-group="${groupId}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: groupId });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
-  await page.locator(`${DOCK.contextMenu} .dock-menu-submenu`).first().hover();
+  await page.locator(`${DOCK.contextMenu} [aria-controls="docking-add-menu"]`).hover();
   await expect(page.locator(DOCK.addMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(`${DOCK.addMenu} button[data-dock-add="${addValue}"]`).click();
 }
@@ -1158,7 +1151,7 @@ try {
     // Provision primary + dynamics through real UI (no 46-check chain here).
     async function m2fPickSession(project, title) {
       const groups = await layoutSignature(page);
-      await page.locator(`[data-dock-group="${groups.groups[0].id}"]`).locator(DOCK.ellipsis).click();
+      await openDockMenu(page, { group: groups.groups[0].id });
       await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
       await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
       await page.locator(`${DOCK.addOption}[data-dock-add="new-conversation"]`).click();
@@ -1312,7 +1305,7 @@ try {
     }
     async function m2fCloseTestTab(tabId) {
       // Real UI close (attribute selector: colon ids never use #id selectors).
-      await page.locator(`[data-dock-close="${tabId}"]`).first().click();
+      await closeDockTab(page, tabId);
       await expect
         .poll(() => convTabIds(page).then((tabs) => tabs.includes(tabId)), { timeout: 10000 })
         .toBe(false);
@@ -1485,7 +1478,7 @@ try {
     await writeProof({ status: 'blocked', phase: proofPhase, contractGaps: gapsA });
     throw new Error('Round-2 parent contract not implemented yet. Missing: ' + gapsA.join(', '));
   }
-  step('Parent contract present: dialog, toggle, ellipsis menus, presets controls, storage keys.');
+  step('Parent contract present: dialog, toggle, tab menus, presets controls, storage keys.');
 
   // ------------------------------------------------ Phase 2: opt-in + V4 default envelope.
   proofPhase = 'optin-v3';
@@ -1517,9 +1510,9 @@ try {
     signature.groups.map((group) => [group.id, group.tabs]),
     [
       ['conversation-group', ['conversation']],
-      ['tools-group', ['roadmap', 'session', 'agents', 'files']],
+      ['tools-group', ['roadmap', 'session', 'agents', 'files', 'browser']],
     ],
-    'V4 default mounts conversation plus the 4 independent tool tabs',
+    'V4 default mounts conversation plus the 5 independent tool tabs',
   );
   assert.equal(
     signature.groups.find((group) => group.id === 'tools-group').active,
@@ -1529,13 +1522,13 @@ try {
   await page.locator(DOCK.closeSettings).click();
   await expect(page.locator(DOCK.dialog)).not.toBeVisible();
   await page.screenshot({ path: await freshShot(SHOTS.desktopDefault), animations: 'disabled' });
-  step('Opt-in enables dock with V4 envelope (version 4, 5-tab default); same host nodes.');
+  step('Opt-in enables dock with V4 envelope (version 4, 6-tab default); same host nodes.');
   await assertHostMount(page, 'opt-in');
 
-  // ------------------------------------------------ Phase 3: ellipsis opens the context menu, Agencement opens settings.
-  proofPhase = 'ellipsis-menu';
-  const ellipsis = page.locator('[data-dock-group="conversation-group"]').locator(DOCK.ellipsis);
-  await ellipsis.click();
+  // ------------------------------------------------ Phase 3: right-click opens the context menu, Agencement opens settings.
+  proofPhase = 'tab-context-menu';
+  await expect(page.locator('.dock-bar .dock-chrome-button, .dock-bar [data-dock-close]')).toHaveCount(0);
+  await openDockMenu(page, { group: 'conversation-group' });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   assert.equal(
     await page.locator(DOCK.contextMenu).getAttribute('role'),
@@ -1550,7 +1543,7 @@ try {
     .click();
   await expect(page.locator(DOCK.dialog)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.closeSettings).click();
-  step('Group ellipsis opens the context menu; the Agencement/Layout item opens settings (feature path).');
+  step('Tab right-click opens the context menu; the Agencement/Layout item opens settings (feature path).');
   // Right-click on an empty bar area + on a tab, keyboard Shift+F10, Escape.
   const barBox = await page.locator('[data-dock-group="conversation-group"] .dock-bar').boundingBox();
   await page.mouse.click(barBox.x + 8, barBox.y + barBox.height / 2, { button: 'right' });
@@ -1568,7 +1561,7 @@ try {
   await page.keyboard.press('Escape');
   await expect(page.locator(DOCK.contextMenu)).toBeHidden({ timeout: 10000 });
   // Escape restores focus to the menu origin: the focused conversation tab for
-  // keyboard/right-click paths (origin = tab), NOT the ellipsis. Exact pin.
+  // keyboard/right-click paths (origin = tab).
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.dataset?.dockTab || ''), { timeout: 10000 })
     .toBe('conversation');
@@ -1663,7 +1656,7 @@ try {
 
   // ------------------------------------------------ Phase 5: presets (geometry only, inline confirm).
   proofPhase = 'presets';
-  await openLayoutDialogViaEllipsis(page);
+  await openLayoutDialogViaTabMenu(page);
   await page.locator(DOCK.presetName).fill('R2-Essai');
   await page.locator(DOCK.presetSave).click();
   await expect(page.locator(DOCK.presetStatus)).not.toBeEmpty({ timeout: 10000 });
@@ -2042,9 +2035,9 @@ try {
     true,
     'Tool tabs move the SAME live unit nodes, never clones',
   );
-  // The group × always closes the ACTIVE tab: activate agents first.
+  // Close via the tab menu after selecting agents.
   await page.locator('button[data-dock-tab="agents"]').click();
-  await page.locator('[data-dock-close="agents"]').first().click();
+  await closeDockTab(page, 'agents');
   await expect
     .poll(() => convTabIds(page).then((tabs) => tabs.includes('agents')), { timeout: 10000 })
     .toBe(false);
@@ -2054,7 +2047,7 @@ try {
     'Closing agents removes it from every group',
   );
   const agentsGroup = signature.groups[0].id;
-  await page.locator(`[data-dock-group="${agentsGroup}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: agentsGroup });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
   await expect(page.locator(DOCK.addMenu)).toBeVisible({ timeout: 10000 });
@@ -2073,7 +2066,7 @@ try {
   // ------------------------------------------------ T2: short AddTab menu + 2-step chooser.
   proofPhase = 'chooser';
   const chooserGroup = (await layoutSignature(page)).groups[0].id;
-  await page.locator(`[data-dock-group="${chooserGroup}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: chooserGroup });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
   await expect(page.locator(DOCK.addMenu)).toBeVisible({ timeout: 10000 });
@@ -2083,10 +2076,10 @@ try {
     .evaluateAll((nodes) => nodes.map((node) => node.dataset.dockAdd));
   assert.deepEqual(
     [...addValues].sort(),
-    ['new-conversation', 'explorer', ...SINGLETONS].sort(),
-    'AddTab menu is short: new-conversation, Explorer (multi-instance) and the singletons only',
+    ['new-conversation', 'explorer', 'browser', ...SINGLETONS].sort(),
+    'AddTab menu is short: new-conversation, Explorer, Browser and the singletons only',
   );
-  step('AddTab submenu lists exactly new-conversation + 7 singletons (no conv: instances).');
+  step('AddTab submenu lists exactly new-conversation + all supported tool kinds (no conv: instances).');
   const tabsBeforeChooser = await convTabIds(page);
   await page.locator(`${DOCK.addOption}[data-dock-add="new-conversation"]`).click();
   await expectPickerOpen(page);
@@ -2146,7 +2139,7 @@ try {
   // Dedupe: picking the same session reuses the tab, no new view, no run.
   const runsBeforeDedupe = starts.length;
   const shellsBeforeDedupe = await shellIds(page);
-  await page.locator(`[data-dock-group="${chooserGroup}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: chooserGroup });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
   await page.locator(`${DOCK.addOption}[data-dock-add="new-conversation"]`).click();
@@ -2167,7 +2160,7 @@ try {
   assert.equal(starts.length, runsBeforeDedupe, 'Chooser dedupe starts zero runs');
   step('Chooser dedupe reuses the existing tab for the same session (no runs).');
   // New-empty + Escape (null resolves to no tab).
-  await page.locator(`[data-dock-group="${chooserGroup}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: chooserGroup });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
   await page.locator(`${DOCK.addOption}[data-dock-add="new-conversation"]`).click();
@@ -2178,7 +2171,7 @@ try {
   assert.equal(tabsAfterEmpty.length, tabsAfterPick.length + 1, 'New-empty opens exactly one tab');
   const emptyTab = tabsAfterEmpty.find((tab) => !tabsAfterPick.includes(tab));
   assert.deepEqual(await focusedMarker(page), [emptyTab], 'New-empty tab takes focus');
-  await page.locator(`[data-dock-group="${chooserGroup}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: chooserGroup });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
   await page.locator(`${DOCK.addOption}[data-dock-add="new-conversation"]`).click();
@@ -2487,9 +2480,7 @@ try {
     )
     .toEqual([kbVictim]);
   step('Keyboard path closes sibling tabs through the menu item.');
-  // Case 4: blank bar keeps the group active tab. The ellipsis button opens
-  // the identical menu with a non-tab origin (tab falls back to group active),
-  // deterministically and without coordinate flakiness on a gap-0 bar.
+  // Case 4: an actual blank-bar menu keeps the active tab, not an inactive sibling.
   // Ensure a multi-tab group first (earlier cases may leave singletons).
   signature = await layoutSignature(page);
   if (!signature.groups.some((group) => group.tabs.length >= 2)) {
@@ -2502,7 +2493,7 @@ try {
   assert.ok(blankGroup, 'A multi-tab group must exist for the blank-bar path');
   const blankActive = blankGroup.active;
   assert.ok(blankActive, 'Group must have an active tab');
-  await page.locator(`[data-dock-group="${blankGroup.id}"]`).locator(DOCK.ellipsis).click();
+  await page.locator(`[data-dock-group="${blankGroup.id}"] .dock-bar`).dispatchEvent('contextmenu', { button: 2 });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   const closeItem4 = page.locator(`${DOCK.contextMenu} [data-dock-close-others]`);
   assert.equal(
@@ -3220,7 +3211,7 @@ try {
     const n1Starts = starts.length;
     async function closeTestTab(page, tabId) {
       // Real UI close (attribute selector: colon ids never use #id selectors).
-      await page.locator(`[data-dock-close="${tabId}"]`).first().click();
+      await closeDockTab(page, tabId);
       await expect
         .poll(() => convTabIds(page).then((tabs) => tabs.includes(tabId)), { timeout: 10000 })
         .toBe(false);
@@ -3515,7 +3506,7 @@ try {
     const p10starts = starts.length;
     await focusConvTab(page, viewY);
     await markShell(page, viewY);
-    await page.locator(`[data-dock-close="${viewY}"]`).first().click();
+    await closeDockTab(page, viewY);
     await expect
       .poll(() => convTabIds(page).then((tabs) => tabs.includes(viewY)), { timeout: 10000 })
       .toBe(false);
@@ -3820,7 +3811,7 @@ try {
   // At-cap Add path: the entry stays enabled (chooser exists); the resolve
   // is null, so nothing mounts. Await picker close resolution before counting.
   const capGroup = (await layoutSignature(page)).groups[0].id;
-  await page.locator(`[data-dock-group="${capGroup}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: capGroup });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(`${DOCK.contextMenu} [aria-controls="docking-add-menu"]`).click();
   await expect(page.locator(DOCK.addMenu)).toBeVisible({ timeout: 10000 });
@@ -3832,7 +3823,7 @@ try {
   await pickNewEmpty(page);
   // Menu path at cap: same resolve-null outcome.
   const anyGroup = (await layoutSignature(page)).groups[0].id;
-  await page.locator(`[data-dock-group="${anyGroup}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: anyGroup });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
   await expect(page.locator(DOCK.addMenu)).toBeVisible({ timeout: 10000 });
@@ -3912,7 +3903,7 @@ try {
   );
   assert.ok(capEmptyTab, 'A session-less tab must exist to free one cap slot');
   await focusConvTab(page, capEmptyTab);
-  await page.locator(`[data-dock-close="${capEmptyTab}"]`).first().click();
+  await closeDockTab(page, capEmptyTab);
   await expect
     .poll(() => convTabIds(page).then((tabs) => tabs.length), { timeout: 10000 })
     .toBe(MAX_CONVERSATIONS - 1);
@@ -3980,7 +3971,7 @@ try {
   }
   for (const tab of await prefsKindTabs(page)) {
     await page.locator(`button[data-dock-tab="${tab}"]`).click();
-    await page.locator(`[data-dock-close="${tab}"]`).first().click();
+    await closeDockTab(page, tab);
     await expect
       .poll(() => prefsKindTabs(page).then((tabs) => tabs.includes(tab)), { timeout: 10000 })
       .toBe(false);
@@ -3988,7 +3979,7 @@ try {
   assert.deepEqual(await prefsKindTabs(page), [], 'No preferences-kind tab may stay mounted before the AddTab reopen');
   step('Preferences precondition: all prefs-kind tabs closed through the real UI, none mounted.');
   const prefsGroup = (await layoutSignature(page)).groups[0].id;
-  await page.locator(`[data-dock-group="${prefsGroup}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: prefsGroup });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
   await expect(page.locator(DOCK.addMenu)).toBeVisible({ timeout: 10000 });
@@ -4161,7 +4152,10 @@ try {
   await page.locator('#settings-dialog [data-settings-tab="models"]').click();
   await expect(page.locator('#settings-panel-models')).toBeVisible({ timeout: 10000 });
   await page.keyboard.press('Escape');
-  await expect(page.locator('#settings-dialog')).toBeHidden({ timeout: 10000 });
+  // Escape closes the popup. Its queued close event restores the same form to the active dock tab.
+  await expect(page.locator('#dock-view-preferences #settings-dialog[open][role="region"]:not(:modal)')).toBeVisible({
+    timeout: 10000,
+  });
   assert.equal(
     await page.locator('button[data-dock-tab="preferences"]').count(),
     1,
@@ -4239,7 +4233,7 @@ try {
   // The close affordance belongs to the active tab.
   await page.locator('button[data-dock-tab="preferences"]').click();
   await expect(page.locator('#settings-dialog')).toBeVisible();
-  await page.locator('[data-dock-close="preferences"]').first().click();
+  await closeDockTab(page, 'preferences');
   await expect
     .poll(() => convTabIds(page).then((tabs) => tabs.includes('preferences')), { timeout: 10000 })
     .toBe(false);
@@ -4317,12 +4311,12 @@ try {
   proofPhase = 'updates-bootstrap';
   if (
     await page
-      .locator('[data-dock-close="preferences"]')
+      .locator('button[data-dock-tab="preferences"]')
       .count()
       .then((n) => n > 0)
       .catch(() => false)
   ) {
-    await page.locator('[data-dock-close="preferences"]').first().click();
+    await closeDockTab(page, 'preferences');
     await expect(page.locator('button[data-dock-tab="preferences"]'))
       .toBeHidden({ timeout: 10000 })
       .catch(() => {});
@@ -4408,7 +4402,7 @@ try {
   await page.locator(DOCK.closeSettings).click();
   await expect(page.locator(DOCK.workspace)).toBeVisible({ timeout: 10000 });
   const prefsGroup2 = (await layoutSignature(page)).groups[0].id;
-  await page.locator(`[data-dock-group="${prefsGroup2}"]`).locator(DOCK.ellipsis).click();
+  await openDockMenu(page, { group: prefsGroup2 });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
   await page.locator(`${DOCK.addOption}[data-dock-add="preferences"]`).click();
@@ -4483,7 +4477,7 @@ try {
     assert.ok(tripEmpties.length >= 2, 'Two session-less tabs must exist to free two cap slots');
     for (const tripEmpty of tripEmpties.slice(0, 2)) {
       await focusConvTab(page, tripEmpty);
-      await page.locator(`[data-dock-close="${tripEmpty}"]`).first().click();
+      await closeDockTab(page, tripEmpty);
     }
     await expect
       .poll(() => convTabIds(page).then((tabs) => tabs.length), { timeout: 10000 })
@@ -4595,7 +4589,7 @@ try {
     await roPage.locator(DOCK.closeSettings).click();
     // Read-only chooser: new-empty is disabled, existing sessions still pickable.
     const roGroup = (await layoutSignature(roPage)).groups[0].id;
-    await roPage.locator(`[data-dock-group="${roGroup}"]`).locator(DOCK.ellipsis).click();
+    await openDockMenu(roPage, { group: roGroup });
     await expect(roPage.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
     await roPage.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
     await roPage.locator(`${DOCK.addOption}[data-dock-add="new-conversation"]`).click();

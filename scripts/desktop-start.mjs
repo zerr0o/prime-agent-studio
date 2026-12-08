@@ -53,6 +53,7 @@ export async function startDesktop(
     legacyRoot,
     env = process.env,
     allowUnconfigured = false,
+    nativeBootstrap,
   },
   deps = {},
 ) {
@@ -61,8 +62,11 @@ export async function startDesktop(
   await repairDesktop280Resources(resourceDir, dataRoot);
   const probe = deps.probe || probeHealth;
   const initial = await probe(port);
-  // Reuse even a source-launched Studio: no import, restart, or configuration write while it is active.
+  // Never attach Desktop to a backend that could silently launch a headless target.
   const reused = async (health) => {
+    if (health?.nativeBrowserOnly !== true) throw new Error(
+      'Ce serveur ne prend pas en charge le navigateur natif exclusif. Laissez ses tâches finir puis arrêtez-le avant de relancer Studio Desktop. / This server does not enforce a native-only browser. Let its runs finish, then stop it and start Studio Desktop again.',
+    );
     // Read-only metadata, no engine probe or download on warm reuse.
     const manifest = await readFile(join(resourceDir, 'desktop-resource.json'), 'utf8')
       .then(JSON.parse)
@@ -123,15 +127,36 @@ export async function startDesktop(
       PRIME_AGENT_GUI_INITIAL_CWD: homedir(),
       PATH: `${generation}${process.platform === 'win32' ? ';' : ':'}${env.PATH || ''}`,
     };
-    return await (deps.start || startServer)({
+    const result = await (deps.start || startServer)({
       root: join(generation, 'studio'),
       node: join(generation, 'node.exe'),
       port,
       env: childEnv,
+      nativeBootstrap,
+      // Cold desktop health can take longer than the standalone launcher's 18 s.
+      // The shell cannot authenticate until the launcher confirms PID and instance.
+      timeout: 60000,
     });
+    // A standalone server may have won the port race after either probe above.
+    return result.reused ? reused((await probe(port)).health) : result;
   } finally {
     await release();
   }
+}
+
+// Only the shell's inherited stdin may supply proofs, including during a managed restart.
+export async function readNativeStdin(args, input = process.stdin) {
+  delete args.nativeBootstrap;
+  if (args.nativeStdin !== true) return;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of input) {
+    if ((size += chunk.length) > 1024) throw new Error('Invalid desktop bootstrap');
+    chunks.push(chunk);
+  }
+  // JSON.parse errors can include the secret input.
+  try { args.nativeBootstrap = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw new Error('Invalid desktop bootstrap'); }
 }
 
 if (isDirectInvocation(import.meta.url)) {
@@ -139,6 +164,7 @@ if (isDirectInvocation(import.meta.url)) {
     const args = JSON.parse(process.argv[2] || '{}');
     if (typeof args.dataRoot !== 'string' || !args.dataRoot)
       throw new Error('Desktop data directory missing');
+    await readNativeStdin(args);
     const result = await startDesktop(args);
     process.stdout.write(JSON.stringify(result));
   } catch (error) {

@@ -8,7 +8,7 @@ const source = await readFile(new URL('../public/docking.js', import.meta.url), 
 
 // --- Slice 1: tab context menu must offer the short "Fermer" entry. ---
 const menuStart = source.indexOf('  function openContextMenu(');
-const menuEnd = source.indexOf('  for (const popup of [menu, addMenu])', menuStart);
+const menuEnd = source.indexOf('  for (const popup of menus)', menuStart);
 assert.ok(menuStart >= 0 && menuEnd > menuStart, 'Production tab menu must exist');
 const menuSlice = source.slice(menuStart, menuEnd);
 
@@ -22,13 +22,10 @@ test('tab menu close entry is the short label, without the panel name', () => {
   );
 });
 
-// --- Slice 2: chrome close button keeps its descriptive accessible label. ---
-test('chrome close button keeps its descriptive accessible label', () => {
-  assert.match(
-    source,
-    /bindAttribute\(close, 'aria-label', \(\) => tr\('docking\.close', \{ panel: label\(model\.active\) \}\)\)/,
-    'bar close button stays descriptive (Fermer {panel})',
-  );
+test('dock headers expose the menu on the tab, without close or menu chrome buttons', () => {
+  assert.doesNotMatch(source, /dock-chrome-button/);
+  assert.match(source, /tab.setAttribute\('aria-haspopup', 'menu'\)/);
+  assert.match(menuSlice, /close.dataset.dockClose = id/);
 });
 
 // --- Slice 3: middle-click wiring on tabs. ---
@@ -52,6 +49,12 @@ test('middle-click closes the tab through the shared path, without autoscroll or
   assert.match(downSlice, /preventDefault\(\)/, 'mousedown guard blocks middle autoscroll');
   assert.doesNotMatch(downSlice, /removePanel/, 'mousedown never closes (close happens on auxclick)');
   assert.doesNotMatch(buildSlice.slice(auxAt, auxAt + 400), /dragged\s*=/, 'middle-click starts no drag');
+});
+
+test('keyboard close and context-menu shortcuts stay scoped to the dock tab', () => {
+  assert.match(buildSlice, /event.key === 'Delete' .*event.ctrlKey.*=== 'w'/);
+  assert.match(buildSlice, /event.stopPropagation\(\);\s+removePanel\(id\);/);
+  assert.match(source, /event.key !== 'ContextMenu' && !\(event.key === 'F10' && event.shiftKey\)/);
 });
 
 // --- Slice 4: shared removePanel path actually closes and falls back. ---
@@ -84,6 +87,7 @@ function invokeRemove(id, current = layout, active = true) {
     active,
     layout: current,
     closePanel,
+    onClosePanel: () => {},
     groupsOf,
     isConversationPanel,
     commit: (next, focus) => commits.push({ next, focus }),

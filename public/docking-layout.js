@@ -69,19 +69,20 @@ export const PANEL_IDS = Object.freeze([
   'preferences',
   'performance',
   'explorer',
+  'browser',
 ]);
 
 /** Maximum conversation instances mounted at once, legacy primary included. */
 export const MAX_CONVERSATIONS = 16;
 
 /** Tool kinds that support extra lockable instances (all non-conversation kinds). */
-export const TOOL_KINDS = Object.freeze(['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer']);
+export const TOOL_KINDS = Object.freeze(['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser']);
 
 /** Maximum tool tabs mounted at once, the five singleton primaries included. */
 export const MAX_TOOL_PANELS = 16;
 
 const CONV_REF_PATTERN = /^conv:[A-Za-z0-9_-]{1,64}$/;
-const TOOL_REF_PATTERN = /^tool:(roadmap|session|agents|files|preferences|performance|explorer):[A-Za-z0-9_-]{1,64}$/;
+const TOOL_REF_PATTERN = /^tool:(roadmap|session|agents|files|preferences|performance|explorer|browser):[A-Za-z0-9_-]{1,64}$/;
 const SINGLETON_SET = new Set(TOOL_KINDS);
 
 /**
@@ -219,7 +220,7 @@ function allocateId(ids, prefix) {
 /**
  * Default desktop layout: a `row` split (id 'main', ratio 0.68) with the
  * conversation alone on the left and the tool panels tabbed on the right
- * (roadmap, session, agents, files; roadmap active). Preferences stays closed.
+ * (roadmap, session, agents, files, browser; roadmap active). Preferences stays closed.
  */
 export function createDefaultLayout() {
   return freezeDeep({
@@ -238,7 +239,7 @@ export function createDefaultLayout() {
       second: {
         kind: 'group',
         id: 'tools-group',
-        panels: ['roadmap', 'session', 'agents', 'files'],
+        panels: ['roadmap', 'session', 'agents', 'files', 'browser'],
         active: 'roadmap',
       },
     },

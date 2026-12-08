@@ -170,7 +170,7 @@ await writeFile(
   createServer((req, res) => {
     if (req.url === '/api/health') {
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ service: 'prime-agent-gui', status: 'ok', pid: process.pid, instanceId: instance, version: '${oldVersion}' }));
+      res.end(JSON.stringify({ service: 'prime-agent-gui', status: 'ok', nativeBrowserOnly: true, pid: process.pid, instanceId: instance, version: '${oldVersion}' }));
     } else if (req.url === '/api/runs') {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ runs: [{ id: 'synthetic', status: 'running' }] }));

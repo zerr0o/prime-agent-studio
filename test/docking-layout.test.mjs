@@ -25,7 +25,7 @@ import {
 // as three separate panels). Preferences and dynamic conv:/tool: refs mount on
 // demand; geometry V4 caps live conversations at MAX_CONVERSATIONS (legacy
 // primary included) and live tool tabs at MAX_TOOL_PANELS (primaries included).
-const ALL = ['conversation', 'roadmap', 'session', 'agents', 'files'];
+const ALL = ['conversation', 'roadmap', 'session', 'agents', 'files', 'browser'];
 const MAX_TABS = MAX_TOOL_PANELS + MAX_CONVERSATIONS;
 const MAX_TREE_NODES = 2 * MAX_TABS - 1;
 
@@ -111,8 +111,8 @@ function assertInvariants(doc, label) {
 }
 
 test('PANEL_IDS is the fixed V4 set and ratios bound splits', () => {
-  assert.deepEqual([...PANEL_IDS], ['conversation', 'roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer']);
-  assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer']);
+  assert.deepEqual([...PANEL_IDS], ['conversation', 'roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser']);
+  assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser']);
   assert.equal(MAX_CONVERSATIONS, 16);
   assert.equal(MAX_TOOL_PANELS, 16);
   assert.equal(MIN_RATIO, 0.15);
@@ -182,7 +182,7 @@ test('default layout matches the contract', () => {
   assert.deepEqual(doc.root.first, group('conversation-group', ['conversation'], 'conversation'));
   assert.deepEqual(
     doc.root.second,
-    group('tools-group', ['roadmap', 'session', 'agents', 'files'], 'roadmap'),
+    group('tools-group', ['roadmap', 'session', 'agents', 'files', 'browser'], 'roadmap'),
   );
   assert.ok(validateLayout(doc), 'default validates');
   assert.deepEqual(
@@ -218,7 +218,7 @@ test('validateLayout accepts canonical docs and strips extras', () => {
     },
   };
   const canon = validateLayout(dirty);
-  assert.deepEqual(canon, doc, 'extras stripped to canonical shape');
+  assert.deepEqual(canon, closePanel(doc, 'browser'), 'extras stripped without opening a new tab');
 });
 
 test('validateLayout clamps finite out-of-range ratios (documented choice)', () => {
@@ -419,11 +419,11 @@ test('validateLayout is bounded on cyclic and huge inputs', () => {
 test('movePanel center opens closed panels and moves across groups', () => {
   let doc = createDefaultLayout();
   doc = closePanel(doc, 'roadmap');
-  assert.deepEqual(openPanels(doc), ['conversation', 'session', 'agents', 'files']);
+  assert.deepEqual(openPanels(doc), ['conversation', 'session', 'agents', 'files', 'browser']);
   const reopened = movePanel(doc, { panel: 'roadmap', targetGroupId: 'tools-group' });
   assert.deepEqual(openPanels(reopened).sort(), [...ALL].sort());
   const tools = findById(reopened, 'tools-group');
-  assert.deepEqual(tools.panels, ['session', 'agents', 'files', 'roadmap'], 'omitted index appends');
+  assert.deepEqual(tools.panels, ['session', 'agents', 'files', 'browser', 'roadmap'], 'omitted index appends');
   assert.equal(tools.active, 'roadmap', 'moved panel becomes active');
 
   const moved = movePanel(createDefaultLayout(), { panel: 'session', targetGroupId: 'conversation-group' });
@@ -437,7 +437,7 @@ test('movePanel center index semantics: reorder, clamp, document order', () => {
   const doc = createDefaultLayout();
   // tools-group is [roadmap, session, agents, files], active roadmap.
   const reordered = movePanel(doc, { panel: 'roadmap', targetGroupId: 'tools-group', index: 2 });
-  assert.deepEqual(findById(reordered, 'tools-group').panels, ['session', 'agents', 'roadmap', 'files']);
+  assert.deepEqual(findById(reordered, 'tools-group').panels, ['session', 'agents', 'roadmap', 'files', 'browser']);
   assert.equal(findById(reordered, 'tools-group').active, 'roadmap');
 
   // Index counts AFTER removal: moving roadmap (at 0) to index 0 is a no-op positionally
@@ -451,14 +451,14 @@ test('movePanel center index semantics: reorder, clamp, document order', () => {
   // Moving session (at 1, not active) to index 1 keeps order but changes active => new doc.
   const activated = movePanel(doc, { panel: 'session', targetGroupId: 'tools-group', index: 1 });
   assert.notStrictEqual(activated, doc);
-  assert.deepEqual(findById(activated, 'tools-group').panels, ['roadmap', 'session', 'agents', 'files']);
+  assert.deepEqual(findById(activated, 'tools-group').panels, ['roadmap', 'session', 'agents', 'files', 'browser']);
   assert.equal(findById(activated, 'tools-group').active, 'session');
 
   // Clamping: huge index appends, negative index prepends.
   const appended = movePanel(doc, { panel: 'roadmap', targetGroupId: 'tools-group', index: 99 });
-  assert.deepEqual(findById(appended, 'tools-group').panels, ['session', 'agents', 'files', 'roadmap']);
+  assert.deepEqual(findById(appended, 'tools-group').panels, ['session', 'agents', 'files', 'browser', 'roadmap']);
   const prepended = movePanel(doc, { panel: 'session', targetGroupId: 'tools-group', index: -5 });
-  assert.deepEqual(findById(prepended, 'tools-group').panels, ['session', 'roadmap', 'agents', 'files']);
+  assert.deepEqual(findById(prepended, 'tools-group').panels, ['session', 'roadmap', 'agents', 'files', 'browser']);
 
   // Same-group move without index keeps order => same reference.
   assert.strictEqual(movePanel(doc, { panel: 'roadmap', targetGroupId: 'tools-group' }), doc);
@@ -570,12 +570,12 @@ test('movePanel self-edge on a multi-tab group splits that panel out', () => {
   const doc = createDefaultLayout();
   const out = movePanel(doc, { panel: 'roadmap', targetGroupId: 'tools-group', zone: 'right' });
   const kept = findById(out, 'tools-group');
-  assert.deepEqual(kept.panels, ['session', 'agents', 'files'], 'kept group keeps the target id');
+  assert.deepEqual(kept.panels, ['session', 'agents', 'files', 'browser'], 'kept group keeps the target id');
   assert.equal(kept.active, 'session', 'kept group keeps a valid active');
   const wrapper = parentOf(out, 'tools-group');
   assert.equal(wrapper.kind, 'split');
   assert.equal(wrapper.dir, 'row');
-  assert.deepEqual(collectPanels(wrapper.first), ['session', 'agents', 'files'], 'kept group first');
+  assert.deepEqual(collectPanels(wrapper.first), ['session', 'agents', 'files', 'browser'], 'kept group first');
   assert.deepEqual(collectPanels(wrapper.second), ['roadmap'], 'moved panel second');
   assertInvariants(out, 'self-edge multitab');
 });
@@ -629,7 +629,7 @@ test('activatePanel switches tabs and no-ops otherwise', () => {
 test('closePanel closes, collapses, empties root, and reopens', () => {
   let doc = createDefaultLayout();
   doc = closePanel(doc, 'session');
-  assert.deepEqual(findById(doc, 'tools-group').panels, ['roadmap', 'agents', 'files']);
+  assert.deepEqual(findById(doc, 'tools-group').panels, ['roadmap', 'agents', 'files', 'browser']);
   assert.equal(findById(doc, 'tools-group').active, 'roadmap');
   assert.strictEqual(closePanel(doc, 'session'), doc, 'closing absent panel => same ref');
 
@@ -641,11 +641,11 @@ test('closePanel closes, collapses, empties root, and reopens', () => {
   });
   assert.equal(findById(tools2, 'tools-group').active, 'agents');
   tools2 = closePanel(tools2, 'agents');
-  assert.deepEqual(findById(tools2, 'tools-group').panels, ['roadmap', 'session', 'files']);
+  assert.deepEqual(findById(tools2, 'tools-group').panels, ['roadmap', 'session', 'files', 'browser']);
   assert.equal(findById(tools2, 'tools-group').active, 'roadmap');
 
   // Emptying a nested group promotes its sibling; emptying the last group empties the root.
-  for (const panel of ['session', 'agents', 'files']) doc = closePanel(doc, panel);
+  for (const panel of ['session', 'agents', 'files', 'browser']) doc = closePanel(doc, panel);
   assert.deepEqual(findById(doc, 'tools-group').panels, ['roadmap']);
   doc = closePanel(doc, 'roadmap');
   assert.equal(doc.root.kind, 'group', 'last nested collapse promotes sibling to root');
@@ -809,7 +809,7 @@ test('legacy migration replaces inspector in place (v1 default becomes v4 defaul
       group('tools-group', ['roadmap', 'inspector'], 'roadmap'),
     ),
   };
-  assert.deepEqual(validateLayout(v1Default), createDefaultLayout(), 'v1 default migrates to the v4 default');
+  assert.deepEqual(validateLayout(v1Default), closePanel(createDefaultLayout(), 'browser'), 'v1 default keeps its original tabs');
 });
 
 test('legacy migration keeps position when inspector sits mid-group (active follows)', () => {
@@ -937,6 +937,7 @@ test('preferences docks as a closable singleton', () => {
     'session',
     'agents',
     'files',
+    'browser',
     'preferences',
   ]);
   assert.equal(findById(doc, 'tools-group').active, 'preferences');
@@ -967,7 +968,7 @@ test('v3 docs migrate to frozen v4 unchanged (no tool refs yet)', () => {
   const clean = validateLayout(v3);
   assert.ok(clean, 'v3 accepted');
   assert.equal(clean.version, 4, 'normalized to v4');
-  assert.deepEqual(clean, createDefaultLayout(), 'v3 default migrates to the v4 default');
+  assert.deepEqual(clean, closePanel(createDefaultLayout(), 'browser'), 'v3 default keeps its original tabs');
   assert.deepEqual(validateLayout(clean), clean, 'v4 output revalidates identically');
 });
 

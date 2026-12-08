@@ -161,6 +161,7 @@ test('studio preferences default to the native engine and the conversation model
   assert.equal(prefs.computerModel, '');
   assert.equal(prefs.computerThinking, '');
   assert.equal(prefs.allowQuestionsByDefault, true);
+  assert.equal(prefs.askBeforeNewDomain, false);
 });
 
 test('studio preferences store partial native backend and model patches', async (t) => {
@@ -174,7 +175,11 @@ test('studio preferences store partial native backend and model patches', async 
   const thinking = await store.setStudioPreferences({ computerThinking: 'high' });
   assert.equal(thinking.computerThinking, 'high');
   await assert.rejects(() => store.setStudioPreferences({ computerThinking: 42 }), { status: 400 });
+  const strict = await store.setStudioPreferences({ askBeforeNewDomain: true });
+  assert.equal(strict.askBeforeNewDomain, true);
+  await assert.rejects(() => store.setStudioPreferences({ askBeforeNewDomain: 'false' }), { status: 400 });
   const third = await store.setStudioPreferences({ allowQuestionsByDefault: false });
+  assert.equal(third.askBeforeNewDomain, true);
   assert.equal(third.allowQuestionsByDefault, false);
   assert.equal(third.computerBackend, 'native');
 });

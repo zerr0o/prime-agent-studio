@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, copyFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { join, dirname, resolve } from 'node:path';
 import { desktopServerStatus, restartDesktop } from '../scripts/desktop-control.mjs';
 import { startDesktop } from '../scripts/desktop-start.mjs';
@@ -128,7 +131,11 @@ test('real detached restart preserves workspace data and changes resource genera
       join(f.options.resourceDir, 'studio', 'server.mjs'),
       `
       import { createServer } from 'node:http';
-      import { existsSync } from 'node:fs';
+      import { existsSync, readFileSync } from 'node:fs';
+      if (process.env.PRIME_NATIVE_BOOTSTRAP_FD === '3') {
+        const boot = JSON.parse(readFileSync(3, 'utf8'));
+        if (boot.instance !== process.env.PRIME_AGENT_GUI_INSTANCE || boot.v !== 1) process.exit(1);
+      } else if (process.platform === 'win32' && ${JSON.stringify(version)} === '2.9.3') process.exit(2);
       import { join } from 'node:path';
       createServer((req, res) => {
         res.setHeader('Content-Type', 'application/json');
@@ -146,7 +153,12 @@ test('real detached restart preserves workspace data and changes resource genera
   await writeFile(join(dataDir, 'busy'), 'synthetic run');
   assert.equal((await restartDesktop(f.options)).reason, 'agents_running');
   assert.equal((await probeHealth(f.options.port)).health.pid, before.health.pid);
-  const result = await restartDesktop({ ...f.options, force: true });
+  const cli = fileURLToPath(new URL('../scripts/desktop-control.mjs', import.meta.url));
+  const child = promisify(execFile)(process.execPath, [cli, JSON.stringify({ ...f.options, force: true, nativeStdin: true })]);
+  const boot = Object.fromEntries(['instance','launchNonce','shellNonce','requests','replies'].map((k,i) => [k, String(i).repeat(64)]));
+  child.child.stdin.end(JSON.stringify({ v: 1, ...boot }) + '\n');
+  const result = JSON.parse((await child).stdout);
+  assert.equal(result.reused, false);
   assert.equal(result.version, '2.9.3');
   assert.notEqual((await probeHealth(f.options.port)).health.pid, before.health.pid);
   assert.equal(await readFile(join(dataDir, 'workspace.json'), 'utf8'), workspace);

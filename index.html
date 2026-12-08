@@ -42,6 +42,7 @@
     <link rel="stylesheet" href="/public/sync-settings.css" />
     <link rel="stylesheet" href="/public/worktrees.css" />
     <link rel="stylesheet" href="/public/computer-use.css" />
+    <link rel="stylesheet" href="/public/browser.css" />
     <link rel="stylesheet" href="/public/git-panel.css" />
     <link rel="stylesheet" href="/public/files-workspace.css" />
     <link rel="stylesheet" href="/public/code-highlight.css" />
@@ -628,6 +629,7 @@
                       <span class="toggle-full" data-i18n="computer.allow">Autoriser le Computer Use</span
                       ><span class="toggle-short" data-i18n="computer.label">Computer Use</span>
                     </label>
+                    <label class="questions-toggle" data-i18n-title="browser.allow"><input type="checkbox" id="allow-browser" /><span data-i18n="browser.label">Navigateur</span></label>
                     </span>
                   </div>
                   <button
@@ -665,8 +667,8 @@
           <aside
             id="details-panel"
             class="details-panel"
-            aria-label="Session, agents et fichiers"
-            data-i18n-aria-label="ui.session_agents_et_fichiers"
+            aria-label="Espace de travail"
+            data-i18n-aria-label="ui.espace_de_travail"
           >
             <div class="inspector-heading">
               <strong><span data-i18n="ui.espace_de_travail">Espace de travail</span></strong
@@ -718,7 +720,17 @@
               >
                 Fichiers
               </button>
+              <button
+                id="inspector-tab-browser"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="inspector-browser"
+                tabindex="-1"
+                data-i18n="docking.browser"
+              >Navigateur</button>
             </div>
+            <div id="inspector-browser" class="browser-tool-panel" role="tabpanel" aria-labelledby="inspector-tab-browser" hidden></div>
             <div
               id="inspector-session"
               class="inspector-content"
@@ -1861,6 +1873,13 @@
                   <option value="max" data-i18n="ui.maximum">Maximum</option>
                 </select>
               </div>
+            </div>
+            <div class="settings-row">
+              <div>
+                <label for="ask-before-new-domain" data-i18n="browser.askBeforeNewDomain">Demander avant d’ouvrir un nouveau domaine</label>
+                <p id="browser-domain-setting-note" data-i18n="browser.domainSettingNote">Changer ce réglage ferme les pages ouvertes. Vous pouvez les rouvrir dans leurs onglets.</p>
+              </div>
+              <input id="ask-before-new-domain" class="switch" type="checkbox" role="switch" aria-describedby="browser-domain-setting-note" disabled />
             </div>
             <p id="computer-prefs-error" class="form-error" role="alert" hidden></p>
             <div id="voice-settings" class="settings-row computer-prefs-row voice-settings-row">

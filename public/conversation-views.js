@@ -128,17 +128,19 @@ export function validateSidecar(input) {
     let gen = null;
     if (raw.gen !== null && raw.gen !== undefined) {
       if (typeof raw.gen !== 'object' || Array.isArray(raw.gen)) return null;
-      const { model, thinking, allowQuestions, sharedMemories } = raw.gen;
+      const { model, thinking, allowQuestions, sharedMemories, browser } = raw.gen;
       if ((model !== undefined && typeof model !== 'string') || String(model || '').length > 200) return null;
       if ((thinking !== undefined && typeof thinking !== 'string') || String(thinking || '').length > 200)
         return null;
       if (allowQuestions !== undefined && typeof allowQuestions !== 'boolean') return null;
       if (sharedMemories !== undefined && typeof sharedMemories !== 'boolean') return null;
+      if (browser !== undefined && typeof browser !== 'boolean') return null;
       gen = {
         ...(model !== undefined && { model }),
         ...(thinking !== undefined && { thinking }),
         ...(allowQuestions !== undefined && { allowQuestions }),
         ...(sharedMemories !== undefined && { sharedMemories }),
+        ...(browser !== undefined && { browser }),
       };
     }
     entries.push({
@@ -815,7 +817,12 @@ export function createConversationViews(deps) {
     // directly (desktop layout unchanged); narrow CSS turns this wrapper
     // into a full-width flex row independent of model/thinking controls.
     const permissions = cvNode('span', 'composer-permissions', 'permissions');
-    permissions.append(allowQ, allowSM, allowCU);
+    const allowBrowser = cvNode('label', 'questions-toggle', 'allow-browser-wrap');
+    const browserInput = cvNode('input', '', 'allow-browser'); browserInput.type = 'checkbox';
+    const browserLabel = cvNode('span'); bindText(browserLabel, () => tr('browser.label'));
+    bindAttribute(allowBrowser, 'title', () => tr('browser.allow'));
+    allowBrowser.append(browserInput, browserLabel);
+    permissions.append(allowQ, allowSM, allowCU, allowBrowser);
     modelControls.append(
       modelIcon,
       modelBtn,
@@ -864,6 +871,7 @@ export function createConversationViews(deps) {
       allowQ: allowQInput,
       allowSM: allowSMInput,
       allowCU: allowCUInput,
+      allowBrowser: browserInput,
       send,
       stop,
       footnote,

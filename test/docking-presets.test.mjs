@@ -177,7 +177,7 @@ test('validatePresets anonymizes live conv refs and strips layout extras', () =>
 
 test('createPresetLayout anonymizes in position order', () => {
   const anon = createPresetLayout(createDefaultLayout());
-  assert.deepEqual(openPanels(anon).sort(), ['agents', 'conversation', 'files', 'roadmap', 'session']);
+  assert.deepEqual(openPanels(anon).sort(), ['agents', 'browser', 'conversation', 'files', 'roadmap', 'session']);
   const live = validateLayout({
     version: 3,
     root: {
@@ -426,4 +426,15 @@ test('Performance primary and extra instances round-trip without changing older 
   assert.deepEqual(openPanels(preset), ['performance', 'tool:performance:slot-1']);
   const restored = applyPresetLayout(preset, [], ['tool:performance:new']);
   assert.deepEqual(openPanels(restored), ['performance', 'tool:performance:new']);
+});
+
+test('a browser preset retains primary placement and remaps extra browsers without storing pins', () => {
+  const layout = validateLayout({ version: 4, root: { kind: 'group', id: 'tools',
+    panels: ['browser', 'tool:browser:original'], active: 'tool:browser:original' } });
+  const preset = createPresetLayout(layout);
+  assert.deepEqual(preset.root.panels, ['browser', 'tool:browser:slot-1']);
+  assert.deepEqual(presetToolNeeds(preset), ['browser']);
+  const restored = applyPresetLayout(preset, [], ['tool:browser:current']);
+  assert.deepEqual(restored.root.panels, ['browser', 'tool:browser:current']);
+  assert.equal(restored.root.active, 'tool:browser:current');
 });

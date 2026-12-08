@@ -4,7 +4,7 @@
 // STATUS: geometry V4 + tool instances + Agencement simplification contract
 //   (see DOCK selectors below). The modular workspace defaults ON when no
 //   choice was saved; panel opening and keyboard moves live in the tab
-//   context menu (Add Tab only, no Move submenu), not in the settings dialog.
+//   context menu (Add Tab and Move/Split), not in the settings dialog.
 //   Integration (app-owned roots) is NOT ready: run
 //   `node --check scripts/test-docking-ui.mjs` only until the parent
 //   integrates the UI, then run this file for real.
@@ -14,6 +14,7 @@
 //   never forces hidden/classes/DOM state for visuals (reading refs through
 //   page.evaluate for identity comparison is allowed and is NOT UI forcing).
 
+import { openDockMenu, closeDockTab } from './fixtures/dock-menu.mjs';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
@@ -46,9 +47,9 @@ const DOCK = {
 };
 const STORAGE_KEY = 'prime-studio.docking.layout';
 const layoutDefault = createDefaultLayout();
-// Default-mounted V4 set: legacy primary conversation plus the four tool
+// Default-mounted V4 set: legacy primary conversation plus the five tool
 // primaries docked by default (preferences mounts on demand via Add Tab).
-const PANEL_IDS = ['conversation', 'roadmap', 'session', 'agents', 'files'];
+const PANEL_IDS = ['conversation', 'roadmap', 'session', 'agents', 'files', 'browser'];
 const ZONES = ['center', 'left', 'right', 'top', 'bottom'];
 
 const OUT_ROOT = resolve('.local/docking-4.3/captures');
@@ -353,7 +354,7 @@ async function expectDefaultLayout(page, label) {
   );
   assert.deepEqual(
     findGroup(signature, 'tools-group').tabs,
-    ['roadmap', 'session', 'agents', 'files'],
+    ['roadmap', 'session', 'agents', 'files', 'browser'],
     `${label}: default tools group`,
   );
   assert.equal(
@@ -535,9 +536,9 @@ try {
         '. Needed: #open-docking (opens native #docking-settings dialog), #docking-toggle checkbox ' +
         '(workspace on/off, default ON with no saved choice), #docking-close-settings, #docking-reset, ' +
         'tab context menu #docking-context-menu with #docking-add-menu (buttons[data-dock-add]) for ' +
-        'keyboard-accessible Add Tab (no Move submenu: relocation is drag-only), ' +
+        'keyboard-accessible Add Tab + Move/Split, ' +
         '#dock-workspace (active only >1080px) with .dock-group[data-dock-group] + ' +
-        'buttons[data-dock-tab] (role=tab, draggable) + [data-dock-close] per group, ' +
+        'buttons[data-dock-tab] (role=tab, draggable) + context menu close, ' +
         '.dock-splitter[data-dock-split] (role=separator, tabindex=0), .dock-drop-preview during ' +
         'internal drag, storage prime-studio.docking.layout {version:4,root,enabled:true} (V1-V3 migrated).',
     );
@@ -779,10 +780,7 @@ try {
   await expectScrollDetached(page, 'keyboard-nudge');
   step('Keyboard separator nudge resizes adjacent groups; DOM refs and draft survive.');
 
-  // ------------------------------------------------ Phase 4: context menu (no Move) + drag relocation.
-  // The settings dialog holds no move controls; the tab context menu offers
-  // Add Tab only (the Move submenu was removed as user-authorized). All
-  // relocation goes through real pointer drags (manualDrag, Phase 2).
+  // ------------------------------------------------ Phase 4: context menu + drag relocation.
   signature = await layoutSignature(page);
   // The edge split dissolved the default tools-group, so the drag move
   // targets a group that actually exists: the one not holding session.
@@ -801,20 +799,19 @@ try {
     'Escape must return focus to the invoking tab',
   );
   step('Keyboard-only tab menu opens with Shift+F10 and closes with Escape.');
-  // Move submenu must be absent: right-click shows the tab menu with Add Tab
-  // only, no Move entry, no move popup, no [data-dock-move] items anywhere.
-  await page.locator('button[data-dock-tab="session"]').click({ button: 'right' });
-  await expect(page.locator(DOCK.menu)).toBeVisible();
-  assert.equal(
-    await page.locator(`${DOCK.menu} [aria-controls="docking-move-menu"]`).count(),
-    0,
-    'No Move submenu entry may exist in the tab context menu',
-  );
-  assert.equal(await page.locator(DOCK.moveMenu).count(), 0, '#docking-move-menu must be absent from the DOM');
-  assert.equal(await page.locator('[data-dock-move]').count(), 0, 'No [data-dock-move] items may exist');
-  await page.keyboard.press('Escape');
-  await expect(page.locator(DOCK.menu)).not.toBeVisible();
-  step('Move submenu absent: tab menu offers Add Tab only, no move controls.');
+  // Check destinations before taking the independent drag route below.
+  async function checkMoveMenu(page, target) {
+    const menu = await openDockMenu(page, { tab: 'session' });
+    await menu.locator('[aria-controls="docking-move-menu"]').click();
+    await expect(page.locator(DOCK.moveMenu)).toBeVisible();
+    for (const zone of ZONES)
+      await expect(page.locator(`${DOCK.moveMenu} [data-dock-move="${target}"][data-dock-zone="${zone}"]`)).toBeEnabled();
+    await page.keyboard.press('Escape');
+    if (await menu.isVisible()) await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  }
+  await checkMoveMenu(page, menuTarget.id);
+  step('Move/Split menu offers all five drop zones for another group.');
   // Real drag relocation: session tab -> center of the target group.
   await page.locator('button[data-dock-tab="session"]').scrollIntoViewIfNeeded();
   const dragFrom = await page.locator('button[data-dock-tab="session"]').boundingBox();
@@ -893,7 +890,7 @@ try {
   step('Splitter pointer drag resizes groups; Escape cancels an in-flight resize.');
 
   // ------------------------------------------------ Phase 6: close + reopen (same node).
-  await page.locator('[data-dock-close="session"]').first().click();
+  await closeDockTab(page, 'session');
   signature = await layoutSignature(page);
   assert.ok(
     !signature.groups.some((group) => group.tabs.includes('session')),
@@ -904,7 +901,7 @@ try {
   const anyTab = page.locator('button[data-dock-tab]').first();
   await anyTab.click({ button: 'right' });
   await expect(page.locator(DOCK.menu)).toBeVisible();
-  await page.locator(`${DOCK.menu} .dock-menu-submenu`).first().hover();
+  await page.locator(`${DOCK.menu} [aria-controls="docking-add-menu"]`).hover();
   await expect(page.locator(DOCK.addMenu)).toBeVisible();
   await page.locator(`${DOCK.addMenu} button[data-dock-add="session"]`).click();
   signature = await layoutSignature(page);
@@ -918,7 +915,7 @@ try {
   await expect(page.locator('.dock-group[data-dock-group="conversation-group"]')).toBeVisible();
   await expectRefsStable(page, refState, 'close-reopen');
   await expectScrollDetached(page, 'close-reopen');
-  step('Per-group close hides the active tab; reopen restores the identical DOM node.');
+  step('Context close hides the targeted tab; reopen restores the identical DOM node.');
 
   // ------------------------------------------------ Phase 6b: tool instances + named presets.
   // Controller checks: a valid 8-tool replacement preset must load over a
@@ -929,30 +926,30 @@ try {
     (await layoutSignature(page)).groups
       .flatMap((group) => group.tabs)
       .filter((tab) => tab.startsWith('tool:'));
-  // Build to the 16-tool cap through the real Add Tab menu: 11 roadmap extras
-  // join the five primaries.
-  for (let n = 0; n < 11; n++) {
+  // Build to the 16-tool cap through the real Add Tab menu: 10 roadmap extras
+  // join the six primaries.
+  for (let n = 0; n < 10; n++) {
     await page.locator('button[data-dock-tab]').first().click({ button: 'right' });
     await expect(page.locator(DOCK.menu)).toBeVisible();
-    await page.locator(`${DOCK.menu} .dock-menu-submenu`).first().hover();
+    await page.locator(`${DOCK.menu} [aria-controls="docking-add-menu"]`).hover();
     await expect(page.locator(DOCK.addMenu)).toBeVisible();
     await page.locator(`${DOCK.addMenu} button[data-dock-add="roadmap"]`).click();
   }
   // Preferences stays closed by default: reopen its primary through Add Tab.
   await page.locator('button[data-dock-tab]').first().click({ button: 'right' });
   await expect(page.locator(DOCK.menu)).toBeVisible();
-  await page.locator(`${DOCK.menu} .dock-menu-submenu`).first().hover();
+  await page.locator(`${DOCK.menu} [aria-controls="docking-add-menu"]`).hover();
   await expect(page.locator(DOCK.addMenu)).toBeVisible();
   await page.locator(`${DOCK.addMenu} button[data-dock-add="preferences"]`).click();
   const sixteenIds = (await toolTabsOf()).sort();
-  assert.equal(sixteenIds.length, 11, 'eleven roadmap instances join the five primaries');
+  assert.equal(sixteenIds.length, 10, 'ten roadmap instances join the six primaries');
   assert.ok(
     (await layoutSignature(page)).groups
       .flatMap((g) => g.tabs)
-      .filter((id) => ['roadmap', 'session', 'agents', 'files', 'preferences'].includes(id) || id.startsWith('tool:')).length === 16,
+      .filter((id) => ['roadmap', 'session', 'agents', 'files', 'browser', 'preferences'].includes(id) || id.startsWith('tool:')).length === 16,
     'sixteen tool tabs mounted in total',
   );
-  step('Eleven roadmap tool instances mount through Add Tab (16-tool cap).');
+  step('Ten roadmap tool instances mount through Add Tab (16-tool cap).');
   // Save the sixteen layout through the normal UI.
   await page.locator('#open-docking').click();
   await expect(page.locator(DOCK.dialog)).toBeVisible();
@@ -1417,15 +1414,7 @@ try {
     const roSigBefore = await layoutSignature(roPage);
     const roTarget = roSigBefore.groups.find((group) => !group.tabs.includes('session'));
     assert.ok(roTarget, 'A live group must exist as the read-only drag-move target');
-    await roPage.locator('button[data-dock-tab="session"]').click({ button: 'right' });
-    await expect(roPage.locator(DOCK.menu)).toBeVisible();
-    assert.equal(
-      await roPage.locator(`${DOCK.menu} [aria-controls="docking-move-menu"]`).count(),
-      0,
-      'No Move submenu entry may exist (read-only)',
-    );
-    assert.equal(await roPage.locator(DOCK.moveMenu).count(), 0, '#docking-move-menu must be absent (read-only)');
-    await roPage.keyboard.press('Escape');
+    await checkMoveMenu(roPage, roTarget.id);
     await roPage.locator('button[data-dock-tab="session"]').scrollIntoViewIfNeeded();
     {
       const roFrom = await roPage.locator('button[data-dock-tab="session"]').boundingBox();

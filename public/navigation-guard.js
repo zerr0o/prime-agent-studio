@@ -71,6 +71,9 @@ export function installNavigationGuard(root = document, hooks = {}) {
   const onBack = typeof hooks?.onBack === 'function' ? hooks.onBack : null;
   const onForward = typeof hooks?.onForward === 'function' ? hooks.onForward : null;
   const route = (dir, event) => {
+    // The local Browser pane handles its own page history after this capture listener.
+    // Still cancel the main WebView's default navigation; keep Backspace unchanged.
+    if (event.key !== 'Backspace' && event.target?.closest?.('.browser-panel:not(.browser-notice)')) return false;
     if (dir === 'back' && onBack) {
       try { onBack(event); } catch {}
       return true;

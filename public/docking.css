@@ -155,19 +155,7 @@
   background: var(--accent);
   border-radius: 0 0 2px 2px;
 }
-.dock-chrome-button {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
-}
-.dock-chrome-button:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
+
 /* The lock shares its tab's surface without nesting interactive buttons. */
 .dock-lock {
   position: absolute;
@@ -268,8 +256,7 @@
   background: var(--accent);
 }
 .dock-splitter:focus-visible,
-.dock-tab:focus-visible,
-.dock-chrome-button:focus-visible {
+.dock-tab:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
@@ -430,6 +417,16 @@
 }
 
 /* Context menus stay local to the workspace; content keeps its own right-click actions. */
+.browser-tool-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.browser-tool-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
 .dock-menu {
   position: fixed;
   z-index: 160;
@@ -449,6 +446,7 @@
   display: none;
 }
 .dock-menu button {
+  flex-shrink: 0;
   padding: 9px 11px;
   text-align: left;
   color: var(--text);
@@ -772,4 +770,15 @@
   .dock-panel .rm-section-head {
     flex-wrap: wrap;
   }
+  /* Tight composers: the options become icon toggles; the name shows in a tooltip. */
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions { gap: 4px; }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:not([hidden]) { position: relative; display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; gap: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle::before { content: ''; width: 16px; height: 16px; background: currentColor; mask: var(--toggle-icon) center / contain no-repeat; -webkit-mask: var(--toggle-icon) center / contain no-repeat; }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle span { display: none; }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:is(:hover, :has(input:focus-visible)) > span:last-of-type { display: block; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 5; padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); font-size: 11px; white-space: nowrap; pointer-events: none; }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:hover { background: var(--surface-hover); }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:checked) { color: var(--accent-text); background: var(--accent-bg); }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:disabled) { opacity: 0.45; cursor: default; }
 }

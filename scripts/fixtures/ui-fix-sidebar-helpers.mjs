@@ -1,6 +1,7 @@
 // Shared dock-aware helpers for sidebar-owned UI scripts (docked workspace 4.3+).
 // Classic/mobile layouts keep the legacy #composer/#send-button hosts; a focused
 // docked conversation tab owns its composer in .cvw-shell[data-view].
+import { closeDockTab } from './dock-menu.mjs';
 import { expect } from '@playwright/test';
 
 export const roadmapPanel = (page) => page.locator('#roadmap-panel');
@@ -48,8 +49,7 @@ export async function focusedStopButton(page) {
 // The docked roadmap host hides the panel's own expand/close actions by design
 // (docking.css, updatePresentation); the dock tab chrome owns the close control.
 export async function closeRoadmap(page, panel = roadmapPanel(page)) {
-  const dockClose = page.locator('[data-dock-close="roadmap"]').first();
-  if ((await dockClose.count()) > 0) await dockClose.click();
+  if (await page.locator('button[data-dock-tab="roadmap"]').isVisible()) await closeDockTab(page, 'roadmap');
   else await panel.getByRole('button', { name: 'Fermer la roadmap', exact: true }).click();
   await expect(panel).toBeHidden();
 }

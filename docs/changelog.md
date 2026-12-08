@@ -4,6 +4,21 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.0-beta.10
+
+- **Navigateur intégré** : cochez « Navigateur » sous le champ de message. L'agent peut alors ouvrir des pages, les lire, cliquer et saisir du texte. La page s'affiche dans une vraie vue Edge, nette et fluide, dans un onglet d'outil Navigateur : il suit la conversation sélectionnée, ou reste sur une conversation si vous le verrouillez, et vous pouvez en ouvrir plusieurs. En mode classique, c'est un onglet Navigateur du panneau Espace de travail. Si l'agent ouvre une page dans la conversation affichée, l'onglet s'ouvre tout seul.
+- **Onglets** : plusieurs pages par conversation, avec + et ×, clic molette pour fermer, Ctrl+T, Ctrl+W, Ctrl+L et F5. Ctrl+Tab et Ctrl+Maj+Tab changent de page ; Alt+←, Alt+→ et les boutons latéraux de la souris reviennent en arrière et en avant. La barre d'adresse accepte `google.com` sans `https://`. L'agent peut aussi lister, ouvrir, choisir et fermer les onglets.
+- **Références d'éléments** : l'agent lit un instantané compact de la page où chaque élément cliquable porte une référence (`e1`, `e2`…). Le bouton Références les affiche dans la page.
+- **Sélectionner un élément** : désignez un élément de la page ; une fiche s'ajoute à votre message, avec une image recadrée, son rôle et son nom, le texte visible, la taille, les couleurs, la police et un repère CSS. Cliquez la puce pour voir exactement ce qui sera envoyé. Jusqu'à 4 fiches par message. Les valeurs saisies dans les champs ne sont jamais jointes, et un champ de mot de passe n'a ni image ni valeur.
+- **Prendre la main** : le bouton est orange tant que l'agent pilote, et clignote doucement si vous cliquez dans la page. Une fois la main prise, vous pilotez la page vous-même ; l'agent peut encore la capturer et la lire, et ses clics et saisies attendent que vous rendiez la main. Chaque action du navigateur répond dans un temps limité, et Stop l'annule aussitôt.
+- **Captures** : l'agent reçoit une image réduite (1568 px au plus), prise sans attendre les scripts de la page. Deux captures simultanées s'attendent au lieu d'échouer, et chaque erreur du navigateur s'affiche en phrase claire.
+- **Sécurité** : un profil séparé par projet, sans vos cookies ; vous vous connectez une fois et tous les onglets du projet le restent. Tous les domaines sont autorisés par défaut ; Préférences → Outils → Demander avant d'ouvrir un nouveau domaine rétablit la question (« Une fois » vaut jusqu'à la fermeture du navigateur du projet, « Toujours » est retenu par projet). Toutes les requêtes passent par un filtre de Studio qui bloque toujours les ports de Studio et de débogage. Les pages n'ont aucun accès à Studio. Téléchargements bloqués ; contenu des pages signalé à l'agent comme non fiable.
+- **Un navigateur par conversation** : changer de conversation ou fermer l'onglet Navigateur masque les pages sans les fermer ; elles reviennent telles que vous les avez laissées, et l'agent continue d'y travailler en arrière-plan. Une conversation s'affiche dans un seul panneau Navigateur à la fois. Au-delà de 8 conversations masquées, le navigateur le plus ancien est fermé avec un bouton Rouvrir.
+- **Conversations avec des pages ouvertes** : un bouton à droite des onglets de page liste toutes les conversations qui ont des pages ouvertes, avec un haut-parleur quand l'une joue du son. Cliquez une ligne pour y revenir ; vous pouvez aussi couper son son ou fermer ses pages.
+- **Uniquement natif** : si la vue ne démarre pas, le volet affiche la raison et un bouton Réessayer. Sur téléphone et en accès distant, le volet indique que le navigateur s'affiche sur l'ordinateur ; l'agent continue de piloter la page du PC.
+
+- **Docking** : les boutons × et ⋯ sont retirés de tous les panneaux. Clic droit sur un onglet (ou Maj+F10, ou appui long) pour son menu ; clic molette, Suppr ou Ctrl+W le ferme.
+- **Compositeur étroit** : dans un volet ou un écran très étroit, Questions, Mémoires, Computer Use et Navigateur deviennent des icônes à activer ; le survol affiche le nom.
 ## 4.5.0
 
 Version stable. Elle regroupe les préversions 4.4.12-beta.2 à 4.4.12-beta.9.

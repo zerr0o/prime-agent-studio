@@ -1,3 +1,4 @@
+import { closeRoadmap } from './fixtures/ui-fix-sidebar-helpers.mjs';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -12,15 +13,6 @@ const checks = [],
   errors = [],
   writes = [];
 const panel = (page) => page.locator('#roadmap-panel');
-// Docked workspace (4.3+): the roadmap lives in #dock-workspace where its own
-// header actions are hidden by design (docking.css) and the dock tab chrome
-// owns the close control. Overlay mode keeps the legacy rm-close button.
-async function closeRoadmap(page) {
-  const dockClose = page.locator('[data-dock-close="roadmap"]').first();
-  if ((await dockClose.count()) > 0) await dockClose.click();
-  else await panel(page).getByRole('button', { name: 'Fermer la roadmap', exact: true }).click();
-  await expect(panel(page)).toBeHidden();
-}
 const roadmapFile = join(fixture.cwd, '.prime', 'studio', 'roadmap.json');
 const stored = () => readFile(roadmapFile, 'utf8');
 const change = async (action, params = {}) => {

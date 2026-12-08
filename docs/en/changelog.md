@@ -4,6 +4,21 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.0-beta.10
+
+- **Integrated browser**: check "Browser" under the message field. The agent can then open pages, read them, click and type. The page shows in a real Edge view, sharp and smooth, in a Browser tool tab: it follows the selected conversation, or stays on one conversation when you lock it, and you can open several. In classic mode, it is a Browser tab in the Workspace panel. If the agent opens a page in the conversation you are viewing, the tab opens by itself.
+- **Tabs**: several pages per conversation, with + and ×, middle-click to close, Ctrl+T, Ctrl+W, Ctrl+L and F5. Ctrl+Tab and Ctrl+Shift+Tab switch pages; Alt+←, Alt+→ and the mouse side buttons go back and forward. The address bar accepts `google.com` without `https://`. The agent can also list, open, select and close tabs.
+- **Element references**: the agent reads a compact page snapshot where each clickable element has a reference (`e1`, `e2`…). The References button shows them in the page.
+- **Select an element**: point at an element of the page; an element card is added to your message, with a cropped image, its role and name, visible text, size, colors, font and a CSS hint. Click the chip to see exactly what will be sent. Up to 4 cards per message. Values typed in fields are never included, and a password field gets neither image nor value.
+- **Take control**: the button is orange while the agent drives, and blinks softly if you click in the page. Once you take control, you drive the page yourself; the agent can still capture and read it, and its clicks and typing wait until you hand control back. Each browser action answers within a time limit, and Stop cancels it at once.
+- **Screenshots**: the agent receives a reduced image (at most 1568 px), captured without waiting for the page's scripts. Two captures at the same time wait for each other instead of failing, and every browser error is shown as a clear sentence.
+- **Security**: a separate profile per project, without your cookies; sign in once and every tab of the project stays signed in. All domains are allowed by default; Preferences → Tools → Ask before opening a new domain restores the question ("Once" lasts until the project's browser closes, "Always" is remembered per project). Every request goes through a Studio filter that always blocks Studio's own and debugging ports. Pages have no access to Studio. Downloads blocked; page content is flagged to the agent as untrusted.
+- **One browser per conversation**: switching conversation or closing the Browser tab hides the pages without closing them; they come back as you left them, and the agent keeps working in them in the background. A conversation shows in one Browser panel at a time. Beyond 8 hidden conversations, the oldest browser is closed with a Reopen button.
+- **Conversations with open pages**: a button at the right of the page tabs lists every conversation that has pages open, with a speaker when one is playing sound. Click a row to go back to it; you can also mute it or close its pages.
+- **Native only**: if the view cannot start, the pane shows the reason and a Retry button. On phone and remote access, the pane says the browser is shown on the computer; the agent keeps driving the PC's page.
+
+- **Docking**: the × and ⋯ buttons are removed from every panel. Right-click a tab (or Shift+F10, or press and hold) for its menu; middle-click, Delete or Ctrl+W closes it.
+- **Narrow composer**: in a very narrow pane or screen, Questions, Memories, Computer Use and Browser become icon toggles; hover shows the name.
 ## 4.5.0
 
 Stable release. It groups the 4.4.12-beta.2 to 4.4.12-beta.9 prereleases.
