@@ -862,16 +862,54 @@
 }
 
 /* The history button, chips and native disclosures share a single card. */
+/* A group is one card plus the box holding its children: the branch line can
+   then span a whole subtree and stop at the last child, header height. */
+.inspector-agent-group { position: relative; min-width: 0; margin-top: 7px; --agent-elbow: 16px; }
+.inspector-agent-group[data-agent-level='1'] { --agent-tone: var(--accent); }
+.inspector-agent-group[data-agent-level='2'] { --agent-tone: var(--blue); }
+.inspector-agent-group[data-agent-level='3'] { --agent-tone: var(--green); }
+.inspector-agent-group[data-agent-level='4'] { --agent-tone: var(--muted); }
+.inspector-agent-children {
+  margin-left: var(--agent-indent, 14px);
+  --agent-trunk: color-mix(in srgb, var(--agent-tone, var(--line)) 40%, var(--line));
+}
+/* Light paper needs a darker trunk to stay readable (>= 3:1 on --bg). */
+[data-theme='light'] .inspector-agent-children {
+  --agent-trunk: color-mix(in srgb, var(--agent-tone, var(--muted)) 83%, var(--line));
+}
+[data-theme='light'] [data-agent-level='2'] > .inspector-agent-children {
+  --agent-trunk: color-mix(in srgb, var(--blue) 68%, var(--line));
+}
+.inspector-agent-children > .inspector-agent-group::before {
+  content: ''; position: absolute; left: -9px; top: -7px; width: 8px;
+  height: calc(7px + var(--agent-elbow)); border-left: 1px solid var(--agent-trunk);
+  border-bottom: 1px solid var(--agent-trunk);
+}
+.inspector-agent-children > .inspector-agent-group:last-child::before {
+  border-bottom-left-radius: 4px;
+}
+.inspector-agent-children > .inspector-agent-group:not(:last-child)::after {
+  content: ''; position: absolute; left: -9px; top: var(--agent-elbow); bottom: -7px;
+  border-left: 1px solid var(--agent-trunk);
+}
 .inspector-agent-item {
-  position: relative; display: grid; min-width: 0; gap: 5px;
-  margin: 7px 0 7px calc(var(--agent-depth) * 14px); padding: 8px 10px;
+  position: relative; display: grid; min-width: 0; gap: 4px 6px; margin: 0; padding: 8px 10px;
   border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
 }
-.inspector-agent-item[data-branch]::before {
-  content: ''; position: absolute; top: -8px; bottom: 50%; left: -9px; width: 7px;
-  border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0 0 0 3px;
+.inspector-agent-item > :not(.inspector-agent-fold) { grid-column: 1; min-width: 0; }
+.inspector-agent-item[data-foldable] { grid-template-columns: minmax(0, 1fr) auto; }
+/* Fold: parent rows only, outside the card button, counts the hidden branch. */
+.inspector-agent-fold {
+  grid-column: 2; grid-row: 1; align-self: start; justify-self: end;
+  display: inline-flex; align-items: center; gap: 2px; height: 17px; margin: -1px -3px 0 0;
+  padding: 0 3px; border: 1px solid transparent; border-radius: 5px; background: none;
+  color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; cursor: pointer;
 }
-.inspector-agent-item:focus-within { border-color: var(--accent); }
+.inspector-agent-fold:hover { color: var(--text); background: var(--surface-hover); border-color: var(--line); }
+.inspector-agent-fold svg { width: 11px; height: 11px; transform: rotate(90deg); }
+.inspector-agent-item[data-folded] .inspector-agent-fold { color: var(--agent-tone, var(--muted)); }
+.inspector-agent-item[data-folded] .inspector-agent-fold svg { transform: none; }
+.inspector-agent-item:focus-within { border-color: var(--agent-tone, var(--accent)); }
 .inspector-agent-item:is([data-state='completed'],[data-state='stopped'],[data-state='saved']) {
   background: transparent; border-color: var(--line-soft); color: var(--muted);
 }
@@ -882,9 +920,24 @@
 .inspector-agent-card:hover .inspector-agent-name { text-decoration: underline; }
 .inspector-agent-head, .inspector-agent-state, .inspector-agent-chips { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; min-width: 0; }
 .inspector-agent-head { flex-wrap: nowrap; }
-.inspector-agent-head .inspector-agent-kind { flex: none; padding: 0 3px; border: 1px solid var(--line); border-radius: 3px; font-size: 9px; }
+.inspector-agent-head .inspector-agent-kind {
+  flex: none; padding: 0 4px; border-radius: 4px; font-size: 9px; letter-spacing: 0.02em;
+  color: var(--agent-tone, var(--muted));
+  background: color-mix(in srgb, var(--agent-tone, var(--muted)) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--agent-tone, var(--muted)) 30%, transparent);
+}
+[data-theme='light'] .inspector-agent-head .inspector-agent-kind {
+  color: color-mix(in srgb, var(--agent-tone, var(--muted)) 60%, var(--text));
+  font-weight: 600;
+}
 .inspector-agent-item .inspector-agent-name { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .inspector-agent-state,.inspector-agent-start,.inspector-agent-warning-text,.inspector-agent-task { font-size: 11px; color: var(--muted); line-height: 1.45; }
+/* Separators live in the gap: at the start of a wrapped line they fall outside it. */
+.inspector-agent-state { column-gap: 14px; overflow: clip; }
+.inspector-agent-state > :not(:first-child) { position: relative; }
+.inspector-agent-state > :not(:first-child)::before {
+  content: '·'; position: absolute; right: 100%; width: 14px; text-align: center; color: var(--faint);
+}
 .inspector-agent-state,.inspector-agent-start { font-variant-numeric: tabular-nums; }
 .inspector-agent-tool { color: var(--accent-text); font-size: 10px; }
 .inspector-agent-chip { display: inline-block; font-size: 10px; padding: 1px 5px; background: var(--line-soft); border-radius: 4px; color: var(--muted); overflow-wrap: anywhere; }
@@ -899,4 +952,9 @@
 .inspector-agent-detail[open] .inspector-agent-preview { display: block; }
 .inspector-task-glimpse { overflow-wrap: anywhere; }
 .inspector-agent-detail[open] .inspector-task-glimpse { display: none; }
-.inspector-agent-item :is(.inspector-stale-actions,.agent-vote-actions) { margin: 0; width: 100%; }
+.inspector-agent-item .inspector-stale-actions { margin: 0; width: 100%; }
+/* Details and votes keep one line while they fit; an open detail takes over. */
+.inspector-agent-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 10px; }
+.inspector-agent-foot .inspector-agent-detail { min-width: 0; }
+.inspector-agent-foot .inspector-agent-detail[open] { flex: 1 0 100%; }
+.inspector-agent-foot .agent-vote-actions { margin: 0; width: auto; }

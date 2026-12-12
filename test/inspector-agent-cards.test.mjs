@@ -7,6 +7,7 @@ import {
   formatAgentDuration,
   sortAgentsByStart,
   orderAgentsForDisplay,
+  agentDescendantCounts,
   agentLevelN,
   agentDisplayDepth,
 } from '../public/inspector.js';
@@ -79,4 +80,41 @@ test('agent tree orders roots/children newest first, orphans at root end', () =>
   ]);
   assert.equal(deep.find((x) => x.agent.id === 'd6').depth, 6);
   assert.equal(agentLevelN(6, { depth: 6 }), 7);
+});
+
+test('display parent is only a real ancestor, so no branch line is invented', () => {
+  const root = { id: 'root', root: true, startedAt: 100 };
+  const child = { id: 'child', parentId: 'root', startedAt: 130 };
+  const grand = { id: 'grand', parentId: 'child', startedAt: 140 };
+  const orphan = { id: 'orphan', parentId: 'missing', startedAt: 120 };
+  const loopA = { id: 'loopA', parentId: 'loopB', startedAt: 90 };
+  const loopB = { id: 'loopB', parentId: 'loopA', startedAt: 80 };
+  const rows = orderAgentsForDisplay([child, orphan, grand, root, loopA, loopB]);
+  const parents = Object.fromEntries(rows.map((row) => [row.agent.id, row.parentId]));
+  assert.deepEqual(parents, {
+    root: null,
+    child: 'root',
+    grand: 'child',
+    orphan: null,
+    loopA: null,
+    loopB: 'loopA',
+  });
+});
+
+test('descendant counts cover the whole hidden branch', () => {
+  const rows = orderAgentsForDisplay([
+    { id: 'root', root: true, startedAt: 100 },
+    { id: 'child', parentId: 'root', startedAt: 130 },
+    { id: 'grand', parentId: 'child', startedAt: 140 },
+    { id: 'grand2', parentId: 'child', startedAt: 135 },
+    { id: 'sibling', parentId: 'root', startedAt: 120 },
+    { id: 'orphan', parentId: 'missing', startedAt: 110 },
+  ]);
+  const counts = agentDescendantCounts(rows);
+  assert.equal(counts.get('root'), 4);
+  assert.equal(counts.get('child'), 2);
+  assert.equal(counts.get('grand'), 0);
+  assert.equal(counts.get('sibling'), 0);
+  assert.equal(counts.get('orphan'), 0);
+  assert.deepEqual([...agentDescendantCounts([]).keys()], []);
 });

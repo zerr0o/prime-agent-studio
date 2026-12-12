@@ -4,6 +4,11 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.0-beta.13
+
+- **Agents panel**: continuous lines connect each subagent to its parent. N1, N2 and N3 badges have distinct colors. Use the chevron to collapse or expand a branch without stopping its agents. The count includes all descendants. Collapsed branches stay closed when the list refreshes.
+- **Disk space on Windows**: after the server starts successfully, Studio keeps the current and previous copies. It removes older program copies from `versions` in the background, skipping copies still in use or not recognized. This cleanup excludes conversations, attachments, settings and engine caches.
+
 ## 4.6.0-beta.12
 
 - **GPT-6.3 Astra**: OpenAI's new model, with an API key (`openai/gpt-6.3-astra`) or your ChatGPT subscription (`openai-codex/gpt-6.3-astra`). It works with the integrated browser, its screenshots and element cards. GPT-6.2 Astra stays available; your default models do not change.

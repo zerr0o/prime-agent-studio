@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { rememberLaunch } from '../lib/desktop-retention.mjs';
 import { fileURLToPath } from 'node:url';
 import { startServer } from './start-server.mjs';
 import { acquireLock, probeHealth, parsePort, isDirectInvocation } from './launcher-common.mjs';
@@ -138,7 +139,9 @@ export async function startDesktop(
       timeout: 60000,
     });
     // A standalone server may have won the port race after either probe above.
-    return result.reused ? reused((await probe(port)).health) : result;
+    if (result.reused) return reused((await probe(port)).health);
+    if (result.reused === false) await rememberLaunch(versions, manifest.identity).catch(() => {});
+    return result;
   } finally {
     await release();
   }

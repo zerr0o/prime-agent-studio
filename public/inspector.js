@@ -242,16 +242,30 @@ export function orderAgentsForDisplay(agents) {
     if (!children.has(agent.parentId)) children.set(agent.parentId, []);
     children.get(agent.parentId).push(agent);
   }
-  function visit(agent, fallbackDepth) {
+  // parentId is the display parent: null for roots, orphans and cycles, so a
+  // branch line is only ever drawn between two rows that really are related.
+  function visit(agent, fallbackDepth, parentId = null) {
     if (seen.has(agent.id)) return;
     seen.add(agent.id);
     const depth = agentDisplayDepth(agent, fallbackDepth);
-    rows.push({ agent, depth });
-    for (const child of children.get(agent.id) || []) visit(child, depth + 1);
+    rows.push({ agent, depth, parentId });
+    for (const child of children.get(agent.id) || []) visit(child, depth + 1, agent.id);
   }
   for (const agent of sorted) if (agent.root) visit(agent, 0);
   for (const agent of sorted) if (!seen.has(agent.id)) visit(agent, 1);
   return rows;
+}
+// Descendants per row (pure): the fold control counts the whole branch it hides.
+export function agentDescendantCounts(rows) {
+  const counts = new Map();
+  for (const row of [...rows].reverse()) {
+    const id = row?.agent?.id;
+    if (id == null) continue;
+    counts.set(id, counts.get(id) || 0);
+    if (row.parentId != null)
+      counts.set(row.parentId, (counts.get(row.parentId) || 0) + counts.get(id) + 1);
+  }
+  return counts;
 }
 // N-level: depth 0 -> N1 main, depth 1 -> N2, depth 2 -> N3, etc. Terse badge.
 // DTO level wins when finite; else depth+1. Uncapped (N5+ allowed).
@@ -661,7 +675,11 @@ export function createInspector({
   // to keep expansion, focus and stale state. Cleared on context change.
   // Lock/multi-instance safe: scoped $/mapId/instanceId isolate each unit.
   const agentRows = new Map();
+  const agentGroups = new Map();
   const expandedAgents = new Set();
+  // Folded branches: ids whose children box is hidden. Toggled on its own,
+  // never by a refresh, and dropped with the session like the other state.
+  const collapsedAgents = new Set();
   const agentFingerprints = new Map();
   let current = {},
     agentData = null,
@@ -1252,7 +1270,9 @@ export function createInspector({
     if (!list) return;
     if (!data?.session) {
       agentRows.clear();
+      agentGroups.clear();
       expandedAgents.clear();
+      collapsedAgents.clear();
       empty(list, () => tr('ui.ouvrez_une_session_pour_retrouver_son_agent_et_ses_delegations'));
       return;
     }
@@ -1297,6 +1317,7 @@ export function createInspector({
     const focusedId = active?.closest('[data-agent-id]')?.dataset.agentId;
     const focusedItem = active?.closest('[data-agent-item]')?.dataset.agentItem;
     const focusedExpand = active?.dataset?.action === 'expand' ? focusedItem : null;
+    const focusedFold = active?.dataset?.action === 'fold' ? focusedItem : null;
     const actionId = active?.closest('[data-agent-actions]')?.dataset.agentActions;
     const voteKey = active?.closest('.answer-votes')?.dataset.voteKey;
     // Ordered tree: roots by start, children by start, detached at root end.
@@ -1318,14 +1339,91 @@ export function createInspector({
     }
     const seen = new Set(),
       overdue = new Set();
-    const inOrder = [];
-    if (alert) inOrder.push(alert);
+    // Real tree: every agent owns a group (its card plus the box holding its
+    // children), so one branch line can span a whole subtree instead of
+    // floating next to a single card.
+    const descendants = agentDescendantCounts(ordered);
+    const indexes = new Map();
+    const placeAt = (container, element) => {
+      const index = indexes.get(container) || 0;
+      indexes.set(container, index + 1);
+      if (container.children[index] !== element)
+        container.insertBefore(element, container.children[index] || null);
+    };
+    const childBox = (id) => {
+      const group = agentGroups.get(id);
+      if (!group) return list;
+      let box = group.querySelector(':scope > .inspector-agent-children');
+      if (!box) {
+        box = document.createElement('div');
+        box.className = 'inspector-agent-children';
+        box.dataset.agentChildren = id;
+        group.append(box);
+      }
+      return box;
+    };
+    // Fold control: parents only, keyboard reachable, independent of the
+    // details disclosure and of the history viewer. Hiding the children box
+    // keeps every nested row (and its own fold state) alive for refreshes.
+    const syncFold = (agent, count) => {
+      const wrapper = agentRows.get(agent.id);
+      if (!wrapper) return;
+      let fold = wrapper.querySelector(':scope > .inspector-agent-fold');
+      if (!count) {
+        fold?.remove();
+        delete wrapper.dataset.foldable;
+        collapsedAgents.delete(agent.id);
+        return;
+      }
+      const box = childBox(agent.id);
+      if (!fold) {
+        fold = document.createElement('button');
+        fold.type = 'button';
+        fold.className = 'inspector-agent-fold';
+        fold.dataset.action = 'fold';
+        if (typeof icon === 'function') fold.append(icon('chevron'));
+        fold.append(node('span', 'inspector-agent-fold-count'));
+        const card = wrapper.querySelector(':scope > .inspector-agent-card');
+        wrapper.insertBefore(fold, card ? card.nextSibling : wrapper.firstChild);
+      }
+      wrapper.dataset.foldable = 'true';
+      bindText(fold.querySelector('.inspector-agent-fold-count'), () => String(count));
+      const paint = () => {
+        const open = !collapsedAgents.has(agent.id);
+        const branch = () => tr('count.subagents', { count, activity: '' });
+        box.hidden = !open;
+        fold.setAttribute('aria-expanded', String(open));
+        wrapper.toggleAttribute('data-folded', !open);
+        const action = open ? 'navigation.collapse' : 'navigation.expand';
+        bindAttribute(fold, 'aria-label', () => tr(action, { name: branch() }));
+        // Hover tooltip names the branch it folds; the accessible name stays terse.
+        bindAttribute(fold, 'title', () => tr(action, { name: `${agent.name} · ${branch()}` }));
+      };
+      fold.onclick = () => {
+        if (collapsedAgents.has(agent.id)) collapsedAgents.delete(agent.id);
+        else collapsedAgents.add(agent.id);
+        paint();
+      };
+      paint();
+    };
+    if (alert) placeAt(list, alert);
     for (const stale of [...list.querySelectorAll('.inspector-empty')]) stale.remove();
     for (const textNode of [...list.childNodes]) if (textNode.nodeType === 3) textNode.remove();
-    for (const { agent, depth } of ordered) {
+    for (const { agent, depth, parentId } of ordered) {
       if (!agent || agent.id == null || seen.has(agent.id)) continue;
       seen.add(agent.id);
       const levelN = agentLevelN(depth, agent);
+      let group = agentGroups.get(agent.id);
+      if (!group) {
+        group = document.createElement('div');
+        group.className = 'inspector-agent-group';
+        group.dataset.agentGroup = agent.id;
+        agentGroups.set(agent.id, group);
+      }
+      group.dataset.agentLevel = Math.min(levelN, 4);
+      // Indent stops growing deep down: the branch stays readable in a narrow panel.
+      group.style.setProperty('--agent-indent', depth >= 4 ? '6px' : '14px');
+      const parentBox = parentId != null && agentGroups.has(parentId) ? childBox(parentId) : list;
       const staleEntry = staleActions.get(agent.id);
       const staleKey = staleEntry ? `${staleEntry.nudged}|${staleEntry.busy}|${staleEntry.error || ''}|${staleEntry.feedback || ''}|${staleEntry.stopPendingRefresh ? '1' : '0'}` : 'none';
       const fingerprint = `${JSON.stringify(agent)}|${current.readOnly ? 'ro' : 'rw'}|${staleKey}`;
@@ -1341,7 +1439,8 @@ export function createInspector({
           !current.readOnly
         )
           overdue.add(agent.id);
-        inOrder.push(wrapper);
+        placeAt(parentBox, group);
+        syncFold(agent, descendants.get(agent.id) || 0);
         continue;
       }
       if (!wrapper || !wrapper.isConnected) {
@@ -1350,9 +1449,8 @@ export function createInspector({
         wrapper.dataset.agentItem = agent.id;
         agentRows.set(agent.id, wrapper);
       }
+      if (wrapper.parentElement !== group) group.prepend(wrapper);
       wrapper.dataset.state = agent.status;
-      if (depth) wrapper.dataset.branch = 'true';
-      else delete wrapper.dataset.branch;
       wrapper.style.setProperty('--agent-depth', Math.min(depth, 4));
       const warningOpen = wrapper.querySelector('.inspector-agent-warning')?.open;
       let card = wrapper.querySelector('.inspector-agent');
@@ -1383,16 +1481,17 @@ export function createInspector({
         bindAttribute(live, 'title', () => tr('agents.startedAt', { time: new Date(start).toLocaleString(getLanguage()) }));
         state.append(live);
       } else if (duration !== null) state.append(node('span', '', () => formatAgentDuration(duration)));
-      card.append(head, state);
       // A running agent already shows its live duration; "x ago" would repeat it.
+      // Finished ones keep status, duration and age on the same dense line.
       if (start !== null && !busy.has(agent.status)) {
         const started = document.createElement('time');
         started.className = 'inspector-agent-start';
         started.dateTime = new Date(start).toISOString();
         started.dataset.agentStart = start;
         bindAttribute(started, 'title', () => tr('agents.startedAt', { time: new Date(start).toLocaleString(getLanguage()) }));
-        card.append(started);
+        state.append(started);
       }
+      card.append(head, state);
       if (agent.progressNote)
         card.append(
           node('span', 'inspector-agent-progress', () => tr('agents.progress', { note: agent.progressNote })),
@@ -1446,6 +1545,10 @@ export function createInspector({
         chips.append(warning);
       }
       wrapper.append(chips);
+      // Details and votes share one line while they fit; the open details
+      // simply takes the full width below them.
+      const foot = document.createElement('div');
+      foot.className = 'inspector-agent-foot';
       const task = agent.task?.trim();
       const preview = translateKnown(agent.error) || agent.preview;
       if (task || preview || agent.toolUseCount) {
@@ -1467,9 +1570,10 @@ export function createInspector({
         if (task) details.append(node('p', 'inspector-agent-task', () => tr('agents.task', { task })));
         if (preview) details.append(node('p', 'inspector-agent-preview', () => preview));
         if (agent.toolUseCount) details.append(node('span', 'inspector-note', () => tr('count.tools', { count: agent.toolUseCount })));
-        wrapper.append(details);
+        foot.append(details);
       }
-      if (agent.feedback && !current.readOnly) wrapper.append(agentVoteActions(agent));
+      if (agent.feedback && !current.readOnly) foot.append(agentVoteActions(agent));
+      if (foot.childElementCount) wrapper.append(foot);
       // Stale-child actions live next to the warned card, never inside it:
       // the card itself is a <button>. Real buttons, keyboard reachable, and
       // their clicks never open the card history. Hidden in read-only mode.
@@ -1482,16 +1586,20 @@ export function createInspector({
         wrapper.append(staleActionsFor(agent, depth));
       }
       agentFingerprints.set(agent.id, fingerprint);
-      inOrder.push(wrapper);
+      placeAt(parentBox, group);
+      syncFold(agent, descendants.get(agent.id) || 0);
     }
     for (const [id, row] of [...agentRows]) if (!seen.has(id)) {
-      row.remove();
+      (agentGroups.get(id) || row).remove();
       agentRows.delete(id);
+      agentGroups.delete(id);
       expandedAgents.delete(id);
+      collapsedAgents.delete(id);
       agentFingerprints.delete(id);
     }
-    for (const [index, element] of inOrder.entries()) {
-      if (element !== list.children[index]) list.insertBefore(element, list.children[index] || null);
+    for (const group of agentGroups.values()) {
+      const box = group.querySelector(':scope > .inspector-agent-children');
+      if (box && !box.childElementCount) box.remove();
     }
     paintAgentClocks(list);
     // Footer notes (empty / truncated) follow keyed rows.
@@ -1510,6 +1618,8 @@ export function createInspector({
       list.querySelector(`[data-agent-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
     else if (focusedExpand)
       list.querySelector(`[data-agent-item="${CSS.escape(focusedExpand)}"] [data-action="expand"]`)?.focus({ preventScroll: true });
+    else if (focusedFold)
+      list.querySelector(`[data-agent-item="${CSS.escape(focusedFold)}"] [data-action="fold"]`)?.focus({ preventScroll: true });
     if (voteKey) list.querySelector(`[data-vote-key="${CSS.escape(voteKey)}"] [data-vote="${active.dataset.vote}"]`)?.focus({ preventScroll: true });
     if (actionId) list.querySelector(`[data-agent-actions="${CSS.escape(actionId)}"] [data-action="${active.dataset.action}"]`)?.focus({ preventScroll: true });
     // Forget action state for agents that no longer show the warning.
@@ -3635,7 +3745,9 @@ export function createInspector({
       generation++;
       staleActions.clear();
       agentRows.clear();
+      agentGroups.clear();
       expandedAgents.clear();
+      collapsedAgents.clear();
       agentFingerprints.clear();
       contextKey = key;
       for (const key of [...pending.keys()]) cancel(key);

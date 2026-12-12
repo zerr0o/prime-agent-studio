@@ -99,7 +99,7 @@ try {
   const before = await probeHealth(port);
   assert.equal(before.state, 'ready');
   // Exercise resources extracted by the actual executable, not the source checkout.
-  const generations = await readdir(join(dataRoot, 'versions'));
+  const generations = (await readdir(join(dataRoot, 'versions'))).filter((entry) => entry !== '.recent.json');
   assert.equal(generations.length, 1);
   const generation = join(dataRoot, 'versions', generations[0]);
   const studio = join(generation, 'studio');

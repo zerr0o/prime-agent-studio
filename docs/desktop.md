@@ -98,7 +98,9 @@ Les données se trouvent dans `%LOCALAPPDATA%\com.primeagent.studio` :
 | `webview`      | Préférences visuelles et stockage de la fenêtre                                 |
 | `desktop.json` | Préférences du lanceur et installation à reprendre                              |
 
-Une mise à jour installe la nouvelle application et prépare une nouvelle copie du serveur. **Préférences → Mise à jour** distingue la version de l’application installée de celle du serveur actif. Les anciennes copies ne sont pas effacées automatiquement afin de préserver les processus encore actifs.
+Une mise à jour installe la nouvelle application et prépare une nouvelle copie du serveur. **Préférences → Mise à jour** distingue la version de l’application installée de celle du serveur actif.
+
+Après un démarrage réussi du serveur, Studio conserve dans `versions` la copie active et celle du démarrage précédent. Le nettoyage s’effectue en arrière-plan. Une ancienne copie encore utilisée, non reconnue ou contenant un lien est conservée. Ce nettoyage ne vise ni les conversations, ni les pièces jointes, ni les réglages, ni le cache du moteur.
 
 **Passage à la version 3.0.0 :** si l’ancien serveur reste actif après l’installation, le Studio affiche encore sa version et ses fonctions. Attendez la fin des agents, puis utilisez **Préférences → Mise à jour → Redémarrer le serveur** dans l’application Windows pour charger la V3. La [navigation par projets dépliables](navigation.md) et les [connaissances du projet](knowledge.md) deviennent alors disponibles ; les nouvelles exécutions et leurs sous-agents reçoivent les outils de recherche et de lecture de l’historique.
 

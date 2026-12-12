@@ -4,6 +4,11 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.0-beta.13
+
+- **Panneau Agents** : les traits relient chaque sous-agent à son parent. Les badges N1, N2 et N3 ont chacun leur couleur. Le chevron replie ou déplie une branche sans arrêter ses agents. Le compteur inclut tous ses descendants, et l’actualisation conserve les branches repliées.
+- **Espace disque sous Windows** : après un démarrage réussi du serveur, Studio conserve la copie actuelle et la précédente. Il nettoie en arrière-plan les anciennes copies du programme dans `versions`, sauf celles encore utilisées ou non reconnues. Les conversations, pièces jointes, réglages et caches du moteur ne font pas partie de ce nettoyage.
+
 ## 4.6.0-beta.12
 
 - **GPT-6.3 Astra** : nouveau modèle d'OpenAI, avec une clé API (`openai/gpt-6.3-astra`) ou votre abonnement ChatGPT (`openai-codex/gpt-6.3-astra`). Il fonctionne avec le navigateur intégré, ses captures et les fiches d'élément. GPT-6.2 Astra reste disponible ; vos modèles par défaut ne changent pas.

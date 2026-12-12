@@ -397,6 +397,7 @@ try {
   const peerPage = await page.context().newPage();
   await peerPage.goto(url);
   await expect(peerPage.locator('#connection-label')).not.toHaveText('Connexion…');
+  await page.bringToFront();
   await page.locator('#model-picker-button').click();
   await expect(page.locator('#model-dialog')).toBeVisible();
   await expect(page.locator('#model-search')).toBeFocused();
@@ -411,6 +412,9 @@ try {
   const desktopClaude = page.locator('#model-list .model-row').filter({ hasText: 'Claude Sonnet 4.6' });
   await desktopClaude.locator('.model-favorite').click();
   await expect(desktopClaude.locator('.model-favorite')).toHaveAttribute('aria-pressed', 'true');
+  // Let the picker restore keyboard focus after rebuilding the list, before switching tabs.
+  await expect(desktopClaude.locator('.model-favorite')).toBeFocused();
+  await peerPage.bringToFront();
   await peerPage.locator('#model-picker-button').click();
   await peerPage.locator('#model-search').fill('gemini');
   const peerGemini = peerPage.locator('#model-list .model-row').filter({ hasText: 'Gemini 3 Flash' });
@@ -421,6 +425,7 @@ try {
     .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('prime-studio.preferences') || '{}').modelFavorites?.length || 0))
     .toBe(2);
   await page.locator('#model-search').fill('');
+  await expect(page.locator('#model-search')).toHaveValue('');
   await page.locator('#model-favorites-filter').click();
   await expect(page.locator('#model-list .model-row')).toHaveCount(2);
   await desktopClaude.locator('.model-choice').click();

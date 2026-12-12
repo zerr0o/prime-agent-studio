@@ -711,6 +711,151 @@ try {
     assert.ok(await retained.evaluate((el) => el.isConnected && el.contains(document.activeElement)));
     await readOnlyCtx.close();
   }
+  // Agent tree: branch lines really reach the parent card, every sibling is
+  // connected, and parent rows fold without touching details or history.
+  // Fixture-only /api/inspector patch over the isolated server.
+  {
+    const treeCtx = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 1000 } });
+    await treeCtx.addInitScript(() => {
+      localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
+    });
+    const treePage = await treeCtx.newPage();
+    treePage.setDefaultTimeout(10000);
+    treePage.on('pageerror', (error) => errors.push(error.message));
+    const treeStart = Date.now() - 600000;
+    let siblingNote = 'Premier point';
+    await treeCtx.route('**/api/inspector?*', async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      const target = json?.agents?.find((agent) => agent.id === childId);
+      const grand = json?.agents?.find((agent) => agent.id === grandId);
+      if (target && grand) {
+        target.startedAt = treeStart + 3000;
+        grand.startedAt = treeStart + 9000;
+        json.agents.push(
+          { id: 'tree-sibling', parentId: rootId, name: 'Documentation', status: 'completed',
+            startedAt: treeStart + 1000, durationMs: 4800, progressNote: siblingNote },
+          { id: 'tree-grand', parentId: childId, name: 'Audit du clavier', status: 'completed',
+            startedAt: treeStart + 5000, durationMs: 2400 },
+          { id: 'tree-orphan', parentId: 'disparu', name: 'Trace isolée', status: 'completed',
+            startedAt: treeStart + 500, durationMs: 900 },
+        );
+      }
+      await route.fulfill({ json });
+    });
+    await treePage.goto(local);
+    await treePage.locator('#session-list .session-select').first().click();
+    await treePage.locator('#inspector-tab-agents').click();
+    await expect(treePage.locator('.inspector-agent')).toHaveCount(6);
+    // Genuine nesting: a child lives inside its parent's children box.
+    await expect(treePage.locator(`[data-agent-children="${rootId}"] > [data-agent-group="${childId}"]`)).toHaveCount(1);
+    await expect(treePage.locator(`[data-agent-children="${childId}"] > [data-agent-group="${grandId}"]`)).toHaveCount(1);
+    await expect(treePage.locator(`[data-agent-children="${childId}"] > [data-agent-group="tree-grand"]`)).toHaveCount(1);
+    // A detached agent stays at root level: no branch line to a parent it never had.
+    await expect(treePage.locator('#inspector-agent-list > [data-agent-group="tree-orphan"]')).toHaveCount(1);
+    const branchGeometry = () =>
+      treePage.evaluate(() => {
+        const pseudo = (element, name) => {
+          const style = getComputedStyle(element, name);
+          return {
+            content: style.content,
+            top: parseFloat(style.top),
+            height: parseFloat(style.height),
+            bottom: parseFloat(style.bottom),
+          };
+        };
+        return [...document.querySelectorAll('.inspector-agent-children > .inspector-agent-group')].map(
+          (group) => {
+            const rect = group.getBoundingClientRect();
+            const before = pseudo(group, '::before');
+            const after = pseudo(group, '::after');
+            const parentCard = group.parentElement.previousElementSibling.getBoundingClientRect();
+            const next = group.nextElementSibling?.getBoundingClientRect() || null;
+            return {
+              id: group.dataset.agentGroup,
+              first: !group.previousElementSibling,
+              last: !group.nextElementSibling,
+              hasAfter: after.content !== 'none',
+              lineTop: rect.top + before.top,
+              elbowY: rect.top + before.top + before.height,
+              trunkEnd: rect.bottom - after.bottom,
+              cardTop: group.querySelector('.inspector-agent-item').getBoundingClientRect().top,
+              parentBottom: parentCard.bottom,
+              nextTop: next?.top ?? null,
+            };
+          },
+        );
+      });
+    const branches = await branchGeometry();
+    assert.equal(branches.length, 4, `Nested branches: ${JSON.stringify(branches)}`);
+    for (const branch of branches) {
+      // The line starts at the parent card (first child) or inside the previous
+      // sibling's trunk, never in the void below the card.
+      if (branch.first)
+        assert.ok(
+          branch.lineTop <= branch.parentBottom + 1,
+          `Branch must reach the parent card: ${JSON.stringify(branch)}`,
+        );
+      // The elbow lands on the card header, not at mid-height.
+      assert.ok(
+        branch.elbowY > branch.cardTop + 6 && branch.elbowY < branch.cardTop + 30,
+        `Elbow must sit by the header: ${JSON.stringify(branch)}`,
+      );
+      // The trunk spans the whole subtree up to the next sibling, and stops
+      // at the last child.
+      assert.equal(branch.hasAfter, !branch.last, `Trunk only above the last child: ${JSON.stringify(branch)}`);
+      if (!branch.last)
+        assert.ok(
+          branch.trunkEnd >= branch.nextTop - 0.5,
+          `Trunk must reach the next sibling: ${JSON.stringify(branch)}`,
+        );
+    }
+    // Fold: parents only, counting the whole branch it hides.
+    await expect(treePage.locator(`[data-agent-item="${grandId}"] [data-action="fold"]`)).toHaveCount(0);
+    await expect(treePage.locator('[data-agent-item="tree-orphan"] [data-action="fold"]')).toHaveCount(0);
+    const rootFold = treePage.locator(`[data-agent-item="${rootId}"] [data-action="fold"]`);
+    const childFold = treePage.locator(`[data-agent-item="${childId}"] [data-action="fold"]`);
+    await expect(rootFold).toHaveText('4');
+    await expect(childFold).toHaveText('2');
+    await expect(childFold).toHaveAttribute('aria-expanded', 'true');
+    await expect(childFold).toHaveAttribute('aria-label', 'Replier 2 sous-agents');
+    await expect(childFold).toHaveAttribute('title', 'Replier Navigation · 2 sous-agents');
+    // Details stay independent from the fold.
+    const childDetails = treePage.locator(`[data-agent-item="${childId}"] .inspector-agent-detail`);
+    await childDetails.locator('summary').click();
+    await expect(childDetails).toHaveAttribute('open', '');
+    await childFold.click();
+    await expect(treePage.locator(`[data-agent-id="${grandId}"]`)).toBeHidden();
+    await expect(treePage.locator('[data-agent-id="tree-grand"]')).toBeHidden();
+    await expect(treePage.locator(`[data-agent-id="${childId}"]`)).toBeVisible();
+    await expect(treePage.locator('[data-agent-id="tree-sibling"]')).toBeVisible();
+    await expect(childFold).toHaveAttribute('aria-expanded', 'false');
+    await expect(childFold).toHaveAttribute('aria-label', 'Déplier 2 sous-agents');
+    await expect(childDetails).toHaveAttribute('open', '');
+    await expect(treePage.locator('.inspector-viewer[data-inspector-unit="agents"]')).not.toBeVisible();
+    // Keyboard: the fold is a real button, reachable and operable.
+    await childFold.focus();
+    await treePage.keyboard.press('Enter');
+    await expect(treePage.locator(`[data-agent-id="${grandId}"]`)).toBeVisible();
+    await treePage.keyboard.press(' ');
+    await expect(treePage.locator(`[data-agent-id="${grandId}"]`)).toBeHidden();
+    await expect(childFold).toBeFocused();
+    // A live refresh keeps the fold, the nesting and the sibling order.
+    siblingNote = 'Nouveau point';
+    await treePage.locator('#refresh-agents').evaluate((button) => button.click());
+    await expect(treePage.locator('[data-agent-id="tree-sibling"]')).toContainText(siblingNote);
+    await expect(treePage.locator(`[data-agent-id="${grandId}"]`)).toBeHidden();
+    await expect(childFold).toHaveAttribute('aria-expanded', 'false');
+    await expect(treePage.locator(`[data-agent-children="${childId}"] > [data-agent-group="tree-grand"]`)).toHaveCount(1);
+    assert.deepEqual(
+      await treePage.locator('.inspector-agent').evaluateAll((cards) => cards.map((card) => card.dataset.agentId)),
+      [rootId, childId, grandId, 'tree-grand', 'tree-sibling', 'tree-orphan'],
+    );
+    await childFold.click();
+    await expect(treePage.locator(`[data-agent-id="${grandId}"]`)).toBeVisible();
+    await treePage.screenshot({ path: 'test-results/inspector-agent-tree.png', animations: 'disabled' });
+    await treeCtx.close();
+  }
   assert.equal(starts, 1);
   assert.equal(cancellations, 0);
   assert.ok(liveReads >= 1);

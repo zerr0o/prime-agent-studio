@@ -98,7 +98,9 @@ Data is stored in `%LOCALAPPDATA%\com.primeagent.studio`:
 | `webview`      | Window preferences and storage                                      |
 | `desktop.json` | Launcher preferences and installation to migrate                    |
 
-An update installs the new application and prepares a new server copy. **Preferences → Updates** distinguishes the installed application version from the running server version. Old copies are not automatically removed, preserving any processes still using them.
+An update installs the new application and prepares a new server copy. **Preferences → Updates** distinguishes the installed application version from the running server version.
+
+After a successful server start, Studio keeps the current copy and the previous one in `versions`. Cleanup runs in the background. Studio skips copies still in use, copies it cannot identify and copies containing links. This cleanup does not target conversations, attachments, settings or the engine cache.
 
 **Upgrading to 3.0.0:** if the previous server stays running after installation, Studio still shows that server’s version and features. Wait for agents to finish, then use **Preferences → Updates → Restart server** in the Windows application to load V3. [Collapsible project navigation](navigation.md) and [project knowledge](knowledge.md) then become available; new runs and their subagents receive the history search and reading tools.
 

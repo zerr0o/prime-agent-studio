@@ -3644,8 +3644,16 @@ try {
     );
     // Session event for A while B is focused: inspector + B messages must not move.
     const inspectorBefore = await page.locator('#detail-session-id').textContent();
+    // B's streamed tail can be present before its measured virtual window settles.
+    const bScroller = historyScroller(page, concB);
+    await expect.poll(() => bScroller.evaluate((s) => s.scrollHeight - s.clientHeight - s.scrollTop)).toBeLessThan(3);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const bMessagesBefore = await viewMessagesText(page, concB);
     controlA.emitSession('ws-beta', cwdA);
+    // A later message on the same stream proves the session event reached Studio.
+    controlA.stream('Repère en arrière-plan pour A.');
+    await expect(historyMessages(page, concA)).toContainText('Repère en arrière-plan pour A.');
+    assert.equal(await viewMessagesText(page, concB), bMessagesBefore, 'A must not change B before tab switches');
     // Settle through real UI churn (never arbitrary sleeps): force renders in
     // both groups, then compare.
     await page.locator('button[data-dock-tab="roadmap"]').click();
