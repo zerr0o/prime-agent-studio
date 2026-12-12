@@ -28,6 +28,8 @@ The [translation documentation](translations.md) describes the single table, fal
 
 **Preferences → Appearance → Syntax highlighting in conversations** highlights conversation code blocks with highlight.js (BSD-3-Clause license), served locally with no CDN. The option is on by default, stored for this browser and address, and applies without reloading the page. Blocks are highlighted after display, only when they become visible, with a per-language and per-text cache: long histories slow down neither typing nor streaming (a message that is still streaming stays plain text until it completes). Unknown languages and large blocks stay plain text.
 
+**Preferences → Appearance → Agent reasoning** offers **Preview**, **Expanded** and **Hidden**. In **Expanded** mode, the open block follows the end while at the bottom; scrolling up holds its position, and other output does not move it.
+
 ## Configure models
 
 ### Before the first message
@@ -68,11 +70,11 @@ Open **Preferences → Models & agents → Configure** on the PC. The first area
 
 The **Subagents** area, verified with Prime Agent **0.9.7**, defines the default model and reasoning level for all projects. The model button opens the same selector as conversations: identical catalog, integrated search by name, provider or ID, and shared favorites. Available levels depend on the selected model. **Engine default** uses the native default model, or the parent model when none is set. **Parent level** preserves reasoning-level inheritance.
 
-Level 3 sets the model and reasoning for children spawned by subagents. Each empty field inherits level 2. Like level 2, this can be overridden per project; setup does not require it.
+Level 3 sets the model and reasoning for children spawned by subagents. Each empty field inherits level 2 in the selected scope. In **This project** mode, leaving level 3 empty uses that project’s level 2, not the global level 3. Neither level 3 field is required.
 
 For a specific project, open a conversation and the right panel’s **Agents** tab. Settings are available before the first message, as soon as a project is selected; they are saved for that project without creating a Prime Agent session or starting an agent. In the compact **Project subagents** block, **Global** hides the selectors and uses shared defaults. Choose **This project** to show the model and reasoning level and create a project override. Each change saves immediately. Returning to **Global** removes the override and hides the selectors again. This setting is also available on phones with full control; read-only connections can only view it. Global settings are also available from authenticated remote devices with full control.
 
-Studio adds a dynamic instruction to the system prompt without replacing `SYSTEM.md`, `APPEND_SYSTEM.md`, project instructions or skills. It also supplies missing values in `rlm.spawn(…, name="…")` calls, so the engine applies the choice. Explicit `model` or `thinking` arguments take priority. When the Studio default is empty, the native default applies before the parent model. Prime Agent checks model authentication and reasoning-level compatibility; if you inherit the parent model while fixing a level, that model must support the level.
+Studio adds a dynamic instruction to the system prompt without replacing `SYSTEM.md`, `APPEND_SYSTEM.md`, project instructions or skills. It also supplies missing values in `rlm.spawn(…, name="…")` calls, so the engine applies the choice. Agents must omit `model` and `thinking` and must not suggest them in delegated task prompts. If you explicitly name a model or thinking level for a task, the agent must pass that argument; explicit arguments still take priority. When the Studio default is empty, the native default applies before the parent model. Prime Agent checks model authentication and reasoning-level compatibility; if you inherit the parent model while fixing a level, that model must support the level.
 
 Settings are stored in `.local/subagent-defaults.json`, separately from native files. New delegations and subsequent agent turns use updated values, including in a session already loaded by Studio. Existing subagents retain their model and level. Concurrent changes from another tab require reloading settings before saving. Sessions launched independently of Studio retain Prime Agent’s behavior.
 

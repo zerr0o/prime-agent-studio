@@ -4,6 +4,15 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.0-beta.12
+
+- **GPT-6.3 Astra**: OpenAI's new model, with an API key (`openai/gpt-6.3-astra`) or your ChatGPT subscription (`openai-codex/gpt-6.3-astra`). It works with the integrated browser, its screenshots and element cards. GPT-6.2 Astra stays available; your default models do not change.
+- GPT-6.3 Astra's audio, video and persistent mode are not supported yet.
+- **Sub-agent hierarchy**: each agent's instructions now say to let Studio choose the model and thinking level of its sub-agents, and never to write one in a task prompt, unless you name one. The main agent sees level 2 and level 3.
+- **Agents panel**: the most recent sub-agents are at the top, under their parent. Each card shows the level (N1, N2, N3), state, duration, model and thinking level; finished agents are quieter. An "Outside hierarchy" chip flags an agent whose model or thinking level differs from your setting, with the expected / used detail.
+- **Numbering**: main agent = level 1, its sub-agents = level 2, their sub-agents = level 3, everywhere.
+- **Reasoning blocks**: while text streams, an open block follows the bottom if you are there, keeps its position if you scrolled up, and no longer moves when text arrives elsewhere. Same for tool outputs and code blocks.
+
 ## 4.6.0-beta.10
 
 - **Integrated browser**: check "Browser" under the message field. The agent can then open pages, read them, click and type. The page shows in a real Edge view, sharp and smooth, in a Browser tool tab: it follows the selected conversation, or stays on one conversation when you lock it, and you can open several. In classic mode, it is a Browser tab in the Workspace panel. If the agent opens a page in the conversation you are viewing, the tab opens by itself.

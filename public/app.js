@@ -2573,6 +2573,45 @@ function makeDetails(className, key, defaultOpen = false) {
   });
   return d;
 }
+// In-place tool patch: preserves open + scrollable <pre> + selection.
+// Returns the same <details> on success, null to fall back to renderTool
+// (browser_/question blocks, placeholder -> labelled slots).
+function patchToolBlock(node, t) {
+  if (!node || node.tagName !== 'DETAILS' || !node.classList.contains('tool-block')) return null;
+  if (!t || t.name?.startsWith('browser_') || t.name === 'question') return null;
+  const summary = node.querySelector(':scope > summary');
+  const content = node.querySelector(':scope > .tool-content');
+  if (!summary || !content) return null;
+  const fresh = renderTool(t, node.dataset.messageId);
+  const freshSummary = fresh.querySelector(':scope > summary');
+  if (freshSummary) summary.replaceChildren(...freshSummary.childNodes);
+  const freshContent = fresh.querySelector(':scope > .tool-content');
+  const curKids = [...content.childNodes];
+  const freshKids = [...(freshContent?.childNodes || [])];
+  const curHasLabel = curKids.some((n) => n.tagName === 'H4');
+  const freshHasLabel = freshKids.some((n) => n.tagName === 'H4');
+  if (curHasLabel !== freshHasLabel) {
+    content.replaceChildren(...freshKids);
+    return node;
+  }
+  const curPres = curKids.filter((n) => n.tagName === 'PRE');
+  const freshPres = freshKids.filter((n) => n.tagName === 'PRE');
+  if (freshPres.length < curPres.length) return null;
+  for (const [i, pre] of curPres.entries()) {
+    const next = freshPres[i].textContent;
+    if (pre.textContent === next) continue;
+    const follow = node.open && pre.clientHeight && pre.scrollHeight - pre.clientHeight - pre.scrollTop <= 4;
+    if (pre.firstChild?.nodeType === 3 && next.startsWith(pre.textContent))
+      pre.firstChild.appendData(next.slice(pre.textContent.length));
+    bindText(pre, next);
+    if (follow) pre.scrollTop = pre.scrollHeight;
+  }
+  if (freshPres.length > curPres.length) {
+    content.append(...freshKids.slice(curKids.length));
+    if (node.open) freshPres.at(-1).scrollTop = freshPres.at(-1).scrollHeight;
+  }
+  return node;
+}
 function renderTool(t, messageId, cwd) {
   const viewCwd = typeof cwd === 'string' && cwd ? cwd : undefined;
   const d = makeDetails('tool-block', `tool:${t.id || messageId}`),
@@ -2815,6 +2854,7 @@ const conversationRenderer = createConversationRenderer({
   icon,
   markdown,
   renderTool,
+  patchTool: patchToolBlock,
   makeDetails,
   dateLabel,
   copyText,
@@ -2838,6 +2878,7 @@ convViews = createConversationViews({
     icon,
     markdown,
     renderTool,
+    patchTool: patchToolBlock,
     makeDetails,
     dateLabel,
     copyText,

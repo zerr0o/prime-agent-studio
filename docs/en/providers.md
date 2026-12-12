@@ -24,6 +24,10 @@ Azure and Cloudflare require additional environment settings. Bedrock and Vertex
 
 Before Anthropic account login, Studio shows a warning and requires confirmation. The native subscription flow identifies as Claude Code. It may violate Anthropic’s terms and lead to account restrictions or a ban. An API key avoids this specific subscription-auth risk and keeps its separate entry form. Studio does not automatically reconnect an existing account.
 
+## GPT-6.3 Astra (OpenAI)
+
+Select **GPT-6.3 Astra** with an API key (`openai/gpt-6.3-astra`) or an eligible Codex subscription (`openai-codex/gpt-6.3-astra`). The [API model](https://developers.openai.com/api/docs/models/gpt-6.3-astra) has a 1,050,000-token context window; [Codex](https://developers.openai.com/codex/models) defaults to 272,000. Studio sends text and images, including cards from the integrated browser. Audio, video and persistent mode are not available in Studio. GPT-6.2 Astra remains selectable; your default does not change.
+
 ## Meta Model API (Muse Spark)
 
 The **Meta** provider (`meta`) connects Prime Agent directly to [Meta Model API](https://dev.meta.ai/docs/overview), without installing or launching the Muse Code CLI. Tools and subagents remain managed by Prime Agent.

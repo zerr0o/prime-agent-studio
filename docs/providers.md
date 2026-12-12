@@ -24,6 +24,10 @@ Azure et Cloudflare demandent des paramètres d’environnement complémentaires
 
 Avant une connexion au compte Anthropic, Studio affiche un avertissement et exige une confirmation. Le parcours natif par abonnement se présente comme Claude Code. Il peut enfreindre les conditions d’Anthropic et entraîner une restriction ou un bannissement du compte. Une clé API évite ce risque spécifique et conserve son formulaire distinct. Studio ne reconnecte pas automatiquement un compte existant.
 
+## GPT-6.3 Astra (OpenAI)
+
+Sélectionnez **GPT-6.3 Astra** avec une clé API (`openai/gpt-6.3-astra`) ou un abonnement Codex éligible (`openai-codex/gpt-6.3-astra`). Le [modèle API](https://developers.openai.com/api/docs/models/gpt-6.3-astra) dispose d’une fenêtre de contexte de 1 050 000 jetons ; [Codex](https://developers.openai.com/codex/models) utilise 272 000 jetons par défaut. Studio transmet du texte et des images, y compris les cartes du navigateur intégré. L’audio, la vidéo et le mode persistant ne sont pas disponibles dans Studio. GPT-6.2 Astra reste disponible ; votre modèle par défaut ne change pas.
+
 ## Meta Model API (Muse Spark)
 
 Le fournisseur **Meta** (`meta`) connecte directement Prime Agent à [Meta Model API](https://dev.meta.ai/docs/overview), sans installer ni lancer le CLI Muse Code. Les outils et sous-agents restent ceux de Prime Agent.

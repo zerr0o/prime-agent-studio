@@ -1,4 +1,7 @@
 import { t as tr, bindText, bindAttribute, textNode, translateKnown } from './i18n.js';
+import { thinkingScroll } from './reasoning.js';
+import { updateMarkdown } from './streaming-markdown.js';
+import { enhanceCodeBlocks } from './code-highlight.js';
 import {
   stopKindOf,
   resolveContinueTarget,
@@ -55,6 +58,7 @@ export function createConversationRenderer({
   icon,
   markdown,
   renderTool,
+  patchTool = null,
   makeDetails,
   dateLabel,
   copyText,
@@ -94,48 +98,72 @@ export function createConversationRenderer({
     });
     while (parent.children.length > nodes.length) parent.lastElementChild.remove();
   }
+  function thinkingPart(step, m) {
+    const streaming = m.reasoningStreaming ?? m.streaming;
+    if (!step.thinking) {
+      const node = makeDetails('thinking-block', `thinking:${m.id}`, reasoningPreference === 'expanded');
+      if (resetReasoning) node.open = reasoningPreference === 'expanded';
+      const summary = el('summary');
+      summary.append(icon('brain'), el('span', '', () => tr('ui.raisonnement')), icon('chevron', 'chevron'));
+      const content = el('div', 'thinking-content reasoning-markdown');
+      node.append(summary, content);
+      const scroll = thinkingScroll(node, content);
+      step.thinking = { node, content, scroll };
+      node.addEventListener('toggle', () => { if (step.thinking.streaming) scroll.restore(); });
+    }
+    const part = step.thinking;
+    if (part.text !== m.thinking) {
+      if (part.text) part.scroll.remember();
+      const rendered = markdown(m.thinking, { imageRoot: part.content, streaming });
+      if (part.content.firstChild) updateMarkdown(part.content.firstChild, rendered);
+      else part.content.append(rendered);
+      part.text = m.thinking;
+      // Initial render may still be detached. Restore after the transcript is mounted.
+      if (streaming || part.streaming) requestAnimationFrame(part.scroll.restore);
+    } else if (part.streaming && !streaming) {
+      enhanceCodeBlocks(part.content, { enabled: highlightPreference });
+    }
+    part.streaming = streaming;
+    return part.node;
+  }
   function buildActivitySteps(part, turn, messages) {
     const keep = new Set();
     const steps = messages.map((m, index) => {
-      const signature = JSON.stringify(m);
+      keep.add(m.id);
+      if (m.role !== 'assistant') return renderMessage(m, index);
       let step = part.steps.get(m.id);
-      if (m.role !== 'assistant') {
-        step = { node: renderMessage(m, index), signature };
-        part.steps.set(m.id, step);
-      } else if (!step || step.signature !== signature) {
+      if (!step) {
         const node = el('div', 'activity-step');
         node.dataset.messageId = m.id;
         node.append(el('div', 'activity-step-label', () => tr('ui.etape', { value1: index + 1 })));
-        if (m.thinking && reasoningPreference !== 'hidden') {
-          const thinking = makeDetails(
-            'thinking-block',
-            `thinking:${m.id}`,
-            reasoningPreference === 'expanded',
-          );
-          if (resetReasoning) thinking.open = reasoningPreference === 'expanded';
-          const summary = el('summary');
-          summary.append(
-            icon('brain'),
-            el('span', '', () => tr('ui.raisonnement')),
-            icon('chevron', 'chevron'),
-          );
-          const content = el('div', 'thinking-content reasoning-markdown');
-          content.append(markdown(m.thinking, { streaming: m.streaming }));
-          thinking.append(summary, content);
-          node.append(thinking);
-        }
-        for (const tool of m.tools || []) node.append(renderTool(tool, m.id));
-        if (translateKnown(m.error)) node.append(el('div', 'message-error', () => translateKnown(m.error)));
-        if (!m.text && m.attachments?.length)
-          node.append(
-            el('div', 'attachment-note', () => tr('count.attachments', { count: m.attachments.length })),
-          );
-        if (!m.thinking && !m.tools?.length && m.streaming)
-          node.append(el('span', 'activity-waiting', () => tr('ui.l_agent_prepare_la_prochaine_etape')));
-        step = { node, signature };
+        step = { node, tools: new Map() };
         part.steps.set(m.id, step);
       }
-      keep.add(m.id);
+      // Text deltas belong to the answer, not this activity. Only patch changed bodies.
+      const children = [step.node.firstChild];
+      if (m.thinking && reasoningPreference !== 'hidden') children.push(thinkingPart(step, m));
+      const tools = m.tools || [];
+      tools.forEach((t, i) => {
+        const key = t.id || i, signature = JSON.stringify(t);
+        let tool = step.tools.get(key);
+        if (tool?.signature !== signature) {
+          tool = { node: (tool && patchTool?.(tool.node, t)) || renderTool(t, m.id), signature };
+          step.tools.set(key, tool);
+        }
+        children.push(tool.node);
+      });
+      const attachmentCount = !m.text && m.attachments?.length;
+      const waiting = !m.thinking && !tools.length && m.streaming;
+      const signature = JSON.stringify([m.error, attachmentCount, waiting]);
+      if (step.noteKey !== signature) {
+        step.notes = [];
+        if (translateKnown(m.error)) step.notes.push(el('div', 'message-error', () => translateKnown(m.error)));
+        if (attachmentCount)
+          step.notes.push(el('div', 'attachment-note', () => tr('count.attachments', { count: attachmentCount })));
+        if (waiting) step.notes.push(el('span', 'activity-waiting', () => tr('ui.l_agent_prepare_la_prochaine_etape')));
+        step.noteKey = signature;
+      }
+      reconcile(step.node, [...children, ...step.notes]);
       return step.node;
     });
     reconcile(part.content, steps);
@@ -255,42 +283,50 @@ export function createConversationRenderer({
       showContinue,
     ]);
     let part = turn.parts.get(key);
-    if (!part || part.signature !== signature) {
+    if (!part) {
       const node = el('div', 'assistant-text');
       node.dataset.messageId = m.id;
-      if (m.text) node.append(markdown(m.text, { imageRoot: part?.node, streaming: m.streaming }));
-      if (translateKnown(m.error)) node.append(el('div', 'message-error', () => translateKnown(m.error)));
-      // Explicit stop notice stays OUTSIDE the collapsed activity block so
-      // a thinking-only length stop remains visible when reasoning is
-      // hidden or collapsed. Never auto-retries; owner-gated Continue only.
+      part = { node, markdownEl: null, signature: null, streaming: false };
+      turn.parts.set(key, part);
+    }
+    if (part.signature !== signature) {
+      const node = part.node;
+      if (m.text) {
+        const fresh = markdown(m.text, { imageRoot: node, streaming: m.streaming });
+        if (!part.markdownEl) part.markdownEl = fresh;
+        else updateMarkdown(part.markdownEl, fresh);
+      }
+      const children = [];
+      if (m.text && part.markdownEl) children.push(part.markdownEl);
+      if (translateKnown(m.error)) children.push(el('div', 'message-error', () => translateKnown(m.error)));
       const stopNotice = stopNoticeFor(m, stopCtx);
-      if (stopNotice) node.append(stopNotice);
+      if (stopNotice) children.push(stopNotice);
       if (m.attachments?.length)
-        node.append(
+        children.push(
           el('div', 'attachment-note', () => tr('count.attachments', { count: m.attachments.length })),
         );
-      if (m.streaming) node.append(el('span', 'stream-caret'));
+      if (m.streaming) children.push(el('span', 'stream-caret'));
       if (m.text) {
         const actions = el('div', 'message-actions');
         const copy = el('button', '');
         copy.type = 'button';
-        copy.append(
-          icon('copy'),
-          textNode(() => tr('ui.copier')),
-        );
+        copy.append(icon('copy'), textNode(() => tr('ui.copier')));
         copy.onclick = () => copyText(m.text, () => tr('ui.message_copie'));
         actions.append(copy);
         if (m.feedback && !m.streaming && renderVoteButtons) actions.append(renderVoteButtons(m.feedback));
-        node.append(actions);
+        children.push(actions);
       }
-      if (!node.childNodes.length)
-        node.append(
+      if (!children.length)
+        children.push(
           el('span', '', () =>
             m.stopReason === 'aborted' ? tr('ui.reponse_interrompue') : tr('ui.aucun_contenu_textuel'),
           ),
         );
-      part = { node, signature };
-      turn.parts.set(key, part);
+      reconcile(node, children);
+      if (part.streaming && !m.streaming && part.markdownEl?.isConnected)
+        enhanceCodeBlocks(part.markdownEl, { enabled: highlightPreference });
+      part.streaming = m.streaming;
+      part.signature = signature;
     }
     return { key, node: part.node };
   }
@@ -327,9 +363,15 @@ export function createConversationRenderer({
       if (activity.length && activity.every(m => m.role === 'assistant' && !m.thinking && !m.error && !m.attachments?.length && m.tools?.length && m.tools.every(t => t.name?.startsWith('browser_')))) {
         // Each action already has its own disclosure. Avoid a second enclosing disclosure.
         for (const m of activity) for (const t of m.tools) {
-          const key = `browser:${m.id}:${t.id}`, signature = JSON.stringify(t);
+          const key = `browser:${m.id}:${t.id}`;
+          const signature = JSON.stringify(t);
           let part = turn.parts.get(key);
-          if (part?.signature !== signature) { part = { key, signature, node: renderTool(t, m.id) }; turn.parts.set(key, part); }
+          // Browser standalone cards: fresh render only (screenshots/images,
+          // no scrollable generic tool result to preserve).
+          if (part?.signature !== signature) {
+            part = { key, signature, node: renderTool(t, m.id) };
+            turn.parts.set(key, part);
+          }
           parts.push(part);
         }
       } else if (activity.length) parts.push(activityPart(turn, activity));
@@ -348,7 +390,7 @@ export function createConversationRenderer({
         parts.push(textPart(turn, { ...m, error: undefined, streaming: false }, stopCtx));
         activity.push(m);
       } else if (m.text) {
-        if (m.thinking) activity.push({ ...m, error: undefined, streaming: false });
+        if (m.thinking) activity.push({ ...m, error: undefined, reasoningStreaming: m.streaming, streaming: false });
         flush();
         parts.push(textPart(turn, m, stopCtx));
       } else if (m.thinking || hasTools || m.streaming) activity.push(m);

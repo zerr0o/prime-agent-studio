@@ -4,6 +4,15 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.0-beta.12
+
+- **GPT-6.3 Astra** : nouveau modèle d'OpenAI, avec une clé API (`openai/gpt-6.3-astra`) ou votre abonnement ChatGPT (`openai-codex/gpt-6.3-astra`). Il fonctionne avec le navigateur intégré, ses captures et les fiches d'élément. GPT-6.2 Astra reste disponible ; vos modèles par défaut ne changent pas.
+- L'audio, la vidéo et le mode persistant de GPT-6.3 Astra ne sont pas encore pris en charge.
+- **Hiérarchie des sous-agents** : les consignes de chaque agent disent maintenant de laisser Studio choisir le modèle et la réflexion de ses sous-agents, et de ne jamais en écrire dans une consigne, sauf si vous en nommez un. L'agent principal voit le niveau 2 et le niveau 3.
+- **Panneau Agents** : les sous-agents les plus récents sont en haut, sous leur parent. Chaque carte montre le niveau (N1, N2, N3), l'état, la durée, le modèle et la réflexion ; les agents terminés sont plus discrets. Une pastille « Hors hiérarchie » signale un agent dont le modèle ou la réflexion diffère de votre réglage, avec le détail attendu / utilisé.
+- **Numérotation** : agent principal = niveau 1, ses sous-agents = niveau 2, leurs sous-agents = niveau 3, partout.
+- **Blocs de réflexion** : pendant qu'un texte arrive, un bloc ouvert suit le bas si vous y êtes, garde sa position si vous êtes remonté, et ne bouge plus quand le texte arrive ailleurs. Pareil pour les sorties d'outil et les blocs de code.
+
 ## 4.6.0-beta.10
 
 - **Navigateur intégré** : cochez « Navigateur » sous le champ de message. L'agent peut alors ouvrir des pages, les lire, cliquer et saisir du texte. La page s'affiche dans une vraie vue Edge, nette et fluide, dans un onglet d'outil Navigateur : il suit la conversation sélectionnée, ou reste sur une conversation si vous le verrouillez, et vous pouvez en ouvrir plusieurs. En mode classique, c'est un onglet Navigateur du panneau Espace de travail. Si l'agent ouvre une page dans la conversation affichée, l'onglet s'ouvre tout seul.

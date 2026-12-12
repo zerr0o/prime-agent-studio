@@ -1,9 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { inspectorFetchPlan, inspectorUnitAria, INSPECTOR_UNIT_IDS, inspectorUnitVisible } from '../public/inspector.js';
+import { hierarchyMismatch, inspectorFetchPlan, inspectorUnitAria, INSPECTOR_UNIT_IDS, inspectorUnitVisible } from '../public/inspector.js';
 
 // Visible-datasets-only matrix (preserved M2/fetchplan assertions).
+test('hierarchy warning compares only configured fields at spawn, not parentage or the live model', () => {
+  const expected = { model: 'p/spark', thinking: 'xhigh' };
+  const actual = { ...expected };
+  const row = { parentId: 'missing', model: 'p/later', spawnPolicy: { expected, actual, source: 'explicit' } };
+  assert.equal(hierarchyMismatch({}), false);
+  assert.equal(hierarchyMismatch(row), false);
+  assert.equal(hierarchyMismatch({ ...row, spawnPolicy: { actual, expected: {} } }), false);
+  for (const change of [{ model: 'p/astra' }, { thinking: 'high' }]) {
+    assert.equal(hierarchyMismatch({ ...row, spawnPolicy: { expected, actual: { ...actual, ...change } } }), true);
+  }
+  assert.equal(hierarchyMismatch({ ...row, spawnPolicy: { expected, actual: {} } }), false);
+});
+
 test('inspector fetch plan stays visible-datasets-only', () => {
   assert.deepEqual([...INSPECTOR_UNIT_IDS], ['session', 'agents', 'files']);
   assert.deepEqual(inspectorFetchPlan({ session: true }), { agents: true, files: false, git: false, quota: true, any: true });

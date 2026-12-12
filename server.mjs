@@ -52,6 +52,7 @@ import { createFilePreviewSettings } from './lib/file-preview-settings.mjs';
 import { openFile as openLocalFile, fileLaunchMode } from './lib/open-file.mjs';
 import { runFile as runLocalFile } from './lib/run-file.mjs';
 import { createSessionInspector } from './lib/session-inspector.mjs';
+import { sanitizeInspectorForReadOnly } from './lib/lan.mjs';
 import { createKnowledge } from './lib/knowledge.mjs';
 import { createRoadmapService } from './lib/roadmap.mjs';
 import { getStudioMachineId } from './lib/studio-identity.mjs';
@@ -1690,12 +1691,13 @@ export function createApp(options = {}) {
         await readBody(req);
         return json(res, 200, await models({ refresh: true }));
       }
-      if (method === 'GET' && path === '/api/inspector')
-        return json(
-          res,
-          200,
-          await votes.agents(await inspector.inspect(url.searchParams.get('cwd'), url.searchParams.get('sessionId'))),
+      if (method === 'GET' && path === '/api/inspector') {
+        const data = await votes.agents(
+          await inspector.inspect(url.searchParams.get('cwd'), url.searchParams.get('sessionId')),
         );
+        const remote = req.headers['x-prime-lan-remote'] === '1';
+        return json(res, 200, remote ? sanitizeInspectorForReadOnly(data) : data);
+      }
       if (method === 'GET' && path === '/api/inspector/history')
         return json(
           res,

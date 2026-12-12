@@ -25,7 +25,7 @@ const sol = (models) => models.find((model) => model.id === 'gpt-6-sol');
 const luna = (models) => models.find((model) => model.id === 'gpt-6-luna');
 
 test('OpenAI GPT-6 API metadata matches official release values', () => {
-  assert.equal(OPENAI_GPT6_MODELS.length, 6);
+  assert.equal(OPENAI_GPT6_MODELS.length, 7);
   for (const model of [sol(OPENAI_GPT6_MODELS), luna(OPENAI_GPT6_MODELS)]) {
     assert.equal(model.api, 'openai-responses');
     assert.equal(model.provider, 'openai');
@@ -75,10 +75,11 @@ test('GPT-6.1 Terra API metadata matches the official model documentation', () =
   assert.deepEqual(model.thinkingLevelMap, { off: 'none', minimal: null, xhigh: 'xhigh', max: 'max' });
 });
 
-// Official model pages + migration guide, verified 2026-11-17.
+// GPT-6.2 verified 2026-11-17; GPT-6.3 Astra verified 2026-12-12 (sources in studio-models.mjs).
 for (const [id, name, cost] of [
   ['gpt-6.2-astra', 'GPT-6.2 Astra', { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }],
   ['gpt-6.2-sol', 'GPT-6.2 Sol', { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
+  ['gpt-6.3-astra', 'GPT-6.3 Astra', { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }],
 ]) {
   test(`${name} API metadata keeps always-on reasoning and official limits/prices`, () => {
     const model = OPENAI_GPT6_MODELS.find((entry) => entry.id === id);
@@ -97,7 +98,7 @@ for (const [id, name, cost] of [
 }
 
 test('Codex GPT-6 metadata uses subscription transport with per-model context', () => {
-  assert.equal(OPENAI_CODEX_GPT6_MODELS.length, 6);
+  assert.equal(OPENAI_CODEX_GPT6_MODELS.length, 7);
   for (const model of OPENAI_CODEX_GPT6_MODELS) {
     assert.equal(model.api, 'openai-codex-responses');
     assert.equal(model.provider, 'openai-codex');
@@ -106,17 +107,17 @@ test('Codex GPT-6 metadata uses subscription transport with per-model context', 
     assert.deepEqual(model.input, ['text', 'image']);
     assert.deepEqual(model.thinkingLevelMap, { off: null, minimal: null, xhigh: 'xhigh', max: 'max' });
     assert.equal(model.contextWindow, ['gpt-6.1-terra', 'gpt-6.2-sol'].includes(model.id) ? 500000 : 272000);
+    assert.deepEqual(model.cost, OPENAI_GPT6_MODELS.find((apiModel) => apiModel.id === model.id).cost);
     assert.equal(model.maxTokens, 128000);
   }
-  assert.deepEqual(sol(OPENAI_CODEX_GPT6_MODELS).cost, sol(OPENAI_GPT6_MODELS).cost);
-  assert.deepEqual(luna(OPENAI_CODEX_GPT6_MODELS).cost, luna(OPENAI_GPT6_MODELS).cost);
+
   const newer = OPENAI_CODEX_GPT6_MODELS.find((model) => model.id === 'gpt-6.1-sol');
   assert.equal(newer.name, 'GPT-6.1 Sol');
   assert.deepEqual(newer.cost, { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 });
 });
 
 test('STUDIO_MODELS bundles all supported models and pins the Codex client identity', () => {
-  assert.equal(STUDIO_MODELS.length, 17);
+  assert.equal(STUDIO_MODELS.length, 19);
   assert.deepEqual(STUDIO_MODELS.map((model) => `${model.provider}/${model.id}`).sort(), [
     'anthropic/claude-fable-5-2',
     'anthropic/claude-opus-5-5',
@@ -129,15 +130,17 @@ test('STUDIO_MODELS bundles all supported models and pins the Codex client ident
     'openai-codex/gpt-6.1-terra',
     'openai-codex/gpt-6.2-astra',
     'openai-codex/gpt-6.2-sol',
+    'openai-codex/gpt-6.3-astra',
     'openai/gpt-6-luna',
     'openai/gpt-6-sol',
     'openai/gpt-6.1-sol',
     'openai/gpt-6.1-terra',
     'openai/gpt-6.2-astra',
     'openai/gpt-6.2-sol',
+    'openai/gpt-6.3-astra',
   ]);
   assert.ok(STUDIO_MODELS.includes(ANTHROPIC_OPUS_55));
-  assert.equal(CODEX_CATALOG_CLIENT_VERSION, '0.166.0');
+  assert.equal(CODEX_CATALOG_CLIENT_VERSION, '0.177.0');
 });
 
 test('studioModelSourceKind scopes catalog, adapter, registry and bundles', () => {
@@ -271,17 +274,17 @@ globalThis.original = original;
 test('registry client version floor updates older and preserves higher', () => {
   const older = versionFixture('var', '0.153.4');
   const bumped = transformStudioModelSupport(older, { registry: true });
-  assert.match(bumped, /(?:const|var)\s+OPENAI_CODEX_CLIENT_VERSION\s*=\s*"0\.166\.0"/);
+  assert.match(bumped, /(?:const|var)\s+OPENAI_CODEX_CLIENT_VERSION\s*=\s*"0\.177\.0"/);
   assert.equal(transformStudioModelSupport(bumped, { registry: true }), bumped);
   const olderConst = versionFixture('const', '0.100.0');
-  assert.match(transformStudioModelSupport(olderConst, { registry: true }), /"0\.166\.0"/);
+  assert.match(transformStudioModelSupport(olderConst, { registry: true }), /"0\.177\.0"/);
   const newer = transformStudioModelSupport(versionFixture('const', '0.200.0'), { registry: true });
   assert.match(newer, /OPENAI_CODEX_CLIENT_VERSION = "0\.200\.0"/);
   assert.equal(transformStudioModelSupport(newer, { registry: true }), newer);
   const equal = transformStudioModelSupport(versionFixture('const', CODEX_CATALOG_CLIENT_VERSION), {
     registry: true,
   });
-  assert.match(equal, /OPENAI_CODEX_CLIENT_VERSION = "0\.166\.0"/);
+  assert.match(equal, /OPENAI_CODEX_CLIENT_VERSION = "0\.177\.0"/);
   assert.equal(transformStudioModelSupport(equal, { registry: true }), equal);
   assert.throws(
     () => transformStudioModelSupport('export const unrelated = true;', { registry: true }),
@@ -408,14 +411,19 @@ test('Codex effort mapping: off and minimal clamp to low, none guarded, low..max
   assert.equal(none.reasoning?.effort, 'none');
 });
 
-test('GPT-6.2 native payloads preserve reasoning and tool order without unsupported Studio defaults', async (t) => {
+test('GPT-6.2 and GPT-6.3 native payloads preserve images, reasoning and tool order', async (t) => {
   const providers = await openaiProviders(t);
   if (!providers) return;
+  const screenshot = {
+    type: 'image',
+    mimeType: 'image/png',
+    data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  };
   for (const [models, stream, apiKey] of [
     [OPENAI_GPT6_MODELS, providers.responses.streamSimpleOpenAIResponses, 'fixture-key'],
     [OPENAI_CODEX_GPT6_MODELS, providers.codex.streamSimpleOpenAICodexResponses, fixtureJwt],
   ]) {
-    for (const model of models.filter((entry) => entry.id.startsWith('gpt-6.2-'))) {
+    for (const model of models.filter(({ id }) => ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra'].includes(id))) {
       for (const signature of [
         {
           type: 'reasoning',
@@ -435,7 +443,14 @@ test('GPT-6.2 native payloads preserve reasoning and tool order without unsuppor
             },
           ],
           messages: [
-            { role: 'user', content: 'Call the fixture tool.', timestamp: 1 },
+            {
+              role: 'user',
+              content: [
+                { type: 'text', text: 'Call the fixture tool for this browser element.' },
+                screenshot,
+              ],
+              timestamp: 1,
+            },
             {
               role: 'assistant',
               model: model.id,
@@ -457,7 +472,7 @@ test('GPT-6.2 native payloads preserve reasoning and tool order without unsuppor
               role: 'toolResult',
               toolCallId: 'call_abc123|fc_abc123',
               toolName: 'fixture_tool',
-              content: [{ type: 'text', text: 'fixture-result' }],
+              content: [{ type: 'text', text: 'fixture-result' }, screenshot],
               isError: false,
               timestamp: 3,
             },
@@ -467,6 +482,9 @@ test('GPT-6.2 native payloads preserve reasoning and tool order without unsuppor
         const before = structuredClone(context);
         const payload = await capturePayload(t, stream, model, { apiKey, reasoning: 'medium' }, context);
         assert.equal(payload.model, model.id);
+        const user = payload.input.find((item) => item.role === 'user');
+        const image = user.content.find((part) => part.type === 'input_image');
+        assert.equal(image?.image_url, `data:image/png;base64,${screenshot.data}`);
         assert.equal(payload.store, false);
         assert.ok(payload.include.includes('reasoning.encrypted_content'));
         for (const key of ['temperature', 'top_p', 'top_logprobs', 'prompt_cache_retention']) {
@@ -488,14 +506,16 @@ test('GPT-6.2 native payloads preserve reasoning and tool order without unsuppor
         assert.equal(call.call_id, 'call_abc123');
         assert.equal(result.call_id, call.call_id);
         assert.equal(call.arguments, '{"q":"ok"}');
-        assert.equal(result.output, 'fixture-result');
+        assert.equal(result.output[0].text, 'fixture-result');
+        assert.equal(result.output[1].type, 'input_image');
+        assert.equal(result.output[1].image_url, image.image_url);
         assert.deepEqual(context, before, 'native conversion must not edit the stored transcript');
       }
     }
   }
 });
 
-test('native picker catalog exposes GPT-6.1 and GPT-6.2 with supported efforts, without changing defaults', async (t) => {
+test('native picker catalog exposes GPT-6.1 through GPT-6.3 with supported efforts, without changing defaults', async (t) => {
   const cli = discoverCli();
   if (!cli?.packageDir) return t.skip('Prime Agent integration requires the installed runtime');
   const dir = await mkdtemp(join(tmpdir(), 'prime-studio-sol61-catalog-'));
@@ -528,6 +548,7 @@ test('native picker catalog exposes GPT-6.1 and GPT-6.2 with supported efforts, 
   for (const [id, name] of [
     ['gpt-6.2-astra', 'GPT-6.2 Astra'],
     ['gpt-6.2-sol', 'GPT-6.2 Sol'],
+    ['gpt-6.3-astra', 'GPT-6.3 Astra'],
   ]) {
     const next = result.models.find((item) => item.provider === 'openai' && item.id === id);
     assert.ok(next, `${id} appears in the real native picker catalogue`);
@@ -545,7 +566,7 @@ test('native picker catalog exposes GPT-6.1 and GPT-6.2 with supported efforts, 
   assert.ok(!signedOut.models.some((item) => item.provider === 'openai'));
 });
 
-test('mocked Codex catalog uses client 0.166.0 and preserves account access checks including GPT-6.2', async (t) => {
+test('mocked Codex catalog uses client 0.177.0 and preserves account access checks including GPT-6.3', async (t) => {
   const cli = discoverCli();
   if (!cli?.packageDir) return t.skip('Prime Agent integration requires the installed runtime');
   registerStudioModelSupport(cli.packageDir);
@@ -605,6 +626,7 @@ test('mocked Codex catalog uses client 0.166.0 and preserves account access chec
     'gpt-6.1-terra',
     'gpt-6.2-astra',
     'gpt-6.2-sol',
+    'gpt-6.3-astra',
     'gpt-5.6-luna',
   ];
   globalThis.fetch = async (url, init) => {
@@ -626,7 +648,7 @@ test('mocked Codex catalog uses client 0.166.0 and preserves account access chec
   assert.equal(seen.length, 1);
   const fetched = new URL(seen[0].url);
   assert.ok(fetched.pathname.endsWith('/codex/models'));
-  assert.equal(fetched.searchParams.get('client_version'), '0.166.0');
+  assert.equal(fetched.searchParams.get('client_version'), '0.177.0');
   assert.equal(seen[0].init.headers['chatgpt-account-id'], 'studio-test-account');
   const codexIds = new Set(
     executable.filter((model) => model.provider === 'openai-codex').map((model) => model.id),
@@ -637,17 +659,19 @@ test('mocked Codex catalog uses client 0.166.0 and preserves account access chec
   assert.ok(codexIds.has('gpt-6.1-terra'));
   assert.ok(codexIds.has('gpt-6.2-astra'));
   assert.ok(codexIds.has('gpt-6.2-sol'));
+  assert.ok(codexIds.has('gpt-6.3-astra'));
   assert.ok(!codexIds.has('gpt-6-stale-fixture'));
   // A fresh native registry must hide the same built-in when the account's
   // server catalog does not grant it. No permissive Studio fallback is added.
   allowedIds = allowedIds.filter(
-    (id) => !['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol'].includes(id),
+    (id) => !['gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra'].includes(id),
   );
   const restricted = await ModelRegistry.create(auth, join(dir, 'models.json')).getExecutableModels();
   assert.equal(seen.length, 2);
   assert.ok(restricted.some((model) => model.provider === 'openai-codex' && model.id === 'gpt-6-sol'));
   assert.ok(!restricted.some((model) => model.provider === 'openai-codex' && model.id === 'gpt-6.1-sol'));
   assert.ok(!restricted.some((model) => model.provider === 'openai-codex' && model.id === 'gpt-6.1-terra'));
+  assert.ok(!restricted.some((model) => model.provider === 'openai-codex' && model.id === 'gpt-6.3-astra'));
   assert.ok(
     !restricted.some((model) => model.provider === 'openai-codex' && model.id.startsWith('gpt-6.2-')),
   );

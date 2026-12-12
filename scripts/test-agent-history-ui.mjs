@@ -86,21 +86,47 @@ const browser = await launchStudioBrowser();
 try {
   for (const theme of ['dark', 'light']) {
     const context = await browser.newContext({ locale: 'fr-FR', colorScheme: theme, viewport: { width: 1440, height: 900 } });
-    // Classic layout: the Agents tab lives in the details panel.
+    // Exercise both the classic pane and a separate, locked dock instance.
     await context.addInitScript((value) => {
-      localStorage.setItem('prime-studio-theme', value);
-      localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
+      localStorage.setItem('prime-studio.preferences', JSON.stringify({ theme: value }));
+      localStorage.setItem('prime-studio.docking.layout', JSON.stringify({
+        version: 4, enabled: value === 'light', root: { kind: 'group', id: 'main',
+          panels: ['conversation', 'tool:agents:history'], active: 'conversation' },
+      }));
     }, theme);
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/api/inspector?*', async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      const child = data.agents.find((row) => row.id === childId);
+      if (child) child.spawnPolicy = {
+        level: 2, source: 'explicit', expected: { model: 'fixture/spark', thinking: 'high' },
+        actual: { model: child.model, thinking: child.thinking || 'high' },
+      };
+      await route.fulfill({ json: data });
+    });
     await page.goto(url);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await page.locator('#session-list .session-select').filter({ hasText: 'Lancer le travail' }).click();
-    if (!(await page.locator('#details-panel').isVisible())) await page.locator('#toggle-details').click();
-    await page.getByRole('tab', { name: 'Agents', exact: true }).click();
+    if (theme === 'light') {
+      await page.locator('[data-dock-tab="tool:agents:history"]').click();
+      const lock = page.locator('[data-dock-lock="tool:agents:history"]');
+      // A restored tool id without saved context starts locked/unavailable.
+      if (await lock.getAttribute('aria-pressed') === 'true') await lock.click();
+      await expect(page.locator('[data-agents-hierarchy-alert]')).toHaveText('1 hors hiérarchie');
+      await lock.click();
+      await expect(lock).toHaveAttribute('aria-pressed', 'true');
+    } else {
+      if (!(await page.locator('#details-panel').isVisible())) await page.locator('#toggle-details').click();
+      await page.getByRole('tab', { name: 'Agents', exact: true }).click();
+    }
+    await expect(page.locator('[data-agents-hierarchy-alert]')).toHaveText('1 hors hiérarchie');
     await page.locator(`[data-agent-id="${childId}"]`).click();
     const viewer = page.locator('.inspector-viewer[open]');
+    await expect(viewer.locator('.inspector-agent-warning summary')).toHaveAttribute('title', /niveau 2.*fixture\/spark.*parent/);
     const body = viewer.locator('.inspector-view-body');
     await expect(body).toContainText('Dernier message du sous-agent.');
     // Messages stay visible; each run of tool calls is one block.

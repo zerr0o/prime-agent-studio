@@ -27,14 +27,29 @@ test('nested defaults resolve per field at every child depth and respect project
   const state = await store.set({ revision: '', policy: { ...global, level3: { model: '', thinking: 'low' } } });
   assert.deepEqual(policyFor(cwd, store.file, 0), global);
   assert.deepEqual(policyFor(cwd, store.file, 2), { ...global, thinking: 'low' });
-  await store.set({ cwd, revision: state.revision, policy: { ...global, level3: { model: 'fixture/nested', thinking: '' } } });
+  const noNested = await store.set({ cwd, revision: state.revision, policy: global });
+  assert.deepEqual(policyFor(cwd, store.file, 1), global, 'project level 2 wins over global level 3');
+  await store.set({ cwd, revision: noNested.revision, policy: { ...global, level3: { model: 'fixture/nested', thinking: '' } } });
   assert.deepEqual(policyFor(cwd, store.file, 1), { model: 'fixture/nested', thinking: 'high' });
   assert.deepEqual(policyFor(other, store.file, 1), { ...global, thinking: 'low' });
+});
+test('spawn instructions describe the hierarchy without inviting overrides', async (t) => {
+  const { store, cwd } = await fixture(t);
+  assert.match(subagentInstruction(cwd, store.file), /native default or inherited model · inherited thinking/);
+  await store.set({ revision: '', policy: { model: 'p/astra', thinking: 'high',
+    level3: { model: 'p/spark', thinking: 'low' } } });
+  for (const depth of [0, 1, 2]) {
+    const text = subagentInstruction(cwd, store.file, depth);
+    assert.ok(text.includes(`Your sub-agents (level ${depth + 2}): ${depth ? 'p/spark · low' : 'p/astra · high'}.`));
+    assert.equal(text.includes('Their sub-agents (level 3): p/spark · low.'), depth === 0);
+    assert.match(text, /unique `name`.*Do NOT pass `model` or `thinking`/);
+    assert.match(text, /NEVER write a model or thinking level in a delegated task prompt/);
+    assert.match(text, /Only if the user explicitly names/);
+  }
 });
 test('subagent defaults preserve explicit choices, use project overrides and reload atomically', async (t) => {
   const { store, cwd, other } = await fixture(t);
   assert.deepEqual(applySubagentDefaults(cwd, { name: 'child' }, store.file), { name: 'child' });
-  assert.equal(subagentInstruction(cwd, store.file), '');
   let state = await store.set({ revision: '', policy: { model: 'fixture/default', thinking: 'high' } });
   assert.deepEqual(applySubagentDefaults(cwd, { name: 'child' }, store.file), {
     name: 'child',
@@ -46,17 +61,12 @@ test('subagent defaults preserve explicit choices, use project overrides and rel
     thinking: 'off',
   });
   assert.equal(applySubagentDefaults(cwd, { thinking: null }, store.file).thinking, null);
-  assert.match(subagentInstruction(cwd, store.file), /fixture\/default[\s\S]*high/);
   state = await store.set({ cwd, revision: state.revision, policy: { model: '', thinking: 'low' } });
   assert.deepEqual(policyFor(cwd, store.file), { model: '', thinking: 'low' });
   assert.deepEqual(applySubagentDefaults(cwd, { name: 'native-default' }, store.file), {
     name: 'native-default',
     thinking: 'low',
   });
-  assert.match(
-    subagentInstruction(cwd, store.file),
-    /omit the model argument to use the native default model/,
-  );
   assert.equal(policyFor(other, store.file).model, 'fixture/default');
   state = await store.set({ cwd, revision: state.revision, policy: null });
   assert.equal(policyFor(cwd, store.file).thinking, 'high');

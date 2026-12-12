@@ -416,6 +416,10 @@ try {
   const peerGemini = peerPage.locator('#model-list .model-row').filter({ hasText: 'Gemini 3 Flash' });
   await peerGemini.locator('.model-favorite').click();
   await peerPage.close();
+  // localStorage reaches another tab asynchronously in Chromium: wait until this tab sees both favorites.
+  await expect
+    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('prime-studio.preferences') || '{}').modelFavorites?.length || 0))
+    .toBe(2);
   await page.locator('#model-search').fill('');
   await page.locator('#model-favorites-filter').click();
   await expect(page.locator('#model-list .model-row')).toHaveCount(2);

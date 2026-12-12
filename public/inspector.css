@@ -285,12 +285,6 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.inspector-agent-model,
-.inspector-agent-thinking {
-  color: var(--muted);
-  font-size: 10px;
-  overflow-wrap: anywhere;
-}
 .inspector-agent-preview {
   font-size: 12px;
   line-height: 1.6;
@@ -866,3 +860,43 @@
 .context-details-error[hidden] {
   display: none;
 }
+
+/* The history button, chips and native disclosures share a single card. */
+.inspector-agent-item {
+  position: relative; display: grid; min-width: 0; gap: 5px;
+  margin: 7px 0 7px calc(var(--agent-depth) * 14px); padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
+}
+.inspector-agent-item[data-branch]::before {
+  content: ''; position: absolute; top: -8px; bottom: 50%; left: -9px; width: 7px;
+  border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0 0 0 3px;
+}
+.inspector-agent-item:focus-within { border-color: var(--accent); }
+.inspector-agent-item:is([data-state='completed'],[data-state='stopped'],[data-state='saved']) {
+  background: transparent; border-color: var(--line-soft); color: var(--muted);
+}
+.inspector-agent-item .inspector-agent-card {
+  display: grid; gap: 3px; width: 100%; margin: 0; padding: 0; min-height: 0;
+  color: inherit; background: none; border: 0; border-radius: 3px; text-align: left;
+}
+.inspector-agent-card:hover .inspector-agent-name { text-decoration: underline; }
+.inspector-agent-head, .inspector-agent-state, .inspector-agent-chips { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; min-width: 0; }
+.inspector-agent-head { flex-wrap: nowrap; }
+.inspector-agent-head .inspector-agent-kind { flex: none; padding: 0 3px; border: 1px solid var(--line); border-radius: 3px; font-size: 9px; }
+.inspector-agent-item .inspector-agent-name { font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.inspector-agent-state,.inspector-agent-start,.inspector-agent-warning-text,.inspector-agent-task { font-size: 11px; color: var(--muted); line-height: 1.45; }
+.inspector-agent-state,.inspector-agent-start { font-variant-numeric: tabular-nums; }
+.inspector-agent-tool { color: var(--accent-text); font-size: 10px; }
+.inspector-agent-chip { display: inline-block; font-size: 10px; padding: 1px 5px; background: var(--line-soft); border-radius: 4px; color: var(--muted); overflow-wrap: anywhere; }
+.inspector-agent-warning { min-width: 0; }
+.inspector-agent-warning[open] { flex-basis: 100%; }
+.inspector-agent-chip.is-warning,.inspector-agent-alert { color: var(--amber); }
+.inspector-agent-chip.is-warning { background: color-mix(in srgb, var(--amber) 12%, transparent); cursor: pointer; }
+.inspector-agent-warning-text { margin: 4px 0 0; overflow-wrap: anywhere; }
+.inspector-agent-alert { font-size: 11px; margin: 3px 0; }
+.inspector-agent-detail summary { width: fit-content; color: var(--muted); font-size: 11px; cursor: pointer; }
+.inspector-agent-detail p { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.inspector-agent-detail[open] .inspector-agent-preview { display: block; }
+.inspector-task-glimpse { overflow-wrap: anywhere; }
+.inspector-agent-detail[open] .inspector-task-glimpse { display: none; }
+.inspector-agent-item :is(.inspector-stale-actions,.agent-vote-actions) { margin: 0; width: 100%; }

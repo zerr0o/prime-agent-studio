@@ -148,7 +148,7 @@ try {
   });
   await until(() => requests.some((r) => r.model === 'nested'));
   const childPrompt = requests.find((r) => r.model === 'default').messages.filter((m) => ['system', 'developer'].includes(m.role));
-  assert.match(JSON.stringify(childPrompt), /Model: fixture\/nested[\s\S]*Thinking level: low/);
+  assert.match(JSON.stringify(childPrompt), /Your sub-agents \(level 3\): fixture\/nested \u00b7 low/);
   // The live inspector targets root sessions. Check the nested session's native journal.
   const artifacts = join(agentHome, 'session-artifacts', first.sessionId);
   const journals = (await readdir(artifacts, { recursive: true })).filter((name) => name.endsWith('.jsonl'));
@@ -165,8 +165,9 @@ try {
     requests[0].messages.filter((m) => ['system', 'developer'].includes(m.role)),
   );
   assert.match(firstSystem, /EXISTING_APPEND_PROMPT_MUST_SURVIVE/);
-  assert.match(firstSystem, /subagent defaults/);
-  assert.match(firstSystem, /fixture\/default/);
+  assert.match(firstSystem, /## Prime Agent Studio \u2014 subagent defaults/);
+  assert.match(firstSystem, /Your sub-agents \(level 2\): fixture\/default \u00b7 high/);
+  assert.match(firstSystem, /Their sub-agents \(level 3\): fixture\/nested \u00b7 low/);
   // Same retained root/daemon; a changed project policy updates both the next system prompt and spawn.
   policy = await defaults.set({
     cwd,
@@ -181,6 +182,15 @@ try {
   const refreshed = await client.getInspector(first.sessionId, cwd);
   assert.equal(refreshed.children.find((c) => c.sessionName === 'policy-project')?.thinkingLevel, 'low');
   assert.equal(refreshed.children.find((c) => c.sessionName === 'policy-default')?.thinkingLevel, 'high');
+  const inspectorLive = createSessionInspector({
+    store,
+    agentHome,
+    sessionDir,
+    getClient: () => client,
+    getRun: () => ({ id: 'live', status: 'running' }),
+  });
+  const liveView = await inspectorLive.inspect(cwd, first.sessionId);
+  const liveStarts = new Map(liveView.agents.map((a) => [a.name, a.startedAt]));
   releaseChildren = true;
   const firstDone = await first.done;
   assert.equal(firstDone.status, 'completed', JSON.stringify(firstDone));
@@ -197,6 +207,64 @@ try {
   assert.equal(saved.agents.find((a) => a.name === 'policy-default')?.thinking, 'high');
   assert.equal(saved.agents.find((a) => a.name === 'policy-explicit')?.thinking, 'off');
   assert.equal(saved.agents.find((a) => a.name === 'policy-project')?.thinking, 'low');
+  // SpawnPolicy: historical expected/explicit/actual-at-spawn per child.
+  const byName = new Map(saved.agents.map((a) => [a.name, a]));
+  assert.equal(saved.agents.find((a) => a.root)?.spawnPolicy, undefined);
+  const def = byName.get('policy-default')?.spawnPolicy;
+  assert.deepEqual(def?.expected, { model: 'fixture/default', thinking: 'high' });
+  assert.deepEqual(def?.actual, { model: 'fixture/default', thinking: 'high' });
+  assert.equal(def?.source, 'studio');
+  assert.deepEqual(def?.explicit, { model: false, thinking: false });
+  assert.equal(def?.depth, 1);
+  assert.equal(def?.level, 2);
+  const exp = byName.get('policy-explicit')?.spawnPolicy;
+  assert.deepEqual(exp?.expected, { model: 'fixture/default', thinking: 'high' });
+  assert.deepEqual(exp?.actual, { model: 'fixture/explicit', thinking: 'off' });
+  assert.equal(exp?.source, 'explicit');
+  assert.deepEqual(exp?.explicit, { model: true, thinking: true });
+  const proj = byName.get('policy-project')?.spawnPolicy;
+  assert.deepEqual(proj?.expected, { model: 'fixture/project', thinking: 'low' });
+  assert.deepEqual(proj?.actual, { model: 'fixture/project', thinking: 'low' });
+  assert.equal(proj?.source, 'studio');
+  // Real isolated native grandchild via policy-nested delegation.
+  const nested = saved.agents.find((a) => a.name === 'policy-nested');
+  assert.ok(nested, 'expected a saved grandchild agent');
+  assert.equal(nested?.depth, 2);
+  assert.equal(nested?.level, 3);
+  assert.equal(nested?.parentId, byName.get('policy-default')?.id);
+  assert.deepEqual(nested?.spawnPolicy?.expected, { model: 'fixture/nested', thinking: 'low' });
+  assert.deepEqual(nested?.spawnPolicy?.actual, { model: 'fixture/nested', thinking: 'low' });
+  assert.equal(nested?.spawnPolicy?.source, 'studio');
+  // No retroactive hierarchy warning for Studio-applied defaults: configured
+  // expected matches actual-at-spawn. Explicit overrides differ by design and
+  // carry source/explicit flags instead of a warning.
+  for (const agent of saved.agents) {
+    const policy = agent.spawnPolicy;
+    if (!policy || policy.source !== 'studio') continue;
+    if (policy.expected.model) assert.equal(policy.actual.model, policy.expected.model, agent.name);
+    if (policy.expected.thinking) assert.equal(policy.actual.thinking, policy.expected.thinking, agent.name);
+  }
+  // Timing/task hierarchy fields: stable startedAt, bounded task, saved finish.
+  const rootAgent = saved.agents.find((a) => a.root);
+  assert.equal(rootAgent?.depth, 0);
+  assert.equal(rootAgent?.level, 1);
+  assert.ok(Number.isFinite(rootAgent?.startedAt));
+  assert.match(rootAgent?.task || '', /ROOT_FIRST/);
+  for (const [name, want] of [['policy-default', 'CHILD_DEFAULT_FIRST'], ['policy-explicit', 'CHILD_EXPLICIT'], ['policy-project', 'CHILD_PROJECT_SECOND'], ['policy-nested', 'GRANDCHILD']]) {
+    const agent = byName.get(name);
+    assert.ok(agent, `expected saved agent ${name}`);
+    assert.equal(agent.depth, name === 'policy-nested' ? 2 : 1);
+    assert.ok(Number.isFinite(agent.startedAt), name);
+    assert.match(agent.task || '', new RegExp(want), name);
+    assert.ok(!(agent.task || '').includes('Fixture completed'), name);
+    assert.ok(Number.isFinite(agent.endedAt), name);
+    assert.ok(Number.isFinite(agent.durationMs) && agent.durationMs >= 0, name);
+    assert.equal(agent.endedAt - agent.startedAt, agent.durationMs, name);
+  }
+  // startedAt stays the same once history appears (spawn record first).
+  for (const [name, at] of liveStarts) {
+    if (name && Number.isFinite(at)) assert.equal(byName.get(name)?.startedAt, at, name);
+  }
   const secondRequest = requests
     .slice(requestIndex)
     .find(
@@ -207,8 +275,8 @@ try {
   const secondSystem = JSON.stringify(
     secondRequest.messages.filter((m) => ['system', 'developer'].includes(m.role)),
   );
-  assert.match(secondSystem, /fixture\/project/);
-  assert.doesNotMatch(secondSystem, /Model: fixture\/default/);
+  assert.match(secondSystem, /Your sub-agents \(level 2\): fixture\/project/);
+  assert.doesNotMatch(secondSystem, /Your sub-agents \(level 2\): fixture\/default/);
   assert.match(secondSystem, /EXISTING_APPEND_PROMPT_MUST_SURVIVE/);
   assert.deepEqual(
     JSON.parse(await readFile(join(agentHome, 'settings.json'), 'utf8')).defaultModel,
@@ -226,6 +294,9 @@ try {
           'native progress_note and lastActivityAt reach the live inspector',
           'dynamic per-project system prompt on resumed session',
           'existing prompt and children preserved',
+          'spawnPolicy expected/actual-at-spawn with explicit source per child',
+          'real native grandchild with depth/level/task/timing plus explicit field',
+          'stable startedAt across live and saved views, no retroactive warning',
         ],
         root,
       },

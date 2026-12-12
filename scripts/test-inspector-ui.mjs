@@ -289,7 +289,7 @@ try {
     await expect(page.locator(`[data-agent-id="${childId}"] .inspector-agent-activity`)).not.toContainText(
       'il y a',
     );
-    await expect(page.locator(`[data-agent-id="${grandId}"]`)).toContainText('niveau 2');
+    await expect(page.locator(`[data-agent-id="${grandId}"]`)).toContainText('N3');
     const offsets = await page.locator('.inspector-agent').evaluateAll((cards) =>
       cards.map((card) => ({
         left: card.getBoundingClientRect().left,
@@ -670,6 +670,8 @@ try {
     const readOnlyPage = await readOnlyCtx.newPage();
     readOnlyPage.setDefaultTimeout(10000);
     readOnlyPage.on('pageerror', (error) => errors.push(error.message));
+    const firstStart = Date.now() - 15000;
+    let progress = 'Initial';
     await readOnlyCtx.route('**/api/inspector?*', async (route) => {
       const response = await route.fetch();
       const json = await response.json();
@@ -677,6 +679,12 @@ try {
       if (target) {
         target.progressAgeMinutes = 7;
         target.progressOverdue = true;
+        target.startedAt = firstStart;
+        target.progressNote = progress;
+        // The newer child arrives last from the server. Its sibling's activity
+        // must never move the sibling or its grandchild ahead of it.
+        json.agents.push({ id: 'later', parentId: rootId, name: 'Documentation',
+          status: 'completed', startedAt: firstStart + 1000, durationMs: 480 });
       }
       await route.fulfill({ json });
     });
@@ -691,6 +699,16 @@ try {
     await readOnlyPage.getByRole('tab', { name: 'Agents', exact: true }).click();
     await expect(readOnlyPage.locator(`[data-agent-id="${childId}"] .inspector-agent-stale`)).toHaveCount(1);
     await expect(readOnlyPage.locator('[data-agent-actions]')).toHaveCount(0);
+    const cards = readOnlyPage.locator('.inspector-agent');
+    const ids = () => cards.evaluateAll((els) => els.map((el) => el.dataset.agentId));
+    assert.deepEqual(await ids(), [rootId, 'later', childId, grandId]);
+    const retained = await readOnlyPage.locator(`[data-agent-id="${grandId}"]`).elementHandle();
+    await retained.focus();
+    progress = 'Nouveau point';
+    await readOnlyPage.locator('#refresh-agents').evaluate((button) => button.click());
+    await expect(readOnlyPage.locator(`[data-agent-id="${childId}"]`)).toContainText(progress);
+    assert.deepEqual(await ids(), [rootId, 'later', childId, grandId]);
+    assert.ok(await retained.evaluate((el) => el.isConnected && el.contains(document.activeElement)));
     await readOnlyCtx.close();
   }
   assert.equal(starts, 1);

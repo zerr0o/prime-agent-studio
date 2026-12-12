@@ -420,6 +420,12 @@ function observeBlock(element, work) {
   whenIdle(() => element.isConnected && work());
 }
 
+// Deferred highlighting must not replace selected code when a stream ends.
+export function selectionInside(node) {
+  const selection = node?.ownerDocument?.getSelection();
+  return Boolean(selection?.rangeCount && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(node));
+}
+
 // Paint one block per line into a <code> element. Each line ends with its
 // own newline: whitespace text between block lines would render as blank
 // lines. A final newline closes the last line instead of opening an empty
@@ -462,6 +468,12 @@ export function enhanceCodeBlocks(root, { enabled = false } = {}) {
         if (!pre.isConnected) return;
         // Skip stale nodes: repaints (streaming, paging) replace the block.
         if (code.textContent !== text) return;
+        // Skip while the user selects inside the code; clear hlDone to retry.
+        if (selectionInside(code)) {
+          delete pre.dataset.hlDone;
+          return;
+        }
+        // Paint leaves the native viewport intact (same text), so no scroll restore.
         paintNumberedLines(
           code,
           cachedHighlightLines(language, text, (value, options) => hljs.highlight(value, options)),

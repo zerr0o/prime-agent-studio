@@ -15,7 +15,11 @@ export function transformSubagentSession(source, { required = false } = {}) {
   };
   replaceOnce(
     'async _startRlmChildRun(prompt, kwargs = {}, spawnCode) {',
-    'async _startRlmChildRun(prompt, kwargs = {}, spawnCode) {\nkwargs = studioApplySubagentDefaults(this._cwd, kwargs, undefined, this._rlmDepth);',
+    'async _startRlmChildRun(prompt, kwargs = {}, spawnCode) {\nkwargs = studioStageSpawnPolicy(this._cwd, kwargs, undefined, this._rlmDepth);',
+  );
+  replaceOnce(
+    'const sessionName = requestedSessionName ?? createDefaultRlmSubagentSessionName(prompt, childNodeId);',
+    'const sessionName = requestedSessionName ?? createDefaultRlmSubagentSessionName(prompt, childNodeId);\nstudioCommitSpawnPolicy(kwargs, { childSessionDir, actualModel: modelSelection && modelSelection.model ? modelSelection.model.provider + \'/\' + modelSelection.model.id : undefined, actualThinking: requestedThinkingLevel !== undefined ? requestedThinkingLevel : (typeof clampThinkingLevel === \'function\' ? clampThinkingLevel(modelSelection.model, this.thinkingLevel) : this.thinkingLevel) });',
   );
   replaceOnce(
     'const loaderAppendSystemPrompt = this._resourceLoader.getAppendSystemPrompt();',
@@ -38,7 +42,7 @@ export function transformSubagentSession(source, { required = false } = {}) {
   const helper = new URL('./subagent-policy.mjs', import.meta.url).href;
   return {
     changed: true,
-    source: `import { applySubagentDefaults as studioApplySubagentDefaults, subagentInstruction as studioSubagentInstruction } from ${JSON.stringify(helper)};\n${source}`,
+    source: `import { stageSpawnPolicy as studioStageSpawnPolicy, commitSpawnPolicy as studioCommitSpawnPolicy, subagentInstruction as studioSubagentInstruction } from ${JSON.stringify(helper)};\n${source}`,
   };
 }
 export async function load(url, context, nextLoad) {

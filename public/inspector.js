@@ -173,6 +173,118 @@ const count = (number) =>
 const statusNode = (status) =>
   node('span', `inspector-status is-${status}`, () => labels[status] || labels.unknown);
 
+// ---- Agent cards: pure timing + hierarchy helpers (unit-tested) ----
+// Spawn-policy DTO contract (Part 1): startedAt stable epoch ms,
+// task bounded 1500 chars (first user message, never recap/preview),
+// endedAt saved terminal only, durationMs live or endedAt-startedAt.
+export function getAgentStartMs(agent) {
+  if (!agent || typeof agent !== 'object') return null;
+  for (const key of ['startedAt', 'spawnAt', 'createdAt']) {
+    const value = agent[key];
+    if (Number.isFinite(value) && value >= 0 && value <= 8.64e15) return value;
+  }
+  return null;
+}
+export function getAgentEndMs(agent) {
+  const value = agent?.endedAt;
+  return Number.isFinite(value) && value >= 0 && value <= 8.64e15 ? value : null;
+}
+export function getAgentDurationMs(agent) {
+  if (!agent || typeof agent !== 'object') return null;
+  const direct = agent.durationMs;
+  if (Number.isFinite(direct) && direct >= 0 && direct <= 8.64e15) return Math.floor(direct);
+  const start = getAgentStartMs(agent);
+  const end = getAgentEndMs(agent);
+  if (Number.isFinite(start) && Number.isFinite(end) && end >= start) return Math.floor(end - start);
+  return null;
+}
+export function getAgentElapsedMs(agent, now = Date.now()) {
+  const start = getAgentStartMs(agent);
+  if (!Number.isFinite(start) || !Number.isFinite(now) || now < start) return null;
+  const duration = getAgentDurationMs(agent);
+  if (Number.isFinite(duration)) return duration;
+  return Math.floor(now - start);
+}
+export function formatAgentDuration(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const totalSeconds = Math.floor(ms / 1000);
+  if (totalSeconds < 60) return `${totalSeconds} s`;
+  const minutes = Math.floor(totalSeconds / 60);
+  if (minutes < 60) {
+    const rest = totalSeconds % 60;
+    return rest === 0 ? `${minutes} min` : `${minutes} min ${rest} s`;
+  }
+  const hours = Math.floor(minutes / 60);
+  const restMin = minutes % 60;
+  if (hours < 24) return restMin === 0 ? `${hours} h` : `${hours} h ${restMin} min`;
+  const days = Math.floor(hours / 24);
+  const restH = hours % 24;
+  return restH === 0 ? `${days} j` : `${days} j ${restH} h`;
+}
+// Newest first (DESC): null starts last, stable by original order.
+export function sortAgentsByStart(agents) {
+  return [...agents].sort((a, b) => (getAgentStartMs(b) ?? -1) - (getAgentStartMs(a) ?? -1));
+}
+// Compare immutable spawn values. Older transcripts and inherited fields have
+// no expected setting; a later project edit must never produce a warning.
+export function hierarchyMismatch(agent) {
+  const policy = agent?.spawnPolicy;
+  return !agent?.root && ['model', 'thinking'].some((key) =>
+    policy?.expected?.[key] && policy.actual?.[key] && policy.expected[key] !== policy.actual[key],
+  );
+}
+// Display order: roots by start, depth-first children by start, detached at root end.
+// Pure and stable: null starts go last, original order breaks ties, cycles guarded.
+// Depth is display depth (0 root = N1). Ledger agent.depth wins when finite.
+export function orderAgentsForDisplay(agents) {
+  const sorted = sortAgentsByStart(agents), children = new Map(), seen = new Set(), rows = [];
+  for (const agent of sorted) {
+    if (!children.has(agent.parentId)) children.set(agent.parentId, []);
+    children.get(agent.parentId).push(agent);
+  }
+  function visit(agent, fallbackDepth) {
+    if (seen.has(agent.id)) return;
+    seen.add(agent.id);
+    const depth = agentDisplayDepth(agent, fallbackDepth);
+    rows.push({ agent, depth });
+    for (const child of children.get(agent.id) || []) visit(child, depth + 1);
+  }
+  for (const agent of sorted) if (agent.root) visit(agent, 0);
+  for (const agent of sorted) if (!seen.has(agent.id)) visit(agent, 1);
+  return rows;
+}
+// N-level: depth 0 -> N1 main, depth 1 -> N2, depth 2 -> N3, etc. Terse badge.
+// DTO level wins when finite; else depth+1. Uncapped (N5+ allowed).
+export function agentLevelN(depth, agent) {
+  if (Number.isFinite(agent?.level) && agent.level >= 1 && agent.level <= 999)
+    return Math.floor(agent.level);
+  const d = Number.isFinite(depth) ? Math.max(0, Math.floor(depth)) : 0;
+  return d + 1;
+}
+// Uncapped display depth for N. Callers clamp --agent-depth for indent only.
+export function agentDisplayDepth(agent, fallbackDepth = 0) {
+  if (Number.isFinite(agent?.depth)) return Math.max(0, Math.floor(agent.depth));
+  if (Number.isFinite(fallbackDepth)) return Math.max(0, Math.floor(fallbackDepth));
+  return 0;
+}
+function hierarchyWarningNode(agent, models = []) {
+  if (!hierarchyMismatch(agent)) return null;
+  const policy = agent.spawnPolicy;
+  const choices = ({ model, thinking }) => [
+    model && (models.find((m) => m.id === model)?.name || model),
+    thinking && thinkingLabel(thinking),
+  ].filter(Boolean).join(' · ');
+  const description = () => tr('agents.hierarchyComparison', {
+    level: Math.min(policy.level, 3), expected: choices(policy.expected), actual: choices(policy.actual),
+  }) + (policy.source === 'explicit' ? tr('agents.parentChoice') : '');
+  const details = node('details', 'inspector-agent-warning');
+  details.dataset.hierarchyWarning = agent.id;
+  const chip = node('summary', 'inspector-agent-chip is-warning', () => tr('agents.outsideHierarchy'));
+  bindAttribute(chip, 'title', description);
+  details.append(chip, node('p', 'inspector-agent-warning-text', description));
+  return details;
+}
+
 // Composer rendering is shared by host/mobile and every visible docked pane.
 // The caller supplies the current session only; no history or message text enters this UI.
 export function renderComposerGauge(element, data, options) {
@@ -545,6 +657,12 @@ export function createInspector({
   // Stale-child actions: one entry per overdue child, reset when its
   // progress note changes or the warning disappears. Never polled.
   const staleActions = new Map();
+  // Agent cards keyed rendering: wrapper per id persists across refreshes
+  // to keep expansion, focus and stale state. Cleared on context change.
+  // Lock/multi-instance safe: scoped $/mapId/instanceId isolate each unit.
+  const agentRows = new Map();
+  const expandedAgents = new Set();
+  const agentFingerprints = new Map();
   let current = {},
     agentData = null,
     fileData = null,
@@ -1116,28 +1234,46 @@ export function createInspector({
     if (!target) return;
     if (agentData?.session) target.replaceChildren(statusNode(agentData.session.status));
   }
+  function paintAgentClocks(list) {
+    const now = Date.now(), age = new Intl.RelativeTimeFormat(getLanguage(), { numeric: 'always' });
+    const update = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+    for (const el of list.querySelectorAll('[data-agent-elapsed]'))
+      update(el, formatAgentDuration(Math.max(0, now - Number(el.dataset.agentElapsed))));
+    for (const el of list.querySelectorAll('[data-agent-start]')) {
+      const s = Math.max(0, Math.floor((now - Number(el.dataset.agentStart)) / 1000));
+      const [divisor, unit] = s < 60 ? [1, 'second'] : s < 3600 ? [60, 'minute'] : s < 86400 ? [3600, 'hour'] : [86400, 'day'];
+      update(el, age.format(-Math.floor(s / divisor), unit));
+    }
+  }
   function renderAgents(refreshed = false) {
     if (!owns('agents')) return;
     const data = agentData,
       list = $('inspector-agent-list');
     if (!list) return;
     if (!data?.session) {
+      agentRows.clear();
+      expandedAgents.clear();
       empty(list, () => tr('ui.ouvrez_une_session_pour_retrouver_son_agent_et_ses_delegations'));
       return;
     }
-    const total = data.agents.filter((agent) => !agent.root).length;
+    const agents = Array.isArray(data.agents) ? data.agents : [];
+    const nonRoot = agents.filter((agent) => !agent.root);
+    const total = nonRoot.length;
     const agentCount = $('inspector-agent-count');
     if (agentCount) {
       bindText(agentCount, () => total);
       agentCount.hidden = !total;
     }
-    const running = data.agents.filter((agent) => busy.has(agent.status)).length;
+    const running = nonRoot.filter((agent) => busy.has(agent.status)).length;
+    const finished = nonRoot.filter((agent) => agent.status === 'completed').length;
     const agentSummary = $('inspector-agent-summary');
     if (agentSummary)
       bindText(agentSummary, () =>
         tr('count.subagents', {
           count: total,
-          activity: running ? tr('ui.en_activite', { value1: running }) : '',
+          activity:
+            (running ? tr('ui.en_activite', { value1: running }) : '') +
+            (finished ? ` · ${tr('agents.finishedCount', { count: finished })}` : ''),
         }),
       );
     const agentNote = $('inspector-agent-note');
@@ -1154,38 +1290,109 @@ export function createInspector({
         lastAgents = '';
       }
     }
-    const fingerprint = JSON.stringify(data);
+    const fingerprint = `${JSON.stringify(data)}|${!!current.readOnly}`;
     if (fingerprint === lastAgents) return;
     lastAgents = fingerprint;
     const active = list.contains(document.activeElement) ? document.activeElement : null;
     const focusedId = active?.closest('[data-agent-id]')?.dataset.agentId;
+    const focusedItem = active?.closest('[data-agent-item]')?.dataset.agentItem;
+    const focusedExpand = active?.dataset?.action === 'expand' ? focusedItem : null;
     const actionId = active?.closest('[data-agent-actions]')?.dataset.agentActions;
     const voteKey = active?.closest('.answer-votes')?.dataset.voteKey;
-    list.replaceChildren();
+    // Ordered tree: roots by start, children by start, detached at root end.
+    const ordered = orderAgentsForDisplay(agents);
+    const mismatchCount = agents.filter(hierarchyMismatch).length;
+    // Out-of-hierarchy alert banner (single keyed node, count included).
+    let alert = list.querySelector('[data-agents-hierarchy-alert]');
+    if (mismatchCount) {
+      if (!alert) {
+        alert = document.createElement('div');
+        alert.className = 'inspector-agent-alert';
+        alert.dataset.agentsHierarchyAlert = 'true';
+        alert.setAttribute('role', 'note');
+      }
+      bindText(alert, () => tr('agents.hierarchyAlert', { count: mismatchCount }));
+    } else if (alert) {
+      alert.remove();
+      alert = null;
+    }
     const seen = new Set(),
       overdue = new Set();
-    function add(agent, depth = 0) {
-      if (seen.has(agent.id)) return;
+    const inOrder = [];
+    if (alert) inOrder.push(alert);
+    for (const stale of [...list.querySelectorAll('.inspector-empty')]) stale.remove();
+    for (const textNode of [...list.childNodes]) if (textNode.nodeType === 3) textNode.remove();
+    for (const { agent, depth } of ordered) {
+      if (!agent || agent.id == null || seen.has(agent.id)) continue;
       seen.add(agent.id);
-      const card = node('button', 'inspector-agent');
-      card.type = 'button';
-      card.dataset.agentId = agent.id;
+      const levelN = agentLevelN(depth, agent);
+      const staleEntry = staleActions.get(agent.id);
+      const staleKey = staleEntry ? `${staleEntry.nudged}|${staleEntry.busy}|${staleEntry.error || ''}|${staleEntry.feedback || ''}|${staleEntry.stopPendingRefresh ? '1' : '0'}` : 'none';
+      const fingerprint = `${JSON.stringify(agent)}|${current.readOnly ? 'ro' : 'rw'}|${staleKey}`;
+      const prevFingerprint = agentFingerprints.get(agent.id);
+      let wrapper = agentRows.get(agent.id);
+      if (wrapper && prevFingerprint === fingerprint && wrapper.isConnected) {
+        wrapper.style.setProperty('--agent-depth', Math.min(depth, 4));
+        const existingCard = wrapper.querySelector('[data-agent-id]');
+        if (existingCard) existingCard.style.setProperty('--agent-depth', Math.min(depth, 4));
+        if (
+          agent.progressOverdue === true &&
+          Number.isFinite(agent.progressAgeMinutes) &&
+          !current.readOnly
+        )
+          overdue.add(agent.id);
+        inOrder.push(wrapper);
+        continue;
+      }
+      if (!wrapper || !wrapper.isConnected) {
+        wrapper = document.createElement('div');
+        wrapper.className = 'inspector-agent-item';
+        wrapper.dataset.agentItem = agent.id;
+        agentRows.set(agent.id, wrapper);
+      }
+      wrapper.dataset.state = agent.status;
+      if (depth) wrapper.dataset.branch = 'true';
+      else delete wrapper.dataset.branch;
+      wrapper.style.setProperty('--agent-depth', Math.min(depth, 4));
+      const warningOpen = wrapper.querySelector('.inspector-agent-warning')?.open;
+      let card = wrapper.querySelector('.inspector-agent');
+      if (!card) {
+        card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'inspector-agent inspector-agent-card';
+        card.dataset.agentId = agent.id;
+        wrapper.prepend(card);
+      }
+      for (const element of [...wrapper.children]) if (element !== card) element.remove();
+      card.replaceChildren();
       card.style.setProperty('--agent-depth', Math.min(depth, 4));
-      card.append(
-        node('span', 'inspector-agent-kind', () =>
-          agent.root
-            ? tr('ui.agent_principal')
-            : tr('agents.child', { value1: depth > 1 ? tr('agents.level', { value1: depth }) : '' }),
-        ),
-        node('strong', 'inspector-agent-name', () => agent.name),
-        statusNode(agent.status),
-      );
-      if (agent.model) card.append(node('span', 'inspector-agent-model', () => agent.model));
-      card.append(
-        node('span', 'inspector-agent-thinking', () =>
-          tr('ui.reflexion_2', { value1: thinkingLabel(agent.thinking) }),
-        ),
-      );
+      bindAttribute(card, 'aria-label', () => tr('ui.voir_les_details', { value1: agent.name, value2: labels[agent.status] || labels.unknown }));
+      card.onclick = () => openAgent(agent);
+      const head = document.createElement('span');
+      head.className = 'inspector-agent-head';
+      head.append(node('span', 'inspector-agent-kind', `N${levelN}`), node('strong', 'inspector-agent-name', () => agent.name));
+      bindAttribute(head.firstChild, 'title', () => agent.root ? tr('ui.agent_principal') : tr('agents.level', { value1: levelN }));
+      const state = document.createElement('span');
+      state.className = 'inspector-agent-state';
+      state.append(statusNode(agent.status));
+      if (agent.runningTool) state.append(node('code', 'inspector-agent-tool', () => agent.runningTool));
+      const duration = getAgentDurationMs(agent), start = getAgentStartMs(agent);
+      if (busy.has(agent.status) && start !== null) {
+        const live = document.createElement('span');
+        live.dataset.agentElapsed = start;
+        bindAttribute(live, 'title', () => tr('agents.startedAt', { time: new Date(start).toLocaleString(getLanguage()) }));
+        state.append(live);
+      } else if (duration !== null) state.append(node('span', '', () => formatAgentDuration(duration)));
+      card.append(head, state);
+      // A running agent already shows its live duration; "x ago" would repeat it.
+      if (start !== null && !busy.has(agent.status)) {
+        const started = document.createElement('time');
+        started.className = 'inspector-agent-start';
+        started.dateTime = new Date(start).toISOString();
+        started.dataset.agentStart = start;
+        bindAttribute(started, 'title', () => tr('agents.startedAt', { time: new Date(start).toLocaleString(getLanguage()) }));
+        card.append(started);
+      }
       if (agent.progressNote)
         card.append(
           node('span', 'inspector-agent-progress', () => tr('agents.progress', { note: agent.progressNote })),
@@ -1222,18 +1429,47 @@ export function createInspector({
         stale.setAttribute('role', 'status');
         card.append(stale);
       }
-      if (agent.preview || translateKnown(agent.error))
-        card.append(
-          node('span', 'inspector-agent-preview', () => translateKnown(agent.error) || agent.preview),
-        );
-      if (agent.toolUseCount)
-        card.append(node('span', 'inspector-note', () => tr('count.tools', { count: agent.toolUseCount })));
-      bindAttribute(card, 'aria-label', () =>
-        tr('ui.voir_les_details', { value1: agent.name, value2: labels[agent.status] || labels.unknown }),
-      );
-      card.onclick = () => openAgent(agent);
-      list.append(card);
-      if (agent.feedback && !current.readOnly) list.append(agentVoteActions(agent));
+      const chips = document.createElement('div');
+      chips.className = 'inspector-agent-chips';
+      if (agent.model) {
+        const display = getModels().find((m) => m.id === agent.model)?.name;
+        const model = node('span', 'inspector-agent-chip inspector-agent-model', () => display || agent.model);
+        model.title = agent.model;
+        chips.append(model);
+      }
+      const thinking = node('span', 'inspector-agent-chip inspector-agent-thinking', () => thinkingLabel(agent.thinking));
+      bindAttribute(thinking, 'title', () => tr('ui.reflexion_2', { value1: thinkingLabel(agent.thinking) }));
+      chips.append(thinking);
+      const warning = hierarchyWarningNode(agent, getModels());
+      if (warning) {
+        warning.open = !!warningOpen;
+        chips.append(warning);
+      }
+      wrapper.append(chips);
+      const task = agent.task?.trim();
+      const preview = translateKnown(agent.error) || agent.preview;
+      if (task || preview || agent.toolUseCount) {
+        const details = document.createElement('details');
+        details.className = 'inspector-agent-detail';
+        details.open = expandedAgents.has(agent.id);
+        const summary = node('summary', 'inspector-agent-expand', () => tr('components.show_details'));
+        summary.dataset.action = 'expand';
+        if (task?.length > 80) summary.append(node('span', 'inspector-task-glimpse', ` · ${task.slice(0, 76)}…`));
+        bindAttribute(summary, 'aria-label', () => tr(details.open ? 'agents.hideDetails' : 'agents.showDetails', { name: agent.name }));
+        summary.setAttribute('aria-expanded', String(details.open));
+        details.ontoggle = () => {
+          if (!details.isConnected) return;
+          if (details.open) expandedAgents.add(agent.id); else expandedAgents.delete(agent.id);
+          bindAttribute(summary, 'aria-label', () => tr(details.open ? 'agents.hideDetails' : 'agents.showDetails', { name: agent.name }));
+          summary.setAttribute('aria-expanded', String(details.open));
+        };
+        details.append(summary);
+        if (task) details.append(node('p', 'inspector-agent-task', () => tr('agents.task', { task })));
+        if (preview) details.append(node('p', 'inspector-agent-preview', () => preview));
+        if (agent.toolUseCount) details.append(node('span', 'inspector-note', () => tr('count.tools', { count: agent.toolUseCount })));
+        wrapper.append(details);
+      }
+      if (agent.feedback && !current.readOnly) wrapper.append(agentVoteActions(agent));
       // Stale-child actions live next to the warned card, never inside it:
       // the card itself is a <button>. Real buttons, keyboard reachable, and
       // their clicks never open the card history. Hidden in read-only mode.
@@ -1243,22 +1479,37 @@ export function createInspector({
         !current.readOnly
       ) {
         overdue.add(agent.id);
-        list.append(staleActionsFor(agent, depth));
+        wrapper.append(staleActionsFor(agent, depth));
       }
-      for (const child of data.agents.filter((child) => child.parentId === agent.id)) add(child, depth + 1);
+      agentFingerprints.set(agent.id, fingerprint);
+      inOrder.push(wrapper);
     }
-    for (const agent of data.agents.filter((agent) => agent.root)) add(agent);
-    for (const agent of data.agents) if (!seen.has(agent.id)) add(agent, 1);
-    if (!total)
-      list.append(
-        node('p', 'inspector-empty', () => tr('ui.aucun_sous_agent_enregistre_pour_cette_session')),
-      );
-    if (data.truncated)
-      list.append(node('p', 'inspector-note', () => tr('ui.les_200_premiers_sous_agents_sont_affiches')));
+    for (const [id, row] of [...agentRows]) if (!seen.has(id)) {
+      row.remove();
+      agentRows.delete(id);
+      expandedAgents.delete(id);
+      agentFingerprints.delete(id);
+    }
+    for (const [index, element] of inOrder.entries()) {
+      if (element !== list.children[index]) list.insertBefore(element, list.children[index] || null);
+    }
+    paintAgentClocks(list);
+    // Footer notes (empty / truncated) follow keyed rows.
+    for (const footer of [...list.querySelectorAll('[data-agents-footer]')]) footer.remove();
+    if (!total) {
+      const emptyNote = node('p', 'inspector-empty', () => tr('ui.aucun_sous_agent_enregistre_pour_cette_session'));
+      emptyNote.dataset.agentsFooter = 'empty';
+      list.append(emptyNote);
+    }
+    if (data.truncated) {
+      const truncNote = node('p', 'inspector-note', () => tr('ui.les_200_premiers_sous_agents_sont_affiches'));
+      truncNote.dataset.agentsFooter = 'truncated';
+      list.append(truncNote);
+    }
     if (focusedId)
-      [...list.children]
-        .find((element) => element.dataset.agentId === focusedId)
-        ?.focus({ preventScroll: true });
+      list.querySelector(`[data-agent-id="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
+    else if (focusedExpand)
+      list.querySelector(`[data-agent-item="${CSS.escape(focusedExpand)}"] [data-action="expand"]`)?.focus({ preventScroll: true });
     if (voteKey) list.querySelector(`[data-vote-key="${CSS.escape(voteKey)}"] [data-vote="${active.dataset.vote}"]`)?.focus({ preventScroll: true });
     if (actionId) list.querySelector(`[data-agent-actions="${CSS.escape(actionId)}"] [data-action="${active.dataset.action}"]`)?.focus({ preventScroll: true });
     // Forget action state for agents that no longer show the warning.
@@ -3292,6 +3543,8 @@ export function createInspector({
     controls.append(
       node('span', 'inspector-note', () => tr('ui.reflexion_2', { value1: thinkingLabel(agent.thinking) })),
     );
+    const warning = hierarchyWarningNode(agent, getModels());
+    if (warning) controls.append(warning);
     if (!agent.history) {
       empty(
         body,
@@ -3381,6 +3634,9 @@ export function createInspector({
     if (key !== contextKey) {
       generation++;
       staleActions.clear();
+      agentRows.clear();
+      expandedAgents.clear();
+      agentFingerprints.clear();
       contextKey = key;
       for (const key of [...pending.keys()]) cancel(key);
       agentsAt = filesAt = 0;
@@ -3507,7 +3763,10 @@ export function createInspector({
     }
     if (plan.agents) void loadAgents();
   }
-  const timer = setInterval(update, 2500);
+  const timer = setInterval(() => {
+    update();
+    if (owns('agents') && !document.hidden && unitVisible('agents')) paintAgentClocks($('inspector-agent-list'));
+  }, 2500);
   document.addEventListener('visibilitychange', update);
   window.addEventListener('resize', update);
   return {

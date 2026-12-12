@@ -330,7 +330,8 @@ try {
         await sleep(1800);
         const txt = await panelText(page);
         const reqs = await rmReqs(page);
-        const gets = reqs.filter((r) => (r.method || 'GET') === 'GET');
+        // The panel polls every 2.2 s: a poll still in flight at sampling time is not a result.
+        const gets = reqs.filter((r) => (r.method || 'GET') === 'GET' && r.ok !== null);
         const lastOk = gets.length ? gets.at(-1).ok : null;
         assert.deepEqual(errs.slice(0, 3), []);
         return { txt, reqCount: reqs.length, lastGetOk: lastOk };
