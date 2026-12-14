@@ -5,6 +5,8 @@ fn main() {
             "desktop_components",
             "desktop_components_cancel",
             "desktop_components_open",
+            "desktop_storage_scan",
+            "desktop_storage_clean",
             "desktop_autostart",
             "desktop_choose_legacy",
             "desktop_pick_directory",

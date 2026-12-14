@@ -4,6 +4,17 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.0-beta.17
+
+- **Mobile history**: conversations open at the latest messages. Scroll up for older messages without losing your place.
+- **Subscriptions**: Codex and Claude quotas update automatically below the input and in Session. Short and long windows are separate. Fable appears when Claude reports its quota.
+- **Files**: actions stay at the top of the preview. Stream supported video, audio and PDF files even over 50 MiB. Large text files show a partial preview. Download the full file on mobile, including outside the project in full-control mode when enabled.
+- **Local execution**: Windows `.exe` files require confirmation of the full path. Phones cannot launch programs or scripts.
+- **Storage on Windows**: open **Preferences → System → Storage** to compare the apparent size of the Python `uv` cache, space used on disk and estimated savings. Studio accounts for hard links and ranks packages by reclaimable space.
+- **Cleanup with confirmation**: select packages to remove from the cache or clear the entire `uv` cache. Studio checks the selection again and refuses cleanup if the cache has changed or an agent or MCP test is active. Conversations, projects, settings and the npm cache are outside the scope of cleanup.
+- **Measure button fix**: the Windows app now allows the storage commands in its local Studio window. A measurement error no longer suggests that cleanup ran.
+- **Cleanup status**: the current step, elapsed time and any refusal stay visible next to the buttons, even at the bottom of the list. If the server does not respond to the preflight check within 30 seconds, Studio refuses cleanup.
+
 ## 4.6.0-beta.13
 
 - **Agents panel**: continuous lines connect each subagent to its parent. N1, N2 and N3 badges have distinct colors. Use the chevron to collapse or expand a branch without stopping its agents. The count includes all descendants. Collapsed branches stay closed when the list refreshes.

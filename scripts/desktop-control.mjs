@@ -15,10 +15,11 @@ import { quickComponentReceipt } from '../lib/desktop-components.mjs';
 
 const execFileAsync = promisify(execFile);
 
-async function activity(port) {
-  const response = await fetch(`http://127.0.0.1:${port}/api/runs`, { signal: AbortSignal.timeout(4000) });
+async function activity(port, storage = false) {
+  const response = await fetch(`http://127.0.0.1:${port}/api/runs${storage ? '?storage=1' : ''}`, { signal: AbortSignal.timeout(4000) });
   if (!response.ok) throw new Error('server_status_failed');
-  const { runs } = await response.json();
+  const { runs, storageReady } = await response.json();
+  if (storage) return storageReady === true ? 0 : 1;
   if (!Array.isArray(runs)) throw new Error('server_status_failed');
   return runs.filter((run) => ['running', 'stopping', 'queued'].includes(run.status)).length;
 }
@@ -38,7 +39,7 @@ function makeEmitter(options, deps) {
 }
 
 // Readonly status. Never writes, repairs, or deletes the ownership marker.
-export async function desktopServerStatus({ dataRoot, port, resourceDir }, deps = {}) {
+export async function desktopServerStatus({ dataRoot, port, resourceDir, storage = false }, deps = {}) {
   const current = await (deps.probe || probeHealth)(port);
   if (current.state === 'absent') {
     return {
@@ -66,7 +67,7 @@ export async function desktopServerStatus({ dataRoot, port, resourceDir }, deps 
   );
   // resourceDir for OS verification can come from status deps (UI passes it)
   // or from the caller options in restart/stop paths below.
-  const activeRuns = await (deps.activity || activity)(port);
+  const activeRuns = await (deps.activity || activity)(port, storage);
   const can = resolved.ownership === 'managed' || resolved.ownership === 'recoverable';
   return {
     running: true,

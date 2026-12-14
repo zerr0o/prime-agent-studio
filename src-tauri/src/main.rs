@@ -10,6 +10,10 @@ mod native_channel;
 mod native_host;
 #[cfg(windows)]
 mod native_png;
+#[cfg(windows)]
+mod storage;
+#[cfg(windows)]
+mod storage_scan;
 mod directory_picker;
 mod notifications;
 #[cfg(test)]
@@ -811,6 +815,10 @@ fn run_desktop_control_with_phases(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
+    #[cfg(windows)]
+    if opts["action"] == "status" && opts["storage"] == true {
+        return storage::probe(command, 30_000);
+    }
     let mut child = command.spawn().map_err(|_| "server_status_failed")?;
     #[cfg(windows)]
     if let (Some(p), Some(app)) = (&pair, _pair_app) { p.write(&mut child, app); }
@@ -1059,6 +1067,10 @@ fn main() {
             components::desktop_components,
             components::desktop_components_cancel,
             components::desktop_components_open,
+            #[cfg(windows)]
+            storage::desktop_storage_scan,
+            #[cfg(windows)]
+            storage::desktop_storage_clean,
             desktop_autostart,
             desktop_choose_legacy,
             desktop_logs,
@@ -1138,6 +1150,8 @@ fn main() {
                     .permission("allow-desktop-components-open")
                     .permission("allow-desktop-components")
                     .permission("allow-desktop-components-cancel")
+                    .permission("allow-desktop-storage-scan")
+                    .permission("allow-desktop-storage-clean")
                     .permission("allow-desktop-state")
                     .permission("allow-desktop-autostart")
                     .permission("allow-desktop-server-restart")

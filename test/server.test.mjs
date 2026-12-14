@@ -70,6 +70,26 @@ test('voice routes keep origin protections, read Preferences and never start a m
   assert.equal((await f.api('/api/voice/transcribe/other', request)).status, 404);
 });
 
+test('storage maintenance requires an idle server and blocks new runs and MCP probes until release', async (t) => {
+  const desktopRoot = await mkdtemp(join(tmpdir(), 'studio-storage-'));
+  t.after(() => rm(desktopRoot, { recursive: true, force: true }));
+  await mkdir(join(desktopRoot, 'engine'));
+  const lock = join(desktopRoot, 'engine/storage.lock');
+  const f = await fixture(t, { desktopRoot });
+  const ready = async () => (await f.api('/api/runs?storage=1')).json.storageReady;
+  assert.equal(await ready(), false, 'no desktop admission lock');
+  await writeFile(lock, '');
+  assert.equal(await ready(), true);
+  assert.equal((await f.run({ message: 'Not now' })).status, 409);
+  assert.equal((await f.api('/api/mcp/test', { method: 'POST', body: { name: 'fake' } })).status, 409);
+  assert.equal(f.runtime.controls.length, 0);
+  await rm(lock);
+  assert.equal((await f.run({ message: 'Allowed' })).status, 201);
+  await writeFile(lock, '');
+  assert.equal(await ready(), false, 'do not clean during a run');
+  f.runtime.controls[0].finish();
+});
+
 test('server health and system settings report the packaged release version', async (t) => {
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
   const { api } = await fixture(t);

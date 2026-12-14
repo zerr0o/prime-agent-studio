@@ -201,6 +201,25 @@ try {
     );
     checks.push('Same-origin /api/bootstrap reachable from the owned WebView (CDP evaluate, no credentials)');
 
+    // Exercise both commands through the real loopback capability. A mocked
+    // invoke or Rust unit test alone cannot detect missing Tauri permissions.
+    const sample = join(dataRoot, 'engine/cache/uv/wheels-v5/pypi/studio-sample');
+    await mkdir(sample, { recursive: true });
+    const file = join(sample, 'sample.whl');
+    await writeFile(file, Buffer.alloc(8192));
+    const report = await page.evaluate(() => window.__TAURI__.core.invoke('desktop_storage_scan'));
+    assert.equal(report.logical, 8192);
+    assert.deepEqual(report.packages.map((pkg) => pkg.name), ['studio-sample']);
+    assert.equal(report.canCleanAll, false);
+    // Never request a valid cleanup. This temporary server is not managed.
+    const refusal = await page.evaluate(() =>
+      window.__TAURI__.core.invoke('desktop_storage_clean', { revision: 'invalid', packages: [], all: false })
+        .then(() => 'unexpected success', String),
+    );
+    assert.equal(refusal, 'storage_busy');
+    assert.equal((await readFile(file)).length, 8192);
+    checks.push('Storage: native scan returned the fixture, cleanup refused on unmanaged server');
+
     // Back boundary: the launcher entry must not be revisitable and must not reload the backend.
     await page.evaluate(() => {
       window.__PRIME_STARTUP_NATIVE_PROOF = 'startup-native-proof';

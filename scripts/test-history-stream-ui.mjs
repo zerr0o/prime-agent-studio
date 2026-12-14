@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect } from '@playwright/test';
 import { createApp } from '../server.mjs';
+import { HISTORY_FIRST_PAGE_SIZE, HISTORY_PAGE_SIZE } from '../public/history-pages.js';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 
 const out = resolve('.local/dynamic-history');
@@ -286,7 +287,7 @@ try {
   const olderButton = upper.getByRole('button', { name: 'Charger les messages précédents', exact: true });
 
   await expect(upper).toContainText(`STREAM HISTORY ${UPPER_N - 1}`, { timeout: 15000 });
-  // Background pane: data completeness is the assertion (all 20 in one page);
+  // Background pane: check that its newest message is present;
   // snap it explicitly since unfocused panes have no force-scroll guarantee.
   await lower
     .evaluate((r) => {
@@ -297,10 +298,14 @@ try {
   await expect(lower).toContainText(`LOWER HISTORY ${LOWER_N - 1}`, { timeout: 15000 });
   await page.evaluate(() => (document.fonts ? document.fonts.ready : null)).catch(() => {});
   await page.waitForTimeout(500);
-  assert.ok(
-    history.filter((h) => h.status === 200).every((h) => h.limit === '80' && h.count <= 80),
-    'initial UI requests must be limit=80 bounded',
-  );
+  for (const id of [UPPER, LOWER]) {
+    const pages = history.filter((h) => h.id === id && h.status === 200);
+    assert.equal(pages[0]?.limit, String(HISTORY_FIRST_PAGE_SIZE), `short first page for ${id}`);
+    for (const page of pages) {
+      assert.equal(Number(page.limit), page.before ? HISTORY_PAGE_SIZE : HISTORY_FIRST_PAGE_SIZE);
+      assert.ok(page.count <= Number(page.limit));
+    }
+  }
   assert.ok(history.some((h) => h.id === UPPER && h.page?.total === UPPER_N));
   assert.ok((await upper.locator(':scope > .message').count()) <= 80);
   const fullBefore = await (await fetch(`${url}/api/history?id=${UPPER}`)).json();
@@ -310,7 +315,7 @@ try {
   const prefixBefore = fullBefore.messages.slice(0, 5).map((m) => m.id);
   proof.prefixBefore = prefixBefore;
   proof.totalBefore = fullBefore.messages.length;
-  check('initial /api/history fetches limit=80 bounded; saved source prefix unchanged');
+  check('both panes start on a short bounded page; saved source prefix unchanged');
 
   // Start a real live run from the primary pane UI (real server SSE path).
   await page.locator('[data-dock-tab="conversation"]').click();

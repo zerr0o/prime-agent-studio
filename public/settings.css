@@ -987,3 +987,288 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Storage: on-demand uv cache measurement, explicit per-package deletion. */
+.storage-dialog {
+  width: 560px;
+  max-height: calc(100dvh - 48px);
+  padding: 24px 0 18px;
+}
+/* Only the open dialog becomes a flex column: a plain display rule would
+   defeat the user-agent "dialog:not([open]) { display: none }" and leave the
+   closed panel painted over the page. */
+.storage-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.storage-dialog .modal-heading,
+.storage-dialog .storage-body,
+.storage-dialog .storage-actions {
+  padding-right: 24px;
+  padding-left: 24px;
+}
+.storage-heading {
+  align-items: flex-start;
+  gap: 14px;
+}
+.storage-heading h2 {
+  font-size: 18px;
+}
+.storage-dialog .storage-heading p {
+  margin: 5px 0 0;
+}
+.storage-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 20px;
+  scroll-padding-bottom: 20px;
+  mask-image: linear-gradient(black calc(100% - 20px), transparent);
+}
+.storage-overview {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.storage-figures {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.storage-figures dt {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.storage-figures dd {
+  margin: 5px 0 0;
+  font-size: 15px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+#storage-reclaimable {
+  color: var(--accent-text);
+  font-size: 17px;
+  font-weight: 650;
+}
+.storage-figures div {
+  display: grid;
+  grid-template-rows: auto 26px;
+  align-items: baseline;
+}
+#storage-clean-all:not(:disabled),
+#storage-confirm .secondary-button {
+  color: var(--text);
+}
+#storage-confirm .modal-actions {
+  gap: 16px;
+}
+#storage-confirm button:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+[data-theme="light"] #storage-clean {
+  background: var(--accent-strong);
+  color: var(--surface);
+}
+.storage-dialog .storage-note {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.65;
+}
+#storage-status:empty,
+#storage-confirm-names:empty {
+  display: none;
+}
+#storage-confirm-note {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--accent-text);
+}
+#storage-confirm-names {
+  max-height: 20vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+#storage-feedback {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--accent-text);
+}
+#storage-feedback:not([hidden]) + .storage-actions {
+  border-top: none;
+  padding-top: 0;
+}
+#storage-elapsed {
+  margin-left: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+#storage-error {
+  color: var(--red);
+}
+#storage-feedback:has(#storage-spinner[hidden])::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-inline: 4.5px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+#storage-feedback:has(#storage-spinner[hidden]) {
+  color: var(--green);
+}
+#storage-feedback:has(#storage-error:not([hidden])) {
+  color: var(--red);
+}
+.storage-list[inert] input {
+  opacity: 0.65;
+}
+#storage-results {
+  --storage-size: 104px;
+  margin-top: 18px;
+}
+.storage-dialog .storage-search {
+  margin: 0 0 10px;
+}
+.storage-list-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, var(--storage-size));
+  gap: 10px;
+  padding: 0 8px 8px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+#storage-count {
+  text-align: left;
+}
+.storage-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.storage-dialog .storage-list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(2, var(--storage-size));
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  border-radius: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.storage-dialog .storage-list label:hover {
+  background: var(--surface-hover);
+}
+.storage-dialog .storage-list label:has(input:checked) {
+  color: var(--accent-text);
+  background: var(--accent-bg);
+}
+.storage-dialog .storage-list input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.storage-dialog .storage-list label span {
+  margin: 0;
+  line-height: 16px;
+}
+.storage-dialog .storage-name {
+  font-size: 12px;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.storage-dialog .storage-gain {
+  font-size: 12px;
+  font-weight: 550;
+  color: inherit;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.storage-dialog .storage-detail {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--muted);
+}
+.storage-dialog .storage-list label:has(input:checked) .storage-detail {
+  color: var(--accent-text);
+}
+.storage-actions {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.storage-selection {
+  margin-right: auto;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .storage-dialog {
+    width: 100%;
+    padding-top: 18px;
+  }
+  #storage-feedback {
+    padding-inline: 17px;
+  }
+  .storage-dialog .modal-heading,
+  .storage-dialog .storage-body,
+  .storage-dialog .storage-actions {
+    padding-right: 17px;
+    padding-left: 17px;
+  }
+  #storage-results {
+    --storage-size: 75px;
+  }
+  .storage-list-head,
+  .storage-dialog .storage-list label {
+    gap: 6px;
+  }
+  .storage-overview {
+    position: relative;
+    padding: 12px;
+  }
+  .storage-figures {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  #storage-measure {
+    position: absolute;
+    bottom: 12px;
+    left: calc(50% + 6px);
+  }
+  .storage-figures dd {
+    font-size: 13px;
+  }
+  #storage-reclaimable {
+    font-size: 15px;
+  }
+  .storage-selection {
+    width: 100%;
+    margin: 0 0 4px;
+  }
+}

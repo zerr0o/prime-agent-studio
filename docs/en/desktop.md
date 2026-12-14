@@ -40,6 +40,16 @@ Progress shows actual stages and received bytes, without an invented overall per
 
 **Repair Studio** installs and validates components without stopping the server. One **Restart now** button then applies ready changes. Validated components remain available after failure. Server identity must be proved before a stop: marker, PID, instance, executable, arguments, generation and Windows port owner. A missing marker can be recovered only when this evidence agrees; an unverified port or process is never stopped. Previous generations remain available.
 
+### Python cache storage
+
+In the Windows app, open **Preferences → System → Storage** to scan `engine/cache/uv`. Agents from different projects can cache several versions of the same package here. Scanning does not remove anything.
+
+- **Apparent size** adds up all files. **Space used** counts each physical file once. **Estimated savings** exclude data still linked to files outside the cache. Package estimates can add up to less than the total because temporary environments and some shared files are not assigned to a single package.
+- Select packages to remove from the cache, then confirm. This covers all cached versions of each package without uninstalling project dependencies. **Clearing the entire cache** also removes temporary `uv` environments. The next run may need to download or rebuild files.
+- Wait for agents and MCP tests to finish. If the cache has changed, scan it again before confirming. Studio uses its own verified copy of `uv` and refuses cleanup if the directory is unsafe.
+
+The npm cache, installed environments outside the cache, projects, conversations, attachments and settings are not targets of this operation.
+
 ## Local port — 4.4.5
 
 The application tries its remembered port, or **3088** on first launch. If Windows reserves that port (for example through Hyper-V, WSL or Docker), or another application uses it, Studio selects an available port and remembers it. You do not need to change Windows port reservations or run Studio as administrator.

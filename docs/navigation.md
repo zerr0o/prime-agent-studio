@@ -8,6 +8,7 @@ Depuis la version 3.0.0, les conversations apparaissent directement sous leur pr
 
 - Le chevron à gauche du projet déplie ou replie ses conversations. Il est utilisable au clavier avec **Entrée** ou **Espace**. Ce geste conserve la conversation active, son brouillon et les agents en cours.
 - Sur ordinateur, le nom du projet ouvre sa vue d’ensemble. Sur téléphone, il déplie ou replie ses conversations en gardant le volet ouvert, comme le chevron. Une conversation s’ouvre en touchant son titre ; le volet se referme alors pour lui laisser la place.
+- Ouvrir une conversation affiche d’abord ses derniers messages, puis les pages antérieures se chargent en remontant, par blocs de 80 messages, ou avec le bouton **Charger les messages précédents** en haut. Si la première page ne remplit pas l’écran, la page antérieure suivante est chargée automatiquement. L’historique enregistré n’est pas modifié.
 - Un projet déplié affiche d’abord cinq conversations, avec les sessions épinglées en premier puis les plus récentes. **Afficher plus** en ajoute cinq. **Afficher moins** revient à la première page. La conversation sélectionnée reste visible même si elle est plus ancienne.
 - Le choix des projets ouverts ou repliés est enregistré dans ce navigateur. Ouvrir une conversation depuis une autre vue déplie son projet.
 

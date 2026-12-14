@@ -11,7 +11,7 @@ import {
   WINDOW_DEFAULTS,
   buildBlocks,
   computeWindow,
-  tailWindow,
+  bottomWindow,
   shouldAutoLoad,
 } from './conversation-window.js';
 // Presentation only: native messages and streaming events remain unchanged.
@@ -495,14 +495,32 @@ export function createConversationRenderer({
     for (let i = end; i < total; i += 1) bottomHeight += est[i] || 0;
     return { topHeight, bottomHeight };
   };
-  const tailWinFor = (blocks, entry) => {
-    const tw = tailWindow(blocks, wOpts.maxMounted);
+  // First display / missing viewport: newest blocks only, never maxMounted.
+  const bottomWinFor = (blocks, entry, viewportHeight) => {
+    const bw = bottomWindow(blocks, {
+      heights: entry.heights,
+      avgHeight: entry.avg,
+      estimateHeight: wOpts.estimateHeight,
+      viewportHeight,
+      overscanPx: wOpts.overscanPx,
+      maxMounted: wOpts.maxMounted,
+    });
     const est = estList(blocks, entry);
-    const { topHeight } = spacerFor(est, tw.start, tw.end, blocks.length);
-    return { start: tw.start, end: tw.end, topHeight, bottomHeight: 0, total: 0 };
+    const { topHeight } = spacerFor(est, bw.start, bw.end, blocks.length);
+    return { start: bw.start, end: bw.end, topHeight, bottomHeight: 0, total: 0 };
+  };
+  // A short newest page can leave the transcript with nothing to scroll, and
+  // scroll-up auto-load needs scrollable room. Pull one older page so older
+  // messages stay reachable without the explicit top-bar button.
+  const fillViewport = (state) => {
+    const sc = state.scroller;
+    if (!sc?.clientHeight || !state.lastOpts?.hasOlder || state.lastOpts.olderError) return;
+    if (sc.scrollHeight - sc.clientHeight >= 1) return;
+    triggerLoadOlder(state);
   };
   const finishInfo = (state, win, anchorPreserved) => {
     const sc = state.scroller;
+    fillViewport(state);
     state.prevScrollTop = sc ? sc.scrollTop : null;
     resetReasoning = false;
     followReasoningTail();
@@ -1027,8 +1045,8 @@ export function createConversationRenderer({
         state.needBottomSnap = false;
         return finishInfo(state, win, false);
       }
-      // Tail-anchored: mount the last N blocks, spacers for the rest.
-      win = tailWinFor(blocks, entry);
+      // Bottom-anchored: mount only the newest blocks the viewport needs.
+      win = bottomWinFor(blocks, entry, viewportHeight);
       mountWindow(state, win);
       refreshHeights(state);
       recomputeSpacers(state);
@@ -1037,7 +1055,7 @@ export function createConversationRenderer({
       return finishInfo(state, win, false);
     }
     if (!viewportHeight) {
-      win = tailWinFor(blocks, entry);
+      win = bottomWinFor(blocks, entry, 0);
       mountWindow(state, win);
       refreshHeights(state);
       recomputeSpacers(state);
@@ -1184,16 +1202,7 @@ export function createConversationRenderer({
     } else if (wasAtBottom) {
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
     }
-    state.prevScrollTop = scroller ? scroller.scrollTop : null;
-    resetReasoning = false;
-    followReasoningTail();
-    return {
-      anchorPreserved,
-      scrollTop: scroller ? scroller.scrollTop || 0 : 0,
-      start: win.start,
-      end: win.end,
-      total: blocks.length,
-    };
+    return finishInfo(state, win, anchorPreserved);
   };
   // Parking, not disposal: view panels PARK (hidden) rather than deleting the
   // registry, so do NOT call destroy on close/park — state (window, heights,

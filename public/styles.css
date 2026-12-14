@@ -1556,8 +1556,22 @@ a.sidebar-settings {
 }
 .composer-quotas:not([hidden]) {
   display: inline-flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 2px 12px;
   margin-right: auto;
+}
+.composer-quotas strong { color: var(--text); font-weight: 600; }
+.composer-quotas .composer-context-gauge + .composer-context-gauge {
+  border-left: 1px solid var(--line);
+  padding-left: 12px;
+}
+.composer-quotas .composer-context-gauge {
+  font-size: 11px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  flex-shrink: 1;
 }
 .composer-context-gauge {
   font-size: 10px;
@@ -1569,11 +1583,13 @@ a.sidebar-settings {
 .composer-context-gauge[hidden] {
   display: none !important;
 }
-.composer-context-gauge[data-level="warning"] {
-  color: var(--warning, #b68a46);
+.composer-context-gauge[data-level="warning"],
+.composer-quotas [data-level="warning"] {
+  color: var(--amber);
 }
-.composer-context-gauge[data-level="danger"] {
-  color: var(--danger, #d06b6b);
+.composer-context-gauge[data-level="danger"],
+.composer-quotas [data-level="danger"] {
+  color: var(--red);
 }
 .composer-footnote > span:last-child {
   min-width: 0;

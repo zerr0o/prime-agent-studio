@@ -5,6 +5,7 @@ import { createMetrics, metricsProjectId } from './lib/metrics.mjs';
 import { createServer } from 'node:http';
 import { isModelAvailabilityError } from './lib/model-availability.mjs';
 import { readFile, stat, mkdir } from 'node:fs/promises';
+import { lstatSync } from 'node:fs';
 import { dirname, join, resolve, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +48,7 @@ import { createDesktopNotifications } from './lib/desktop-notifications.mjs';
 import { createPushService } from './lib/push.mjs';
 import { validateImages, imageBodyLimit } from './lib/images.mjs';
 import { createFileStore, validateFiles, appendFileMessage, splitFileMessage } from './lib/files.mjs';
-import { createProjectFiles } from './lib/project-files.mjs';
+import { createProjectFiles, parseByteRange } from './lib/project-files.mjs';
 import { createFilePreviewSettings } from './lib/file-preview-settings.mjs';
 import { openFile as openLocalFile, fileLaunchMode } from './lib/open-file.mjs';
 import { runFile as runLocalFile } from './lib/run-file.mjs';
@@ -70,6 +71,7 @@ import { createProjectGitSuggest, SUGGEST_TIMEOUT_MS } from './lib/project-git-s
 import { discoverCli } from './lib/agent.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { pipeline } from 'node:stream/promises';
 import { gzip } from 'node:zlib';
 import { forgetGitHead } from './lib/git-head.mjs';
 
@@ -187,6 +189,52 @@ async function readBody(req) {
 function json(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(value));
+}
+const attachmentName = (name) =>
+  `filename="file"; filename*=UTF-8''${encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (value) => '%' + value.charCodeAt(0).toString(16))}`;
+// Seekable response for file preview and download: HEAD, one byte range and a
+// byte-exact 206 without ever loading the file in memory, so a video, a sound
+// or a PDF of any size plays and seeks. The bytes come from the file handle
+// that passed the project checks. Inline responses carry an allowlisted
+// passive Content-Type with nosniff (never HTML or SVG), so same-origin media
+// cannot run code; framing is opened to this origin only, for the PDF viewer.
+async function sendFileStream(req, res, method, file) {
+  try {
+    const modified = file.modifiedAt?.getTime?.();
+    const lastModified = Number.isFinite(modified) ? file.modifiedAt.toUTCString() : null;
+    // No entity tag is served, so a conditional range can only match this
+    // exact date. Any other If-Range (stale date, ETag) gets the whole file
+    // instead of bytes taken from a file that changed meanwhile.
+    const stale = req.headers['if-range'] && req.headers['if-range'] !== lastModified;
+    const range = stale ? { full: true } : parseByteRange(req.headers.range, file.size);
+    const headers = {
+      'Content-Type': file.mime,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store',
+      ...(lastModified ? { 'Last-Modified': lastModified } : {}),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Disposition': `${file.download ? 'attachment' : 'inline'}; ${attachmentName(file.name)}`,
+      ...(file.download
+        ? {}
+        : { 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "frame-ancestors 'self'" }),
+    };
+    if (range.unsatisfiable) {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${file.size}`, 'Content-Length': 0 });
+      return res.end();
+    }
+    const start = range.partial ? range.start : 0;
+    const end = range.partial ? range.end : Math.max(file.size - 1, 0);
+    const length = range.partial ? range.length : file.size;
+    res.writeHead(range.partial ? 206 : 200, {
+      ...headers,
+      'Content-Length': length,
+      ...(range.partial ? { 'Content-Range': `bytes ${start}-${end}/${file.size}` } : {}),
+    });
+    if (method === 'HEAD' || !length) return res.end();
+    await pipeline(file.handle.createReadStream({ start, end, autoClose: false }), res);
+  } finally {
+    await file.handle.close().catch(() => {});
+  }
 }
 // /api/history only: async gzip of large JSON payloads when the client accepts
 // it. Small payloads, errors, auth/host rejections and every other route keep
@@ -453,7 +501,11 @@ export function createApp(options = {}) {
   const modelConfig = options.modelConfig || createModelConfigStore({ agentHome });
   const modelDefaults = options.modelDefaults || createModelDefaultsStore({ agentHome });
   const engineSettings = options.engineSettings || createEngineSettingsStore({ agentHome, dataDir });
-  const mcp = options.mcp || createMcpService({ agentHome });
+  // The desktop holds a delete-on-close file from admission through uv exit.
+  // Check synchronously at the point of admission, not before async validation.
+  const desktopRoot = options.desktopRoot ?? process.env.PRIME_STUDIO_DESKTOP_DATA_ROOT;
+  const cleaning = () => !!desktopRoot && !!lstatSync(join(desktopRoot, 'engine/storage.lock'), { throwIfNoEntry: false });
+  const mcp = options.mcp || createMcpService({ agentHome, cleaning });
   const directoryPicker = options.directoryPicker || createDirectoryPicker();
   const providers =
     options.providers ||
@@ -1283,6 +1335,7 @@ export function createApp(options = {}) {
       throw new HttpError(429, tr('server.huit_sessions_tournent_deja_arretez_en_une_avant_de_continuer'));
     if (existing && (sessionLocks.has(existing.id) || conversationSettings.busy(existing.id)))
       throw new HttpError(409, tr('server.cette_session_travaille_deja'));
+    if (cleaning()) throw new HttpError(409, tr('storage.busy'));
     if (existing) sessionLocks.add(existing.id);
     // Explicit resume override persists authoritatively even if native reuses
     // the session without emitting a session event. Serialized in the store
@@ -1722,16 +1775,23 @@ export function createApp(options = {}) {
         const body = await readBody(req);
         return json(res, 200, await inspector.cancelChild(body.cwd, body.sessionId, body.childId));
       }
-      if (method === 'POST' && path === '/api/project-files/open') {
+      if (method === 'POST' && (path === '/api/project-files/open' || path === '/api/project-files/run')) {
+        const run = path.endsWith('/run');
         const body = await readBody(req);
-        const file = await filesFor(body.cwd).localFile(body.cwd, body.path);
+        if ((run || body.external) && req.headers['x-prime-lan-remote'])
+          throw new HttpError(403, tr('server.requete_externe_non_autorisee'));
+        const files = filesFor(body.cwd);
+        const file = body.external
+          ? await files.externalFile(body.cwd, body.path, '', await filePreviewSettings.get())
+          : await files.localFile(body.cwd, body.path);
+        if (run) {
+          const exe = extname(file).toLowerCase() === '.exe';
+          if (exe ? body.confirmedPath !== file : body.external || body.confirmedPath !== undefined)
+            throw new HttpError(400, tr('files.confirm_exe'));
+          return json(res, 200, await (options.runFile || runLocalFile)(file));
+        }
         fileLaunchMode(file);
         return json(res, 200, await (options.openFile || openLocalFile)(file));
-      }
-      if (method === 'POST' && path === '/api/project-files/run') {
-        const body = await readBody(req);
-        const file = await filesFor(body.cwd).localFile(body.cwd, body.path);
-        return json(res, 200, await (options.runFile || runLocalFile)(file));
       }
       if (['GET', 'HEAD'].includes(method) && path === '/api/project-files/image') {
         const image = await filesFor(url.searchParams.get('cwd')).image(
@@ -1746,6 +1806,15 @@ export function createApp(options = {}) {
           'Content-Length': image.data.length,
         });
         return res.end(method === 'HEAD' ? undefined : image.data);
+      }
+      // Heavy preview (video, sound, large image, PDF) and the download
+      // fallback: one seekable response built from the validated file handle.
+      if (['GET', 'HEAD'].includes(method) && ['/api/project-files/media', '/api/project-files/download'].includes(path)) {
+        const cwd = url.searchParams.get('cwd');
+        const stream = await filesFor(cwd).stream(cwd, url.searchParams.get('path') || '', {
+          download: path.endsWith('/download'),
+        });
+        return await sendFileStream(req, res, method, stream);
       }
       if (method === 'GET' && path.startsWith('/api/project-files')) {
         const cwd = url.searchParams.get('cwd'),
@@ -1780,16 +1849,6 @@ export function createApp(options = {}) {
             ),
           );
         if (path === '/api/project-files/diff') return json(res, 200, await filesFor(cwd).diff(cwd, file));
-        if (path === '/api/project-files/download') {
-          const result = await filesFor(cwd).download(cwd, file);
-          res.writeHead(200, {
-            'Content-Type': 'application/octet-stream',
-            'Content-Length': result.data.length,
-            'Content-Disposition': `attachment; filename="file"; filename*=UTF-8''${encodeURIComponent(result.name.toWellFormed()).replace(/['()*]/g, (value) => '%' + value.charCodeAt(0).toString(16))}`,
-            'Cache-Control': 'no-store',
-          });
-          return res.end(result.data);
-        }
       }
       // Conversation-linked files outside the project require the enabled
       // preview setting (on by default). Existing project-files routes above stay confined; this
@@ -1809,6 +1868,24 @@ export function createApp(options = {}) {
             url.searchParams.get('reference'),
             url.searchParams.get('basePath') || '',
             settings,
+          ),
+        );
+      }
+      // Heavy outside media and its download fallback: same exact-reference
+      // checks and same setting as the external preview above.
+      if (['GET', 'HEAD'].includes(method) && path === '/api/file-previews/external/media') {
+        const settings = await filePreviewSettings.get();
+        if (!settings.allowOutsideProject) throw new HttpError(403, tr('server.ce_lien_sort_du_projet'));
+        const cwd = url.searchParams.get('cwd');
+        return await sendFileStream(
+          req,
+          res,
+          method,
+          await filesFor(cwd).externalStream(
+            cwd,
+            url.searchParams.get('reference'),
+            url.searchParams.get('basePath') || '',
+            { ...settings, download: url.searchParams.get('download') === '1' },
           ),
         );
       }
@@ -1833,6 +1910,7 @@ export function createApp(options = {}) {
           res,
           200,
           await providers.codexUsage({
+            fresh: url.searchParams.get('fresh') === '1',
             provider: url.searchParams.get('provider') || 'openai-codex',
             revision: url.searchParams.get('revision') || '',
           }),
@@ -2371,6 +2449,10 @@ export function createApp(options = {}) {
         const body = await readBody(req).catch(() => ({}));
         return json(res, 200, await computer.stop(typeof body?.reason === 'string' ? body.reason : 'user'));
       }
+      if (method === 'GET' && path === '/api/runs' && url.searchParams.has('storage'))
+        return json(res, 200, {
+          storageReady: cleaning() && !sessionLocks.size && !activeRuns().length && mcp.isBusy?.() === false,
+        });
       if (method === 'GET' && path === '/api/runs') return json(res, 200, { runs: activeRuns() });
       if (method === 'POST' && path === '/api/runs')
         return json(res, 201, await startRun(await readBody(req), { browserLanguage: requestLanguage(req.headers) }));

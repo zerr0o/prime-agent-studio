@@ -49,7 +49,7 @@ const runtime = {
   async start() { throw new Error('No model execution is allowed in this fixture.'); },
   async close() {},
 };
-const app = createApp({ runtime, sessionDir, dataDir: join(temp, 'data'), initialCwd: cwd });
+const app = createApp({ runtime, agentHome: join(temp, 'agent'), sessionDir, dataDir: join(temp, 'data'), initialCwd: cwd });
 let browser, page;
 const checks = [];
 try {

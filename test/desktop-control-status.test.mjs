@@ -70,6 +70,27 @@ function osDepsFor(dataRoot, { portPid = 1234 } = {}) {
   };
 }
 
+test('storage admission needs explicit acknowledgement, never an old server reporting zero runs', async (t) => {
+  const f = await fixture(t);
+  const health = { pid: 1234, instanceId: 'owned-instance', version: '2.9.2' };
+  const deps = {
+    probe: async () => ({ state: 'ready', health }),
+    owner: { ...health, port: f.port },
+    ...osDepsFor(f.dataRoot),
+  };
+  let reply = { runs: [] };
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, `http://127.0.0.1:${f.port}/api/runs?storage=1`);
+    return Response.json(reply);
+  });
+  const status = () => desktopServerStatus({ ...f, storage: true }, deps);
+  assert.notEqual((await status()).activeRuns, 0);
+  reply = { storageReady: false };
+  assert.notEqual((await status()).activeRuns, 0);
+  reply = { storageReady: true };
+  assert.equal((await status()).activeRuns, 0);
+});
+
 test('managed status keeps compat fields and canRestart true', async (t) => {
   const f = await fixture(t);
   const health = { pid: 1234, instanceId: 'owned-instance', version: '2.9.2' };

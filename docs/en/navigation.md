@@ -8,6 +8,7 @@ Since version 3.0.0, conversations appear directly beneath their collapsible pro
 
 - The chevron to the left of a project expands or collapses its conversations. It works with **Enter** or **Space** on the keyboard. This keeps the active conversation, its draft and running agents unchanged.
 - On desktop, the project name opens its overview. On phones, it expands or collapses its conversations while keeping the sidebar open, just like the chevron. Tap a conversation title to open it; the sidebar then closes to make room for it.
+- Opening a conversation shows its latest messages first, then earlier pages load as you scroll up, in blocks of 80 messages, or with the **Load older messages** button at the top. If the first page does not fill the screen, the next earlier page loads automatically. Saved history is not changed.
 - An expanded project initially shows five conversations, with pinned sessions first, followed by the most recent ones. **Show more** adds five. **Show less** returns to the first page. The selected conversation stays visible even when it is older.
 - Expanded and collapsed projects are remembered in this browser. Opening a conversation from another view expands its project.
 

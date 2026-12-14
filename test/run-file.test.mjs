@@ -347,7 +347,7 @@ test('run translations, LAN allowlist and packaged helper stay in sync', async (
   assert.ok(messages['server.interpreteur_introuvable_pour_executer_ce_script'].fr.includes('{value1}'));
   assert.ok(messages['server.interpreteur_introuvable_pour_executer_ce_script'].en.includes('{value1}'));
   const lan = await readFile(new URL('../lib/lan.mjs', import.meta.url), 'utf8');
-  assert.ok(lan.includes("'/api/project-files/run'"));
+  assert.ok(!lan.includes("'/api/project-files/run'"));
   assert.ok(desktopRuntimeScripts.includes('run-file.ps1'));
   const inspector = await readFile(new URL('../public/inspector.js', import.meta.url), 'utf8');
   assert.match(inspector, /\/api\/project-files\/run/);
@@ -414,6 +414,29 @@ async function fixture(t, extraOptions = {}) {
   return { app, api: (path, options) => httpRequest(port, path, options), cwd, root };
 }
 
+test('only the confirmed canonical Windows executable is passed to the native helper, without arguments', async (t) => {
+  const launches = [];
+  const runFile = createScriptRunner({ platform: 'win32', run: async (_exe, _args, options) => {
+    launches.push(options.env);
+    return { stdout: '{"ran":true}' };
+  } });
+  const { cwd, api } = await fixture(t, { runFile });
+  const run = (body) => api('/api/project-files/run', { method: 'POST', body: { cwd, ...body } });
+  for (const external of [false, true]) {
+    const full = join(external ? dirname(cwd) : cwd, 'test & demo.exe');
+    await writeFile(full, 'fake binary');
+    const path = external ? full : 'test & demo.exe';
+    assert.equal((await run({ path, external })).status, 400);
+    assert.equal((await run({ path, external, confirmedPath: full + '.other' })).status, 400);
+    assert.equal((await run({ path, external, confirmedPath: full, args: ['ignored'] })).status, 200);
+    assert.equal(launches.length, 1);
+    const env = launches.pop();
+    assert.equal(env.PRIME_STUDIO_RUN_EXE, full);
+    assert.equal(env.PRIME_STUDIO_RUN_ARGS, '');
+    assert.equal(env.PRIME_STUDIO_RUN_FOLDER, dirname(full));
+  }
+});
+
 test('project run route executes registered scripts and refuses the rest', async (t) => {
   const ran = [];
   const f = await fixture(t, {
@@ -470,7 +493,7 @@ test('project run route surfaces runner failures as 502', async (t) => {
   );
 });
 
-test('run route is allowed in LAN full control and refused in read-only mode', async (t) => {
+test('run route is local-only, even for authenticated LAN full control', async (t) => {
   const ACCESS_CODE = '12345678';
   for (const readOnly of [false, true]) {
     const root = await mkdtemp(join(tmpdir(), 'prime-run-lan-'));
@@ -517,7 +540,7 @@ test('run route is allowed in LAN full control and refused in read-only mode', a
       headers: { Cookie: cookie, Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' },
       body: { cwd, path: 'task.ps1' },
     });
-    assert.equal(response.status, readOnly ? 405 : 200, response.text);
-    assert.deepEqual(ran, readOnly ? [] : [join(cwd, 'task.ps1')]);
+    assert.equal(response.status, readOnly ? 405 : 404, response.text);
+    assert.deepEqual(ran, []);
   }
 });

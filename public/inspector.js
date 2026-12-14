@@ -1,5 +1,5 @@
 import { t as tr, bindText, bindAttribute, translateKnown, getLanguage, onLanguageChange } from './i18n.js';
-import { quotaLink, quotaUsage, QUOTA_REFRESH_MS, validQuotaWindow, validQuotaResult, formatQuotaText } from './quota.js';
+import { quotaLink, quotaUsage, validQuotaWindow, validQuotaResult, formatQuotaText, windowLabel, quotaLevel } from './quota.js';
 import { quotaBar } from './providers.js';
 import { filePresentation, defaultFileView, parentFolder } from './file-presentation.js';
 import { getAllowOutsidePreview } from './file-preview-settings.js';
@@ -779,13 +779,24 @@ export function createInspector({
   const header = node('div', 'inspector-view-header'),
     title = node('h2');
   title.id = mapId('inspector-view-title');
-  const close = node('button', 'secondary-button', () => tr('ui.fermer'));
-  close.type = 'button';
+  function viewAction(tag, className, key, symbol) {
+    const action = document.createElement(tag);
+    action.className = className;
+    if (tag === 'button') action.type = 'button';
+    if (typeof icon === 'function') action.append(icon(symbol));
+    action.append(node('span', 'view-action-label', () => tr(key)));
+    bindAttribute(action, 'aria-label', () => tr(key));
+    bindAttribute(action, 'title', () => tr(key));
+    return action;
+  }
+  const fileTools = document.createElement('div');
+  fileTools.className = 'inspector-view-actions';
+  const close = viewAction('button', 'inspector-view-close', 'ui.fermer', 'x');
   close.onclick = () => viewer.close();
   const controls = node('div', 'inspector-view-controls'),
     body = node('div', 'inspector-view-body');
   body.id = mapId('inspector-view-body');
-  header.append(title, close);
+  header.append(title, fileTools, close);
   viewer.append(header, controls, body);
   document.body.append(viewer);
   let viewVersion = 0,
@@ -910,31 +921,16 @@ export function createInspector({
     }
     while (section.children.length > next.length) section.lastElementChild.remove();
   }
-  // Session quota (Codex subscription vs API) + live Prime Agent context.
-  // Quota shows only for OpenAI family models; Codex needs linked OAuth, never API usage.
-  // Context uses live contextUsage (current vs window), never cumulative totals. Hidden when unavailable.
+  // The composer owns the refresh clock. All visible Session panels reuse the
+  // same linked subscriptions and cached reads, including after a turn ends.
   let quotaSection = null;
   let contextSection = null;
-  let quotaSnapshots = {};
-  let quotaStates = {};
   let subagentCache = { cwd: '', at: 0, model: '' };
-  let lastQuotaKey = '';
   let lastQuotaProbeKey = '';
   let quotaGeneration = 0;
-  // Quota refreshes on its own: on first display, then every 5 minutes while visible.
-  const quotaFetchedAt = {};
-  const quotaTimer = setInterval(() => {
-    if (!owns('session')) return;
-    if (document.hidden || !quotaSection || quotaSection.hidden || !unitVisible('session')) return;
-    for (const button of quotaSection.querySelectorAll('.session-quota-refresh')) button.click();
-  }, QUOTA_REFRESH_MS);
+  const syncQuotas = () => requestQuota(true);
+  if (owns('session')) document.addEventListener('studio:quotas', syncQuotas);
   function requestQuota(force = false) {
-    // Central quota dispatch: the session unit must be visible in an enabled,
-    // online context. The probe key advances ONLY on dispatch, so hidden
-    // periods leave it stale and a reveal with unchanged model/cwd still
-    // dispatches when nothing was ever fetched; renderQuota's own
-    // key/snapshot/5-minute guards keep repeat dispatches cheap, and its
-    // generation checks keep stale replies off a changed context.
     if (!current.enabled || !current.online || document.hidden || !unitVisible('session')) return;
     const quotaKey = `${mainModelId()}\0${current.cwd || ''}`;
     if (!force && quotaKey === lastQuotaProbeKey) return;
@@ -1016,15 +1012,25 @@ export function createInspector({
     return { tokens, contextWindow: Math.round(contextWindow), percent };
   }
   function renderQuotaBars(container, result) {
-    container.replaceChildren();
-    if (!validQuotaResult(result)) return;
     for (const [window, label] of [
-      [result.short, () => tr('ui.quota_short_label')],
-      [result.weekly, () => tr('ui.quota_weekly_label')],
+      [result.short, () => windowLabel(result.short) || tr('ui.quota_short_label')],
+      [result.weekly, () => windowLabel(result.weekly) || tr('ui.quota_weekly_label')],
+      ...(result.scoped || []).map((window) => [window, () => window.label]),
     ]) {
       if (!validQuotaWindow(window)) continue;
       const used = Math.min(100, Math.max(0, Math.round(window.usedPercent * 10) / 10));
-      container.append(quotaBar(label, used, 'session-quota-row', 'session-quota-head'));
+      const row = quotaBar(label, used, 'session-quota-row', 'session-quota-head');
+      row.dataset.level = quotaLevel(Math.round(used));
+      if (Number.isFinite(window.resetAt)) {
+        const reset = node('span', 'session-quota-reset', () => {
+          const date = new Date(window.resetAt).toLocaleString(getLanguage() === 'en' ? 'en-US' : 'fr-FR', {
+            day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+          });
+          return tr('ui.quota_resets', { date });
+        });
+        row.firstElementChild.firstElementChild.after(reset);
+      }
+      container.append(row);
     }
   }
   function renderContext() {
@@ -1156,95 +1162,45 @@ export function createInspector({
     const effectiveId = subModel || mainId;
     const effectiveProvider = providerOf(effectiveId);
     const uses = (id) => mainProvider === id || effectiveProvider === id;
-    // Main agent and subagents may use different subscriptions: one block per provider used.
-    // OpenAI API keys (no subscription) only get a neutral note.
-    const usages = ['openai-codex', 'anthropic'].filter(uses);
-    const apiOnly = !uses('openai-codex') && uses('openai');
-    const key = `${mainId}\0${effectiveId}\0${current.cwd || ''}`;
-    if (key !== lastQuotaKey) {
-      lastQuotaKey = key;
-      quotaSnapshots = {};
-      quotaStates = {};
-    }
-    if (!usages.length && !apiOnly) {
-      quotaSection.hidden = true;
-      quotaSection.replaceChildren();
-      return;
-    }
-    const titles = {
-      'openai-codex': 'ui.session_quota_codex_title',
-      anthropic: 'ui.session_quota_claude_title',
-    };
-    const heading = (text) => node('div', 'context-label', () => tr(text));
-    const note = (text) => node('p', 'inspector-note', () => tr(text));
-    // Subscription path: require linked OAuth; refresh on display, every 5 min, or manually.
-    // Works local + mobile/remote via sanitized read-only endpoints behind existing PIN auth.
-    const links = await Promise.all(usages.map((usage) => quotaLink(api, usage)));
-    if (token !== quotaGeneration) return;
-    if (current.cwd !== renderCwd || mainModelId() !== renderMain) return;
+    const providers = ['openai-codex', 'anthropic'];
     const nodes = [];
-    if (apiOnly) nodes.push(heading('ui.session_quota_api_title'), note('ui.session_quota_api_note'));
-    usages.forEach((usage, index) => {
-      const claude = usage === 'anthropic';
-      const revision = links[index];
-      nodes.push(heading(titles[usage]));
+    const note = (text) => node('p', 'inspector-note', () => tr(text));
+    if (!uses('openai-codex') && uses('openai')) nodes.push(note('ui.session_quota_api_note'));
+    const reports = await Promise.all(providers.map(async (provider) => {
+      const revision = await quotaLink(api, provider);
+      const result = revision ? await quotaUsage(api, provider, revision) : null;
+      return { provider, revision, result };
+    }));
+    if (token !== quotaGeneration || current.cwd !== renderCwd || mainModelId() !== renderMain) return;
+    for (const { provider, revision, result } of reports) {
+      const claude = provider === 'anthropic';
+      if (!revision && !uses(provider)) continue;
+      const group = node('div', 'session-quota-provider');
+      const heading = node('div', 'session-quota-title');
+      const name = node('strong', '', () => tr(claude ? 'ui.session_quota_claude_title' : 'ui.session_quota_codex_title'));
+      if (typeof icon === 'function') heading.append(icon(claude ? 'sparkles' : 'terminal'));
+      heading.append(name);
+      group.append(heading);
       if (!revision) {
-        nodes.push(note(claude ? 'ui.session_quota_claude_unlinked' : 'ui.session_quota_unlinked'));
-        return;
+        group.append(note(claude ? 'ui.session_quota_claude_unlinked' : 'ui.session_quota_unlinked'));
+      } else if (validQuotaResult(result) && result.provider === provider) {
+        bindAttribute(group, 'title', () => formatQuotaText(result));
+        if (Number.isFinite(result.fetchedAt)) heading.append(node('span', '', () => {
+          const time = new Date(result.fetchedAt).toLocaleTimeString(getLanguage() === 'en' ? 'en-US' : 'fr-FR', {
+            hour: '2-digit', minute: '2-digit',
+          });
+          return tr('ui.quota_actualisee', { time });
+        }));
+        renderQuotaBars(group, result);
+      } else {
+        const auth = claude ? 'ui.session_quota_claude_auth' : 'ui.session_quota_auth';
+        group.append(note(result?.reason === 'auth' ? auth : 'ui.quota_indisponible'));
       }
-      const line = document.createElement('p');
-      line.className = 'session-quota-line';
-      line.setAttribute('role', 'status');
-      const bars = document.createElement('div');
-      bars.className = 'quota-bars';
-      const refresh = document.createElement('button');
-      refresh.type = 'button';
-      refresh.className = 'secondary-button session-quota-refresh';
-      bindText(refresh, () => tr('ui.quota_actualiser'));
-      const paint = () => {
-        const snapshot = quotaSnapshots[usage];
-        const state = quotaStates[usage] || 'idle';
-        bindText(line, () => {
-          if (snapshot && validQuotaResult(snapshot)) return formatQuotaText(snapshot);
-          if (state === 'loading') return tr('ui.quota_chargement');
-          if (state === 'auth') return tr(claude ? 'ui.session_quota_claude_auth' : 'ui.session_quota_auth');
-          if (state === 'error') return tr('ui.quota_indisponible');
-          return tr('ui.quota_non_consulte');
-        });
-        renderQuotaBars(bars, snapshot);
-        bars.hidden = !bars.childElementCount;
-      };
-      paint();
-      refresh.onclick = async (event) => {
-        if (refresh.disabled) return;
-        refresh.disabled = true;
-        quotaFetchedAt[usage] = Date.now();
-        quotaStates[usage] = 'loading';
-        paint();
-        try {
-          const result = await quotaUsage(api, usage, revision, !!event);
-          // Never falsely attribute another provider's usage to this block.
-          if (validQuotaResult(result) && result.provider === usage) {
-            quotaSnapshots[usage] = result;
-            quotaStates[usage] = 'done';
-          } else {
-            quotaSnapshots[usage] = null;
-            quotaStates[usage] = result?.available === false && result.reason === 'auth' ? 'auth' : 'error';
-          }
-        } catch {
-          quotaSnapshots[usage] = null;
-          quotaStates[usage] = 'error';
-        } finally {
-          refresh.disabled = false;
-          paint();
-        }
-      };
-      nodes.push(line, bars, refresh);
-      if (Date.now() - (quotaFetchedAt[usage] || 0) >= QUOTA_REFRESH_MS) void refresh.onclick();
-    });
-    // Replace the section content only once it is complete: a cache expiry must not blank it.
-    quotaSection.hidden = false;
+      nodes.push(group);
+    }
+    if (nodes.length) nodes.unshift(node('div', 'context-label', () => tr('ui.quotas_used')));
     quotaSection.replaceChildren(...nodes);
+    quotaSection.hidden = !nodes.length;
   }
   function syncDetailStatus() {
     if (!owns('session')) return;
@@ -3222,7 +3178,17 @@ export function createInspector({
   window.visualViewport?.addEventListener('resize', closeFileMenuOnScroll);
   window.visualViewport?.addEventListener('scroll', closeFileMenuOnScroll);
 
+  function releaseMedia() {
+    const player = body.querySelector('video, audio');
+    if (!player) return;
+    player.pause();
+    player.removeAttribute('src');
+    player.load();
+  }
   function beginView(name) {
+    releaseMedia();
+    fileTools.replaceChildren();
+    title.title = name;
     cancel('viewer');
     viewVersion++;
     if (!viewer.open) opener = document.activeElement;
@@ -3276,28 +3242,30 @@ export function createInspector({
         buttons.push([button, value]);
         options.append(button);
       }
-      controls.insertBefore(options, controls.querySelector('.inspector-open'));
+      controls.append(options);
     }
     render();
   }
-  function confirmScriptRun(file, cwd) {
+  function confirmScriptRun(file, cwd, executable) {
     document.querySelector('.script-run-dialog')?.remove();
     const name = file.path.split(/[\\/]/).at(-1);
     const dialog = node('dialog', 'modal script-run-dialog');
     dialog.setAttribute('aria-labelledby', 'script-run-title');
     const heading = node('div', 'modal-heading');
-    const title = node('h2', '', () => tr('ui.executer_ce_script'));
+    const title = node('h2', '', () => tr(executable ? 'files.exe_title' : 'ui.executer_ce_script'));
     title.id = 'script-run-title';
     heading.append(title);
     const fileName = node('p', 'script-run-file', name);
     // The folder matters only when the script is not at the project root.
     const filePath = node('p', 'script-run-path');
     const code = document.createElement('code');
-    code.textContent = file.path;
+    const fullPath = file.external ? file.path : `${cwd.replace(/[\\/]$/, '')}/${file.path}`;
+    const confirmedPath = executable ? (cwd.includes('\\') ? fullPath.replaceAll('/', '\\') : fullPath) : undefined;
+    code.textContent = confirmedPath || file.path;
     filePath.append(code);
-    filePath.hidden = file.path === name;
+    filePath.hidden = !executable && file.path === name;
     const warning = node('p', 'script-run-warning', () =>
-      tr('ui.le_script_va_s_executer_sur_votre_pc_dans_une_fenetre_visible'),
+      tr(executable ? 'files.exe_warning' : 'ui.le_script_va_s_executer_sur_votre_pc_dans_une_fenetre_visible'),
     );
     const feedback = node('p', 'inspector-note script-run-feedback');
     feedback.setAttribute('role', 'status');
@@ -3320,7 +3288,7 @@ export function createInspector({
       feedback.hidden = false;
       bindText(feedback, () => tr('ui.execution_sur_le_pc'));
       try {
-        await api('/api/project-files/run', { method: 'POST', body: { cwd, path: file.path } });
+        await api('/api/project-files/run', { method: 'POST', body: { cwd, path: file.path, external: file.external, confirmedPath } });
         dialog.close();
         const done =
           controls.querySelector('.inspector-open-feedback') ||
@@ -3356,105 +3324,102 @@ export function createInspector({
         controls.append(button);
       }
     }
-    if (!file.deleted && !current.readOnly && current.nativeFileOpen) {
-      const cwd = viewCwd;
-      // Folders have no file content: the file endpoint would only refuse
-      // them, so directories keep the folder reveal action exclusively.
-      if (!file.directory) {
-        const open = node('button', 'inspector-open', () =>
-          current.remote ? tr('ui.ouvrir_sur_le_pc') : tr('ui.ouvrir'),
-        );
-        open.type = 'button';
-        bindAttribute(open, 'title', () => tr('ui.ouvrir_dans_l_application_du_pc'));
-        open.onclick = async () => {
-          open.disabled = true;
-          const feedback =
-            controls.querySelector('.inspector-open-feedback') ||
-            node('span', 'inspector-note inspector-open-feedback');
-          feedback.setAttribute('role', 'status');
-          bindText(feedback, () => tr('ui.ouverture_sur_le_pc'));
-          controls.append(feedback);
-          try {
-            await api('/api/project-files/open', { method: 'POST', body: { cwd, path: file.path } });
-            bindText(feedback, () => tr('ui.ouverture_demandee_sur_le_pc'));
-          } catch (error) {
-            bindText(feedback, () => translateKnown(error.message));
-          } finally {
-            open.disabled = false;
-          }
-        };
-        controls.append(open);
-        if (isRunnableScriptPath(file.path)) {
-          const run = node('button', 'inspector-run', () =>
-            current.remote ? tr('ui.executer_sur_le_pc') : tr('ui.executer'),
-          );
-          run.type = 'button';
-          bindAttribute(run, 'title', () => tr('ui.executer_dans_une_console_du_pc'));
-          run.onclick = () => confirmScriptRun(file, cwd);
-          controls.append(run);
-        }
-      }
-      const folder = node('button', 'inspector-open-folder', () =>
-        current.remote ? tr('ui.ouvrir_le_dossier_sur_le_pc') : tr('ui.ouvrir_le_dossier'),
-      );
-      folder.type = 'button';
-      folder.onclick = async () => {
-        folder.disabled = true;
-        const feedback =
-          controls.querySelector('.inspector-open-feedback') ||
-          node('span', 'inspector-note inspector-open-feedback');
-        feedback.setAttribute('role', 'status');
-        bindText(feedback, () => tr('ui.ouverture_sur_le_pc'));
-        controls.append(feedback);
-        try {
-          await api('/api/projects/open', {
-            method: 'POST',
-            body: { cwd, path: file.directory ? file.path : parentFolder(file.path) },
-          });
-          bindText(feedback, () => tr('ui.ouverture_demandee_sur_le_pc'));
-        } catch (error) {
-          bindText(feedback, () => translateKnown(error.message));
-        } finally {
-          folder.disabled = false;
-        }
-      };
-      controls.append(folder);
-    }
+    if (!file.deleted) fileActions(file, viewCwd);
     if (file.directory) {
       empty(body, () => file.path);
       return;
     }
     try {
-      const data = await request(
-        'viewer',
-        explicitCwd ? filesUrlFor(explicitCwd, mode, { path: file.path }) : filesUrl(mode, { path: file.path }),
-      );
+      const data = await request('viewer', filesUrlFor(viewCwd, mode, { path: file.path }));
       if (token !== viewVersion) return;
-      body.replaceChildren();
-      if (data.image) {
-        const image = node('img', 'inspector-preview-image');
-        image.src = data.image;
-        bindAttribute(image, 'alt', () => file.path);
-        body.append(image);
-      } else if (typeof data.text === 'string' && data.text) {
-        if (mode !== 'diff') {
-          renderFileText(file, data.text, viewCwd);
-          return;
-        }
-        const pre = node('pre', mode === 'diff' ? 'inspector-diff' : 'inspector-code');
-        if (mode === 'diff') {
-          appendPatchLines(pre, data.text);
-          body.append(
-            node('p', 'inspector-note', () =>
-              tr('ui.etat_actuel_compare_au_dernier_commit_head_index_et_fichiers_de_t'),
-            ),
-          );
-        } else bindText(pre, () => data.text);
-        body.append(pre);
-      } else empty(body, () => data.message || tr('ui.fichier_vide'));
+      if (mode !== 'diff') return showPreview(file, data, viewCwd);
+      if (!data.text) return empty(body, () => data.message || tr('ui.fichier_vide'));
+      const pre = node('pre', 'inspector-diff');
+      appendPatchLines(pre, data.text);
+      body.replaceChildren(
+        node('p', 'inspector-note', () => tr('ui.etat_actuel_compare_au_dernier_commit_head_index_et_fichiers_de_t')),
+        pre,
+      );
     } catch (error) {
       if (error.name !== 'AbortError' && token === viewVersion) empty(body, translateKnown(error.message));
     }
+  }
+  function fileActions(file, cwd) {
+    if (current.readOnly || !current.nativeFileOpen) return;
+    const { path, external } = file;
+    const remote = current.remote;
+    const token = viewVersion;
+    function action(className, key, symbol, handler) {
+      const button = viewAction('button', className, key, symbol);
+      button.onclick = handler;
+      fileTools.append(button);
+      return button;
+    }
+    async function openOnPC(button, route, payload) {
+      const feedback = controls.querySelector('.inspector-open-feedback') || node('span', 'inspector-note inspector-open-feedback');
+      feedback.setAttribute('role', 'status');
+      bindText(feedback, () => tr('ui.ouverture_sur_le_pc'));
+      controls.append(feedback);
+      button.disabled = true;
+      try {
+        await api(route, { method: 'POST', body: { cwd, ...payload } });
+        if (token === viewVersion) bindText(feedback, () => tr('ui.ouverture_demandee_sur_le_pc'));
+      } catch (error) {
+        if (token === viewVersion) bindText(feedback, () => translateKnown(error.message));
+      } finally {
+        button.disabled = false;
+      }
+    }
+    if (!file.directory) {
+      const executable = /\.exe$/i.test(path);
+      if (!remote && (executable || (!external && isRunnableScriptPath(path)))) {
+        action('inspector-run', 'ui.executer', 'terminal', () => confirmScriptRun(file, cwd, executable));
+      }
+      if (!executable && !(remote && external)) {
+        action('inspector-open', remote ? 'ui.ouvrir_sur_le_pc' : 'ui.ouvrir', 'arrow-up-right', (event) =>
+          openOnPC(event.currentTarget, '/api/project-files/open', { path, external }),
+        );
+      }
+    }
+    action('inspector-open-folder', remote ? 'ui.ouvrir_le_dossier_sur_le_pc' : 'ui.ouvrir_le_dossier', 'folder', (event) =>
+      openOnPC(event.currentTarget, '/api/projects/open', external ? { reference: path } : { path: file.directory ? path : parentFolder(path) }),
+    );
+  }
+  function showPreview(file, data, cwd) {
+    body.replaceChildren();
+    if (data.download) {
+      const download = viewAction('a', 'inspector-download', 'files.download', 'download');
+      download.href = data.download.url;
+      download.download = data.download.name;
+      fileTools.prepend(download);
+    }
+    if (data.truncated) controls.append(node('span', 'inspector-note', () => tr('files.truncated')));
+    if (data.image || data.media) {
+      const kind = data.media?.kind || 'image';
+      const element = document.createElement({ image: 'img', audio: 'audio', video: 'video', pdf: 'iframe' }[kind]);
+      element.className = `inspector-preview-${kind}`;
+      element.title = file.path;
+      if (kind === 'image') element.alt = file.path;
+      if (kind === 'video' || kind === 'audio') {
+        element.controls = true;
+        element.preload = 'metadata';
+        element.playsInline = true;
+      }
+      element.onerror = () => {
+        if (body.contains(element)) empty(body, () => tr('files.unsupported_media'));
+      };
+      element.src = data.image || data.media.url;
+      body.append(element);
+    } else if (data.text) renderFileText(file, data.text, cwd);
+    else if (data.message && data.download) {
+      const summary = node('div', 'inspector-file-summary');
+      const type = /\.exe$/i.test(file.path) ? 'files.windows_executable' : 'files.binary';
+      const size = () => new Intl.NumberFormat(getLanguage(), { style: 'unit', unit: 'byte' }).format(data.size);
+      summary.append(node('strong', '', () => data.download.name),
+        node('span', 'inspector-note', () => `${tr(type)} · ${size()}`),
+        node('span', 'inspector-note', () => translateKnown(data.message)));
+      body.append(summary);
+    } else empty(body, () => tr('ui.fichier_vide'));
   }
   function renderOutsideBadge(absolutePath) {
     const badge = node('span', 'inspector-note inspector-outside-badge', () =>
@@ -3478,25 +3443,12 @@ export function createInspector({
         `/api/file-previews/external?${queryFor(docCwd, { reference, basePath })}`,
       );
       if (token !== viewVersion) return;
-      const absolutePath = typeof data?.absolutePath === 'string' && data.absolutePath
-        ? data.absolutePath
-        : typeof data?.path === 'string' && data.path
-          ? data.path
-          : String(reference);
-      beginView(String(absolutePath).split(/[\\/]/).at(-1) || String(reference).split(/[\\/]/).at(-1));
-      renderOutsideBadge(absolutePath);
-      if (data?.image) {
-        const image = node('img', 'inspector-preview-image');
-        image.src = data.image;
-        bindAttribute(image, 'alt', () => absolutePath);
-        body.append(image);
-        return;
-      }
-      if (typeof data?.text === 'string' && data.text) {
-        renderFileText({ path: typeof data?.path === 'string' && data.path ? data.path : absolutePath }, data.text);
-        return;
-      }
-      empty(body, () => data?.message || tr('ui.fichier_vide'));
+      const path = data.absolutePath || data.path;
+      const file = { path, external: true };
+      beginView(path.split(/[\\/]/).at(-1));
+      renderOutsideBadge(path);
+      fileActions(file, docCwd);
+      showPreview(file, data, docCwd);
     } catch (error) {
       if (error.name !== 'AbortError' && token === viewVersion)
         empty(body, translateKnown(error.message));
@@ -3691,6 +3643,9 @@ export function createInspector({
     }
   }
   viewer.onclose = () => {
+    if (viewer.open) return;
+    releaseMedia();
+    body.replaceChildren();
     cancel('viewer');
     viewVersion++;
     opener?.focus({ preventScroll: true });
@@ -3903,9 +3858,8 @@ export function createInspector({
     },
     destroy() {
       clearInterval(timer);
-      try {
-        clearInterval(quotaTimer);
-      } catch {}
+      document.removeEventListener('studio:quotas', syncQuotas);
+      quotaGeneration++;
       for (const key of [...pending.keys()]) cancel(key);
       try {
         stopGitLanguage?.();

@@ -31,6 +31,7 @@ function cloneEntry(entry) {
     nonce: entry.nonce || null,
     scrollTop: Math.max(0, Number(entry.scrollTop) || 0),
     follow: entry.follow !== false,
+    ...(entry.anchor ? { anchor: { ...entry.anchor } } : {}),
     navId: entry.navId || null,
   };
 }
@@ -140,6 +141,7 @@ export function createNavigationHistory(opts = {}) {
     if (Number.isFinite(Number(patch.scrollTop)))
       entries[index].scrollTop = Math.max(0, Number(patch.scrollTop));
     if (typeof patch.follow === 'boolean') entries[index].follow = patch.follow;
+    if ('anchor' in patch) entries[index].anchor = patch.anchor;
   }
 
   // Push ONLY for meaningful USER selections. Duplicates add nothing.

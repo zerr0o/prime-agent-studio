@@ -30,6 +30,8 @@ La [documentation des traductions](translations.md) décrit la table unique, le 
 
 **Préférences → Apparence → Raisonnement de l’agent** propose **Aperçu**, **Détaillé** et **Masqué**. En mode **Détaillé**, le bloc déplié suit la fin quand il est en bas ; remonter fige sa position, et les autres sorties ne le font pas défiler.
 
+**Préférences → Apparence → Aperçus des fichiers hors projet** autorise l’aperçu, la lecture des médias et le téléchargement des fichiers liés situés hors du projet, y compris depuis un appareil distant authentifié en contrôle complet. Contrairement aux autres réglages d’apparence, il est conservé sur ce Studio et appliqué côté serveur. Il n’accorde aucun droit de modification, et **Ouvrir** comme **Exécuter** restent réservés au PC hôte : voir [Session, agents et fichiers](inspector.md).
+
 ## Configurer les modèles
 
 ### Avant le premier message

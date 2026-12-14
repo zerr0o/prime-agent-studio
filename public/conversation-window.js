@@ -121,8 +121,26 @@ export function computeWindow(
   return { start, end, topHeight, bottomHeight, total };
 }
 
-export function tailWindow(blocks, maxMounted) {
-  const start = Math.max(0, blocks.length - maxMounted);
+// Bottom-anchored window for a first display (and for a missing viewport):
+// mount from the newest block upward, only far enough to cover the viewport
+// plus overscan, capped by maxMounted. Mounting maxMounted blocks instead made
+// the first paint of a long conversation build (and measure) up to 80 turns
+// that the very next frame drops, which is what made a long transcript take
+// seconds to appear. An under-estimate self-corrects on the next scroll/resize
+// pass, which already owns bottom follow.
+export function bottomWindow(
+  blocks,
+  { heights, avgHeight, estimateHeight, viewportHeight, overscanPx, maxMounted },
+) {
+  const est = estimatesFor(blocks, heights, avgHeight, estimateHeight);
+  const budget = Math.max(0, viewportHeight || 0) + Math.max(0, overscanPx || 0);
+  const cap = Math.min(blocks.length, Math.max(1, maxMounted));
+  let start = blocks.length;
+  let filled = 0;
+  while (start > 0 && blocks.length - start < cap && filled < budget) {
+    start -= 1;
+    filled += est[start] || 0;
+  }
   return { start, end: blocks.length };
 }
 

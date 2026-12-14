@@ -507,6 +507,44 @@ test('successful LAN login issues an opaque HttpOnly cookie and enables read-onl
   assert.equal((await api('/api/bootstrap', { headers: { Cookie: 'prime_studio_lan=forged' } })).status, 401);
 });
 
+test('authenticated phones can seek and download media without granting LAN execution or secret access', async (t) => {
+  for (const readOnly of [true, false]) {
+    const { api, authenticate, cwd } = await fixture(t, { readOnly });
+    const content = '0123456789';
+    const reference = join(dirname(cwd), 'outside video.mp4');
+    const project = `/api/project-files/media?${new URLSearchParams({ cwd, path: 'clip.mp4' })}`;
+    const outside = `/api/file-previews/external/media?${new URLSearchParams({ cwd, reference })}`;
+    await writeFile(join(cwd, 'clip.mp4'), content);
+    await writeFile(reference, content);
+    assert.equal((await api(outside)).status, 401);
+    const headers = { Cookie: await authenticate() };
+    if (readOnly) assert.equal((await api(outside, { headers })).status, 404);
+    for (const url of readOnly ? [project] : [project, outside]) {
+      const head = await api(url, { method: 'HEAD', headers });
+      assert.equal(head.status, 200);
+      assert.equal(head.text, '');
+      assert.equal(head.headers['accept-ranges'], 'bytes');
+      const chunk = await api(url, { headers: { ...headers, Range: 'bytes=3-5' } });
+      assert.equal(chunk.status, 206);
+      assert.equal(chunk.headers['content-range'], 'bytes 3-5/10');
+      assert.equal(chunk.text, '345');
+      const stale = await api(url, { headers: { ...headers, Range: 'bytes=3-5', 'If-Range': '"old"' } });
+      assert.equal(stale.status, 200);
+      assert.equal(stale.text, content);
+      const link = url === project ? url.replace('/media?', '/download?') : `${url}&download=1`;
+      const download = await api(link, { headers: { ...headers, Range: 'bytes=-2' } });
+      assert.equal(download.status, 206);
+      assert.equal(download.text, '89');
+      assert.match(download.headers['content-disposition'], /^attachment;/);
+    }
+    const secret = join(dirname(cwd), '.env');
+    await writeFile(secret, 'NOT_PUBLIC');
+    const denied = await api(`/api/file-previews/external/media?${new URLSearchParams({ cwd, reference: secret, download: '1' })}`, { headers });
+    assert.equal(denied.status, readOnly ? 404 : 403);
+    assert.doesNotMatch(denied.text, /NOT_PUBLIC/);
+  }
+});
+
 test('LAN login throttles repeated failed codes', async (t) => {
   const { login } = await fixture(t);
   for (let attempt = 0; attempt < 5; attempt++) {

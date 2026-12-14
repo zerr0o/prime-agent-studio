@@ -640,13 +640,34 @@ export const messages = {
     fr: 'Fichier non accessible depuis le Studio : {value1}',
     en: 'File not accessible from Studio: {value1}',
   },
+  'files.confirm_exe': {
+    fr: 'Confirmez le chemin du programme avant de l’exécuter sur ce PC.',
+    en: 'Confirm the program path before running it on this PC.',
+  },
+  'files.exe_failed': {
+    fr: 'Windows n’a pas pu lancer ce programme.',
+    en: 'Windows could not start this program.',
+  },
+  'files.windows_executable': { fr: 'Programme Windows', en: 'Windows program' },
+  'files.binary': { fr: 'Fichier binaire', en: 'Binary file' },
+  'files.exe_title': { fr: 'Exécuter ce programme ?', en: 'Run this program?' },
+  'files.exe_warning': {
+    fr: 'Ce programme peut modifier les fichiers de ce PC. Ne l’exécutez que si vous connaissez sa provenance.',
+    en: 'This program can change files on this PC. Only run it if you trust its source.',
+  },
+  'files.download': { fr: 'Télécharger', en: 'Download' },
+  'files.truncated': { fr: 'Aperçu partiel du texte', en: 'Partial text preview' },
+  'files.unsupported_media': {
+    fr: 'Ce format ne peut pas être lu ici. Téléchargez le fichier pour l’ouvrir dans une autre application.',
+    en: 'This format cannot be played here. Download the file to open it in another application.',
+  },
   'files.allow_outside_label': {
     fr: 'Aperçus des fichiers hors projet',
     en: 'File previews outside the project',
   },
   'files.allow_outside_note': {
-    fr: 'Les liens vers des fichiers en dehors du projet s’ouvrent en lecture seule dans l’inspecteur, avec leur chemin complet. Sans ouverture, exécution ni modification.',
-    en: 'Links to files outside the project open read-only in the inspector, with their full path. No opening, running or editing.',
+    fr: 'Autoriser l’aperçu et le téléchargement des fichiers liés hors projet, y compris depuis les appareils connectés en contrôle complet.',
+    en: 'Allow linked files outside the project to be previewed and downloaded, including from devices connected with full control.',
   },
   'files.allow_outside_readonly': {
     fr: 'Lecture seule : les aperçus hors projet restent désactivés.',
@@ -657,8 +678,8 @@ export const messages = {
     en: 'Setting not saved. Try again.',
   },
   'files.outside_project': {
-    fr: 'Hors projet — aperçu en lecture seule',
-    en: 'Outside project — read-only preview',
+    fr: 'Hors projet · Lecture seule',
+    en: 'Outside project · Read-only',
   },
   'setup.eyebrow': { fr: 'CONFIGURATION REQUISE', en: 'SETUP REQUIRED' },
   'setup.title': { fr: 'Avant votre premier message', en: 'Before your first message' },
@@ -2073,6 +2094,12 @@ export const messages = {
     fr: 'Fenêtre hebdomadaire : {used}% utilisés ({remaining}% restants){reset}',
     en: 'Weekly window: {used}% used ({remaining}% left){reset}',
   },
+  'ui.quota_fenetre': {
+    fr: '{label} : {used}% utilisés ({remaining}% restants){reset}',
+    en: '{label}: {used}% used ({remaining}% left){reset}',
+  },
+  'ui.quotas_used': { fr: 'Quotas utilisés', en: 'Quota used' },
+  'ui.quota_resets': { fr: 'Réinit. le {date}', en: 'Resets {date}' },
   'ui.quota_reinitialisation': {
     fr: ' — réinitialisation {date}',
     en: ' — resets {date}',
@@ -2082,8 +2109,8 @@ export const messages = {
     en: 'Plan: {plan}',
   },
   'ui.quota_actualisee': {
-    fr: 'Actualisé {time}.',
-    en: 'Updated {time}.',
+    fr: 'Actualisé à {time}',
+    en: 'Updated at {time}',
   },
   'ui.quota_short_label': {
     fr: 'Fenêtre courte',
@@ -2094,8 +2121,8 @@ export const messages = {
     en: 'Weekly window',
   },
   'ui.session_quota_codex_title': {
-    fr: 'Quota Codex — session',
-    en: 'Codex quota — session',
+    fr: 'Codex',
+    en: 'Codex',
   },
   'ui.session_quota_api_title': {
     fr: 'Usage OpenAI (API)',
@@ -2106,8 +2133,8 @@ export const messages = {
     en: 'OpenAI model via API key: usage-based billing, no Codex subscription quota.',
   },
   'ui.session_quota_claude_title': {
-    fr: 'Quota Claude — session',
-    en: 'Claude quota — session',
+    fr: 'Claude',
+    en: 'Claude',
   },
   'ui.session_quota_claude_unlinked': {
     fr: 'Abonnement Claude non lié — liez votre compte (OAuth) dans Fournisseurs pour voir le quota. Aucune consultation automatique.',
@@ -7390,4 +7417,116 @@ export const messages = {
   'api_docs.empty': { fr: 'Aucune route.', en: 'No routes.' },
   'api_docs.response': { fr: 'Réponse', en: 'Response' },
   'api_docs.headers': { fr: 'En-têtes', en: 'Headers' },
+  'settings.storage': { fr: 'Stockage', en: 'Storage' },
+  'settings.storage_note': {
+    fr: 'Mesurer le cache Python uv de ce PC et libérer de l’espace, paquet par paquet.',
+    en: 'Measure the Python uv cache on this PC and free space, package by package.',
+  },
+  'settings.storage_open': { fr: 'Ouvrir', en: 'Open' },
+  'storage.title': { fr: 'Stockage', en: 'Storage' },
+  'storage.intro': {
+    fr: 'Cache Python uv de ce PC.',
+    en: 'Python uv cache on this PC.',
+  },
+  'storage.logical': { fr: 'Taille apparente', en: 'Apparent size' },
+  'storage.allocated': { fr: 'Occupé sur le disque', en: 'Used on disk' },
+  'storage.reclaimable': { fr: 'Récupérable', en: 'Reclaimable' },
+  'storage.links_note': {
+    fr: 'Les liens physiques peuvent gonfler la taille apparente. Le gain exclut les fichiers encore utilisés ailleurs.',
+    en: 'Hard links can inflate the apparent size. The estimate excludes files still in use elsewhere.',
+  },
+  'storage.measure': { fr: 'Mesurer', en: 'Measure' },
+  'storage.measuring': { fr: 'Mesure du cache uv…', en: 'Measuring the uv cache…' },
+  'storage.cleaning': { fr: 'Vérification et nettoyage du cache…', en: 'Checking and cleaning the cache…' },
+  'storage.refreshing': { fr: 'Nettoyage terminé · nouvelle mesure en cours…', en: 'Cleanup done · measuring again…' },
+  'storage.refresh_failed': {
+    fr: 'Nettoyage terminé. La nouvelle mesure a échoué. Cliquez sur Mesurer pour réessayer.',
+    en: 'Cleanup done. The new measurement failed. Click Measure to try again.',
+  },
+  'storage.cleaned': {
+    fr: 'Nettoyage terminé · mesure actualisée',
+    en: 'Cleanup done · measurement refreshed',
+  },
+  'storage.search_label': { fr: 'Rechercher un paquet', en: 'Search a package' },
+  'storage.search_placeholder': { fr: 'Rechercher un paquet…', en: 'Search a package…' },
+  'storage.packages_count': {
+    fr: { one: '{count} paquet', other: '{count} paquets' },
+    en: { one: '{count} package', other: '{count} packages' },
+  },
+  'storage.sorted': { fr: 'Gain estimé ↓', en: 'Estimated gain ↓' },
+  'storage.apparent': { fr: 'Apparent', en: 'Apparent' },
+  'storage.no_match': { fr: 'Aucun paquet ne correspond.', en: 'No package matches.' },
+  'storage.no_packages': { fr: 'Aucun paquet identifiable dans ce cache.', en: 'No identifiable packages in this cache.' },
+  'storage.empty': { fr: 'Le cache uv est vide.', en: 'The uv cache is empty.' },
+  'storage.selection_empty': {
+    fr: 'Aucun paquet sélectionné',
+    en: 'No package selected',
+  },
+  'storage.selection': {
+    fr: {
+      one: '{count} paquet sélectionné · gain estimé {size}',
+      other: '{count} paquets sélectionnés · gain estimé {size}',
+    },
+    en: {
+      one: '{count} package selected · estimated gain {size}',
+      other: '{count} packages selected · estimated gain {size}',
+    },
+  },
+  'storage.clean_selection': { fr: 'Supprimer la sélection', en: 'Delete selection' },
+  'storage.clean_all': { fr: 'Vider le cache', en: 'Empty cache' },
+  'storage.confirm_selection_title': {
+    fr: {
+      one: 'Supprimer {count} paquet du cache uv ?',
+      other: 'Supprimer {count} paquets du cache uv ?',
+    },
+    en: {
+      one: 'Delete {count} package from the uv cache?',
+      other: 'Delete {count} packages from the uv cache?',
+    },
+  },
+  'storage.confirm_selection_note': { fr: 'Gain estimé {size}', en: 'Estimated gain {size}' },
+  'storage.confirm_all_title': { fr: 'Vider tout le cache uv ?', en: 'Empty the whole uv cache?' },
+  'storage.confirm_all_note': { fr: 'Gain estimé {size} · tout le cache uv', en: 'Estimated gain {size} · entire uv cache' },
+  'storage.confirm_empty': { fr: 'Vider le cache uv', en: 'Empty uv cache' },
+  'storage.warn_download': {
+    fr: 'Toutes les versions en cache des paquets concernés seront supprimées. Les fichiers pourront être retéléchargés si nécessaire.',
+    en: 'All cached versions of the affected packages will be removed. Files may need to be downloaded again.',
+  },
+  'storage.warn_envs': {
+    fr: 'Les environnements uv temporaires devront aussi être recréés.',
+    en: 'Temporary uv environments will also need to be recreated.',
+  },
+  'storage.warn_scope': {
+    fr: 'Seul le cache uv (Python) est concerné. Le cache npm, vos projets et vos conversations ne sont pas touchés.',
+    en: 'Only the uv (Python) cache is affected. The npm cache, your projects and your conversations stay untouched.',
+  },
+  'storage.busy': {
+    fr: 'Cache uv en cours d’utilisation. Réessayez dans un instant.',
+    en: 'The uv cache is in use. Try again shortly.',
+  },
+  'storage.error_changed': {
+    fr: 'Le cache a changé depuis la mesure. Mesure actualisée, vérifiez votre sélection.',
+    en: 'The cache changed since the measurement. Measurement refreshed, check your selection.',
+  },
+  'storage.error_unsafe': {
+    fr: 'Le dossier de cache n’a pas la forme attendue. Rien n’a été supprimé.',
+    en: 'The cache folder does not have the expected shape. Nothing was deleted.',
+  },
+  'storage.error_measure': {
+    fr: 'Mesure du cache impossible. Cette opération ne supprime aucun fichier.',
+    en: 'Unable to measure the cache. Measuring does not delete any files.',
+  },
+  'storage.error_failed': {
+    fr: 'Opération impossible. Le cache peut être partiellement nettoyé, mesurez à nouveau.',
+    en: 'The operation failed. The cache may be partly cleaned, measure again.',
+  },
+  'storage.error_unavailable': {
+    fr: 'Opération indisponible. Vérifiez les composants de Studio et la version de uv.',
+    en: 'Operation unavailable. Check Studio components and the uv version.',
+  },
+  'storage.error_agents': {
+    fr: 'Des agents travaillent en ce moment. Attendez la fin avant de nettoyer.',
+    en: 'Agents are working right now. Wait for them to finish before cleaning.',
+  },
+  'storage.units': { fr: 'o Kio Mio Gio Tio', en: 'B KiB MiB GiB TiB' },
 };

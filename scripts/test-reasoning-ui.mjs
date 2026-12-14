@@ -154,12 +154,37 @@ try {
     const provider = new URL(route.request().url()).searchParams.get('provider');
     quotaReads.push(provider);
     const used = provider === 'anthropic' ? 84 : 62;
-    return route.fulfill({ json: { provider, available: true, short: { usedPercent: 19, remainingPercent: 81 }, weekly: { usedPercent: used, remainingPercent: 100 - used, resetAt: 1800000000000 } } });
+    const fresh = new URL(route.request().url()).searchParams.has('fresh');
+    const window = (usedPercent, windowSeconds, label) => ({
+      usedPercent, remainingPercent: 100 - usedPercent, windowSeconds, label,
+      resetAt: Date.now() + windowSeconds * 500,
+    });
+    return route.fulfill({ json: {
+      provider, available: true, fetchedAt: Date.now(),
+      short: window(fresh ? 23 : 19, 18000), weekly: window(used, 604800),
+      ...(provider === 'anthropic' ? { scoped: [window(fresh ? 48 : 41, 604800, 'Fable')] } : {}),
+    } });
   });
   await page.goto(url);
-  await expect(page.locator('.composer-quotas')).toHaveText('OpenAI 62%Claude 84%');
-  await expect(page.locator('.composer-quotas span').last()).toHaveAttribute('aria-label', /19[\s\S]*84/);
+  const badges = page.locator('.composer-quotas');
+  await expect(badges).toHaveText(/Codex.*19%.*62%.*Claude.*19%.*84%.*Fable 41%/);
+  await expect(badges.locator('[data-level=warning]')).toHaveText(/84%/);
+  await expect(badges.locator('[role=img]').last()).toHaveAttribute('aria-label', /19[\s\S]*84[\s\S]*Fable[\s\S]*41/);
   assert.deepEqual(quotaReads.sort(), ['anthropic', 'openai-codex']);
+  await page.locator('#inspector-tab-session').click();
+  const quotas = page.locator('#inspector-quota');
+  await expect(quotas.locator('.session-quota-provider')).toHaveCount(2);
+  await expect(quotas).toContainText('Fable');
+  await expect(quotas.getByRole('progressbar', { name: 'Fable' })).toHaveAttribute('aria-valuenow', '41');
+  await expect(quotas.locator('button')).toHaveCount(0);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(quotas.getByRole('progressbar', { name: 'Fable' })).toHaveAttribute('aria-valuenow', '48');
+  await expect(badges).toHaveText(/Codex.*23%.*62%.*Claude.*23%.*84%.*Fable 48%/);
+  await quotas.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/quotas-session.png', animations: 'disabled' });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await quotas.screenshot({ path: 'test-results/quotas-light.png', animations: 'disabled' });
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   // Project defaults are available before a native session or run exists.
   const draftSettings = page.locator('#project-subagent-settings');
   await page.locator('#inspector-tab-agents').click();
@@ -187,10 +212,17 @@ try {
   await page.locator('#toggle-details').click();
   await expect(draftSettings).toBeVisible();
   await page.screenshot({ path: 'test-results/new-conversation-agents-mobile.png' });
+  await page.locator('#inspector-tab-session').click();
+  await quotas.scrollIntoViewIfNeeded();
+  await expect(quotas.getByRole('progressbar', { name: 'Fable' })).toBeInViewport();
+  await page.screenshot({ path: 'test-results/quotas-mobile.png', animations: 'disabled' });
+  await page.locator('#inspector-tab-agents').click();
   await draftSettings.locator('.subagent-scope').selectOption('global');
   await expect.poll(async () => (await (await fetch(draftProjectUrl)).json()).project).toBeNull();
   await expect(draftSettings.locator('.subagent-fields')).toBeHidden();
   await page.locator('#close-inspector').click();
+  await expect(badges).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: 'test-results/quotas-foot-mobile.png', animations: 'disabled' });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.locator('#session-list').getByText('Vérifier les réflexions', { exact: true }).click();
   const group = page.locator('#messages .activity-stack').first();

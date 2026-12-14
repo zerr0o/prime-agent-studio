@@ -40,6 +40,16 @@ La progression expose les étapes réelles et les octets reçus, sans pourcentag
 
 **Réparer Studio** installe et vérifie les composants sans arrêter le serveur. Un seul bouton **Redémarrer maintenant** applique ensuite les changements prêts. Les composants validés restent conservés en cas d’échec. L’identité du serveur doit être prouvée avant tout arrêt : marqueur, PID, instance, exécutable, arguments, génération et port Windows. Un marqueur absent peut être récupéré uniquement si ces preuves concordent ; un port ou un processus non vérifié n’est jamais arrêté. Les générations précédentes restent disponibles.
 
+### Stockage du cache Python
+
+Dans l’application Windows, ouvrez **Préférences → Système → Stockage** pour analyser `engine/cache/uv`. Les agents de plusieurs projets peuvent y conserver différentes versions d’un même paquet. L’analyse ne nettoie rien.
+
+- La **taille apparente** additionne les fichiers. L’**espace occupé** ne compte qu’une fois chaque fichier physique. Le **gain estimé** exclut les données encore liées à des fichiers hors du cache. Les gains par paquet peuvent être inférieurs au total : les environnements temporaires et certains fichiers partagés ne sont attribués à aucun paquet.
+- Sélectionnez les paquets à retirer du cache, puis confirmez. La sélection couvre toutes les versions en cache de chaque paquet, sans désinstaller les dépendances des projets. Le **vidage complet** inclut aussi les environnements temporaires de `uv`. Un prochain lancement peut nécessiter un téléchargement ou une reconstruction.
+- Attendez la fin des agents et des tests MCP. Si le cache a changé, relancez l’analyse avant de confirmer à nouveau. Studio utilise sa propre copie vérifiée de `uv` et refuse le nettoyage si le dossier n’est pas sûr.
+
+Le cache npm, les environnements installés hors du cache, les projets, les conversations, les pièces jointes et les réglages ne sont pas des cibles de cette opération.
+
 ## Port local — 4.4.5
 
 L’application essaie le port mémorisé, ou **3088** au premier lancement. Si Windows réserve ce port (par exemple avec Hyper-V, WSL ou Docker), ou si une autre application l’utilise, Studio choisit un port disponible et le mémorise. Il n’est pas nécessaire de modifier les réservations réseau de Windows ni de lancer Studio en administrateur.

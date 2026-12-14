@@ -4,6 +4,17 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.0-beta.17
+
+- **Historique mobile** : les conversations s’ouvrent directement sur les derniers messages. Remontez pour lire la suite de l’historique sans perdre votre position.
+- **Abonnements** : sous le champ de saisie et dans Session, les quotas Codex et Claude s’actualisent automatiquement. Les fenêtres courtes et longues sont distinctes. Fable apparaît quand Claude fournit son quota.
+- **Fichiers** : les actions restent en haut de l’aperçu. Lisez les vidéos, les fichiers audio et les PDF compatibles en flux, même au-delà de 50 Mio. Le texte volumineux s’affiche en partie. Téléchargez le fichier complet sur mobile, y compris hors projet en contrôle complet si l’option est active.
+- **Exécution locale** : les programmes Windows `.exe` exigent une confirmation avec le chemin complet. Aucun lancement de programme ou de script depuis le téléphone.
+- **Stockage sous Windows** : dans **Préférences → Système → Stockage**, comparez la taille apparente du cache Python `uv`, l’espace occupé sur le disque et le gain estimé. Studio tient compte des liens physiques et classe les paquets par espace récupérable.
+- **Nettoyage sur confirmation** : sélectionnez les paquets à retirer du cache ou videz tout le cache `uv`. Studio vérifie à nouveau la sélection et refuse le nettoyage si le cache a changé ou si un agent ou un test MCP est actif. Les conversations, les projets, les réglages et le cache npm restent en dehors du nettoyage.
+- **Correction du bouton Mesurer** : l’application Windows autorise les commandes de stockage dans sa fenêtre locale. Une erreur de mesure ne suggère plus qu’un nettoyage a eu lieu.
+- **Suivi du nettoyage** : l’étape en cours, le temps écoulé et les éventuels refus restent visibles près des boutons, même en bas de liste. Si le serveur ne répond pas au contrôle préalable sous 30 secondes, Studio refuse le nettoyage.
+
 ## 4.6.0-beta.13
 
 - **Panneau Agents** : les traits relient chaque sous-agent à son parent. Les badges N1, N2 et N3 ont chacun leur couleur. Le chevron replie ou déplie une branche sans arrêter ses agents. Le compteur inclut tous ses descendants, et l’actualisation conserve les branches repliées.

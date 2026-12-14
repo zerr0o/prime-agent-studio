@@ -30,6 +30,8 @@ The [translation documentation](translations.md) describes the single table, fal
 
 **Preferences → Appearance → Agent reasoning** offers **Preview**, **Expanded** and **Hidden**. In **Expanded** mode, the open block follows the end while at the bottom; scrolling up holds its position, and other output does not move it.
 
+**Preferences → Appearance → Outside-project file previews** allows linked files outside the project to be previewed, played and downloaded, including from a remote device authenticated with full control. Unlike the other appearance settings, it is saved for this Studio and enforced on the server. It grants no edit permission, and **Open** and **Run** stay reserved to the host PC: see [Session, agents and files](inspector.md).
+
 ## Configure models
 
 ### Before the first message

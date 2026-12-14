@@ -1,6 +1,5 @@
 // Isolated browser fixture: message file links stay clickable (dot folders,
-// binaries, spaces, encoded, folders), the viewer shows binary file info with
-// "Ouvrir" (refused for executables) plus "Ouvrir le dossier" (reveal), and
+// binaries, spaces, encoded, folders). Executables require a local confirmation, and
 // links expose a context menu. OS folder launches are recorded, never opened.
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
@@ -12,6 +11,7 @@ import { execFile } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { createApp } from '../server.mjs';
+import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 
 const temp = await mkdtemp(join(tmpdir(), 'prime-file-links-ui-'));
 const cwd = join(temp, 'Atelier');
@@ -63,7 +63,7 @@ await writeFile(
         content: [
           {
             type: 'text',
-            text: `Voici les fichiers : [Guide](docs/guide.md), [Installeur](builds/app.exe), [Dossier docs](docs/), [Notes espace](docs/mes%20notes.md), [Setup 4.0.2](${setupReference}), [Git](.git/config), [Racine](${pathToFileURL(cwd).href}), [Dossier externe](<${externalDir.replaceAll('\\', '/')}>), [Fichier externe](<${externalFile.replaceAll('\\', '/')}>), [URL externe](${pathToFileURL(externalFile).href}), [Manquant](docs/absent.md).\n\nRéférences : \`app.js\`, \`src/app.js:62-63\`, \`v4.4.3\`, \`absent.md\`.`,
+            text: `Voici les fichiers : [Guide](docs/guide.md), [Vidéo](demo.webm), [Installeur](builds/app.exe), [Dossier docs](docs/), [Notes espace](docs/mes%20notes.md), [Setup 4.0.2](${setupReference}), [Git](.git/config), [Racine](${pathToFileURL(cwd).href}), [Dossier externe](<${externalDir.replaceAll('\\', '/')}>), [Fichier externe](<${externalFile.replaceAll('\\', '/')}>), [URL externe](${pathToFileURL(externalFile).href}), [Manquant](docs/absent.md).\n\nRéférences : \`app.js\`, \`src/app.js:62-63\`, \`v4.4.3\`, \`absent.md\`.`,
           },
         ],
         stopReason: 'stop',
@@ -74,11 +74,20 @@ await writeFile(
     .join('\n') + '\n',
 );
 const opened = [];
+const openedFiles = [], ran = [];
 const app = createApp({
   initialCwd: cwd,
   agentHome,
   sessionDir,
   dataDir,
+  openFile: async (path) => {
+    openedFiles.push(path);
+    return { opened: true };
+  },
+  runFile: async (path) => {
+    ran.push(path);
+    return { ran: true };
+  },
   openDirectory: async (path) => {
     opened.push(path);
     return { opened: true };
@@ -117,6 +126,33 @@ try {
       fileRequests.push({ method: request.method(), url: request.url(), body: request.postDataJSON() });
   });
   page.on('pageerror', (error) => errors.push(error.message));
+  // Generate a decodable WebM with Chromium itself; no codec dependency or real files.
+  const video = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 800;
+    canvas.height = 450;
+    const ctx = canvas.getContext('2d');
+    const stream = canvas.captureStream(12);
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+    const chunks = [];
+    recorder.ondataavailable = (event) => chunks.push(event.data);
+    const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
+    recorder.start();
+    for (let frame = 0; frame < 14; frame++) {
+      ctx.fillStyle = '#273448';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#e3e5ff';
+      ctx.font = '32px sans-serif';
+      ctx.fillText('Aperçu vidéo', 300, 225);
+      ctx.fillRect(300, 250, 40 * (frame + 1), 4);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    recorder.stop();
+    await stopped;
+    stream.getTracks().forEach((track) => track.stop());
+    return [...new Uint8Array(await new Blob(chunks).arrayBuffer())];
+  });
+  await writeFile(join(cwd, 'demo.webm'), Buffer.from(video));
   await page.goto(url);
   await page.locator('#session-list').getByText('Montrer les fichiers du projet.', { exact: true }).click();
   const message = page.locator('.message.assistant').first();
@@ -127,6 +163,7 @@ try {
   // version control internals stay plain text.
   await expect(links).toHaveText([
     'Guide',
+    'Vidéo',
     'Installeur',
     'Dossier docs',
     'Notes espace',
@@ -155,15 +192,32 @@ try {
   const setup = links.filter({ hasText: 'Setup 4.0.2' });
 
   // The exact .local installer case: clickable, binary info, reveal works,
-  // explicit open stays refused without launching anything.
+  // execution requires the full-path local confirmation; never launch a real file.
   await setup.click();
   await expect(viewer).toBeVisible();
   await expect(viewer.locator('.inspector-view-body')).toContainText('indisponible');
-  await expect(viewer.getByRole('button', { name: 'Ouvrir', exact: true })).toBeVisible();
+  const execute = viewer.getByRole('button', { name: 'Exécuter', exact: true });
+  await expect(execute).toBeVisible();
   const viewerFolder = viewer.getByRole('button', { name: 'Ouvrir le dossier', exact: true });
   await expect(viewerFolder).toBeVisible();
-  await viewer.getByRole('button', { name: 'Ouvrir', exact: true }).click();
-  await expect(viewer.locator('.inspector-open-feedback')).toContainText('ne peut pas');
+  const position = () => viewer.locator('.inspector-open-folder, .inspector-view-close').evaluateAll((buttons) =>
+    buttons.map((button) => { const { x, y } = button.getBoundingClientRect(); return [x, y]; }),
+  );
+  const fixed = await position();
+  await execute.click();
+  const confirm = page.locator('.script-run-dialog');
+  const canonical = await realpath(join(cwd, setupReference));
+  await expect(confirm.locator('code')).toHaveText(canonical);
+  await expect(confirm.getByRole('button', { name: 'Annuler' })).toBeFocused();
+  await page.screenshot({ path: 'test-results/file-links/confirm-exe.png', animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  assert.deepEqual(ran, []);
+  await execute.click();
+  await confirm.getByRole('button', { name: 'Exécuter' }).click();
+  await expect(confirm).toHaveCount(0);
+  assert.deepEqual(ran, [canonical]);
+  await expect(viewer.locator('.inspector-open-feedback')).toContainText('demandée');
   assert.deepEqual(opened, []);
   await viewerFolder.click();
   await expect.poll(() => opened.length).toBe(1);
@@ -225,14 +279,78 @@ try {
     assert.deepEqual(fileRequests[0].body, { cwd, reference, basePath: '' });
   }
   // Outside-project previews are enabled by default since 4.4.5: an
-  // explicit click opens a read-only preview with the full path shown.
+  // explicit click opens a preview with the full path shown.
   // Previewing never launches anything in the OS.
   await links.filter({ hasText: 'Fichier externe' }).click();
   await expect(viewer).toBeVisible();
   await expect(viewer.locator('.inspector-view-body')).toContainText('External private content');
   await expect(viewer.locator('[data-outside-path="true"]')).toContainText('outside notes.md');
   assert.deepEqual(opened, []);
+  assert.deepEqual(openedFiles, []);
+  assert.deepEqual(await position(), fixed);
+  const download = viewer.getByRole('link', { name: 'Télécharger' });
+  const [saved] = await Promise.all([page.waitForEvent('download'), download.click()]);
+  assert.equal(saved.suggestedFilename(), 'outside notes.md');
+  assert.equal(await saved.failure(), null);
+  await page.screenshot({ path: 'test-results/file-links/external.png', animations: 'disabled' });
+  await viewer.locator('.inspector-open').click();
+  await expect.poll(() => openedFiles.length).toBe(1);
+  assert.equal(openedFiles.pop(), await realpath(externalFile));
+  assert.deepEqual(await position(), fixed);
   await page.keyboard.press('Escape');
+  // Real authenticated full-control phone: external download, no remote run.
+  const salt = 'f'.repeat(32);
+  const phoneGateway = createLanGateway({
+    host: '127.0.0.1', upstreamPort: app.server.address().port,
+    config: { salt, codeHash: hashAccessCode('12345678', salt), readOnly: false },
+  });
+  await new Promise((done) => phoneGateway.listen(0, '127.0.0.1', done));
+  const remote = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR' });
+  try {
+    await remote.goto(`http://127.0.0.1:${phoneGateway.address().port}`);
+    await remote.locator('#code').fill('12345678');
+    await remote.getByRole('button', { name: 'Ouvrir le studio' }).click();
+    await expect(remote.locator('#connection-label')).toHaveText('Moteur connecté');
+    if (!(await remote.locator('#sidebar').evaluate((n) => n.classList.contains('mobile-open'))))
+      await remote.locator('#toggle-sidebar').click();
+    await expect(remote.locator('#sidebar')).toHaveClass(/mobile-open/);
+    await remote.locator('#session-list').getByText('Montrer les fichiers du projet.', { exact: true }).click();
+    const phoneLinks = remote.locator('.message.assistant a.document-link');
+    const popup = remote.locator('.inspector-viewer[open]');
+    await phoneLinks.filter({ hasText: 'Fichier externe' }).click();
+    await expect(popup).toContainText('External private content');
+    const [downloaded] = await Promise.all([remote.waitForEvent('download'), popup.locator('.inspector-download').click()]);
+    assert.equal(downloaded.suggestedFilename(), 'outside notes.md');
+    assert.equal(await downloaded.failure(), null);
+    await remote.screenshot({ path: 'test-results/file-links/phone.png', animations: 'disabled' });
+    await popup.locator('.inspector-view-close').click();
+    await phoneLinks.filter({ hasText: 'Installeur' }).click();
+    await expect(popup.locator('.inspector-download')).toBeVisible();
+    await expect(popup.locator('.inspector-open, .inspector-run')).toHaveCount(0);
+    await popup.locator('.inspector-view-close').click();
+    await phoneLinks.filter({ hasText: 'Vidéo' }).click();
+    const movie = popup.locator('video');
+    await expect.poll(() => movie.evaluate((el) => el.videoWidth)).toBe(800);
+    await movie.evaluate(async (el) => {
+      el.muted = true;
+      await el.play();
+    });
+    await expect.poll(() => movie.evaluate((el) => el.currentTime)).toBeGreaterThan(0.25);
+    const pixel = await movie.evaluate((el) => {
+      el.pause();
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.drawImage(el, 0, 0);
+      return Array.from(ctx.getImageData(12, 12, 1, 1).data);
+    });
+    assert.ok([39, 52, 72].every((v, i) => Math.abs(pixel[i] - v) < 10), `decoded frame: ${pixel}`);
+    await remote.screenshot({ path: 'test-results/file-links/video.png', animations: 'disabled' });
+    await popup.locator('.inspector-view-close').click();
+    await expect(remote.locator('.inspector-viewer video')).toHaveCount(0);
+  } finally {
+    await remote.close();
+    phoneGateway.closeAllConnections();
+    await new Promise((done) => phoneGateway.close(done));
+  }
   // Opting out is enforced server-side: with previews disabled the same
   // click is refused and the file content stays hidden.
   await (

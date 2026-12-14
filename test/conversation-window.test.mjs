@@ -4,7 +4,7 @@ import {
   WINDOW_DEFAULTS,
   buildBlocks,
   computeWindow,
-  tailWindow,
+  bottomWindow,
   shouldAutoLoad,
 } from '../public/conversation-window.js';
 
@@ -140,7 +140,7 @@ test('computeWindow keeps near-viewport pinned focus blocks', () => {
   assert.ok(win.start <= 48 && 48 < win.end, 'near-viewport pinned block kept');
 });
 
-test('tailWindow mounts the tail for bottom follow', () => {
+test('bottomWindow mounts the newest blocks the viewport needs, not maxMounted', () => {
   const blocks = Array.from({ length: 100 }, (_, i) => ({
     key: `x${i}`,
     kind: 'single',
@@ -148,8 +148,29 @@ test('tailWindow mounts the tail for bottom follow', () => {
     end: i + 1,
     ids: [`x${i}`],
   }));
-  const t = tailWindow(blocks, 20);
-  assert.deepEqual(t, { start: 80, end: 100 });
+  const heights = new Map(blocks.map((b) => [b.key, 500]));
+  const shape = {
+    heights,
+    avgHeight: 500,
+    estimateHeight: 140,
+    viewportHeight: 600,
+    overscanPx: 1000,
+    maxMounted: 80,
+  };
+  // 600 + 1000 px of budget over 500 px blocks: four newest blocks, never 80.
+  assert.deepEqual(bottomWindow(blocks, shape), { start: 96, end: 100 });
+  // The cap still bounds a transcript of very small blocks.
+  assert.deepEqual(bottomWindow(blocks, { ...shape, heights: new Map(), avgHeight: 1, estimateHeight: 1 }), {
+    start: 20,
+    end: 100,
+  });
+  // Unknown viewport keeps a bottom-anchored slice instead of the whole cap.
+  const blind = bottomWindow(blocks, { ...shape, viewportHeight: 0 });
+  assert.equal(blind.end, 100);
+  assert.ok(blind.end - blind.start === 2, 'overscan-only budget');
+  // Always at least the newest block, and never past the transcript start.
+  assert.deepEqual(bottomWindow(blocks.slice(0, 1), shape), { start: 0, end: 1 });
+  assert.deepEqual(bottomWindow([], shape), { start: 0, end: 0 });
 });
 
 test('shouldAutoLoad only on intentional upward scroll near top', () => {

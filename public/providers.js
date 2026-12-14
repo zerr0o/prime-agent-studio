@@ -1,4 +1,5 @@
-import { t as tr, bindText, bindAttribute, translatedOption, translateKnown, getLanguage } from './i18n.js';
+import { t as tr, bindText, bindAttribute, translatedOption, translateKnown } from './i18n.js';
+import { formatQuotaText, quotaUsage, validQuotaResult } from './quota.js';
 import { normalizeOpener } from './dialog-opener.js';
 export function quotaBar(label, usedPercent, rowClass, headClass) {
   const row = document.createElement('div');
@@ -248,57 +249,13 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
       );
     return item;
   }
-  function formatQuotaDate(value) {
-    const time = new Date(value);
-    if (!Number.isFinite(time.getTime())) return '';
-    const locale = getLanguage() === 'en' ? 'en-US' : 'fr-FR';
-    try {
-      return time.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
-    } catch {
-      return time.toLocaleString();
-    }
-  }
-  function formatQuotaTime(value) {
-    const time = new Date(value);
-    if (!Number.isFinite(time.getTime())) return '';
-    const locale = getLanguage() === 'en' ? 'en-US' : 'fr-FR';
-    try {
-      return time.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
-    } catch {
-      return '';
-    }
-  }
-  function formatQuota(result) {
-    if (!result || result.available !== true || (!result.short && !result.weekly))
-      return tr('ui.quota_indisponible');
-    const parts = [];
-    if (typeof result.plan === 'string' && result.plan)
-      parts.push(tr('ui.quota_plan', { plan: result.plan }));
-    for (const [window, key] of [
-      [result.short, 'ui.quota_courte'],
-      [result.weekly, 'ui.quota_hebdo'],
-    ]) {
-      if (!window || typeof window.usedPercent !== 'number' || typeof window.remainingPercent !== 'number')
-        continue;
-      const reset =
-        typeof window.resetAt === 'number' && Number.isFinite(window.resetAt)
-          ? tr('ui.quota_reinitialisation', { date: formatQuotaDate(window.resetAt) })
-          : '';
-      parts.push(tr(key, { used: window.usedPercent, remaining: window.remainingPercent, reset }));
-    }
-    if (!parts.length) return tr('ui.quota_indisponible');
-    if (typeof result.fetchedAt === 'number' && Number.isFinite(result.fetchedAt)) {
-      const time = formatQuotaTime(result.fetchedAt);
-      if (time) parts.push(tr('ui.quota_actualisee', { time }));
-    }
-    return parts.join('\n');
-  }
   function renderQuotaBars(container, result) {
     container.replaceChildren();
     if (!result || result.available !== true) return;
     for (const [window, label] of [
       [result.short, () => tr('ui.quota_short_label')],
       [result.weekly, () => tr('ui.quota_weekly_label')],
+      ...(result.scoped || []).map((window) => [window, () => window.label]),
     ]) {
       if (!window || typeof window.usedPercent !== 'number' || !Number.isFinite(window.usedPercent)) continue;
       const used = Math.min(100, Math.max(0, Math.round(window.usedPercent * 10) / 10));
@@ -310,7 +267,7 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
     let snapshot = null;
     let failed = false;
     const line = node('p', 'provider-quota-line', () => {
-      if (snapshot) return formatQuota(snapshot);
+      if (snapshot) return formatQuotaText(snapshot);
       if (failed) return tr('ui.quota_indisponible');
       return tr('ui.quota_non_consulte');
     });
@@ -327,9 +284,8 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
         bars.hidden = true;
         bars.replaceChildren();
         try {
-          const params = new URLSearchParams({ provider: entry.id, revision: entry.revision });
-          const result = await api(`/api/providers/codex-usage?${params}`);
-          if (result && result.available === true && (result.short || result.weekly)) {
+          const result = await quotaUsage(api, entry.id, entry.revision, true);
+          if (validQuotaResult(result)) {
             snapshot = result;
             failed = false;
           } else {
@@ -344,7 +300,7 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
           const current = snapshot;
           const wasFailed = failed;
           bindText(line, () => {
-            if (current) return formatQuota(current);
+            if (current) return formatQuotaText(current);
             if (wasFailed) return tr('ui.quota_indisponible');
             return tr('ui.quota_non_consulte');
           });

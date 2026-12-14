@@ -85,7 +85,7 @@ try {
     },
     close: async () => {},
   };
-  app = createApp({ runtime, sessionDir, dataDir, initialCwd: cwd });
+  app = createApp({ runtime, agentHome: join(root, 'agent'), sessionDir, dataDir, initialCwd: cwd });
   await app.store.project({ cwd });
   await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${app.server.address().port}`;
@@ -114,7 +114,7 @@ try {
       page.locator('textarea#composer:visible, textarea[data-cvw="composer"]:visible').last();
     const scroll = () => page.locator('#conversation-scroll:visible, .cvw-scroller:visible').last();
     const ready = async (id) =>
-      await expect(page.getByText(new RegExp(`^Paragraphe \\d+ de ${id}`)).first()).toBeVisible();
+      await expect(scroll().getByText(new RegExp(`^Paragraphe \\d+ de ${id}`)).filter({ visible: true }).first()).toBeVisible();
     const open = async (id) => {
       await page
         .locator(
@@ -135,13 +135,32 @@ try {
       return el.scrollTop;
     });
     assert.ok(topA > 0, `${mode}: real scroll required`);
+    const readAnchor = () => scroll().evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      const nodes = [...el.querySelectorAll('[data-message-id]')];
+      const visible = nodes.find((row) => row.getBoundingClientRect().bottom > top + 2);
+      return { id: visible?.dataset.messageId, offset: visible?.getBoundingClientRect().top - top };
+    });
+    // Wait for the prepend and its height measurements, not just the first
+    // frame after assigning scrollTop. This is the position at departure.
+    await expect.poll(() => scroll().evaluate((el) => el.scrollTop)).toBeGreaterThan(topA);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const before = await readAnchor();
+    assert.ok(before.id, `${mode}: a message must be visible before leaving`);
+
     await open('nav-b');
     await input().fill('Brouillon B intact');
     await expect(page.locator('#nav-back')).toBeEnabled();
     await page.locator('#nav-back').click();
     await ready('nav-a');
     await expect(input()).toHaveValue('Brouillon A intact');
-    await expect.poll(() => scroll().evaluate((el) => el.scrollTop)).toBeCloseTo(topA, 0);
+    // An older page can be prepended after scrolling near the top. Test the
+    // actual visible message and its pixel offset, not a transient scrollTop.
+    await expect.poll(async () => {
+      const after = await readAnchor();
+      // Browser scrollTop snaps to CSS pixels; allow subpixel layout differences only.
+      return { id: after.id, drift: Math.trunc(Math.abs(after.offset - before.offset)) };
+    }).toEqual({ id: before.id, drift: 0 });
     await page.locator('#nav-forward').click();
     await ready('nav-b');
     await expect(input()).toHaveValue('Brouillon B intact');
@@ -175,9 +194,13 @@ try {
     if (mode === 'classic') {
       await open('nav-b');
       const held = new Map();
+      // Hold exactly the two initial pages in this race. Extra older-page or
+      // refresh reads must not replace the pending response for the same ID.
+      const targets = new Set(['nav-a', 'nav-b']);
       await page.route('**/api/history?*', async (route) => {
-        const id = new URL(route.request().url()).searchParams.get('id');
-        if (!['nav-a', 'nav-b'].includes(id)) return route.continue();
+        const params = new URL(route.request().url()).searchParams;
+        const id = params.get('id');
+        if (params.has('before') || !targets.delete(id)) return route.continue();
         const response = await route.fetch();
         held.set(id, { route, response });
       });
@@ -228,7 +251,7 @@ try {
   console.log(JSON.stringify({ passed: true, checks }));
 } catch (e) {
   if (activePage) {
-    console.error((await activePage.locator('body').innerText()).slice(0, 5500));
+    console.error(e.stack);
     await activePage.screenshot({ path: '.local/study/v448-usability/navigation-failure.png' });
   }
   console.error(JSON.stringify({ passed: false, reason: String(e.message || e), checks, errors }));

@@ -3,7 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFile } from 'node:fs/promises';
-import { historyPageUrl, fetchRecentHistory, prependHistoryPage } from '../public/history-pages.js';
+import {
+  historyPageUrl,
+  fetchRecentHistory,
+  prependHistoryPage,
+  HISTORY_FIRST_PAGE_SIZE,
+} from '../public/history-pages.js';
 const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 const source = app.slice(
   app.indexOf('function historyOwner('),
@@ -185,7 +190,8 @@ test('409 cursor replacement reloads the latest bounded page without mixing old 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(f.requests.length, 2);
   const freshUrl = new URL(f.requests[1].url, 'http://fixture');
-  assert.equal(freshUrl.searchParams.get('limit'), '80');
+  // A replaced source restarts as a first display: short newest page.
+  assert.equal(freshUrl.searchParams.get('limit'), String(HISTORY_FIRST_PAGE_SIZE));
   assert.equal(freshUrl.searchParams.has('before'), false);
   f.requests[1].resolve(history('a', ['replacement'], null, 0));
   await job;

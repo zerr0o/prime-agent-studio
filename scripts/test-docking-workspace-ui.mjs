@@ -957,7 +957,14 @@ async function expectHistoricalTool(page, viewId, sessionId) {
   try {
     await scroller.hover();
     await page.mouse.wheel(0, -100000);
-    await expect(messages.locator(`[data-message-id="${sessionId}-tool-call"]`)).toBeAttached();
+    // Loading an older page keeps the current anchor. Continue upward to
+    // reach the first tool, even when it was not on the initial short page.
+    const historicalCall = messages.locator(`[data-message-id="${sessionId}-tool-call"]`);
+    await expect.poll(async () => {
+      if (await historicalCall.count()) return true;
+      await page.mouse.wheel(0, -100000);
+      return false;
+    }).toBe(true);
     // Closed activity bodies are lazy. Open through the real UI, then keep the
     // same completeness/content assertions; do not require hidden eager markup.
     // Re-query after each open: expanding one activity reflows the virtual

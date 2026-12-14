@@ -12,6 +12,7 @@ import {
   openDesktopComponents,
   registerDesktopComponentsOpener,
 } from './desktop-components-action.js';
+import { isStorageAvailable, openStorageDialog } from './desktop-storage.js';
 
 export function createSettings({
   api,
@@ -61,6 +62,8 @@ export function createSettings({
     $('settings-components-row').hidden = false;
     $('settings-components').onclick = () => void openDesktopComponents({ toast });
   }
+  // Storage opens its own window on demand: preferences never measure the cache.
+  $('settings-storage').onclick = () => void openStorageDialog();
   const dialog = $('settings-dialog'),
     tabs = [...dialog.querySelectorAll('[data-settings-tab]')];
   if (window.__PRIME_STUDIO_DESKTOP__ === true) {
@@ -227,6 +230,8 @@ export function createSettings({
       tr(unavailable ? 'settings.choose_project' : 'settings.resources_scope'),
     );
     $('settings-logs-row').hidden = context.readOnly;
+    // Local desktop only: a remote browser has no cache to measure here.
+    $('settings-storage-row').hidden = context.readOnly === true || !isStorageAvailable();
     try { filePreview.render(); } catch {}
   }
   function opened() {

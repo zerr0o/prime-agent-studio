@@ -1,8 +1,14 @@
 // UI history pages are snapshots, not engine context. Saved/native history stays complete.
 export const HISTORY_PAGE_SIZE = 80;
+// First page of a conversation that was not loaded yet. A page is bounded in
+// message COUNT, never in bytes, and one coding turn can carry hundreds of kB
+// of tool results, so a full page costs megabytes before anything is visible
+// (measured: 14 MB for 80 messages). The newest few messages are what the
+// reader sees first; older depth still arrives 80 at a time.
+export const HISTORY_FIRST_PAGE_SIZE = 12;
 
-export function historyPageUrl(id, before = null) {
-  const query = new URLSearchParams({ id, limit: String(HISTORY_PAGE_SIZE), feedback: '1' });
+export function historyPageUrl(id, before = null, limit = HISTORY_PAGE_SIZE) {
+  const query = new URLSearchParams({ id, limit: String(limit), feedback: '1' });
   if (before) query.set('before', before);
   return `/api/history?${query}`;
 }
@@ -32,12 +38,15 @@ export async function fetchRecentHistory(
   previous = null,
   { preserveReading = false, isCurrent = () => true } = {},
 ) {
-  const readPage = async (before = null) => {
-    const page = await api(historyPageUrl(id, before));
+  const readPage = async (before = null, limit = HISTORY_PAGE_SIZE) => {
+    const page = await api(historyPageUrl(id, before, limit));
     if (!isCurrent()) throw new DOMException('History binding changed', 'AbortError');
     return page;
   };
-  let fresh = await readPage();
+  // Nothing loaded yet: fetch the short first page so the newest messages are
+  // on screen immediately. A refresh of an already loaded range keeps the full
+  // page size, so a reader never loses loaded depth.
+  let fresh = await readPage(null, previous?.messages?.length ? HISTORY_PAGE_SIZE : HISTORY_FIRST_PAGE_SIZE);
   const firstId = previous?.messages?.[0]?.id;
   if (!preserveReading || !firstId) return fresh;
   const seen = new Set();

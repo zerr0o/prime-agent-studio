@@ -152,8 +152,13 @@ try {
   await expect(upper).toContainText('UPPER HISTORY 999', { timeout: 15000 });
   await expect(lower).toContainText('LOWER HISTORY 239', { timeout: 15000 });
   assert.ok(
-    history.filter((h) => h.status === 200).every((h) => h.limit === '80' && h.count <= 80),
+    history.filter((h) => h.status === 200).every((h) => Number(h.limit) <= 80 && h.count <= 80),
     'initial UI requests must be bounded',
+  );
+  // First display asks for the short newest page; older pages keep the full size.
+  assert.ok(
+    history.filter((h) => h.status === 200 && !h.before).every((h) => Number(h.limit) <= 12),
+    'first pages must stay short',
   );
   assert.ok(history.some((h) => h.id === 'paged-upper' && h.page?.total === 1000));
   assert.ok((await upper.locator(':scope > .message').count()) <= 80);

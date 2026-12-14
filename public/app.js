@@ -130,12 +130,26 @@ function currentHistoryEntry() {
     return null;
   }
 }
+function historyScroller(view) {
+  return view?.id === PRIMARY_VIEW_ID || !dockingUI?.active ? $('conversation-scroll') : view?.shell?.scroller;
+}
 function captureCurrentHistoryScroll() {
   try {
     convViews?.captureFocusedScroll?.();
     const view = convViews?.focused?.() || null;
     if (!view) return;
-    navHistory.currentScrollPatch({ scrollTop: Math.max(0, Number(view.scrollTop) || 0), follow: view.follow !== false });
+    const scroller = historyScroller(view);
+    // Docking can notify focus again after hiding the previous panel.
+    // Keep the last visible anchor rather than replacing it with a hidden one.
+    if (!scroller?.clientHeight) return;
+    const top = scroller.getBoundingClientRect().top;
+    const row = !view.follow && [...scroller.querySelectorAll('[data-message-id]')]
+      .find((el) => el.getBoundingClientRect().bottom > top + 1);
+    navHistory.currentScrollPatch({
+      scrollTop: Math.max(0, Number(view.scrollTop) || 0),
+      follow: view.follow !== false,
+      anchor: row ? { id: row.dataset.messageId, offset: row.getBoundingClientRect().top - top, depth: view.history.length } : null,
+    });
   } catch {}
 }
 function pushUserSelection() {
@@ -188,6 +202,15 @@ async function doHistoryNavigate(entry, seq) {
         return false;
       }
       ok = await viewsSelectSession(entry.sessionId, entry.projectCwd || undefined, { fromHistory: true, historyEntry: entry, historySeq: seq });
+      // Scroll coordinates belong to the previously loaded range. On return
+      // the short first page alone may clamp a detached reader to the bottom.
+      const view = convViews?.focused();
+      while (ok && !entry.follow && navHistory.isCurrent(seq) && view?.sessionId === entry.sessionId &&
+             view.history.length < entry.anchor?.depth && historyPageFor(view)?.meta?.hasBefore) {
+        const count = view.history.length;
+        await loadOlderViewHistory(view);
+        if (view.history.length <= count) break;
+      }
     } else if (entry.kind === 'run' && entry.runId) {
       const run = state.runs.get(entry.runId) || null;
       const mounted = convViews?.byRun?.(entry.runId) || null;
@@ -284,6 +307,18 @@ async function doHistoryNavigate(entry, seq) {
   }
   if (!navHistory.isCurrent(seq)) return false;
   restoreHistoryScroll(entry, seq);
+  if (ok && entry.anchor && entry.kind === 'session') {
+    // Virtual spacers are estimates. Once mounted, align the actual row, not
+    // its estimated scroll coordinate. Never move a newer navigation.
+    requestAnimationFrame(() => {
+      const view = convViews?.focused();
+      if (!navHistory.isCurrent(seq) || view?.sessionId !== entry.sessionId) return;
+      const scroller = historyScroller(view);
+      if (!scroller) return;
+      const row = [...scroller.querySelectorAll('[data-message-id]')].find((el) => el.dataset.messageId === entry.anchor.id);
+      if (row) scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - entry.anchor.offset;
+    });
+  }
   try { closeSidebar(); } catch {}
   return ok;
 }
@@ -463,7 +498,11 @@ function renderViewGauge(element, data, view) {
 }
 
 function refreshSubscriptions(force = false) {
-  if (state.initialized && state.online && !document.hidden) void refreshFooterQuotas(api, force).then(refreshComposerGauges);
+  if (!state.initialized || !state.online || document.hidden) return;
+  void refreshFooterQuotas(api, force).then(() => {
+    refreshComposerGauges();
+    document.dispatchEvent(new Event('studio:quotas'));
+  });
 }
 function refreshComposerGauges() {
   if (!state.initialized || document.hidden) return;
@@ -7330,11 +7369,12 @@ onLanguageChange(() => {
 });
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.initialized) {
-    refreshSubscriptions();
+    refreshSubscriptions(true);
     refreshComposerGauges();
     void refreshOverview();
   }
 });
+setInterval(refreshSubscriptions, 60_000);
 window.addEventListener('online', () => {
   if (state.initialized) void refreshOverview();
 });
@@ -7356,6 +7396,7 @@ const providerSettingsUI = createProviderSettings({
   onChanged: async () => {
     const catalog = await api('/api/models');
     updateModelsAfterConfiguration({ catalog });
+    refreshSubscriptions(true);
   },
 });
 const settingsUI = makeToolPreferences(toolViews.entries.get('preferences'), {

@@ -1,8 +1,6 @@
 # The runner, its arguments and the working folder arrive as data through
 # environment variables; they are never interpolated into executable shell text.
-# This helper always opens a real visible console, so it must stay
-# unreachable except through the project-files run route (full control only,
-# never read-only).
+# Only the local, confirmed run action can open a console or an executable.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 try {

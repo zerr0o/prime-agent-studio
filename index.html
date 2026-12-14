@@ -2354,6 +2354,15 @@
                 Configurer
               </button>
             </div>
+            <div class="settings-row" id="settings-storage-row" hidden>
+              <div>
+                <label data-i18n="settings.storage">Stockage</label>
+                <p data-i18n="settings.storage_note"></p>
+              </div>
+              <button id="settings-storage" class="secondary-button" data-i18n="settings.storage_open">
+                Ouvrir
+              </button>
+            </div>
             <div class="settings-row" id="settings-autostart-row" hidden>
               <div>
                 <label for="settings-autostart" data-i18n="settings.autostart">Démarrer avec Windows</label>
@@ -2553,6 +2562,109 @@
           autofocus
         ></button>
         <button id="studio-update-proceed" class="primary-button"></button>
+      </div>
+    </dialog>
+    <dialog
+      id="storage-dialog"
+      class="modal storage-dialog"
+      aria-labelledby="storage-title"
+      aria-describedby="storage-intro"
+    >
+      <div class="modal-heading storage-heading">
+        <span class="modal-icon" data-icon="archive"></span>
+        <div>
+          <h2 id="storage-title" data-i18n="storage.title">Stockage</h2>
+          <p id="storage-intro" data-i18n="storage.intro"></p>
+        </div>
+        <button
+          class="icon-button"
+          type="button"
+          data-close-dialog
+          aria-label="Fermer"
+          data-i18n-aria-label="ui.fermer"
+          data-icon="x"
+        ></button>
+      </div>
+      <div class="storage-body">
+        <div class="storage-overview">
+          <dl class="storage-figures">
+            <div>
+              <dt data-i18n="storage.logical">Taille apparente</dt>
+              <dd id="storage-logical">—</dd>
+            </div>
+            <div>
+              <dt data-i18n="storage.allocated">Occupé sur le disque</dt>
+              <dd id="storage-allocated">—</dd>
+            </div>
+            <div>
+              <dt data-i18n="storage.reclaimable">Récupérable</dt>
+              <dd id="storage-reclaimable">—</dd>
+            </div>
+          </dl>
+          <button id="storage-measure" class="secondary-button" type="button">
+            <span data-icon="refresh"></span><span data-i18n="storage.measure">Mesurer</span>
+          </button>
+        </div>
+        <p class="storage-note" data-i18n="storage.links_note"></p>
+        <div id="storage-results" hidden>
+          <label for="storage-search" class="sr-only" data-i18n="storage.search_label"
+            >Rechercher un paquet</label
+          >
+          <div class="model-search-field storage-search">
+            <span data-icon="search"></span
+            ><input
+              id="storage-search"
+              type="search"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Rechercher un paquet…"
+              data-i18n-placeholder="storage.search_placeholder"
+            />
+          </div>
+          <div class="storage-list-head">
+            <span id="storage-count"></span>
+            <span data-i18n="storage.apparent"></span>
+            <span data-i18n="storage.sorted"></span>
+          </div>
+          <ul id="storage-list" class="storage-list"></ul>
+          <p id="storage-empty" class="storage-note" hidden></p>
+        </div>
+      </div>
+      <div id="storage-feedback" hidden>
+        <span id="storage-spinner" class="spinner" aria-hidden="true" hidden></span>
+        <span id="storage-status" role="status"></span>
+        <span id="storage-error" role="alert" hidden></span>
+        <span id="storage-elapsed" aria-hidden="true" hidden></span>
+      </div>
+      <div class="modal-actions storage-actions">
+        <span id="storage-selection" class="storage-selection" role="status" aria-live="polite"></span>
+        <button id="storage-clean-all" class="secondary-button" type="button" data-i18n="storage.clean_all" hidden>
+          Tout nettoyer
+        </button>
+        <button id="storage-clean" class="primary-button" type="button" data-i18n="storage.clean_selection" disabled>
+          Nettoyer la sélection
+        </button>
+      </div>
+    </dialog>
+    <dialog
+      id="storage-confirm"
+      class="modal compact"
+      aria-labelledby="storage-confirm-title"
+      aria-describedby="storage-confirm-note"
+    >
+      <h2 id="storage-confirm-title"></h2>
+      <p id="storage-confirm-note"></p>
+      <p id="storage-confirm-names"></p>
+      <ul class="archive-warnings">
+        <li data-i18n="storage.warn_download"></li>
+        <li id="storage-confirm-envs" data-i18n="storage.warn_envs"></li>
+        <li data-i18n="storage.warn_scope"></li>
+      </ul>
+      <div class="modal-actions">
+        <button class="secondary-button" type="button" data-close-dialog data-i18n="ui.annuler" autofocus>
+          Annuler
+        </button>
+        <button id="storage-confirm-proceed" class="primary-button danger-button" type="button"></button>
       </div>
     </dialog>
     <dialog id="remote-access-dialog" class="modal" aria-labelledby="remote-access-title">
