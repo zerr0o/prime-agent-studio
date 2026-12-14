@@ -26,6 +26,12 @@
   <a href="docs/changelog.md">Nouveautés</a>
 </p>
 
+<p align="center">
+  <a href="assets/workspace.webp"><img src="assets/workspace.webp" width="100%" alt="Prime Agent Studio : conversations modulaires, Roadmap, fichiers du projet et navigateur intégré dans une seule fenêtre. Projets de démonstration fictifs."></a>
+</p>
+
+<p align="center"><em>Conversations, Roadmap, fichiers du projet et navigateur intégré, côte à côte. Cliquez pour l’image complète. Projets de démonstration fictifs.</em></p>
+
 https://github.com/user-attachments/assets/3ac0cccf-c95b-4add-a6fe-64eee66845dd
 
 <p align="center"><em>La présentation complète · 76 secondes · avec son · 9,4 Mo.<br>Filmée avec Studio 4.3.0, des projets fictifs et des exécutions d’agents simulées.</em></p>
@@ -34,22 +40,28 @@ https://github.com/user-attachments/assets/3ac0cccf-c95b-4add-a6fe-64eee66845dd
 
 <a id="un-espace-pour-chaque-projet"></a>
 
-Organisez jusqu’à **16 conversations et 16 panneaux d’outils** avec des onglets déplaçables et des divisions. Verrouillez un outil sur son projet ou laissez-le suivre la conversation active. Enregistrez vos dispositions, ou gardez la vue classique.
+Organisez jusqu’à **16 conversations et 16 panneaux d’outils** avec des onglets déplaçables et des divisions. Un clic droit sur un onglet ouvre son menu. Verrouillez un outil sur son projet ou laissez-le suivre la conversation active. Enregistrez vos dispositions, ou gardez la vue classique.
 
 Chaque conversation conserve son brouillon, ses pièces jointes et sa position de lecture. Fermer un onglet n’arrête pas son agent et ne supprime pas la conversation ; le serveur doit rester actif.
 
-![Conversations modulaires et Roadmap, présentées en vue éclatée dans le film. Projets de démonstration fictifs.](docs/media/prime-agent-studio-workspace.jpg)
-
 ## De la demande au travail terminé
 
-- <a id="vos-modèles-à-portée-de-main"></a>**Choisissez vos agents.** Connectez les comptes fournisseurs ou les clés API pris en charge. Réglez les modèles et les niveaux de raisonnement des conversations et des sous-agents, avec des valeurs par défaut propres à chaque projet.
-- <a id="pendant-que-lagent-travaille"></a><a id="images-questions-et-pièces-jointes"></a>**Gardez le dialogue.** Suivez les réponses en direct, orientez un agent actif, préparez un message de suivi, répondez à ses questions et joignez des images ou des fichiers.
+- <a id="vos-modèles-à-portée-de-main"></a>**Choisissez vos agents.** Connectez les comptes fournisseurs ou les clés API pris en charge, puis réglez le modèle et le niveau de raisonnement de l’agent principal et de ses sous-agents de niveau 2 et 3. Enregistrez jusqu’à quatre **presets** nommés, gardez des valeurs par défaut propres à chaque projet et suivez en direct les quotas de vos abonnements Claude et OpenAI sous le champ de message.
+- <a id="pendant-que-lagent-travaille"></a><a id="images-questions-et-pièces-jointes"></a>**Gardez le dialogue.** Suivez les réponses en direct, orientez un agent actif, préparez un message de suivi et répondez à ses questions. Joignez des images et des fichiers, ou dictez un message vocal.
 - <a id="roadmap-du-projet"></a><a id="connaissances-du-projet"></a>**Planifiez et retrouvez.** Partagez une Roadmap avec les agents : plans, tâches imbriquées et backlog. Recherchez les travaux passés, les mémoires natives et les améliorations du harness, avec leurs sources.
-- <a id="session-agents-et-fichiers"></a>**Inspectez et livrez.** Suivez les sous-agents et la consommation de tokens. Prévisualisez les fichiers, examinez les diffs Git, gérez les branches, commitez les fichiers sélectionnés et poussez sans quitter Studio.
+- <a id="session-agents-et-fichiers"></a>**Inspectez et livrez.** Lisez l’arbre des sous-agents, ses niveaux N1, N2 et N3, ses branches repliables, la consommation de tokens et les alertes des agents silencieux. Prévisualisez les fichiers, lisez en flux les vidéos, audios et PDF volumineux, examinez les diffs Git, gérez les branches, commitez les fichiers sélectionnés et poussez sans quitter Studio.
 - <a id="commandes-skills-et-mcp"></a>**Ajoutez vos outils.** Retrouvez commandes, skills et prompts de projet avec `/`. Connectez des serveurs MCP, notamment HTTP, stdio et OAuth.
-- **Organisez vos travaux.** Colorez les projets, épinglez et recherchez les conversations, archivez les anciens échanges ou transférez conversations et Roadmaps avec les archives `.pastudio`.
+- **Organisez vos travaux.** Regroupez les projets en **catégories**, étiquetez les conversations avec des **tags** et ouvrez un onglet **Explorateur** filtré. Colorez les dossiers, épinglez et recherchez les conversations, archivez les anciens échanges ou transférez conversations et Roadmaps avec les archives `.pastudio`.
 
-Thèmes sombre, clair et système. Français et anglais. Vos sessions et votre configuration Prime Agent existantes.
+Votez sous chaque réponse terminée et chaque résultat de sous-agent ; **Performance → Avis par modèle** classe vos modèles. Thèmes sombre, clair et système. Français et anglais. Vos sessions et votre configuration Prime Agent existantes.
+
+## Navigateur intégré
+
+Cochez **Navigateur** sous le champ de message et l’agent peut ouvrir des pages, les lire, cliquer et saisir du texte. Les pages s’affichent dans une vraie vue Edge, dans un onglet d’outil **Navigateur**, avec plusieurs pages par conversation, les raccourcis habituels et une barre d’adresse. Chaque conversation garde ses pages, même en arrière-plan.
+
+Désignez un élément pour ajouter une fiche à votre message : image recadrée, rôle et nom, texte visible, taille, couleurs et repère CSS. Les valeurs saisies ne sont jamais jointes, et un champ de mot de passe n’a ni image ni valeur. **Prendre la main** vous rend la page quand vous le voulez ; l’agent peut encore la lire et attend que vous la rendiez.
+
+Chaque projet utilise un profil séparé, sans vos cookies. Toutes les requêtes passent par un filtre de Studio, les téléchargements sont bloqués, les pages n’ont aucun accès à Studio et leur contenu est signalé à l’agent comme non fiable. La vue est réservée à l’application Windows native ; depuis un téléphone, l’agent continue de piloter la page du PC. [Onglet Navigateur](docs/navigation.md#onglet-navigateur) · [Isolation et domaines](docs/computer-use.md#navigateur-intégré--un-profil-isolé-sans-contrôle-du-bureau)
 
 ## Computer Use
 
@@ -62,7 +74,7 @@ Ce n’est ni un environnement isolé ni une validation clic par clic. Les captu
 <a id="aussi-depuis-votre-téléphone"></a>
 <a id="installer-le-studio-comme-une-application"></a>
 
-**Depuis votre téléphone :** ouvrez Studio sur un réseau local de confiance ou une connexion privée Tailscale, ou installez sa PWA. Choisissez la consultation ou le contrôle complet. Le PC hôte doit rester allumé pour exécuter les agents. [Accès mobile](docs/lan.md) · [PWA et notifications](docs/pwa.md)
+**Depuis votre téléphone :** ouvrez Studio sur un réseau local de confiance ou une connexion privée Tailscale, ou installez sa PWA. Choisissez la consultation ou le contrôle complet. Les conversations s’ouvrent sur les derniers messages et vous pouvez télécharger un fichier complet. Le PC hôte doit rester allumé pour exécuter les agents. [Accès mobile](docs/lan.md) · [PWA et notifications](docs/pwa.md)
 
 **Entre PC :** synchronisez, si vous le souhaitez, conversations et Roadmaps dans **votre propre bucket Cloudflare R2**, avec un contenu chiffré avant l’envoi. Retrouvez les travaux déjà envoyés même si le PC source est éteint. Cela ne synchronise pas les dossiers de projet et ne déplace pas les agents actifs entre machines. Réglez cette option dans **Préférences → Synchronisation**.
 
@@ -78,7 +90,7 @@ L’**API publique**, à activer explicitement, relie applications externes et s
 
 Les agents travaillent sur votre PC. Les appels aux modèles et aux outils peuvent transmettre des données aux services configurés ; des frais fournisseurs peuvent s’appliquer.
 
-Le Studio vérifie les mises à jour au démarrage et toutes les 30 minutes ; **Mise à jour disponible** s’affiche alors à côté de **Préférences**. La réparation prépare les composants ; un redémarrage explicite les active. Les mises à jour utilisent les signatures Tauri ; l’installateur n’a pas encore de signature Windows Authenticode. [Installation, données et mises à jour →](docs/desktop.md)
+Le Studio vérifie les mises à jour au démarrage et toutes les 30 minutes ; **Mise à jour disponible** s’affiche alors à côté de **Préférences**. La réparation prépare les composants ; un redémarrage explicite les active. Les mises à jour utilisent les signatures Tauri ; l’installateur n’a pas encore de signature Windows Authenticode. [**Préférences → Système → Stockage**](docs/desktop.md#stockage-du-cache-python) mesure le cache Python `uv` et ne libère l’espace qu’après votre confirmation ; Studio retire aussi les anciennes copies du programme en arrière-plan. [Installation, données et mises à jour →](docs/desktop.md)
 
 <details>
 <summary><strong>Lancer depuis les sources</strong></summary>

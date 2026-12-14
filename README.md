@@ -26,6 +26,12 @@
   <a href="docs/en/changelog.md">What's new</a>
 </p>
 
+<p align="center">
+  <a href="assets/workspace.webp"><img src="assets/workspace.webp" width="100%" alt="Prime Agent Studio: dockable conversations, the Roadmap, project files and the integrated browser in one window. Fictional demo projects."></a>
+</p>
+
+<p align="center"><em>Conversations, Roadmap, project files and the integrated browser, side by side. Click for the full image. Fictional demo projects.</em></p>
+
 https://github.com/user-attachments/assets/3ac0cccf-c95b-4add-a6fe-64eee66845dd
 
 <p align="center"><em>The full presentation · 76 seconds · with sound · 9.4 MB.<br>Recorded with Studio 4.3.0, fictional projects and simulated agent runs.</em></p>
@@ -34,22 +40,28 @@ https://github.com/user-attachments/assets/3ac0cccf-c95b-4add-a6fe-64eee66845dd
 
 <a id="a-space-for-every-project"></a>
 
-Arrange up to **16 conversations and 16 tool panels** with drag-and-drop tabs and splits. Lock a tool to its project or let it follow the active conversation. Save named layouts, or stay with the classic view.
+Arrange up to **16 conversations and 16 tool panels** with drag-and-drop tabs and splits. Right-click a tab for its menu. Lock a tool to its project or let it follow the active conversation. Save named layouts, or stay with the classic view.
 
 Each conversation keeps its draft, attachments and reading position. Closing a tab does not stop its agent or delete the conversation; the server must stay running.
 
-![Dockable conversations and a Roadmap, shown in an exploded view from the presentation film. Fictional demo projects.](docs/media/prime-agent-studio-workspace.jpg)
-
 ## From request to finished work
 
-- <a id="your-models-within-reach"></a>**Choose your agents.** Connect supported provider accounts or API keys. Pick models and reasoning levels for conversations and subagents, with project-specific defaults.
-- <a id="while-the-agent-is-working"></a><a id="images-questions-and-attachments"></a>**Keep the conversation moving.** Follow streaming responses, steer a running agent, queue a follow-up, answer its questions and attach images or files.
+- <a id="your-models-within-reach"></a>**Choose your agents.** Connect supported provider accounts or API keys, then set the model and reasoning level of the main agent and of its level-2 and level-3 subagents. Save up to four named **presets**, keep project-specific defaults, and read your live Claude and OpenAI subscription quotas under the message field.
+- <a id="while-the-agent-is-working"></a><a id="images-questions-and-attachments"></a>**Keep the conversation moving.** Follow streaming responses, steer a running agent, queue a follow-up and answer its questions. Attach images and files, or dictate a voice message.
 - <a id="project-roadmap"></a><a id="project-knowledge"></a>**Plan and remember.** Share a Roadmap with agents: plans, nested tasks and a backlog. Search past work, native memories and refinements, with links to their sources.
-- <a id="session-agents-and-files"></a>**Inspect and deliver.** Follow subagent work and token usage. Preview project files, review Git diffs, manage branches, commit selected files and push without leaving Studio.
+- <a id="session-agents-and-files"></a>**Inspect and deliver.** Read the subagent tree with its N1, N2 and N3 levels, collapsible branches, token usage and alerts for silent agents. Preview project files, stream long video, audio and PDF, review Git diffs, manage branches, commit selected files and push without leaving Studio.
 - <a id="commands-skills-and-mcp"></a>**Bring your tools.** Find commands, skills and project prompts with `/`. Connect MCP servers, including HTTP, stdio and OAuth integrations.
-- **Keep work organized.** Color-code projects, pin and search conversations, archive old work, or transfer conversations and Roadmaps with `.pastudio` archives.
+- **Keep work organized.** Group projects into **categories**, label conversations with **tags**, and open a filtered **Explorer** tab. Color-code folders, pin and search conversations, archive old work, or transfer conversations and Roadmaps with `.pastudio` archives.
 
-Dark, light and system themes. English and French. Your existing Prime Agent sessions and configuration.
+Vote on finished answers and subagent results; **Performance → Model feedback** ranks your models. Dark, light and system themes. English and French. Your existing Prime Agent sessions and configuration.
+
+## Integrated browser
+
+Check **Browser** under the message field and the agent can open pages, read them, click and type. Pages run in a real Edge view inside a **Browser** tool tab, with several page tabs per conversation, familiar shortcuts and an address bar. Each conversation keeps its own pages, even in the background.
+
+Point at an element to attach a card to your message: cropped image, role and name, visible text, size, colors and a CSS hint. Typed values are never sent, and a password field gets neither image nor value. **Take control** gives the page back to you whenever you want; the agent can still read it and waits for you.
+
+Each project uses a separate profile without your cookies. Every request passes a Studio egress filter, downloads are blocked, pages have no access to Studio and their content is flagged to the agent as untrusted. The view is native Windows only; from a phone, the agent still drives the PC's page. [Browser tab](docs/en/navigation.md#browser-tab) · [Isolation and domains](docs/en/computer-use.md#integrated-browser-an-isolated-profile-without-desktop-control)
 
 ## Computer Use
 
@@ -62,7 +74,7 @@ This is not a sandbox or a per-click approval flow. Screenshots go to the select
 <a id="also-from-your-phone"></a>
 <a id="install-studio-as-an-app"></a>
 
-**From your phone:** open Studio over a trusted local network or private Tailscale connection, or install its PWA. Choose consultation or full control. The host PC must stay on to run agents. [Mobile access](docs/en/lan.md) · [PWA and notifications](docs/en/pwa.md)
+**From your phone:** open Studio over a trusted local network or private Tailscale connection, or install its PWA. Choose consultation or full control. Conversations open at the latest messages, and you can download a complete file. The host PC must stay on to run agents. [Mobile access](docs/en/lan.md) · [PWA and notifications](docs/en/pwa.md)
 
 **Between PCs:** optionally sync conversations and Roadmaps through **your own Cloudflare R2 bucket**, with content encrypted before upload. Retrieve uploaded work even when the source PC is offline. This does not sync project folders or move running agents between machines. Configure it in **Preferences → Sync**.
 
@@ -78,7 +90,7 @@ The opt-in **public API** connects external applications and scripts to projects
 
 Agent work runs on your PC. Model and tool calls can send data to the services you configure; provider fees may apply.
 
-Studio checks for updates at startup and every 30 minutes; **Update available** then appears next to **Preferences**. Repair prepares components; an explicit restart activates them. Updates use Tauri signatures; the installer does not yet have a Windows Authenticode signature. [Installation, data and updates →](docs/en/desktop.md)
+Studio checks for updates at startup and every 30 minutes; **Update available** then appears next to **Preferences**. Repair prepares components; an explicit restart activates them. Updates use Tauri signatures; the installer does not yet have a Windows Authenticode signature. [**Preferences → System → Storage**](docs/en/desktop.md#python-cache-storage) measures the Python `uv` cache and frees space only after you confirm; Studio also removes outdated program copies in the background. [Installation, data and updates →](docs/en/desktop.md)
 
 <details>
 <summary><strong>Run from source</strong></summary>
