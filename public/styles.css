@@ -1704,7 +1704,8 @@ a.sidebar-settings {
   white-space: nowrap;
   margin: 15px 0 11px;
 }
-.global-banner {
+.global-banner,
+.project-relink {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1716,10 +1717,12 @@ a.sidebar-settings {
   border-bottom: 1px solid var(--line);
   line-height: 1.6;
 }
-.global-banner > span {
+.global-banner > span,
+.project-relink > span {
   flex: 1 1 240px;
 }
-.global-banner button {
+.global-banner button,
+.project-relink button {
   padding: 5px 9px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1728,7 +1731,8 @@ a.sidebar-settings {
   font: inherit;
   font-size: 12px;
 }
-.global-banner.error {
+.global-banner.error,
+.project-relink {
   background: #bc656512;
   color: var(--red);
 }

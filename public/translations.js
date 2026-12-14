@@ -731,6 +731,17 @@ export const messages = {
     fr: 'Nouvelles conversations sur ce PC. Le choix de chaque conversation reste indépendant.',
     en: 'New conversations on this PC. Each conversation keeps its own choice.',
   },
+  'agentSessions.label': {
+    fr: 'Conversations créées par l’agent',
+    en: 'Conversations created by the agent',
+  },
+  'agentSessions.note': {
+    fr: 'Quand un agent veut ouvrir une conversation indépendante sur ce PC. Les sous-agents et vos propres conversations ne sont jamais concernés.',
+    en: 'When an agent wants to open an independent conversation on this PC. Subagents and the conversations you create yourself are never affected.',
+  },
+  'agentSessions.allow': { fr: 'Autoriser', en: 'Allow' },
+  'agentSessions.ask': { fr: 'Demander', en: 'Ask' },
+  'agentSessions.deny': { fr: 'Refuser', en: 'Deny' },
   'notifications.title': { fr: 'Notifications', en: 'Notifications' },
   'notifications.scope': { fr: 'Application Windows · Ce PC', en: 'Windows application · This PC' },
   'notifications.questions': { fr: 'Question de l’agent', en: 'Agent question' },
@@ -2046,9 +2057,21 @@ export const messages = {
     fr: 'Le dossier de ce projet est introuvable. Ses conversations restent consultables.',
     en: 'The folder for this project cannot be found. Its conversations are still available to read.',
   },
-  'ui.le_dossier_de_ce_projet_est_introuvable_ajoutez_son_nouvel_emplac': {
-    fr: 'Le dossier de ce projet est introuvable. Ajoutez son nouvel emplacement pour poursuivre.',
-    en: 'The folder for this project cannot be found. Add its new location to continue.',
+  'projects.missingFolder': {
+    fr: 'Le dossier de ce projet est introuvable. Indiquez son nouvel emplacement pour continuer.',
+    en: 'This project folder could not be found. Select its new location to continue.',
+  },
+  'projects.relink': {
+    fr: 'Choisir le nouveau dossier',
+    en: 'Choose new folder',
+  },
+  'projects.relink_present': {
+    fr: 'Le dossier de ce projet est toujours là. Rien à relier.',
+    en: 'This project folder is still there. Nothing to relink.',
+  },
+  'projects.relink_taken': {
+    fr: 'Ce dossier appartient déjà à un autre projet. Choisissez-en un autre.',
+    en: 'Another project already uses this folder. Choose a different one.',
   },
   'ui.copier': {
     fr: 'Copier',

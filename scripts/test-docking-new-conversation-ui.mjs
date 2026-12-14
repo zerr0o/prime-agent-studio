@@ -310,6 +310,20 @@ try {
   const tabs1 = await convTabs(page);
   rec('addtab-second-pane', !!secondId, `tabs ${JSON.stringify(tabs0)} -> ${JSON.stringify(tabs1)}`);
 
+  const stableGlow = await page.evaluate(async () => {
+    const group = document.querySelector('[data-dock-tab="conversation"]').closest('.dock-group');
+    const geometry = () => JSON.stringify([group, ...group.querySelectorAll('.dock-tab, .dock-content, .conversation-scroll, .composer-area')]
+      .map(node => node.getBoundingClientRect()));
+    const initial = geometry();
+    group.classList.add('is-located');
+    const animations = group.getAnimations({ subtree: true }).filter(a => a.animationName === 'dock-locate');
+    for (const animation of animations) { animation.pause(); animation.currentTime = 200; }
+    const stable = geometry() === initial;
+    group.classList.remove('is-located');
+    return animations.length === 2 && stable && geometry() === initial;
+  });
+  rec('dock-glow-no-layout-shift', stableGlow, 'tab, panel and composer bounds before, during and after glow');
+
   // Drafts + scroll on both owned panes (host + dynamic if present).
   await page
     .locator('button[data-dock-tab="conversation"]')

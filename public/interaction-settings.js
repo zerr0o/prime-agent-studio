@@ -28,6 +28,14 @@ function publishAllowQuestions(value, revision) {
   }
   return true;
 }
+// Global Studio policy for conversations an agent opens on its own
+// (GET/PATCH /api/studio-preferences, field `agentSessionCreation`). Subagents
+// and conversations you create yourself are never covered by it.
+export const AGENT_SESSION_CREATION_MODES = ['allow', 'ask', 'deny'];
+// Server default is 'allow': a missing or unknown value reads as allow.
+export function normalizeAgentSessionCreation(value) {
+  return AGENT_SESSION_CREATION_MODES.includes(value) ? value : 'allow';
+}
 export function createInteractionSettings({
   api,
   getContext,
@@ -44,6 +52,8 @@ export function createInteractionSettings({
   const core = window.__PRIME_STUDIO_NOTIFICATIONS__ === true && window.__TAURI__?.core;
   let defaultBusy = false,
     notificationsBusy = false,
+    sessionCreationBusy = false,
+    confirmedSessionCreation = 'allow',
     preferences;
   const error = (id, failed) => {
     $(id).hidden = !failed;
@@ -57,6 +67,21 @@ export function createInteractionSettings({
   }
   sharedAllowQuestionsListeners.add(onSharedAllowQuestions);
   if (sharedAllowQuestions !== null) onSharedAllowQuestions(sharedAllowQuestions);
+  // The agent-session policy lives in the same preferences snapshot: it is
+  // read with the questions default and never overwrites an in-flight save.
+  const sessionCreationControl = () => {
+    try {
+      return $('agent-session-creation');
+    } catch {
+      return null;
+    }
+  };
+  function applyAgentSessionCreation(value) {
+    if (sessionCreationBusy) return;
+    confirmedSessionCreation = normalizeAgentSessionCreation(value);
+    const control = sessionCreationControl();
+    if (control) control.value = confirmedSessionCreation;
+  }
   async function refreshDefault() {
     if (defaultBusy) return;
     defaultBusy = true;
@@ -79,14 +104,18 @@ export function createInteractionSettings({
       } else {
         $('default-allow-questions').checked = result.allowQuestionsByDefault;
         publishAllowQuestions(result.allowQuestionsByDefault, incomingRev);
+        applyAgentSessionCreation(result.agentSessionCreation);
         onStudioPreferences(result);
         error('default-questions-error', false);
+        error('agent-session-creation-error', false);
       }
     } catch {
       error('default-questions-error', true);
     } finally {
       defaultBusy = false;
       $('default-allow-questions').disabled = getContext().readOnly;
+      const control = sessionCreationControl();
+      if (control && !sessionCreationBusy) control.disabled = getContext().readOnly;
     }
   }
   $('default-allow-questions').onchange = async () => {
@@ -121,6 +150,41 @@ export function createInteractionSettings({
       control.disabled = getContext().readOnly;
     }
   };
+  const sessionCreationNode = sessionCreationControl();
+  if (sessionCreationNode) {
+    sessionCreationNode.value = confirmedSessionCreation;
+    sessionCreationNode.onchange = async () => {
+      const control = sessionCreationControl();
+      if (!control || sessionCreationBusy || getContext().readOnly) return;
+      const value = normalizeAgentSessionCreation(control.value),
+        previous = confirmedSessionCreation;
+      // An unknown value in the select can only come from tampering: write the
+      // normalized value back so the form always matches what is sent.
+      control.value = value;
+      if (value === previous) return;
+      sessionCreationBusy = true;
+      control.disabled = true;
+      try {
+        const result = await api('/api/studio-preferences', {
+          method: 'PATCH',
+          body: { agentSessionCreation: value },
+        });
+        confirmedSessionCreation = normalizeAgentSessionCreation(result?.agentSessionCreation);
+        control.value = confirmedSessionCreation;
+        // The ack carries the whole snapshot: publishing its revision keeps the
+        // questions default fresh and makes a late GET detectable as stale.
+        publishAllowQuestions(result?.allowQuestionsByDefault, revisionNumber(result?.revision));
+        onStudioPreferences(result);
+        error('agent-session-creation-error', false);
+      } catch {
+        control.value = previous;
+        error('agent-session-creation-error', true);
+      } finally {
+        sessionCreationBusy = false;
+        control.disabled = getContext().readOnly;
+      }
+    };
+  }
   const native = () => !!core && !getContext().remote;
   function renderNotifications() {
     for (const [id, key] of [

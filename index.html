@@ -1787,6 +1787,23 @@
               />
             </div>
             <p id="default-questions-error" class="form-error" role="alert" hidden></p>
+            <div class="settings-row">
+              <div>
+                <label for="agent-session-creation" data-i18n="agentSessions.label"
+                  >Conversations créées par l’agent</label
+                >
+                <p data-i18n="agentSessions.note">
+                  Quand un agent veut ouvrir une conversation indépendante sur ce PC. Les sous-agents et vos
+                  propres conversations ne sont jamais concernés.
+                </p>
+              </div>
+              <select id="agent-session-creation" disabled>
+                <option value="allow" data-i18n="agentSessions.allow">Autoriser</option>
+                <option value="ask" data-i18n="agentSessions.ask">Demander</option>
+                <option value="deny" data-i18n="agentSessions.deny">Refuser</option>
+              </select>
+            </div>
+            <p id="agent-session-creation-error" class="form-error" role="alert" hidden></p>
             <p class="settings-footnote" data-i18n="settings.models_note"></p>
           </section>
           <section

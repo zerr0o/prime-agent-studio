@@ -4,6 +4,13 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.0-beta.18
+
+- **Conversations créées par l’agent** : **Préférences → Modèles et agents → Conversations créées par l’agent** choisit **Autoriser** (valeur par défaut), **Demander** ou **Refuser**. Le réglage s’applique quand un agent ouvre une conversation indépendante sur ce PC avec `rlm.create_session`.
+- **Demander** : une confirmation apparaît dans la conversation à l’origine de la demande, avec le nom et le début de la consigne. Sans réponse sous deux minutes, la demande est annulée. Un refus, une annulation ou la fin de l’exécution empêchent la création, et l’agent reçoit une erreur à la place.
+- **Hors du réglage** : les conversations que vous créez vous-même et les sous-agents `rlm.spawn` ne sont jamais concernés.
+- **Ce PC uniquement** : le réglage est commun aux appareils connectés à ce PC. Un appareil distant peut le consulter, mais pas le modifier.
+
 ## 4.6.0-beta.17
 
 - **Historique mobile** : les conversations s’ouvrent directement sur les derniers messages. Remontez pour lire la suite de l’historique sans perdre votre position.

@@ -162,6 +162,7 @@ test('studio preferences default to the native engine and the conversation model
   assert.equal(prefs.computerThinking, '');
   assert.equal(prefs.allowQuestionsByDefault, true);
   assert.equal(prefs.askBeforeNewDomain, false);
+  assert.equal(prefs.agentSessionCreation, 'allow');
 });
 
 test('studio preferences store partial native backend and model patches', async (t) => {
@@ -474,4 +475,14 @@ test('a native patch racing a permission grant keeps the stored engine', async (
   assert.equal(app.computer.ownerInfo(), null);
   await app.computer.disable({ sessionId: 'concurrent-permission' });
   assert.equal(app.computer.ownerInfo(), null);
+});
+
+test('agent session policy persists and rejects invalid values', async (t) => {
+  const store = await storeFixture(t);
+  for (const agentSessionCreation of ['deny', 'ask', 'allow']) {
+    const saved = await store.setStudioPreferences({ agentSessionCreation });
+    assert.equal(saved.agentSessionCreation, agentSessionCreation);
+    assert.equal((await store.getStudioPreferences()).agentSessionCreation, agentSessionCreation);
+  }
+  await assert.rejects(() => store.setStudioPreferences({ agentSessionCreation: true }), { status: 400 });
 });

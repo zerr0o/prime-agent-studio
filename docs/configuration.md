@@ -52,6 +52,14 @@ L’unique outil `question` peut regrouper de 1 à 6 questions liées. Le champ 
 
 L’agent peut afficher un fichier PNG, JPEG, GIF ou WebP du projet avec `![Aperçu](captures/resultat.png)`. Le Studio lit le fichier original, sans créer de copie, et un clic agrandit l’image. Une image déplacée ou supprimée affiche un état indisponible. Une modification du fichier change donc l’aperçu à son prochain chargement. Les images restent soumises aux accès du projet, y compris sur mobile ; cette fonction n’expose pas les fichiers extérieurs au projet. Les pièces jointes envoyées par l’utilisateur conservent leur fonctionnement habituel.
 
+### Conversations créées par l’agent
+
+Un agent peut demander l’ouverture d’une conversation indépendante sur ce PC avec `rlm.create_session`. **Préférences → Modèles et agents → Conversations créées par l’agent** fixe la règle : **Autoriser** (valeur par défaut), **Demander** ou **Refuser**. Le réglage est commun aux appareils connectés à ce PC ; un appareil distant peut le consulter, mais seul le PC hôte peut le modifier.
+
+Avec **Demander**, la conversation à l’origine de la demande affiche une confirmation avec le nom proposé et le début de la consigne. Répondez **Oui** pour créer la conversation. Sans réponse sous deux minutes, ou si l’exécution s’arrête avant, la demande est annulée. Un refus, une annulation ou le mode **Refuser** empêchent la création : l’agent reçoit une erreur et poursuit son tour sans nouvelle conversation.
+
+Les conversations que vous créez vous-même ne passent jamais par ce réglage. Les sous-agents lancés avec `rlm.spawn` non plus : ils restent dans leur conversation et suivent les défauts des sous-agents.
+
 ### Notifications Windows
 
 Dans l’application Windows, **Préférences → Notifications** propose deux interrupteurs indépendants, activés initialement : **Question de l’agent** et **Fin de tour de l’agent**. Une erreur de l’agent suit le réglage de fin de tour ; les arrêts manuels restent silencieux. Les préférences sont enregistrées sur ce PC dans `desktop.json`.

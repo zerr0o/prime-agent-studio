@@ -77,6 +77,31 @@
   overflow: hidden;
   background: var(--bg);
 }
+/* Paint only: the cue must not resize tabs or the conversation. */
+.dock-group.is-located::after,
+.dock-group.is-located .dock-tab[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+              inset 0 0 18px color-mix(in srgb, var(--accent) 10%, transparent);
+  animation: dock-locate 1050ms ease-out both;
+}
+.dock-group.is-located .dock-tab[aria-selected='true']::before {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+@keyframes dock-locate {
+  0%, 100% { opacity: 0; }
+  12%, 30% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-group.is-located::after,
+  .dock-group.is-located .dock-tab[aria-selected='true']::before {
+    animation-timing-function: step-end;
+  }
+}
 .dock-bar {
   display: flex;
   align-items: center;

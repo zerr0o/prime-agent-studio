@@ -2415,6 +2415,30 @@ async function alignSessionGit(id = 'session', button = $('detail-git-align')) {
     button.disabled = false;
   }
 }
+function renderMissingProject(scroller, cwd) {
+  const previous = scroller.previousElementSibling;
+  const notice = previous?.classList.contains('project-relink') ? previous : null;
+  const missing = cwd && state.projects.some(p => samePath(p.cwd, cwd) && p.exists === false);
+  const canPick = !state.remote && !state.readOnly && state.directoryPickerAvailable;
+  if (missing && notice?.dataset.cwd === cwd && !!notice.querySelector('button') === !!canPick) return;
+  notice?.remove();
+  if (!missing) return;
+  const row = document.createElement('div');
+  row.className = 'project-relink';
+  row.dataset.cwd = cwd;
+  row.setAttribute('role', 'status');
+  const message = document.createElement('span');
+  bindText(message, () => tr(canPick ? 'projects.missingFolder' : 'ui.le_dossier_de_ce_projet_est_introuvable_ses_conversations_restent'));
+  row.append(message);
+  if (canPick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    bindText(button, () => tr('projects.relink'));
+    button.onclick = () => relinkProject(cwd, button);
+    row.append(button);
+  }
+  scroller.before(row);
+}
 function renderDetails() {
   const p = project(),
     s = session(),
@@ -2447,17 +2471,13 @@ function renderDetails() {
   $('session-state').hidden = !isRunning(run);
   bindText($('session-state'), () => tr('ui.agent_en_cours'));
   if (toolViews) renderToolSession(toolViews.entries.get('session'));
-  if (state.online && state.version?.available !== false) {
-    if (p?.exists === false)
-      banner(
-        () =>
-          state.readOnly
-            ? tr('ui.le_dossier_de_ce_projet_est_introuvable_ses_conversations_restent')
-            : tr('ui.le_dossier_de_ce_projet_est_introuvable_ajoutez_son_nouvel_emplac'),
-        true,
-      );
-    else if ($('global-banner').dataset.persistent !== 'true') banner('');
+  renderMissingProject($('conversation-scroll'), dockingUI?.active ? convViews.byId(PRIMARY_VIEW_ID)?.projectCwd : p?.cwd);
+  if (dockingUI?.active) {
+    for (const view of convViews.views.values()) {
+      if (view.shell?.scroller) renderMissingProject(view.shell.scroller, view.projectCwd);
+    }
   }
+  if (state.online && state.version?.available !== false && $('global-banner').dataset.persistent !== 'true') banner('');
   inspectorUI?.update();
 }
 function renderNavigation() {
@@ -3981,9 +4001,32 @@ function canShowDocked(viewId, anchor) {
   toast(() => tr('docking.conversation_limit'), true);
   return false;
 }
+let navigationFrame;
+function highlightDockedConversation(id) {
+  cancelAnimationFrame(navigationFrame);
+  navigationFrame = requestAnimationFrame(() => {
+    const tab = document.querySelector(`[data-dock-tab="${CSS.escape(id)}"][aria-selected="true"]`);
+    const group = tab?.closest('.dock-group');
+    if (!group) return;
+    document.querySelector('.dock-group.is-located')?.classList.remove('is-located');
+    const strip = tab.closest('.dock-tabs');
+    if (strip) {
+      const bounds = strip.getBoundingClientRect();
+      const item = tab.parentElement.getBoundingClientRect();
+      strip.scrollLeft += Math.min(0, item.left - bounds.left) || Math.max(0, item.right - bounds.right);
+    }
+    group.classList.add('is-located');
+    group.onanimationend = event => {
+      if (event.animationName !== 'dock-locate') return;
+      group.classList.remove('is-located');
+      group.onanimationend = null;
+    };
+  });
+}
 function showDocked(view, anchor) {
   if (!anchor.mounted.includes(view.id)) dockingUI.openPanel(view.id, anchor.groupId, anchor.index);
   convViews.focusView(view.id, { reveal: true });
+  highlightDockedConversation(view.id);
 }
 
 // opts.replace keeps the historical in-place binding for lifecycle callers
@@ -5540,6 +5583,49 @@ function cancelProjectDirectoryPicker() {
   $('project-browse').removeAttribute('aria-busy');
   $('project-submit').disabled = false;
 }
+async function pickProjectDirectory(cwd, signal) {
+  const nativePicker =
+    !state.remote &&
+    window.__PRIME_STUDIO_DESKTOP__ === true &&
+    window.__PRIME_STUDIO_DIRECTORY_PICKER__ === true &&
+    typeof window.__TAURI__?.core?.invoke === 'function';
+  return nativePicker
+    ? {
+        cwd: await window.__TAURI__.core.invoke('desktop_pick_directory', {
+          cwd,
+          title: tr('folders.choose'),
+        }),
+      }
+    : await api('/api/projects/pick-directory', {
+        method: 'POST',
+        body: { cwd },
+        signal,
+      });
+}
+async function relinkProject(cwd, button) {
+  if (state.remote || state.readOnly || button.disabled) return;
+  button.disabled = true;
+  try {
+    const { cwd: newCwd } = await pickProjectDirectory('');
+    if (!newCwd) return;
+    const result = await api('/api/projects/relink', { method: 'POST', body: { cwd, newCwd } });
+    for (const view of [state, ...(convViews?.views.values() || [])]) {
+      if (!samePath(view.projectCwd, cwd)) continue;
+      view.projectCwd = result.cwd;
+      if (!view.execCwd || samePath(view.execCwd, cwd)) view.execCwd = result.cwd;
+    }
+    if (samePath(state.projectCwd, result.cwd)) {
+      projectNavigation?.reveal(result.cwd);
+      saveSelection();
+    }
+    convViews?.persist();
+    await refreshOverview();
+  } catch (error) {
+    toast(() => translateKnown(error.message || String(error)), true);
+  } finally {
+    button.disabled = false;
+  }
+}
 async function browseProjectDirectory() {
   if (state.readOnly || !state.directoryPickerAvailable || projectPickerController) return;
   const generation = ++projectPickerGeneration;
@@ -5551,24 +5637,7 @@ async function browseProjectDirectory() {
   $('project-submit').disabled = true;
   $('project-error').hidden = true;
   try {
-    const cwd = $('project-cwd').value.trim();
-    const nativePicker =
-      !state.remote &&
-      window.__PRIME_STUDIO_DESKTOP__ === true &&
-      window.__PRIME_STUDIO_DIRECTORY_PICKER__ === true &&
-      typeof window.__TAURI__?.core?.invoke === 'function';
-    const result = nativePicker
-      ? {
-          cwd: await window.__TAURI__.core.invoke('desktop_pick_directory', {
-            cwd,
-            title: tr('folders.choose'),
-          }),
-        }
-      : await api('/api/projects/pick-directory', {
-          method: 'POST',
-          body: { cwd },
-          signal: controller.signal,
-        });
+    const result = await pickProjectDirectory($('project-cwd').value.trim(), controller.signal);
     if (generation === projectPickerGeneration && $('project-dialog').open && result.cwd) {
       $('project-cwd').value = result.cwd;
       $('project-cwd').focus();

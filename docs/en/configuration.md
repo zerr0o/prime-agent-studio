@@ -52,6 +52,14 @@ The single `question` tool can group 1 to 6 related questions. A free-text field
 
 The agent can display a project PNG, JPEG, GIF or WebP file with `![Preview](captures/result.png)`. Studio reads the original file without copying it, and clicking enlarges the image. Moved or deleted images show an unavailable state. Editing the file therefore changes its preview on the next load. Project access rules apply on mobile too; this feature does not expose files outside the project. User-uploaded attachments retain their existing behavior.
 
+### Conversations created by the agent
+
+An agent can request an independent conversation on this PC with `rlm.create_session`. **Preferences → Models and agents → Conversations created by the agent** sets the rule: **Allow** (the default), **Ask** or **Deny**. The setting is shared by the devices connected to this PC; a remote device can read it, but only the host PC can change it.
+
+With **Ask**, the conversation that made the request shows a confirmation with the proposed name and the start of the prompt. Answer **Yes** to create the conversation. Without an answer within two minutes, or if the run stops first, the request is cancelled. A refusal, a cancellation or the **Deny** mode blocks the new conversation: the agent gets an error and continues its turn without it.
+
+The conversations you create yourself never go through this setting. Neither do subagents started with `rlm.spawn`: they stay in their conversation and follow the subagent defaults.
+
 ### Windows notifications
 
 In the Windows application, **Preferences → Notifications** offers two independent switches, both initially enabled: **Agent question** and **Agent turn completed**. Agent errors follow the completed-turn setting; manual stops stay silent. Preferences are saved on this PC in `desktop.json`.

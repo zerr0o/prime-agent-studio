@@ -4,6 +4,13 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.0-beta.18
+
+- **Conversations created by the agent**: **Preferences → Models and agents → Conversations created by the agent** selects **Allow** (the default), **Ask** or **Deny**. The setting applies when an agent opens an independent conversation on this PC with `rlm.create_session`.
+- **Ask**: a confirmation appears in the conversation that made the request, with the name and the start of the prompt. Without an answer within two minutes, the request is cancelled. A refusal, a cancellation or the end of the run blocks the new conversation, and the agent gets an error instead.
+- **Out of scope**: the conversations you create yourself and `rlm.spawn` subagents are never affected.
+- **This PC only**: the setting is shared by the devices connected to this PC. A remote device can read it but cannot change it.
+
 ## 4.6.0-beta.17
 
 - **Mobile history**: conversations open at the latest messages. Scroll up for older messages without losing your place.

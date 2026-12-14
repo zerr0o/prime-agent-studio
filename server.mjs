@@ -61,6 +61,7 @@ import { createRoadmapBridge, createRoadmapCallerResolver } from './lib/roadmap-
 import { createRoadmapRoutes } from './lib/roadmap-routes.mjs';
 import { createRoadmapSessionResolver } from './lib/roadmap-session.mjs';
 import { createComputerUseManager, modelSupportsImages } from './lib/computer-use.mjs';
+import { createSessionGate } from './lib/session-creation.mjs';
 import { createStudioBrowser } from './lib/browser-studio.mjs';
 import { createComputerUseBridge } from './lib/computer-use-bridge.mjs';
 import { createProjectArchives } from './lib/project-archives.mjs';
@@ -354,6 +355,7 @@ export function createApp(options = {}) {
     return {
       allowQuestionsByDefault: true,
       askBeforeNewDomain: false,
+      agentSessionCreation: 'allow',
       computerBackend: 'native',
       computerModel: '',
       computerThinking: '',
@@ -367,9 +369,11 @@ export function createApp(options = {}) {
       getMachineId: () => getStudioMachineId(dataDir),
       onChange: () => syncSoon(2000),
     });
+  const sessionGate = createSessionGate({ store, runs, pushEvent });
   const roadmapBridge =
     options.roadmapBridge ||
     createRoadmapBridge({
+      authorizeSession: sessionGate.authorize,
       service: roadmap,
       resolveCaller: createRoadmapCallerResolver({
         getRuns: () => [...runs.values()],
@@ -890,6 +894,7 @@ export function createApp(options = {}) {
       return store.setStudioPreferences({ presets }, revision);
     }
     const saved = await store.setStudioPreferences(body);
+    if (saved.agentSessionCreation !== 'ask') sessionGate.revoke();
     if (Object.hasOwn(body, 'askBeforeNewDomain')) await browser.manager.setAskBeforeNewDomain(saved.askBeforeNewDomain);
     return saved;
   }
@@ -947,6 +952,7 @@ export function createApp(options = {}) {
     }
     if (event.kind === 'done') {
       if (run.finished) return;
+      sessionGate.revoke(run);
       browser.revoke(run);
       run.finished = true;
       roadmapBridge.revokeOwner(run.id);
@@ -1457,6 +1463,7 @@ export function createApp(options = {}) {
   worktreeRoutesPlaceholder.current = worktreeRoutes;
   async function stopRun(run) {
     if (!run.finished) {
+      sessionGate.revoke(run);
       browser.revoke(run);
       run.status = 'stopping';
       roadmapBridge.revokeOwner(run.id);
@@ -1466,6 +1473,7 @@ export function createApp(options = {}) {
     return { stopped: true, ...withComputerFlag(run) };
   }
   async function respondRun(run, body) {
+    if (body?.id?.startsWith?.('session-create-')) return sessionGate.respond(run, body);
     if (body?.id?.startsWith?.('browser-')) return browser.respond(run, body);
     if (run.finished || run.status !== 'running' || !run.handle?.respond)
       throw new HttpError(409, tr('questions.closed'));
@@ -2221,6 +2229,23 @@ export function createApp(options = {}) {
           return json(res, 200, { cwd: url.searchParams.get('cwd'), exists: false });
         }
       }
+      // Project folder moved on disk (local only, never exposed to LAN clients
+      // or the public API). Re-points the project at its new folder, keeping its
+      // conversations, their ids and their history; a later resume then runs in
+      // the new folder. Refused while an agent works in either folder.
+      if (method === 'POST' && path === '/api/projects/relink') {
+        if (req.headers['x-prime-lan-remote'] === '1')
+          throw new HttpError(403, tr('server.requete_externe_non_autorisee'));
+        const body = await readBody(req);
+        const project = await store.findProject(body.cwd);
+        const target = await validateDirectory(body.newCwd);
+        for (const folder of [project.cwd, target])
+          if (activeRuns().some((run) => run.cwd && cwdKey(run.cwd) === cwdKey(folder)))
+            throw new HttpError(409, tr('git.align_busy'));
+        const result = await store.relinkProject({ cwd: project.cwd, newCwd: target });
+        forgetGitHead(project.cwd);
+        return json(res, 200, result);
+      }
       if ((method === 'POST' || method === 'PATCH') && path === '/api/projects') {
         const result = await store.project(await readBody(req), method === 'PATCH');
         return json(res, method === 'POST' ? 201 : 200, result);
@@ -2593,6 +2618,7 @@ export function createApp(options = {}) {
     clearTimeout(syncStartup);
     clearTimeout(syncSoonTimer);
     clearInterval(syncTimer);
+    sessionGate.revoke();
     await roadmapBridge.close();
     await browser.close();
     await computerBridge.close();

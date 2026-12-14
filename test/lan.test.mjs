@@ -888,6 +888,8 @@ test('LAN control authenticates and validates writes before reaching the agent',
   assert.equal((await api('/api/runs', { method: 'POST', headers: valid, body: large })).status, 413);
   assert.equal((await api('/api/studio-preferences', { method: 'PATCH', headers: valid,
     body: JSON.stringify({ askBeforeNewDomain: false }) })).status, 403);
+  assert.equal((await api('/api/studio-preferences', { method: 'PATCH', headers: valid,
+    body: JSON.stringify({ agentSessionCreation: 'allow' }) })).status, 403);
   // Unknown routes and lifecycle/health endpoints stay private even for full control.
   for (const [method, path] of [
     ['POST', '/api/health'],
