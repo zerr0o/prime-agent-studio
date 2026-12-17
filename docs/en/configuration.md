@@ -56,7 +56,7 @@ The agent can display a project PNG, JPEG, GIF or WebP file with `![Preview](cap
 
 An agent can request an independent conversation on this PC with `rlm.create_session`. **Preferences → Models and agents → Conversations created by the agent** sets the rule: **Allow** (the default), **Ask** or **Deny**. The setting is shared by the devices connected to this PC; a remote device can read it, but only the host PC can change it.
 
-With **Ask**, the conversation that made the request shows a confirmation with the proposed name and the start of the prompt. Answer **Yes** to create the conversation. Without an answer within two minutes, or if the run stops first, the request is cancelled. A refusal, a cancellation or the **Deny** mode blocks the new conversation: the agent gets an error and continues its turn without it.
+With **Ask**, the conversation that made the request shows a confirmation with the proposed name and the start of the prompt. Answer **Yes** to create the conversation. The request stays open with no time limit: it is cancelled only if the run stops, if you change this setting or if Studio shuts down. A refusal, a cancellation or the **Deny** mode blocks the new conversation: the agent gets an error and continues its turn without it.
 
 The conversations you create yourself never go through this setting. Neither do subagents started with `rlm.spawn`: they stay in their conversation and follow the subagent defaults.
 

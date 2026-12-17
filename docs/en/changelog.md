@@ -4,6 +4,12 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.0-beta.19
+
+- **Projects**: choose a category when adding a project. The selector matches the other form controls.
+- **Approvals**: requests to start a conversation no longer time out while the agent is active. Resolved requests appear in chronological order.
+- **Messages**: switching panes immediately after sending now clears the original input on confirmation and displays the message without disturbing the other pane’s focus or draft.
+
 ## 4.6.0-beta.18
 
 - **Conversations created by the agent**: **Preferences → Models and agents → Conversations created by the agent** selects **Allow** (the default), **Ask** or **Deny**. The setting applies when an agent opens an independent conversation on this PC with `rlm.create_session`.

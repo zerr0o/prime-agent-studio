@@ -4799,7 +4799,8 @@ async function sendMessage(event, action = null) {
           resizeComposer();
           renderMessages(!action);
         } else {
-          convViews.refreshView(current.id);
+          if (current.id === PRIMARY_VIEW_ID && dockingUI?.active) scheduleMessages(run);
+          else convViews.refreshView(current.id);
           convViews.refreshTitles();
         }
       } else {
@@ -5557,6 +5558,10 @@ function selectProjectColor(group, color) {
 function openProjectDialog() {
   if (state.readOnly) return;
   $('project-form').reset();
+  $('project-category').replaceChildren(
+    new Option(tr('explorer.no_category'), ''),
+    ...(state.categories || []).map(({ label, id }) => new Option(label, id)),
+  );
   const colors = $('add-project-colors');
   colors.replaceChildren(...[...$('project-color-group').children].map((node) => node.cloneNode(true)));
   colors.onclick = (event) => {
@@ -5676,6 +5681,7 @@ async function addProject(e) {
     const body = {
       cwd: $('project-cwd').value.trim(),
       name: $('project-name').value.trim() || undefined,
+      category: $('project-category').value || undefined,
       color: $('add-project-colors').dataset.color,
       sync: syncInput ? syncInput.checked : true,
     };

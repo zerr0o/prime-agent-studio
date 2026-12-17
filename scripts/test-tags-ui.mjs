@@ -143,6 +143,25 @@ try {
   await page.locator('#project-tag-choices').click();
   await menu.getByRole('menuitemradio',{name:'Aucune'}).click();
   await expect(group.locator('.project-label')).toHaveText(['Atelier']);
+  const third = join(root, 'Prototype');
+  await mkdir(third);
+  await page.locator('#new-project').click();
+  await expect(page.locator('#project-category')).toHaveValue('');
+  const fieldStyle = (selector) => page.locator(selector).evaluate(node => {
+    const { height, borderRadius, backgroundColor, fontSize } = getComputedStyle(node);
+    return { fullWidth: node.offsetWidth === node.parentElement.clientWidth, height, borderRadius, backgroundColor, fontSize };
+  });
+  const categoryStyle = await fieldStyle('#project-category');
+  expect(categoryStyle.fullWidth).toBe(true);
+  if (await page.locator('#project-sync-select').isVisible())
+    expect(categoryStyle).toEqual(await fieldStyle('#project-sync-select'));
+  await page.locator('#project-dialog').screenshot({path: 'test-results/category-dialog.png', scale: 'css'});
+  await page.locator('#project-cwd').fill(third);
+  await page.locator('#project-category').selectOption({label:'Équipe produit'});
+  await page.locator('#project-submit').click();
+  await expect(group.locator('.project-label', {hasText:'Prototype'})).toBeVisible();
+  await page.reload();
+  await expect(group.locator('.project-label', {hasText:'Prototype'})).toBeVisible();
   const mobile = await browser.newContext({locale:'fr-FR',viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const phone = await mobile.newPage();
   phone.on('pageerror', (error) => errors.push(error.message));
@@ -168,7 +187,7 @@ try {
   }
   await page.locator('#settings-dialog [data-close-dialog]').first().click();
   await expect(group).toHaveCount(0);
-  await expect(page.locator('.project-entry')).toHaveCount(2);
+  await expect(page.locator('.project-entry')).toHaveCount(3);
   await expect(conv.locator('.tag-capsule')).toHaveText('Livraison');
   expect(errors).toEqual([]);
   console.log('PASS: tag and category definitions, color editor, multi-select, row height, category drop and menu, device disclosure, persistence, read-only.');

@@ -340,7 +340,7 @@
   font: inherit;
   font-size: 12px;
 }
-#project-sync-select-wrap select,
+#project-form .sync-field select,
 #sync-link-dialog select {
   width: 100%;
   border: 1px solid var(--line);
@@ -352,10 +352,10 @@
   font: inherit;
   font-size: 12px;
 }
-#project-sync-select-wrap {
+#project-form .sync-field {
   margin: 12px 0 4px;
 }
-#project-sync-select-wrap label,
+#project-form .sync-field label,
 #sync-link-dialog label {
   display: block;
   font-size: 12px;

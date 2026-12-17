@@ -4,6 +4,12 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.0-beta.19
+
+- **Projets** : choisissez une catégorie dès la création du projet. Le sélecteur reprend le style des autres champs.
+- **Autorisations** : les demandes de création de conversation restent ouvertes sans limite de temps tant que l’agent est actif. Une fois traitées, elles retrouvent leur place dans le fil.
+- **Envoi** : si vous changez de panneau juste après l’envoi, le message apparaît dans la conversation d’origine sans déplacer le focus ni effacer le brouillon de l’autre panneau.
+
 ## 4.6.0-beta.18
 
 - **Conversations créées par l’agent** : **Préférences → Modèles et agents → Conversations créées par l’agent** choisit **Autoriser** (valeur par défaut), **Demander** ou **Refuser**. Le réglage s’applique quand un agent ouvre une conversation indépendante sur ce PC avec `rlm.create_session`.

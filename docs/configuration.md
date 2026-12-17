@@ -56,7 +56,7 @@ L’agent peut afficher un fichier PNG, JPEG, GIF ou WebP du projet avec `![Aper
 
 Un agent peut demander l’ouverture d’une conversation indépendante sur ce PC avec `rlm.create_session`. **Préférences → Modèles et agents → Conversations créées par l’agent** fixe la règle : **Autoriser** (valeur par défaut), **Demander** ou **Refuser**. Le réglage est commun aux appareils connectés à ce PC ; un appareil distant peut le consulter, mais seul le PC hôte peut le modifier.
 
-Avec **Demander**, la conversation à l’origine de la demande affiche une confirmation avec le nom proposé et le début de la consigne. Répondez **Oui** pour créer la conversation. Sans réponse sous deux minutes, ou si l’exécution s’arrête avant, la demande est annulée. Un refus, une annulation ou le mode **Refuser** empêchent la création : l’agent reçoit une erreur et poursuit son tour sans nouvelle conversation.
+Avec **Demander**, la conversation à l’origine de la demande affiche une confirmation avec le nom proposé et le début de la consigne. Répondez **Oui** pour créer la conversation. La demande reste ouverte sans limite de temps : elle est annulée seulement si l’exécution s’arrête, si vous changez ce réglage ou si le Studio se ferme. Un refus, une annulation ou le mode **Refuser** empêchent la création : l’agent reçoit une erreur et poursuit son tour sans nouvelle conversation.
 
 Les conversations que vous créez vous-même ne passent jamais par ce réglage. Les sous-agents lancés avec `rlm.spawn` non plus : ils restent dans leur conversation et suivent les défauts des sous-agents.
 

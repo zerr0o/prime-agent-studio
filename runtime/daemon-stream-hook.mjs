@@ -94,7 +94,6 @@ export async function authorizeRootSession(parentState, options) {
         path: '/session-creation',
         agent: false,
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        signal: AbortSignal.timeout(125000),
       },
       async (res) => {
         try {

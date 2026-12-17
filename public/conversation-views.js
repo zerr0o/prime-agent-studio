@@ -568,10 +568,8 @@ export function createConversationViews(deps) {
     if (view) acceptDraftFor(view, key, text);
   }
   // Origin-keyed accept: clears exactly the captured binding key when its stored
-  // text still matches the submitted text. A rebinding (same pane showing another
-  // conversation, or a focus switch) uses a different key, so even identical text
-  // in the new binding is never cleared. The host textarea is cleared only when
-  // the origin is still focused under that same key.
+  // Clear only the originating editor. The shared classic editor may now
+  // represent another conversation; docked editors remain independently owned.
   function acceptDraftFor(view, key, text) {
     if (!view || !key) return;
     const drafts = draftsObject();
@@ -583,6 +581,10 @@ export function createConversationViews(deps) {
     if (current && current.id === view.id && draftKeyFor(current) === key && readFocusedText() === text) {
       writeFocusedText('');
       saveFocusedDraft();
+    } else if (dockedActive && current !== view && views.get(view.id) === view &&
+               draftKeyFor(view) === key && view.units?.text.get() === text) {
+      view.units.text.set('', { retainCommand: false });
+      afterTextRestore(view);
     }
   }
 
