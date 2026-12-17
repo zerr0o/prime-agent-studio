@@ -4,6 +4,13 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.0
+
+- **Agents** : suivez la hiérarchie des sous-agents et choisissez si un agent peut démarrer une conversation indépendante. Les demandes de confirmation restent ouvertes tant que l’agent attend votre réponse.
+- **Projets** : choisissez une catégorie à la création et rattachez un dossier déplacé sans perdre l’historique.
+- **Conversations** : repérez l’onglet sélectionné et changez de panneau dès l’envoi sans perturber le brouillon voisin.
+- **Mobile et Windows** : ouvrez plus vite les longs historiques sur mobile et gérez l’espace occupé par les anciennes versions sous Windows.
+
 ## 4.6.0-beta.19
 
 - **Projets** : choisissez une catégorie dès la création du projet. Le sélecteur reprend le style des autres champs.

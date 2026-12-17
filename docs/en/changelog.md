@@ -4,6 +4,13 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.0
+
+- **Agents**: follow the subagent hierarchy and choose whether agents can start independent conversations. Approval requests no longer expire while the agent waits for your response.
+- **Projects**: select a category when adding a project and reconnect a moved folder without losing conversation history.
+- **Conversations**: spot the selected tab and switch panes immediately after sending without disturbing the other draft.
+- **Mobile and Windows**: open long histories faster on mobile and manage disk space used by older Windows versions.
+
 ## 4.6.0-beta.19
 
 - **Projects**: choose a category when adding a project. The selector matches the other form controls.
