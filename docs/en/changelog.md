@@ -4,6 +4,14 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.1
+
+- **Media tab**: right-click a tab and choose **Add tab → Media**. Browse photos, videos, files and links from the active conversation or lock the panel to one conversation.
+- **Gallery**: filter by photo or video. Newest items appear first. Studio loads square thumbnails only when visible and caches them for scrolling.
+- **Viewer**: zoom with the wheel, pan by dragging and use the left and right arrows to move between images and videos. The selected item opens before navigation history finishes loading.
+- **File actions**: download media, open local files or reveal their folder when available. Right-click a tile to insert a reference at the cursor in the active draft.
+- **Attachments**: user images appear in the gallery, uploaded videos support seeking, and missing file references are filtered out. Studio retrieves attachment data on demand instead of downloading every image with the conversation index.
+
 ## 4.6.0
 
 - **Agents**: follow the subagent hierarchy and choose whether agents can start independent conversations. Approval requests no longer expire while the agent waits for your response.

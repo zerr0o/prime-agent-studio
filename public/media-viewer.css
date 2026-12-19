@@ -1,0 +1,225 @@
+/* Shared media viewer: chat attachments, inline images and the Media panel. */
+.media-viewer {
+  width: min(1180px, 96vw);
+  max-width: 96vw;
+  height: min(880px, 94dvh);
+  max-height: 94dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.media-viewer::backdrop {
+  background: #000b;
+}
+.media-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 auto;
+  min-height: 46px;
+  padding: 7px 8px 7px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.media-viewer-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.media-viewer-bar-actions {
+  display: flex;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+.media-viewer-button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+/* The download action is a link, so it misses the global `button svg` size. */
+.media-viewer-button svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.media-viewer-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.media-viewer-button[hidden] {
+  display: none;
+}
+/* Closing stands apart from the three file actions. */
+.media-viewer-close {
+  margin-left: 6px;
+}
+.media-viewer-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--code);
+}
+.media-viewer-frame {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 10px;
+  cursor: default;
+}
+.media-viewer-frame.is-zoomed .media-viewer-image {
+  cursor: grab;
+  touch-action: none;
+}
+.media-viewer-frame.is-zoomed .media-viewer-image:active {
+  cursor: grabbing;
+}
+.media-viewer-image {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transform-origin: center;
+  will-change: transform;
+  -webkit-user-select: none;
+  user-select: none;
+  /* Keep the pixels honest once enlarged past the natural size. */
+  image-rendering: auto;
+}
+.media-viewer-video,
+.media-viewer-audio {
+  max-width: 100%;
+  max-height: 100%;
+}
+.media-viewer-audio {
+  width: min(460px, 90%);
+}
+/* Visible progress over the stage: the frame stays usable underneath. */
+.media-viewer-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.media-viewer-loading[hidden] {
+  display: none;
+}
+.media-viewer-loading .spinner {
+  width: 26px;
+  height: 26px;
+  border-width: 2px;
+}
+.media-viewer-note {
+  max-width: 44ch;
+  margin: 0;
+  padding: 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.media-viewer-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  transform: translateY(-50%);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(6px);
+}
+.media-viewer-prev {
+  left: 10px;
+}
+.media-viewer-next {
+  right: 10px;
+}
+.media-viewer-nav:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+.media-viewer-nav:disabled {
+  opacity: 0.25;
+}
+.media-viewer-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 5px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.media-viewer-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.media-viewer-zoom[hidden] {
+  display: none;
+}
+.media-viewer-level {
+  min-width: 68px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.media-viewer-count {
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.media-viewer-count[hidden] {
+  display: none;
+}
+@media (max-width: 760px) {
+  .media-viewer {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .media-viewer-button {
+    width: 40px;
+    height: 40px;
+  }
+  .media-viewer-nav {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .media-viewer-image {
+    will-change: auto;
+  }
+}

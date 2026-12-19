@@ -38,9 +38,12 @@ const titles = {
   browser: 'docking.browser',
   explorer: 'docking.explorer',
   performance: 'docking.performance',
+  media: 'docking.media',
 };
 const tabPaths = {
   browser: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Z',
+  // Frame + play triangle: images and video in one glyph, one path like the rest.
+  media: 'M3 4.5h18v15H3v-15Zm7 4 5 3.5-5 3.5v-7Z',
   explorer: 'M3 4h6l2 3h10v13H3V4Zm3 7h12M6 15h8',
   performance: 'M4 3v18h17M8 17v-5m5 5V7m5 10V4',
   conversation: 'M21 4H3v13h5l4 4 4-4h5V4Z',

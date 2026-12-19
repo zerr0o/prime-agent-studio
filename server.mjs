@@ -13,6 +13,7 @@ import { isDirectInvocation } from './scripts/launcher-common.mjs';
 import { randomUUID } from 'node:crypto';
 import { createStore, HttpError, validateDirectory, cwdKey, validId } from './lib/store.mjs';
 import { parseHistoryLimit, pageHistoryMessages } from './lib/history-page.mjs';
+import { findMediaImage, mediaHistoryMessages } from './lib/media-history.mjs';
 import { createWorktrees } from './lib/worktrees.mjs';
 import { createWorktreeRoutes } from './lib/worktree-routes.mjs';
 import { createAgentRuntime } from './lib/agent.mjs';
@@ -48,7 +49,7 @@ import { createDesktopNotifications } from './lib/desktop-notifications.mjs';
 import { createPushService } from './lib/push.mjs';
 import { validateImages, imageBodyLimit } from './lib/images.mjs';
 import { createFileStore, validateFiles, appendFileMessage, splitFileMessage } from './lib/files.mjs';
-import { createProjectFiles, parseByteRange } from './lib/project-files.mjs';
+import { createProjectFiles, mediaTypeFor, parseByteRange } from './lib/project-files.mjs';
 import { createFilePreviewSettings } from './lib/file-preview-settings.mjs';
 import { openFile as openLocalFile, fileLaunchMode } from './lib/open-file.mjs';
 import { runFile as runLocalFile } from './lib/run-file.mjs';
@@ -1897,16 +1898,18 @@ export function createApp(options = {}) {
           ),
         );
       }
-      if (method === 'GET' && /^\/api\/files\/[a-f0-9-]+$/.test(path)) {
-        const file = await fileStore.read(path.slice('/api/files/'.length));
-        res.writeHead(200, {
-          'Content-Type': 'application/octet-stream',
-          'Content-Length': file.data.length,
-          'Content-Disposition': `attachment; filename="attachment"; filename*=UTF-8''${encodeURIComponent(file.name.toWellFormed()).replace(/['()*]/g, (value) => '%' + value.charCodeAt(0).toString(16))}`,
-          'Cache-Control': 'no-store',
+      // Bytes attached to a message. A passive media format (same allowlist as
+      // the project routes) is streamed in place and seekable, so a picture or
+      // a video attached by the user has a real thumbnail and plays in the
+      // viewer; `download=1` and every other format keep the download answer.
+      if (['GET', 'HEAD'].includes(method) && /^\/api\/files\/[a-f0-9-]+$/.test(path)) {
+        const file = await fileStore.open(path.slice('/api/files/'.length));
+        const media = url.searchParams.get('download') === '1' ? null : mediaTypeFor(file.name);
+        return await sendFileStream(req, res, method, {
+          ...file,
+          mime: media?.mime || 'application/octet-stream',
+          download: !media,
         });
-        res.end(file.data);
-        return;
       }
       if (method === 'GET' && path === '/api/providers') return json(res, 200, await providers.list());
       // Minimal safe linkage metadata for mobile/remote quota.
@@ -2201,7 +2204,37 @@ export function createApp(options = {}) {
         const limit = parseHistoryLimit(limitRaw);
         if (limit === null) throw new HttpError(400, 'Invalid cursor. Send limit with before.');
         const { messages, historyPage } = pageHistoryMessages(history, { limit, before: beforeRaw });
+        // media=1: same pagination, messages reduced to what the media index
+        // reads, attachments without their bytes. A whole conversation then
+        // costs a hundred times less than its full history, which is what
+        // makes the media of the user visible without scrolling the gallery
+        // through megabytes of base64.
+        if (url.searchParams.get('media') === '1')
+          return await historyJson(req, res, 200, {
+            ...history,
+            messages: mediaHistoryMessages(history.id, messages),
+            historyPage,
+          });
         return await historyJson(req, res, 200, { ...history, messages: url.searchParams.get('feedback') === '1' ? await votes.decorate(history, messages) : messages, historyPage });
+      }
+      // Bytes of one inline image attachment of a saved conversation, named by
+      // the message id and the attachment slot of the media projection. Same
+      // answer shape as the project-files image route: an allowlisted passive
+      // type, nosniff, no store, and nothing to resolve on disk.
+      if (['GET', 'HEAD'].includes(method) && path === '/api/session-attachments/image') {
+        const history = await store.history(url.searchParams.get('id'));
+        const image = findMediaImage(history, {
+          messageId: url.searchParams.get('message'),
+          index: url.searchParams.get('index'),
+        });
+        if (!image) throw new HttpError(404, tr('server.fichier_introuvable'));
+        res.writeHead(200, {
+          'Content-Type': image.type,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store',
+          'Content-Length': image.data.length,
+        });
+        return res.end(method === 'HEAD' ? undefined : image.data);
       }
       if (method === 'POST' && (path === '/api/sessions/read' || path === '/api/sessions/unread')) {
         const body = await readBody(req);

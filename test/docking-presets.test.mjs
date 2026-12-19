@@ -428,6 +428,22 @@ test('Performance primary and extra instances round-trip without changing older 
   assert.deepEqual(openPanels(restored), ['performance', 'tool:performance:new']);
 });
 
+test('a media preset keeps the primary, remaps extra media tabs and rejects kind swaps', () => {
+  const layout = validateLayout({ version: 4, root: { kind: 'group', id: 'tools',
+    panels: ['media', 'tool:media:original', 'tool:agents:other'], active: 'tool:media:original' } });
+  const preset = createPresetLayout(layout);
+  assert.deepEqual(preset.root.panels, ['media', 'tool:media:slot-1', 'tool:agents:slot-1']);
+  assert.deepEqual(presetToolNeeds(preset), ['media', 'agents']);
+  const restored = applyPresetLayout(preset, [], ['tool:media:current', 'tool:agents:current']);
+  assert.deepEqual(restored.root.panels, ['media', 'tool:media:current', 'tool:agents:current']);
+  assert.equal(restored.root.active, 'tool:media:current');
+  assert.equal(
+    applyPresetLayout(preset, [], ['tool:agents:current', 'tool:media:current']),
+    null,
+    'positional kinds must match: a media slot never binds another kind',
+  );
+});
+
 test('a browser preset retains primary placement and remaps extra browsers without storing pins', () => {
   const layout = validateLayout({ version: 4, root: { kind: 'group', id: 'tools',
     panels: ['browser', 'tool:browser:original'], active: 'tool:browser:original' } });

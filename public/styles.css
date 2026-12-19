@@ -1400,6 +1400,36 @@ a.sidebar-settings {
 .composer-form textarea:focus-visible {
   outline: none;
 }
+/* Reference capsules (public/composer.js createMirror). A transparent copy of
+   the composer text, measured onto the textarea box, paints a pill behind the
+   exact characters of a reference token. It takes no space, never receives a
+   pointer or the focus, and only exists while the text holds a reference, so
+   the composer layout, caret, selection and undo stay strictly native. */
+.composer-mirror {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  border-radius: 8px;
+  z-index: 0;
+}
+.composer-mirror > div {
+  width: 100%;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* The padding is cancelled by an equal negative margin: the pill grows around
+   the token without moving a single character of the real text. */
+.composer-capsule {
+  padding: 2px 1px;
+  margin: 0 -1px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
 .composer-form.is-sending textarea {
   color: var(--muted);
   cursor: progress;

@@ -131,7 +131,8 @@ test('malformed, duplicated and unknown instance references are rejected', () =>
       { id: 'roadmap', locked: false },
       { id: 'roadmap', locked: true },
     ],
-    Array.from({ length: 66 }, (_, i) => ({ id: `tool:files:v${i}`, locked: false })),
+    // One past the stored-tool budget (64 slots + one per late primary).
+    Array.from({ length: 67 }, (_, i) => ({ id: `tool:files:v${i}`, locked: false })),
   ])
     assert.equal(validateToolBindings({ version: 1, entries }), null);
 });
@@ -237,15 +238,16 @@ test('a full tool registry reopens a parked same-kind pin without stealing an op
     getSnapshot: () => snapshot,
     create: (entry) => ({ root: { id: entry.id } }),
   });
-  assert.equal(views.entries.size, 65);
+  assert.equal(views.entries.size, 66);
   assert.ok(views.ensure('browser'), 'the browser primary fits alongside all prior bindings');
+  assert.ok(views.ensure('media'), 'the media primary fits alongside all prior bindings');
   const reopened = views.createView('files');
   assert.equal(reopened.id, 'tool:files:parked');
   assert.equal(views.context(reopened.id).sessionId, 'session-a');
   assert.equal(views.entries.get('tool:files:open').locked, false);
   snapshot.panelIds.push(reopened.id);
   assert.equal(views.createView('files'), null);
-  assert.equal(views.entries.size, 65);
+  assert.equal(views.entries.size, 66);
 });
 
 test('unreadable binding metadata keeps primary targets unavailable until explicit unlock', () => {
@@ -344,6 +346,47 @@ test('a finished run without a session or its original draft is unavailable, not
   );
 });
 
+
+test('Media follows focus and pins a conversation exactly like Agents', () => {
+  const { a, b, snapshot } = make();
+  const written = [];
+  const views = createToolViews({
+    read: (_, fallback) => fallback,
+    write: (key, value) => written.push([key, value]),
+    getSnapshot: () => snapshot,
+    create: (entry) => ({ root: { id: entry.id } }),
+  });
+  assert.equal(views.entries.get('media').kind, 'media', 'the media primary is registered');
+  assert.equal(views.entries.get('media').locked, false, 'a fresh media primary follows focus');
+  const extra = views.createView('media');
+  assert.ok(extra?.id.startsWith('tool:media:'), 'media mints dynamic instances');
+  for (const id of ['media', extra.id]) {
+    assert.equal(views.context(id).sessionId, 'session-a', 'unpinned media follows the focused view');
+    assert.equal(views.toggleLock(id), true);
+  }
+  snapshot.focused = b;
+  assert.equal(views.context('media').sessionId, 'session-a', 'the pinned primary keeps its session');
+  assert.equal(views.context(extra.id).sessionId, 'session-a', 'the pinned instance keeps its session');
+  assert.equal(views.context('agents').sessionId, 'session-b', 'an unpinned sibling still follows focus');
+  // Same unavailability rule as Agents: the pinned SESSION must survive
+  // (Performance keeps only its project, so media must not share that path).
+  snapshot.projects[0].sessions = [];
+  snapshot.views = [b];
+  assert.equal(views.context('media').unavailable, true, 'a removed pinned session is unavailable');
+  assert.equal(views.toggleLock('media'), true, 'unlock rejoins the focused conversation');
+  assert.equal(views.context('media').sessionId, 'session-b');
+  const stored = written.at(-1)[1];
+  assert.equal(stored.entries.find((entry) => entry.id === 'media').locked, false);
+  assert.ok(
+    validateToolBindings(stored)?.entries.some((entry) => entry.id === extra.id),
+    'media instance bindings round-trip through storage',
+  );
+  assert.equal(validateToolBindings({ version: 1, entries: [{ id: 'media', locked: false }] })?.entries.length, 1);
+  assert.equal(
+    validateToolBindings({ version: 1, entries: [{ id: 'tool:media:x', locked: false }] })?.entries.length,
+    1,
+  );
+});
 
 test('Performance keeps its pinned project after its source session is removed', () => {
   const { b, snapshot } = make();

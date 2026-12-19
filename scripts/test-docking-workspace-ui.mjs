@@ -12,8 +12,8 @@
 // allowed and is NOT UI forcing (same rule as scripts/test-docking-ui.mjs).
 //
 // CONTRACT (round-2 docking, V4 geometry): at most 16 conversation panels;
-// panel ids conversation/roadmap/session/agents/files/preferences/performance
-// plus conv:<id> refs plus tool:<kind>:<nonce> instances.
+// panel ids conversation/roadmap/session/agents/files/preferences/performance/
+// explorer/browser/media plus conv:<id> refs plus tool:<kind>:<nonce> instances.
 // Session/Agents/Files are INDEPENDENT dock tabs (no monolithic inspector tab):
 // the inspector registers live unit roots (#inspector-session/agents/files).
 // Exactly one focused conversation carries .dock-tab.is-conversation.is-focused
@@ -2083,8 +2083,8 @@ try {
     .evaluateAll((nodes) => nodes.map((node) => node.dataset.dockAdd));
   assert.deepEqual(
     [...addValues].sort(),
-    ['new-conversation', 'explorer', 'browser', ...SINGLETONS].sort(),
-    'AddTab menu is short: new-conversation, Explorer, Browser and the singletons only',
+    ['new-conversation', 'explorer', 'browser', 'media', ...SINGLETONS].sort(),
+    'AddTab menu is short: new-conversation, Explorer, Browser, Media and the singletons only',
   );
   step('AddTab submenu lists exactly new-conversation + all supported tool kinds (no conv: instances).');
   const tabsBeforeChooser = await convTabIds(page);

@@ -442,13 +442,15 @@
 }
 
 /* Context menus stay local to the workspace; content keeps its own right-click actions. */
-.browser-tool-panel {
+.browser-tool-panel,
+.media-tool-panel {
   flex: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
-.browser-tool-panel:not([hidden]) {
+.browser-tool-panel:not([hidden]),
+.media-tool-panel:not([hidden]) {
   display: flex;
   flex-direction: column;
 }

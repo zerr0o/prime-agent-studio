@@ -36,6 +36,7 @@ import {
   setComposerText,
   composerCommand,
   selectComposerCommand,
+  insertComposerReference,
   createComposer,
   setComposerSending,
 } from './composer.js';
@@ -60,6 +61,8 @@ import {
 } from './project-navigation.js';
 import { createKnowledgeBrowser } from './knowledge.js';
 import { createPerformance } from './performance.js';
+import { createMediaPanel } from './media-panel.js';
+import { createChatMedia } from './media-chat.js';
 import { voteButtons } from './votes.js';
 import { createProjectArchives } from './project-archives.js';
 import { createWorktreesUI } from './worktrees.js';
@@ -2551,7 +2554,8 @@ function markdown(text, { cwd = execCwdOf(), basePath = '', imageRoot, streaming
       ADD_ATTR: ['data-studio-file', 'data-studio-image'],
     },
   );
-  bindFileLinks(n, references, (reference) => inspectorUI?.openDocument(reference, { cwd, basePath }), {
+  bindFileLinks(n, references, (reference, anchor) => openChatMedia(anchor, reference,
+    () => inspectorUI?.openDocument(reference, { cwd, basePath })), {
     context: () => ({
       cwd,
       basePath,
@@ -3500,6 +3504,7 @@ function ensureViewUnits(view) {
     set: (value, opts) => scope.setComposerText(value, opts),
     command: () => scope.composerCommand(),
     select: (value, args) => scope.selectComposerCommand(value, args),
+    insert: (item, opts) => scope.insertReference(item, opts),
   };
   const live = makeLiveMessages(view, images, text, {
     form: nodes.form,
@@ -3612,6 +3617,30 @@ function paintViewModelButton(view) {
 function focusedUnits() {
   return convViews?.focused()?.units || null;
 }
+// Media panel -> composer. The capsule lands in the composer of the ACTIVE
+// conversation (the focused pane, or the single host editor in classic and on
+// mobile), at the caret that conversation retained before the tile click moved
+// the focus. The pane that receives the text is also the pane whose draft is
+// saved and resized, so switching panes can never move a reference into another
+// conversation's draft, and nothing already typed is replaced.
+// Returns false when no composer can take it (read-only access, a pane whose
+// editor is not live, a field locked by a send) or when the item carries no
+// usable reference; the caller then knows nothing was inserted.
+function insertMediaReference(item) {
+  if (state.readOnly) return false;
+  const view = convViews?.focused() || null;
+  const units = convViews ? convViews.liveUnits(view) || ensureViewUnits(view) : focusedUnits();
+  // A reference from a pinned panel can name another project: the capsule is
+  // built against the cwd of the conversation that receives it.
+  const cwd = view?.execCwd || view?.projectCwd || state.execCwd || state.projectCwd || '';
+  const inserted = units?.text?.insert
+    ? units.text.insert(item, { cwd })
+    : insertComposerReference(item, { cwd });
+  if (!inserted) return false;
+  saveDraft();
+  resizeComposer(units?.nodes?.textarea, view);
+  return true;
+}
 function hostComposerNodes() {
   const pick = (id) => document.getElementById(id);
   return {
@@ -3669,6 +3698,7 @@ function enableLiveComposers() {
       set: (value, opts) => setComposerText(value, opts),
       command: () => composerCommand(),
       select: (value, args) => selectComposerCommand(value, args),
+      insert: (item, opts) => insertComposerReference(item, opts),
     },
     images: imageComposer,
     live: liveMessagesUI,
@@ -4531,7 +4561,7 @@ function applyRunEvent(run, e) {
       break;
     case 'done':
       for (const entry of toolViews?.entries.values() || [])
-        if (entry.kind === 'performance') entry.ui?.runDone();
+        if (entry.kind === 'performance' || entry.kind === 'media') entry.ui?.runDone(run);
       performancePopup?.ui.runDone();
       void finishRun(run, e);
       break;
@@ -6196,6 +6226,30 @@ function showToolRoadmapFor(context, opener, tab) {
 }
 
 // Tool tabs own identifiers and UI state; this snapshot supplies live shared data.
+async function availableMediaReference(item) {
+  if (!item.path || item.kind === 'link') return true;
+  const status = await fileReferences.check(item.cwd, item.basePath || '', item.path);
+  return !['missing', 'directory', 'invalid'].includes(status);
+}
+const openChatMedia = createChatMedia({api, toast, check: availableMediaReference,
+  getContext: () => ({ remote: state.remote, readOnly: state.readOnly, nativeFileOpen: state.nativeFileOpen, online: state.online }),
+  getOwner(button) {
+  const scroller = button.closest('.conversation-scroll');
+  const view = scroller.id === 'conversation-scroll'
+    ? (dockingUI?.active ? convViews.byId(PRIMARY_VIEW_ID) : convViews?.focused() || state)
+    : [...convViews.views.values()].find(v => v.shell?.scroller === scroller);
+  if (!view) return null;
+  const run = runForView(view);
+  return { id: view.sessionId || run?.sessionId, cwd: view.execCwd || view.projectCwd, live: run?.messages || [] };
+}});
+document.addEventListener('click', event => {
+  const button = event.target.closest?.('.inline-image-open, .message-image');
+  if (!button?.closest('.conversation-scroll') || !button.onclick) return;
+  const ref = button.closest('.inline-image')?.dataset.imageReference;
+  event.preventDefault();
+  event.stopPropagation();
+  openChatMedia(button, ref && JSON.parse(ref)[2], () => button.onclick(event));
+}, true);
 function toolSnapshot() {
   return {
     focused: convViews?.focused() || null,
@@ -6218,7 +6272,7 @@ function toolContext(id) {
     ...owner,
     cwd: owner.unavailable
       ? null
-      : ['session', 'agents', 'files'].includes(kind)
+      : ['session', 'agents', 'files', 'media'].includes(kind)
         ? owner.execCwd
         : owner.projectCwd,
     name: owner.project?.name,
@@ -6301,6 +6355,12 @@ function createToolInstance(entry) {
   if (entry.kind === 'explorer') {
     const ui = createExplorer({ entry, el, icon, makeNavigation, getContext: () => navigationContext,
       persist: () => toolViews.persist() });
+    document.body.append(ui.root);
+    return { ui, root: ui.root };
+  }
+  if (entry.kind === 'media') {
+    const ui = createMediaPanel({ api, toast, check: availableMediaReference, onReference: item => insertMediaReference(item), getContext: () => toolContext(entry.id),
+      openDocument: (ref, context) => inspectorUI?.openDocument(ref, context) });
     document.body.append(ui.root);
     return { ui, root: ui.root };
   }
@@ -6739,6 +6799,7 @@ dockingUI = createDocking({
     ...(hasInspectorSplit() ? inspectorUI.roots() : { inspector: $('details-panel') }),
     preferences: $('settings-dialog'),
     ...(toolViews.ensure('explorer') ? { explorer: toolViews.entries.get('explorer').root } : {}),
+    media: toolViews.ensure('media').root,
     ...(toolViews.ensure('performance') ? { performance: toolViews.entries.get('performance').root } : {}),
   },
   read: readStorage,

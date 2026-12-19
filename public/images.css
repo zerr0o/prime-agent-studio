@@ -187,35 +187,6 @@
   max-height: 180px;
   object-fit: contain;
 }
-.image-viewer {
-  max-width: 94vw;
-  max-height: 94dvh;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 46px 12px 12px;
-  background: var(--surface);
-  color: var(--text);
-}
-.image-viewer::backdrop {
-  background: #000b;
-}
-.image-viewer > img {
-  display: block;
-  max-width: 88vw;
-  max-height: 80dvh;
-  object-fit: contain;
-}
-.image-viewer-close {
-  position: absolute;
-  right: 8px;
-  top: 6px;
-  border: 0;
-  border-radius: 6px;
-  padding: 8px 12px;
-  background: var(--surface);
-  color: var(--text);
-  cursor: pointer;
-}
 @media (max-width: 760px) {
   .attach-image-button {
     width: 40px;

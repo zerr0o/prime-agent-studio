@@ -4,6 +4,14 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.1
+
+- **Onglet Média** : faites un clic droit sur un onglet puis choisissez **Ajouter un onglet → Média**. Parcourez les photos, vidéos, fichiers et liens de la conversation active ou verrouillez le panneau sur une conversation.
+- **Galerie** : filtrez les photos et vidéos, des plus récentes aux plus anciennes. Studio charge les miniatures carrées visibles et les garde en cache pour le défilement.
+- **Visionneuse** : zoomez à la molette, faites glisser l’image et passez d’une image à une vidéo avec les flèches gauche et droite. Le média sélectionné s’ouvre sans attendre le chargement de l’historique.
+- **Actions** : téléchargez les médias, ouvrez les fichiers locaux ou affichez leur dossier lorsque ces actions sont disponibles. Un clic droit sur une tuile permet d’insérer une référence au curseur dans le brouillon actif.
+- **Pièces jointes** : les images envoyées apparaissent dans la galerie, les vidéos jointes permettent d’avancer dans la lecture et les références introuvables sont filtrées. Studio récupère les pièces jointes à la demande au lieu de télécharger toutes les images avec l’index de la conversation.
+
 ## 4.6.0
 
 - **Agents** : suivez la hiérarchie des sous-agents et choisissez si un agent peut démarrer une conversation indépendante. Les demandes de confirmation restent ouvertes tant que l’agent attend votre réponse.

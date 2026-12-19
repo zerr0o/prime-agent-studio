@@ -111,8 +111,8 @@ function assertInvariants(doc, label) {
 }
 
 test('PANEL_IDS is the fixed V4 set and ratios bound splits', () => {
-  assert.deepEqual([...PANEL_IDS], ['conversation', 'roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser']);
-  assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser']);
+  assert.deepEqual([...PANEL_IDS], ['conversation', 'roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
+  assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
   assert.equal(MAX_CONVERSATIONS, 16);
   assert.equal(MAX_TOOL_PANELS, 16);
   assert.equal(MIN_RATIO, 0.15);
@@ -162,6 +162,11 @@ test('panel id helpers classify singletons, legacy, and dynamic refs', () => {
   );
   assert.ok(isPanelId('conversation') && isPanelId('conv:tab-1'), 'conversations');
   assert.ok(isPanelId('tool:roadmap:n1') && isPanelId('tool:preferences:n2'), 'tool instances');
+  assert.ok(isPanelId('media') && isPanelId('tool:media:n9'), 'media primary and instances');
+  assert.ok(isToolPanel('tool:media:n9'), 'media dynamic ref');
+  assert.equal(isToolPanel('media'), false, 'media primary is not a dynamic tool ref');
+  assert.equal(toolKindOf('tool:media:n9'), 'media', 'media instance kind');
+  assert.equal(isConversationPanel('media'), false, 'media is not a conversation');
   assert.equal(isPanelId('inspector'), false, 'removed whole-inspector panel rejected');
   assert.equal(isPanelId('conv:'), false, 'bad ref');
   assert.equal(isPanelId('tool:roadmap:'), false, 'bad tool ref');
@@ -899,6 +904,17 @@ test('validateLayout rejects conv: refs and preferences in v1 only', () => {
   assert.equal(toolDoc(3, ['conversation', 'tool:roadmap:n1']), null, 'tool: ref rejected in v3');
   assert.ok(toolDoc(4, ['conversation', 'tool:roadmap:n1']), 'tool: ref accepted in v4');
   assert.equal(toolDoc(4, ['conversation', 'tool:bogus:n1']), null, 'unknown tool kind rejected in v4');
+  // Media joined in V4: legacy docs never carried it, so only V4 accepts it.
+  for (const version of [1, 2, 3]) {
+    assert.equal(toolDoc(version, ['conversation', 'media']), null, `media rejected in v${version}`);
+    assert.equal(
+      toolDoc(version, ['conversation', 'tool:media:n1']),
+      null,
+      `media instance rejected in v${version}`,
+    );
+  }
+  assert.ok(toolDoc(4, ['conversation', 'media']), 'media primary accepted in v4');
+  assert.ok(toolDoc(4, ['conversation', 'tool:media:n1']), 'media instance accepted in v4');
   for (const fresh of ['session', 'agents', 'files']) {
     assert.equal(
       validateLayout({ version: 1, root: group('root', ['conversation', fresh], 'conversation') }),
@@ -946,6 +962,28 @@ test('preferences docks as a closable singleton', () => {
   assert.ok(!openPanels(closed).includes('preferences'), 'closed again');
   assertInvariants(closed, 'preferences closed');
   assert.strictEqual(closePanel(closed, 'preferences'), closed, 'reclose is a no-op');
+});
+
+test('media docks as a closable singleton beside its own instances', () => {
+  let doc = createDefaultLayout();
+  assert.ok(!openPanels(doc).includes('media'), 'closed by default like preferences');
+  doc = movePanel(doc, { panel: 'media', targetGroupId: 'tools-group' });
+  assert.deepEqual(findById(doc, 'tools-group').panels, [
+    'roadmap',
+    'session',
+    'agents',
+    'files',
+    'browser',
+    'media',
+  ]);
+  assert.equal(findById(doc, 'tools-group').active, 'media');
+  doc = movePanel(doc, { panel: 'tool:media:n1', targetGroupId: 'conversation-group' });
+  assert.deepEqual(findById(doc, 'conversation-group').panels, ['conversation', 'tool:media:n1']);
+  assertInvariants(doc, 'media opened');
+  const closed = closePanel(closePanel(doc, 'tool:media:n1'), 'media');
+  assert.ok(!openPanels(closed).some((id) => id === 'media' || isToolPanel(id)), 'closed again');
+  assertInvariants(closed, 'media closed');
+  assert.strictEqual(closePanel(closed, 'media'), closed, 'reclose is a no-op');
 });
 
 function convIds(n) {

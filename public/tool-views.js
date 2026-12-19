@@ -1,8 +1,11 @@
 import { TOOL_KINDS, toolKindOf } from './docking-layout.js';
 
 export const TOOL_STORAGE_KEY = 'docking.tools';
-// One additional slot for the browser primary even on a full legacy registry.
-const MAX_STORED_TOOLS = 65;
+// Tool kinds added after the original 64-slot budget. They are seeded FIRST and
+// each owns one extra slot, so every late primary still fits a full legacy
+// registry saved before that kind existed.
+const LATE_PRIMARIES = Object.freeze(['browser', 'media']);
+const MAX_STORED_TOOLS = 64 + LATE_PRIMARIES.length;
 const reference = (value) => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const viewReference = (value) =>
   typeof value === 'string' && /^(conversation|conv:[A-Za-z0-9_-]{1,64})$/.test(value);
@@ -178,7 +181,7 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
       { ...item, kind: toolKindOf(item.id), ui: null, root: null },
     ]),
   );
-  for (const kind of ['browser', ...TOOL_KINDS.filter(kind => kind !== 'browser')]) {
+  for (const kind of [...LATE_PRIMARIES, ...TOOL_KINDS.filter((kind) => !LATE_PRIMARIES.includes(kind))]) {
     if (!entries.has(kind) && entries.size < MAX_STORED_TOOLS)
       entries.set(kind, {
         id: kind,

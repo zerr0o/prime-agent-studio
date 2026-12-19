@@ -1,5 +1,6 @@
 import { t as tr, bindText, bindAttribute, translateKnown } from './i18n.js';
 import { elementCardText } from './composer.js';
+import { openMediaViewer } from './media-viewer.js';
 const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_FILE = 4 * 1024 * 1024,
   MAX_TOTAL = 8 * 1024 * 1024;
@@ -25,6 +26,9 @@ export function attachmentMessage(text, draft) {
 
 export function renderImages(images) {
   const gallery = node('div', 'message-images');
+  // Shared collection for this message: the viewer walks every picture of the
+  // message with its arrows and the keyboard, starting on the clicked one.
+  const items = [];
   for (const [index, image] of images.entries()) {
     if (image.type === 'file') {
       const link = node('a', 'message-file', () => image.name || tr('ui.fichier_joint'));
@@ -41,6 +45,7 @@ export function renderImages(images) {
       continue;
     }
     const button = node('button', 'message-image');
+    button.dataset.attachmentIndex = String(index);
     button.type = 'button';
     bindAttribute(button, 'aria-label', () => tr('images.enlarge', { value1: index + 1 }));
     const img = node('img');
@@ -48,26 +53,17 @@ export function renderImages(images) {
     bindAttribute(img, 'alt', () => tr('ui.image_jointe', { value1: index + 1 }));
     img.loading = 'lazy';
     button.append(img);
-    button.onclick = () => {
-      const dialog = node('dialog', 'image-viewer');
-      const close = node('button', 'image-viewer-close', () => tr('ui.fermer'));
-      close.type = 'button';
-      const full = node('img');
-      full.src = url;
-      bindAttribute(full, 'alt', () => img.alt);
-      bindAttribute(dialog, 'aria-label', () => img.alt);
-      dialog.append(close, full);
-      document.body.append(dialog);
-      close.onclick = () => dialog.close();
-      dialog.onclick = (event) => {
-        if (event.target === dialog) dialog.close();
-      };
-      dialog.onclose = () => {
-        dialog.remove();
-        button.focus();
-      };
-      dialog.showModal();
-    };
+    const position = items.length;
+    items.push({
+      id: image.id ?? `attachment-${index}`,
+      kind: 'image',
+      url,
+      name: image.name || '',
+      mimeType: image.mimeType,
+      size: image.size,
+      origin: 'attachment',
+    });
+    button.onclick = () => openMediaViewer(items, position, { returnFocus: button });
     gallery.append(button);
   }
   return gallery;

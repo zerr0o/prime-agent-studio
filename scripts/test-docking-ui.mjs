@@ -946,7 +946,7 @@ try {
   assert.ok(
     (await layoutSignature(page)).groups
       .flatMap((g) => g.tabs)
-      .filter((id) => ['roadmap', 'session', 'agents', 'files', 'browser', 'preferences'].includes(id) || id.startsWith('tool:')).length === 16,
+      .filter((id) => ['roadmap', 'session', 'agents', 'files', 'browser', 'media', 'preferences'].includes(id) || id.startsWith('tool:')).length === 16,
     'sixteen tool tabs mounted in total',
   );
   step('Ten roadmap tool instances mount through Add Tab (16-tool cap).');

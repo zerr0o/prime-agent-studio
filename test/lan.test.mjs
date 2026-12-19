@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createApp } from '../server.mjs';
+import { createFileStore } from '../lib/files.mjs';
 import { createLanGateway, hashAccessCode, isPrivateIPv4 } from '../lib/lan.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -1119,5 +1120,50 @@ test('legacy engine settings require authenticated full control over LAN; retire
       headers: { Cookie, 'Content-Type': 'application/json' },
     });
     assert.equal(retry.status, readOnly ? 405 : 404);
+  }
+});
+
+
+test('authenticated phones read message attachments, with the same scope as the history', async (t) => {
+  const PIXEL =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  for (const readOnly of [true, false]) {
+    const { api, authenticate, cwd, sessionDir } = await fixture(t, { readOnly });
+    const [upload] = await createFileStore(join(dirname(cwd), 'data', 'attachments')).save([
+      { name: 'clip.mp4', data: Buffer.from('0123456789').toString('base64') },
+    ]);
+    await writeFile(
+      join(sessionDir, 'attached-session.jsonl'),
+      [
+        { type: 'session', id: 'attached-session', cwd, timestamp: '2026-09-04T00:00:00.000Z' },
+        {
+          type: 'message',
+          id: 'with-image',
+          parentId: null,
+          message: { role: 'user', content: [{ type: 'image', mimeType: 'image/png', data: PIXEL }] },
+        },
+      ]
+        .map((value) => JSON.stringify(value))
+        .join('\n') + '\n',
+    );
+    const image = '/api/session-attachments/image?id=attached-session&message=with-image&index=0';
+    // No cookie, no bytes: exactly like the history that lists them.
+    assert.equal((await api(image)).status, 401);
+    assert.equal((await api(`/api/files/${upload.id}`)).status, 401);
+    const headers = { Cookie: await authenticate() };
+    const page = await api(`/api/history?id=attached-session&limit=10&media=1`, { headers });
+    assert.equal(page.status, 200);
+    assert.equal(page.text.includes(PIXEL), false, 'a media page never carries the bytes');
+    assert.equal(page.json.messages[0].attachments[0].url, image);
+    const served = await api(image, { headers });
+    assert.equal(served.status, 200);
+    assert.equal(served.headers['content-type'], 'image/png');
+    assert.equal(served.headers['content-length'], String(Buffer.from(PIXEL, 'base64').length));
+    // An attached video seeks over the gateway, like a project media.
+    const chunk = await api(`/api/files/${upload.id}`, { headers: { ...headers, Range: 'bytes=3-5' } });
+    assert.equal(chunk.status, 206);
+    assert.equal(chunk.headers['content-range'], 'bytes 3-5/10');
+    assert.equal(chunk.text, '345');
+    assert.equal(chunk.headers['content-type'], 'video/mp4');
   }
 });

@@ -297,7 +297,7 @@ export function bindFileLinks(root, references, open, menu = null) {
     anchor.onclick = (event) => {
       event.preventDefault();
       event.stopPropagation();
-      void open(reference);
+      void open(reference, anchor);
     };
     if (menu) {
       linkMenuEntry.set(anchor, { reference, open, menu });

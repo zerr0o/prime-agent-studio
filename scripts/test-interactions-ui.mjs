@@ -88,8 +88,15 @@ try {
   await expect(mobile.locator('.agent-question:not(.question-resolved)')).toHaveCount(0);
   await expect(page.locator('#stop-button')).toBeHidden({ timeout: 30000 });
   await page.locator('.inline-image-open').last().click();
-  await expect(page.locator('.image-viewer[open] img')).toBeVisible();
+  await expect(page.locator('.media-viewer[open] .media-viewer-image')).toBeVisible();
+  // Wheel zoom enlarges the picture in place and the reset button restores it.
+  await page.locator('.media-viewer-frame').hover();
+  await page.mouse.wheel(0, -600);
+  await expect(page.locator('.media-viewer-level')).not.toHaveText('Zoom 100 %');
+  await expect(page.locator('.media-viewer-frame.is-zoomed')).toBeVisible();
   await page.screenshot({ path: join(out, 'image-expanded.png') });
+  await page.locator('.media-viewer-reset').click();
+  await expect(page.locator('.media-viewer-level')).toHaveText('Zoom 100 %');
   await page.keyboard.press('Escape');
   await rm(join(fixture.cwd, 'captures/apercu.png'));
   await page.reload();

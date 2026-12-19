@@ -59,7 +59,8 @@
 // listed here. The old whole `inspector` panel is no longer mountable (V3 and
 // V4 reject it); its former Session/Agents/Files tabs are now three separate
 // panels. The sidebar stays a fixed global nav outside the layout tree.
-// Preferences stays closed by default until explicitly added as a tab.
+// Preferences, Performance, Explorer and Media stay closed by default until
+// explicitly added as a tab.
 export const PANEL_IDS = Object.freeze([
   'conversation',
   'roadmap',
@@ -70,19 +71,21 @@ export const PANEL_IDS = Object.freeze([
   'performance',
   'explorer',
   'browser',
+  'media',
 ]);
 
 /** Maximum conversation instances mounted at once, legacy primary included. */
 export const MAX_CONVERSATIONS = 16;
 
 /** Tool kinds that support extra lockable instances (all non-conversation kinds). */
-export const TOOL_KINDS = Object.freeze(['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser']);
+export const TOOL_KINDS = Object.freeze(['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
 
 /** Maximum tool tabs mounted at once, the five singleton primaries included. */
 export const MAX_TOOL_PANELS = 16;
 
 const CONV_REF_PATTERN = /^conv:[A-Za-z0-9_-]{1,64}$/;
-const TOOL_REF_PATTERN = /^tool:(roadmap|session|agents|files|preferences|performance|explorer|browser):[A-Za-z0-9_-]{1,64}$/;
+const TOOL_REF_PATTERN =
+  /^tool:(roadmap|session|agents|files|preferences|performance|explorer|browser|media):[A-Za-z0-9_-]{1,64}$/;
 const SINGLETON_SET = new Set(TOOL_KINDS);
 
 /**
