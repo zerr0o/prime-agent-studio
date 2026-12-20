@@ -61,7 +61,6 @@ struct Desktop {
     env_override: bool,
     prefs: Mutex<Preferences>,
     starting: AtomicBool,
-    restart_phase: Mutex<Option<serde_json::Value>>,
 }
 // Real launcher origin observed at runtime (correct custom protocol for this
 // platform). Separate managed state so the Desktop shape stays untouched.
@@ -911,20 +910,12 @@ async fn desktop_server_restart(
         updates::track_operation_finish(&app, &track_id, "error", Some("update_busy"));
         return Err("update_busy".into());
     }
-    if let Ok(mut phase) = state.restart_phase.lock() {
-        *phase = Some(serde_json::json!({"stage":"checking","detail":""}));
-    }
     let resources = state.resources.clone();
     let options = restart_control_options(&resources, &state.root, state.port, force);
     let app_for_phases = app.clone();
     let track_for_phases = track_id.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         run_desktop_control_with_phases(&resources, &options, Some(&|phase: serde_json::Value| {
-            if let Some(desktop) = app_for_phases.try_state::<Desktop>() {
-                if let Ok(mut guard) = desktop.restart_phase.lock() {
-                    *guard = Some(phase.clone());
-                }
-            }
             // Contract stages checking/stopping/starting flow here despite free-stage FINAL.
             let stage = phase.get("stage").and_then(|s| s.as_str()).unwrap_or("working");
             let detail = phase.get("detail").and_then(|s| s.as_str()).unwrap_or("");
@@ -935,9 +926,6 @@ async fn desktop_server_restart(
     .map_err(|_| "server_restart_failed".to_string())
     .and_then(|r| r);
     state.starting.store(false, Ordering::SeqCst);
-    if let Ok(mut phase) = state.restart_phase.lock() {
-        *phase = None;
-    }
     // No false success: done only when restarted==true, else terminal error
     // with the control reason (agents_running/components_required/...).
     match &result {
@@ -1178,7 +1166,6 @@ fn main() {
                 env_override,
                 prefs: Mutex::new(prefs),
                 starting: AtomicBool::new(false),
-                restart_phase: Mutex::new(None),
             });
             // Persistent fallback: when the resolver moved away from the
             // preference, store the effective port so the next launch serves

@@ -90,14 +90,6 @@ fn persist_and_log_bounded_no_tokens_tmpdir() {
 }
 
 #[test]
-fn initial_stage_mapping() {
-    assert_eq!(initial_stage_for_kind("check"), "checking");
-    assert_eq!(initial_stage_for_kind("install"), "downloading");
-    assert_eq!(initial_stage_for_kind("restart"), "working");
-    assert_eq!(initial_stage_for_kind("quit"), "working");
-}
-
-#[test]
 fn atomic_write_roundtrip_overwrite_and_failure_cleanup() {
     let dir = std::env::temp_dir().join(format!(
         "upd-op-atomic-{}-{}",

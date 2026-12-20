@@ -300,7 +300,6 @@ fn persisted_nonterminal_getter_normalizes_to_interrupted_with_desktop() {
         env_override: false,
         prefs: Mutex::new(Default::default()),
         starting: AtomicBool::new(false),
-        restart_phase: Mutex::new(None),
     };
     let app = tauri::test::mock_builder()
         .manage(Updates::default())

@@ -64,13 +64,13 @@ fn only_bundled_origins_can_invoke_native_commands() {
     }
 }
 
-struct Feed {
-    url: String,
+pub(crate) struct Feed {
+    pub(crate) url: String,
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
 }
 impl Feed {
-    fn new(version: &str, payload: Vec<u8>, malformed: bool) -> Self {
+    pub(crate) fn new(version: &str, payload: Vec<u8>, malformed: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

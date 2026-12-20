@@ -555,102 +555,8 @@ mod tests {
     // manifest errors. Proves the beta manifest path keeps native signature
     // verification (tauri-plugin-updater), not a raw download.
 
-    use std::{
-        io::{Read, Write},
-        net::TcpListener,
-        sync::{
-            atomic::{AtomicBool, Ordering},
-            Arc,
-        },
-        thread,
-        time::Duration,
-    };
+    use std::time::Duration;
     use tauri_plugin_updater::UpdaterExt;
-
-    struct BetaFeed {
-        url: String,
-        stop: Arc<AtomicBool>,
-        thread: Option<thread::JoinHandle<()>>,
-    }
-
-    impl BetaFeed {
-        fn new(version: &str, payload: Vec<u8>, malformed: bool) -> Self {
-            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            listener.set_nonblocking(true).unwrap();
-            let url = format!("http://{}", listener.local_addr().unwrap());
-            let manifest = if malformed {
-                b"{}".to_vec()
-            } else {
-                serde_json::to_vec(&serde_json::json!({
-                    "version": version,
-                    "platforms": {
-                        "windows-x86_64": {
-                            "url": format!("{url}/payload"),
-                            "signature": include_str!("../../test/fixtures/updater/payload.txt.sig").trim()
-                        }
-                    }
-                }))
-                .unwrap()
-            };
-            let stop = Arc::new(AtomicBool::new(false));
-            let running = stop.clone();
-            let thread = thread::spawn(move || {
-                while !running.load(Ordering::Relaxed) {
-                    if let Ok((mut stream, _)) = listener.accept() {
-                        // Read the complete request before writing and closing the response.
-                        // Match the Windows-safe Feed fixture in update_tests.rs.
-                        let _ = stream.set_nonblocking(false);
-                        let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-                        let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
-                        let mut request = Vec::with_capacity(1024);
-                        let mut buffer = [0; 1024];
-                        loop {
-                            match stream.read(&mut buffer) {
-                                Ok(0) => break,
-                                Ok(size) => {
-                                    request.extend_from_slice(&buffer[..size]);
-                                    if request.windows(4).any(|w| w == b"\r\n\r\n")
-                                        || request.len() >= 8192
-                                    {
-                                        break;
-                                    }
-                                }
-                                Err(_) => break,
-                            }
-                        }
-                        let body =
-                            if String::from_utf8_lossy(&request).starts_with("GET /payload ") {
-                                &payload
-                            } else {
-                                &manifest
-                            };
-                        let header = format!(
-                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                            body.len()
-                        );
-                        let _ = stream.write_all(header.as_bytes());
-                        let _ = stream.write_all(body);
-                        let _ = stream.flush();
-                        let _ = stream.shutdown(std::net::Shutdown::Both);
-                    } else {
-                        thread::sleep(Duration::from_millis(5));
-                    }
-                }
-            });
-            Self {
-                url,
-                stop,
-                thread: Some(thread),
-            }
-        }
-    }
-
-    impl Drop for BetaFeed {
-        fn drop(&mut self) {
-            self.stop.store(true, Ordering::Relaxed);
-            self.thread.take().unwrap().join().unwrap();
-        }
-    }
 
     #[test]
     fn beta_manifest_keeps_signature_verification_and_no_downgrade() {
@@ -685,7 +591,7 @@ mod tests {
                 if tamper {
                     payload[0] ^= 1;
                 }
-                let feed = BetaFeed::new(version, payload.clone(), malformed);
+                let feed = crate::update_tests::Feed::new(version, payload.clone(), malformed);
                 let updater = app
                     .updater_builder()
                     .endpoints(vec![format!("{}/beta", feed.url).parse().unwrap()])

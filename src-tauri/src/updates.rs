@@ -25,7 +25,7 @@ mod update_tracker_tests;
 
 use update_operation::{
     append_log_file as op_append_log, clamp_detail as op_clamp_detail,
-    compute_percent as op_compute_percent, initial_stage_for_kind as op_initial_stage,
+    compute_percent as op_compute_percent,
     is_valid_kind as op_is_valid, load_snapshot as op_load, normalize_stage as op_norm_stage,
     now_ms as op_now_ms, persist_snapshot as op_persist, atomic_write_bytes as op_atomic_write,
     is_symlink as op_is_symlink,
@@ -289,13 +289,7 @@ pub fn track_operation_start<R: tauri::Runtime>(
     }
     let counter = state.id_counter.fetch_add(1, Ordering::Relaxed);
     let id = update_operation::make_id(op_now_ms(), counter);
-    // Initial stage default when caller passes empty? Already validated non-empty, use as-is.
-    // For check/install without explicit stage, caller should pass checking/downloading;
-    // if caller passes generic, keep it (free string).
-    let mut snap = OperationSnapshot::new(id.clone(), kind, &stage_norm, cancellable);
-    // Ensure initial stage for known kinds when caller uses generic? Keep caller stage (free).
-    let _ = op_initial_stage(kind);
-    snap.detail = String::new();
+    let snap = OperationSnapshot::new(id.clone(), kind, &stage_norm, cancellable);
     {
         let mut g = state.current.lock().map_err(|_| "update_failed".to_string())?;
         *g = Some(snap.clone());
@@ -532,13 +526,6 @@ fn request_cancel_inner<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<
         "cancel_requested",
         false,
     );
-    // Note: progress above resets received to 0; restore? Re-read and keep bytes:
-    // Keep it simple: re-apply with preserved bytes via current read.
-    // Actually track above overwrote bytes; fix by preserving previous bytes:
-    {
-        // No-op: bytes will be updated by download settlement or remain 0 briefly.
-        // Acceptable: cancel_requested is transient before cancelled terminal.
-    }
     Ok(envelope(app))
 }
 

@@ -145,13 +145,6 @@ pub fn compute_percent(received: u64, total: Option<u64>) -> Option<u64> {
         .map(|t| (received.saturating_mul(100) / t).min(100))
 }
 
-pub fn initial_stage_for_kind(kind: &str) -> &'static str {
-    match kind {
-        "check" => "checking",
-        "install" => "downloading",
-        _ => "working",
-    }
-}
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
