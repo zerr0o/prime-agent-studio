@@ -323,7 +323,6 @@ export function createApp(options = {}) {
             }),
         ),
     });
-  const worktreeRoutesPlaceholder = { current: null };
   const fileStore = createFileStore(join(dataDir, 'attachments'));
   const remoteAccess = createRemoteAccess({ dataDir });
   const publicApiAccess = options.publicApiAccess || createPublicApiAccess({ dataDir });
@@ -686,7 +685,6 @@ export function createApp(options = {}) {
     validateMessage: async (message, context) => {
       if (parseCommand(message) || parseInlineSkills(message).length > 0)
         validateCommand(message, await commands.list(context), {
-          live: true,
           attachments: context.attachments,
         });
     },
@@ -1451,17 +1449,13 @@ export function createApp(options = {}) {
     }
     return withComputerFlag(run);
   }
-  const worktreeRoutes =
-    worktreeRoutesPlaceholder.current ||
-    createWorktreeRoutes({
-      store,
-      worktrees,
-      dataDir,
-      activeRuns,
-      sessionBusy: (id) => sessionLocks.has(id) || conversationSettings.busy(id),
-      startRun,
-    });
-  worktreeRoutesPlaceholder.current = worktreeRoutes;
+  const worktreeRoutes = createWorktreeRoutes({
+    store,
+    worktrees,
+    activeRuns,
+    sessionBusy: (id) => sessionLocks.has(id) || conversationSettings.busy(id),
+    startRun,
+  });
   async function stopRun(run) {
     if (!run.finished) {
       sessionGate.revoke(run);

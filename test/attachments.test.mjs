@@ -55,11 +55,15 @@ test('JSON, binary and empty files retain exact bytes and names in a confined du
   const saved = await store.save(validateFiles(files));
   for (let i = 0; i < files.length; i++) {
     assert.ok(saved[i].path.startsWith(dir + sep));
-    const restored = await createFileStore(dir).read(saved[i].id);
-    assert.equal(restored.name, files[i].name);
-    assert.equal(restored.data.toString('base64'), files[i].data);
+    const restored = await createFileStore(dir).open(saved[i].id);
+    try {
+      assert.equal(restored.name, files[i].name);
+      assert.equal((await restored.handle.readFile()).toString('base64'), files[i].data);
+    } finally {
+      await restored.handle.close();
+    }
   }
-  await assert.rejects(store.read('../secret'), { status: 404 });
+  await assert.rejects(store.open('../secret'), { status: 404 });
   const imagePaths = await persistImages([image, image], join(dir, '.studio-images'));
   assert.equal(imagePaths[0], imagePaths[1]);
   assert.equal((await readFile(imagePaths[0])).toString('base64'), image.data);

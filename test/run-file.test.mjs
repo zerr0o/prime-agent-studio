@@ -9,7 +9,6 @@ import { promisify } from 'node:util';
 import {
   createScriptRunner,
   runnerKindFor,
-  isRunnableScript,
   quoteCmdArg,
   buildRunLaunch,
   resolveRunnerInterpreter,
@@ -64,9 +63,6 @@ test('run classification only accepts runnable scripts, never registry data or p
     'archive.tar.gz',
   ])
     assert.throws(() => runnerKindFor(path), { status: 400 }, path);
-  assert.equal(isRunnableScript('task.ps1'), true);
-  assert.equal(isRunnableScript('settings.reg'), false);
-  assert.equal(isRunnableScript('app.exe'), false);
 });
 
 test('run classification stays in sync with the Ouvrir editor set and the UI button set', async () => {
