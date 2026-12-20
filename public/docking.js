@@ -1021,7 +1021,10 @@ export function createDocking({
       item.append(close);
       tabs.append(item);
     }
-    bar.append(tabs);
+    const more = button('…', (event) => openContextMenu(event, model.id, more, model.active), 'dock-more');
+    more.setAttribute('aria-haspopup', 'menu');
+    bindAttribute(more, 'aria-label', () => tr('docking.panels'));
+    bar.append(tabs, more);
     if (!model.active)
       content.append(
         button(

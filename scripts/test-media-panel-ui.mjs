@@ -241,6 +241,13 @@ try {
   await expect.poll(() => page.evaluate(() => CSS.highlights.has('conversation-find'))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(localFind).toHaveCount(0);
+  await panel.locator('.media-search').focus();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('studio-find-conversation')));
+  await expect(localFind.locator('input')).toBeFocused();
+  await page.keyboard.press('Control+f');
+  await expect(localFind).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(panel.locator('.media-search')).toBeFocused();
   const search = panel.locator('.media-search');
   await search.fill('MÉDIA/CLIP');
   await expect(tile('capture.png')).toHaveCount(0);

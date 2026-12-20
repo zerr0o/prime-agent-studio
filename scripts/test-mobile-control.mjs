@@ -163,7 +163,7 @@ try {
   await expect(page.locator('#connection-label')).toContainText('connecté');
   const bootstrap = await (await page.request.get(url + '/api/bootstrap')).json();
   expect(bootstrap.preferences).toMatchObject({ remote: true, readOnly: false });
-  await expect(page.locator('#remote-view-banner')).toContainText('contrôle complet');
+  await expect(page.locator('#remote-view-banner')).toBeHidden();
   // Authoritative full-control remote contract: model settings are visible
   // and served (baseline ca92929 app.js `hidden = state.readOnly`, NOT
   // remote; lib/lan.mjs full-control GET/PATCH allowlist; isolated probe

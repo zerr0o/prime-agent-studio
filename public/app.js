@@ -1660,7 +1660,7 @@ function applyPreferences() {
 function applyAccessMode() {
   document.documentElement.dataset.readOnly = String(state.readOnly);
   document.documentElement.dataset.remote = String(state.remote);
-  $('remote-view-banner').hidden = !state.remote;
+  $('remote-view-banner').hidden = !state.remote || !state.readOnly;
   bindText($('remote-view-label'), () =>
     state.readOnly ? tr('ui.consultation_a_distance') : tr('ui.studio_a_distance'),
   );

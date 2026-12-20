@@ -102,6 +102,23 @@
     animation-timing-function: step-end;
   }
 }
+.dock-more {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  padding: 0 0 8px;
+  cursor: pointer;
+}
+.dock-more:is(:hover, :focus-visible) { background: var(--surface); color: var(--text); }
+@media (any-pointer: coarse) {
+  .dock-more { width: 44px; height: 44px; }
+}
 .dock-bar {
   display: flex;
   align-items: center;

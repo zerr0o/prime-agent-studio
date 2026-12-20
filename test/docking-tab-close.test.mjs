@@ -30,7 +30,7 @@ test('dock headers expose the menu on the tab, without close or menu chrome butt
 
 // --- Slice 3: middle-click wiring on tabs. ---
 const buildStart = source.indexOf('    for (const id of model.panels) {');
-const buildEnd = source.indexOf('    bar.append(tabs);', buildStart);
+const buildEnd = source.indexOf('    const more = button(', buildStart);
 assert.ok(buildStart >= 0 && buildEnd > buildStart, 'Production tab builder must exist');
 const buildSlice = source.slice(buildStart, buildEnd);
 
