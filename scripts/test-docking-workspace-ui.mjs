@@ -46,7 +46,7 @@
 // Until every probe below passes, the test reports status "blocked" with the
 // exact contract gaps instead of failing with an obscure timeout.
 
-import { openDockMenu, closeDockTab } from './fixtures/dock-menu.mjs';
+import { openDockMenu, closeDockTab, seedSelection, manualDrag } from './fixtures/dock-menu.mjs';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
@@ -155,7 +155,6 @@ const LAYOUT_KEY = 'prime-studio.docking.layout';
 const PRESETS_KEY = 'prime-studio.docking.presets';
 const CONV_KEY = 'prime-studio.docking.conversations';
 const DRAFTS_KEY = 'prime-studio.drafts';
-const ZONES = ['center', 'left', 'right', 'top', 'bottom'];
 // Canonical V4 default used ONLY to seed an explicit classic opt-out
 // (enabled:false) for scenarios that specifically start undocked. Fresh
 // profiles seed nothing and exercise the default-ON path.
@@ -450,20 +449,6 @@ function note(text) {
   notes.push(text);
   console.log(`note - ${text}`);
 }
-async function seedSelection(context, selection, { docked = true } = {}) {
-  await context.addInitScript(
-    ({ sel, dockedMode, layout }) => {
-      if (!localStorage.getItem('prime-studio.selection'))
-        localStorage.setItem('prime-studio.selection', JSON.stringify(sel));
-      // Deterministic dock preference without touching the DOM: an explicit
-      // opt-out (enabled:false) keeps the classic baseline undocked, while a
-      // missing envelope exercises the default-ON path for fresh profiles.
-      if (!dockedMode && !localStorage.getItem('prime-studio.docking.layout'))
-        localStorage.setItem('prime-studio.docking.layout', JSON.stringify(layout));
-    },
-    { sel: selection, dockedMode: docked, layout: { ...layoutDefault, enabled: false } },
-  );
-}
 async function probeGaps(page, probes) {
   const missing = [];
   for (const [name, selector] of probes) {
@@ -538,11 +523,6 @@ async function layoutSignature(page) {
       workspaceActive: Boolean(workspace) && box.width > 0 && getComputedStyle(workspace).display !== 'none',
     };
   });
-}
-function convTabsOf(signature) {
-  return signature.groups
-    .flatMap((group) => group.tabs)
-    .filter((tab) => tab === 'conversation' || tab.startsWith('conv:'));
 }
 async function writeProof(extra = {}) {
   // Source fence (central): any production drift between start and finish is
@@ -628,37 +608,6 @@ async function manuallyDetachScroller(page, scroller = '#conversation-scroll') {
       { timeout: 10000 },
     )
     .toBeGreaterThan(20);
-}
-// previewSelector defaults to the pane zone preview; tab-BAR drops show the
-// insertion marker instead (public/docking.js showDropPreview; T3 documents
-// the contract: bar drag -> insertion marker, zone preview stays hidden).
-async function manualDrag(page, fromBox, toBox, observePreview, previewSelector = DOCK.dropPreview) {
-  await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + fromBox.height / 2);
-  await page.mouse.down();
-  const steps = 10;
-  let previewSeen = false;
-  for (let i = 1; i <= steps; i++) {
-    await page.mouse.move(
-      fromBox.x + ((toBox.x - fromBox.x) * i) / steps,
-      fromBox.y + ((toBox.y - fromBox.y) * i) / steps,
-      { steps: 2 },
-    );
-    if (observePreview && i === Math.floor(steps / 2)) {
-      previewSeen = await page
-        .locator(previewSelector)
-        .isVisible()
-        .catch(() => false);
-    }
-  }
-  await page.mouse.move(toBox.x, toBox.y);
-  await page.mouse.move(toBox.x, toBox.y);
-  if (observePreview && !previewSeen)
-    previewSeen = await page
-      .locator(previewSelector)
-      .isVisible()
-      .catch(() => false);
-  await page.mouse.up();
-  return previewSeen;
 }
 async function openLayoutDialog(page) {
   await page.locator(DOCK.openButton).click();
@@ -1078,6 +1027,7 @@ try {
   // Explicit classic start (enabled:false pre-navigation): the opt-in below
   // goes through the real toggle. No DOM is forced, only fixture storage.
   await seedSelection(
+    layoutDefault,
     context,
     { cwd: cwdA, sessionId: 'ws-alpha', projectOverview: false },
     { docked: false },
@@ -3928,7 +3878,6 @@ try {
   assert.equal(starts.length, workStarts, 'Inspecting work destinations must not send anything');
   step('Roadmap work request defaults to the focused session id; cancel sends nothing.');
   const viewP = reboundTabs[0];
-  const viewQ = reboundTabs[1] || reboundTabs[0];
 
   // ------------------------------------------------ Phase 15: Preferences as a real dock tab (lifecycle batch).
   proofPhase = 'prefs-dock';
@@ -4561,6 +4510,7 @@ try {
       localStorage.setItem('prime-studio.drafts', JSON.stringify({ 'conv:pinned': 'NE-PAS-EFFACER' }));
     });
     await seedSelection(
+      layoutDefault,
       roContext,
       { cwd: cwdA, sessionId: 'ws-alpha', projectOverview: false },
       { docked: false },
@@ -4663,7 +4613,7 @@ try {
     hasTouch: true,
     reducedMotion: 'reduce',
   });
-  await seedSelection(mobileContext, { cwd: cwdA, sessionId: 'ws-alpha', projectOverview: false });
+  await seedSelection(layoutDefault, mobileContext, { cwd: cwdA, sessionId: 'ws-alpha', projectOverview: false });
   const mobile = await mobileContext.newPage();
   mobile.setDefaultTimeout(15000);
   mobile.on('pageerror', (error) =>

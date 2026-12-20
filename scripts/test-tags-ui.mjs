@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 const root = await mkdtemp(join(tmpdir(), 'prime-studio-tags-ui-'));
 const first = join(root, 'Atelier');

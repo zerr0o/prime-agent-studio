@@ -453,7 +453,6 @@ try {
   await app.store.setConversationSettings('alpha', { sharedMemories: 'true' });
   await selectSingle(sharedPage, 'alpha');
   await expect(sharedPage.locator('#allow-shared-memories')).not.toBeChecked();
-  const malStarts = starts.length;
   await sharedPage.locator('#composer').fill('Malformed stays off');
   await sharedPage.locator('#send-button').click();
   await expect(sharedPage.locator('#stop-button')).toBeVisible();

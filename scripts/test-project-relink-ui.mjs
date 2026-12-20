@@ -8,6 +8,7 @@
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createIsolatedApp } from './fixtures/isolated-app.mjs';
+import { focusedComposer, focusedSendButton } from './fixtures/ui-fix-sidebar-helpers.mjs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
@@ -116,19 +117,8 @@ try {
   const globalBanner = page.locator('#global-banner');
   // The focused conversation owns its composer: its own pane in the docked
   // workspace, #composer in classic/mobile (see test-project-navigation-ui).
-  const focusedView = () =>
-    page.evaluate(() => {
-      const tab = document.querySelector('.dock-tab.is-conversation.is-focused');
-      return tab && tab.offsetParent ? tab.dataset.dockTab : 'conversation';
-    });
-  const paneNode = async (id, role) => {
-    const view = await focusedView();
-    return view === 'conversation'
-      ? page.locator('#' + id)
-      : page.locator(`.cvw-shell[data-view="${view}"] [data-cvw="${role}"]`);
-  };
-  const composer = () => paneNode('composer', 'composer');
-  const sendButton = () => paneNode('send-button', 'send');
+  const composer = () => focusedComposer(page);
+  const sendButton = () => focusedSendButton(page);
   const placement = () =>
     page.evaluate(() => {
       const el = [...document.querySelectorAll('.project-relink')].find((node) => node.offsetParent);

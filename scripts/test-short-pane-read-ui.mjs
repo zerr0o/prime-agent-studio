@@ -110,7 +110,6 @@ const readStateOf = (id) =>
     return { answer: json?.readState?.answer || '', read: json?.readState?.read || '', revision: json?.readState?.revision ?? null };
   }, id);
 const readPostsFor = (id) => posts.filter((p) => p.op === 'read' && p.id === id);
-const unreadPostsFor = (id) => posts.filter((p) => p.op === 'unread' && p.id === id);
 const clearPosts = () => { posts.length = 0; };
 function recordPosts(pg) {
   pg.on('request', (req) => {

@@ -2,6 +2,7 @@
 // FR screenshots to test-results/skills-ui/. Real Studio UI with isolated fixtures.
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { seedEmptySideLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -90,23 +91,7 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
   // renders messages into .cvw-messages and leaves #messages hidden.
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'prime-studio.docking.layout',
-      JSON.stringify({
-        version: 4,
-        enabled: false,
-        root: {
-          kind: 'split',
-          id: 'main',
-          dir: 'row',
-          ratio: 0.68,
-          first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
-          second: { kind: 'group', id: 'side-group', panels: [], active: null },
-        },
-      }),
-    );
-  });
+  await page.addInitScript(seedEmptySideLayout);
   await page.goto(`http://127.0.0.1:${app.server.address().port}`);
   await page.locator('.session-select').click();
   const bubble = page.locator('.message.user .message-body');

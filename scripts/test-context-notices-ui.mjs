@@ -1,6 +1,7 @@
 // Isolated UI regression. No model, account or user session is used.
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { forceClassicLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -61,23 +62,7 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
   // renders messages into .cvw-messages and leaves #messages empty.
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'prime-studio.docking.layout',
-      JSON.stringify({
-        version: 4,
-        enabled: false,
-        root: {
-          kind: 'split',
-          id: 'main',
-          dir: 'row',
-          ratio: 0.68,
-          first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
-          second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'session', 'agents', 'files'], active: 'roadmap' },
-        },
-      }),
-    );
-  });
+  await forceClassicLayout(page);
   await page.goto(`http://127.0.0.1:${app.server.address().port}`);
   await page.locator('#session-list').getByText('Vérifie les notices compactes.', { exact: true }).click();
   const card = (id) => page.locator(`#messages [data-message-id="${id}"]`);

@@ -3,6 +3,7 @@ import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createNavigationFixture } from './fixtures/project-navigation.mjs';
+import { focusedComposer } from './fixtures/ui-fix-sidebar-helpers.mjs';
 
 const fixture = await createNavigationFixture();
 const errors = [],
@@ -19,15 +20,7 @@ try {
   const sound = project('SoundsPerfect');
   // The focused conversation's composer: its own pane in the docked
   // workspace (a sidebar pick opens a new tab), #composer in classic/mobile.
-  const composer = async () => {
-    const id = await page.evaluate(() => {
-      const tab = document.querySelector('.dock-tab.is-conversation.is-focused');
-      return tab && tab.offsetParent ? tab.dataset.dockTab : 'conversation';
-    });
-    return id === 'conversation'
-      ? page.locator('#composer')
-      : page.locator(`.cvw-shell[data-view="${id}"] [data-cvw="composer"]`);
-  };
+  const composer = () => focusedComposer(page);
   await expect(sound.locator('.session-row')).toHaveCount(5);
   await expect(page.locator('.project-group-label')).toHaveText(['Épinglés2', 'Projets1']);
   await expect(page.locator('#studio-version')).toHaveText(/^\d+\.\d+\.\d+/);

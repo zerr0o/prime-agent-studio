@@ -2,6 +2,7 @@
 // native persistence and HTTP authorization use the real implementation.
 import { expect as baseExpect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { seedEmptySideLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -62,23 +63,7 @@ try {
   page.on('pageerror', (e) => errors.push(e.message));
   // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
   // gives the focused dock tab its own composer and leaves #composer hidden.
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'prime-studio.docking.layout',
-      JSON.stringify({
-        version: 4,
-        enabled: false,
-        root: {
-          kind: 'split',
-          id: 'main',
-          dir: 'row',
-          ratio: 0.68,
-          first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
-          second: { kind: 'group', id: 'side-group', panels: [], active: null },
-        },
-      }),
-    );
-  });
+  await page.addInitScript(seedEmptySideLayout);
   await page.goto(url);
   await page.locator('#new-session').click();
   await page.locator('#composer').fill('Brouillon conservé pendant la connexion');

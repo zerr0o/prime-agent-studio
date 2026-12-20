@@ -25,17 +25,6 @@ const server = createServer(async (req, res) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const browser = await launchStudioBrowser({ channel: 'chrome' });
 await mkdir('.local/components-ui', { recursive: true });
-const READY_COMPONENTS = {
-  engine: {
-    status: 'ready',
-    version: '0.9.8',
-    path: 'C:\\Donn\u00e9es Studio\\engine\\cli.js',
-    provenance: 'https://official.example/prime-agent-0.9.8.tgz',
-  },
-  python: { status: 'ready' },
-  bash: { status: 'ready' },
-  uv: { status: 'ready', version: '0.8.22' },
-};
 try {
   for (const locale of ['fr-FR', 'en-US']) {
     const fr = locale.startsWith('fr');

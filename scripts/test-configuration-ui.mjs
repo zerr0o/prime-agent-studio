@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { createRoadmapFixture } from './fixtures/roadmap.mjs';
+import { CLASSIC_LAYOUT } from './fixtures/ui-fix-shell-helpers.mjs';
 
 const fixture = await createRoadmapFixture();
 const browser = await launchStudioBrowser({ channel: 'chrome' });
@@ -37,37 +38,16 @@ try {
         data = await response.json();
       await route.fulfill({ response, json: patchCatalog(data) });
     });
-    await page.addInitScript((cwd) => {
-      if (!localStorage.getItem('prime-studio.selection'))
-        localStorage.setItem('prime-studio.selection', JSON.stringify({ cwd }));
-      // Deliberate classic-UI test: force the modular workspace off via saved
-      // state (not DOM hiding) so the roadmap starts closed as asserted.
-      localStorage.setItem(
-        'prime-studio.docking.layout',
-        JSON.stringify({
-          version: 4,
-          enabled: false,
-          root: {
-            kind: 'split',
-            id: 'main',
-            dir: 'row',
-            ratio: 0.68,
-            first: {
-              kind: 'group',
-              id: 'conversation-group',
-              panels: ['conversation'],
-              active: 'conversation',
-            },
-            second: {
-              kind: 'group',
-              id: 'tools-group',
-              panels: ['roadmap', 'session', 'agents', 'files'],
-              active: 'roadmap',
-            },
-          },
-        }),
-      );
-    }, fixture.cwd);
+    await page.addInitScript(
+      ({ cwd, layout }) => {
+        if (!localStorage.getItem('prime-studio.selection'))
+          localStorage.setItem('prime-studio.selection', JSON.stringify({ cwd }));
+        // Deliberate classic-UI test: force the modular workspace off via saved
+        // state (not DOM hiding) so the roadmap starts closed as asserted.
+        localStorage.setItem('prime-studio.docking.layout', JSON.stringify(layout));
+      },
+      { cwd: fixture.cwd, layout: CLASSIC_LAYOUT },
+    );
     await page.goto(fixture.url);
     await expect(page.locator('#open-roadmap')).toBeEnabled();
     await page.keyboard.press('Control+n');

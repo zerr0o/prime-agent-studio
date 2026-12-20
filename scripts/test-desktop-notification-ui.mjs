@@ -6,6 +6,7 @@ import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createNavigationFixture } from './fixtures/project-navigation.mjs';
+import { seedEmptySideLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 
 const checks = [];
 const errors = [];
@@ -57,23 +58,7 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   // Deliberate classic-UI test: the docked workspace (default since 4.3.0)
   // gives the focused dock tab its own composer and leaves #composer hidden.
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'prime-studio.docking.layout',
-      JSON.stringify({
-        version: 4,
-        enabled: false,
-        root: {
-          kind: 'split',
-          id: 'main',
-          dir: 'row',
-          ratio: 0.68,
-          first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
-          second: { kind: 'group', id: 'side-group', panels: [], active: null },
-        },
-      }),
-    );
-  });
+  await page.addInitScript(seedEmptySideLayout);
   await page.goto(fixture.url);
 
   const overview = await (await fetch(`${fixture.url}/api/overview`)).json();

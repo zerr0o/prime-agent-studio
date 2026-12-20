@@ -25,12 +25,6 @@ try {
   await mkdir(cwd, { recursive: true });
   await mkdir(sessionDir, { recursive: true });
   await mkdir(dataDir, { recursive: true });
-  const entry = (id, role, content) => ({
-    type: 'message',
-    id,
-    parentId: null,
-    message: { role, content, timestamp: Date.now() },
-  });
   async function seed(file, id, projectCwd, title, n) {
     const records = [
       { type: 'session', id, cwd: projectCwd, version: 3, timestamp: new Date().toISOString() },

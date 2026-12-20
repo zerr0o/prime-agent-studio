@@ -21,3 +21,21 @@ export async function forceClassicLayout(pageOrContext) {
     localStorage.setItem('prime-studio.docking.layout', JSON.stringify(layout));
   }, CLASSIC_LAYOUT);
 }
+
+export const seedEmptySideLayout = () => {
+  localStorage.setItem(
+    'prime-studio.docking.layout',
+    JSON.stringify({
+      version: 4,
+      enabled: false,
+      root: {
+        kind: 'split',
+        id: 'main',
+        dir: 'row',
+        ratio: 0.68,
+        first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
+        second: { kind: 'group', id: 'side-group', panels: [], active: null },
+      },
+    }),
+  );
+};

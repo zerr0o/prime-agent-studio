@@ -4,7 +4,7 @@ import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createRoadmapFixture } from './fixtures/roadmap.mjs';
-import { closeRoadmap, ensureRoadmapOpen, focusedComposer, focusedSendButton } from './fixtures/ui-fix-sidebar-helpers.mjs';
+import { closeRoadmap, focusedComposer, focusedSendButton } from './fixtures/ui-fix-sidebar-helpers.mjs';
 
 const fixture = await createRoadmapFixture();
 const browser = await launchStudioBrowser({ channel: 'chrome' });

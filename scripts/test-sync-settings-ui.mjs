@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { forceClassicLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import { createApp } from '../server.mjs';
 
 const temp = await mkdtemp(join(tmpdir(), 'studio-sync-settings-'));
@@ -112,33 +113,7 @@ try {
   // Classic-UI suite: force the modular workspace off via saved state (not
   // DOM hiding) so the classic composer and footer stay on their asserted
   // nodes while docking defaults ON for fresh profiles.
-  await context.addInitScript(() => {
-    localStorage.setItem(
-      'prime-studio.docking.layout',
-      JSON.stringify({
-        version: 4,
-        enabled: false,
-        root: {
-          kind: 'split',
-          id: 'main',
-          dir: 'row',
-          ratio: 0.68,
-          first: {
-            kind: 'group',
-            id: 'conversation-group',
-            panels: ['conversation'],
-            active: 'conversation',
-          },
-          second: {
-            kind: 'group',
-            id: 'tools-group',
-            panels: ['roadmap', 'session', 'agents', 'files'],
-            active: 'roadmap',
-          },
-        },
-      }),
-    );
-  });
+  await forceClassicLayout(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));

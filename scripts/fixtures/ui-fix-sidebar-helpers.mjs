@@ -6,41 +6,35 @@ import { expect } from '@playwright/test';
 
 export const roadmapPanel = (page) => page.locator('#roadmap-panel');
 
-export async function focusedComposer(page) {
-  const id = await page.evaluate(() => {
+const focusedView = (page) =>
+  page.evaluate(() => {
     const tab = document.querySelector('.dock-tab.is-conversation.is-focused');
     return tab && tab.offsetParent ? tab.dataset.dockTab : 'conversation';
   });
+
+export async function focusedComposer(page) {
+  const id = await focusedView(page);
   return id === 'conversation'
     ? page.locator('#composer')
     : page.locator(`.cvw-shell[data-view="${id}"] [data-cvw="composer"]`);
 }
 
 export async function focusedMessages(page) {
-  const id = await page.evaluate(() => {
-    const tab = document.querySelector('.dock-tab.is-conversation.is-focused');
-    return tab && tab.offsetParent ? tab.dataset.dockTab : 'conversation';
-  });
+  const id = await focusedView(page);
   return id === 'conversation'
     ? page.locator('#messages')
     : page.locator(`.cvw-shell[data-view="${id}"] .messages`);
 }
 
 export async function focusedSendButton(page) {
-  const id = await page.evaluate(() => {
-    const tab = document.querySelector('.dock-tab.is-conversation.is-focused');
-    return tab && tab.offsetParent ? tab.dataset.dockTab : 'conversation';
-  });
+  const id = await focusedView(page);
   return id === 'conversation'
     ? page.locator('#send-button')
     : page.locator(`.cvw-shell[data-view="${id}"] [data-cvw="send"]`);
 }
 
 export async function focusedStopButton(page) {
-  const id = await page.evaluate(() => {
-    const tab = document.querySelector('.dock-tab.is-conversation.is-focused');
-    return tab && tab.offsetParent ? tab.dataset.dockTab : 'conversation';
-  });
+  const id = await focusedView(page);
   return id === 'conversation'
     ? page.locator('#stop-button')
     : page.locator(`.cvw-shell[data-view="${id}"] [data-cvw="stop"]`);
@@ -52,9 +46,4 @@ export async function closeRoadmap(page, panel = roadmapPanel(page)) {
   if (await page.locator('button[data-dock-tab="roadmap"]').isVisible()) await closeDockTab(page, 'roadmap');
   else await panel.getByRole('button', { name: 'Fermer la roadmap', exact: true }).click();
   await expect(panel).toBeHidden();
-}
-
-export async function ensureRoadmapOpen(page, panel = roadmapPanel(page)) {
-  if (await panel.isHidden()) await page.locator('#open-roadmap').click();
-  await expect(panel).toBeVisible();
 }

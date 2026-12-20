@@ -14,7 +14,7 @@
 //   never forces hidden/classes/DOM state for visuals (reading refs through
 //   page.evaluate for identity comparison is allowed and is NOT UI forcing).
 
-import { openDockMenu, closeDockTab } from './fixtures/dock-menu.mjs';
+import { openDockMenu, closeDockTab, seedSelection, manualDrag } from './fixtures/dock-menu.mjs';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
@@ -24,7 +24,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 import { createDefaultLayout, validateLayout } from '../public/docking-layout.js';
-import { validatePresets, createPresetLayout } from '../public/docking-presets.js';
+import { createPresetLayout } from '../public/docking-presets.js';
 
 // ---------------------------------------------------------------------------
 // Upcoming controller contract (implementation required; gaps are reported
@@ -47,9 +47,6 @@ const DOCK = {
 };
 const STORAGE_KEY = 'prime-studio.docking.layout';
 const layoutDefault = createDefaultLayout();
-// Default-mounted V4 set: legacy primary conversation plus the five tool
-// primaries docked by default (preferences mounts on demand via Add Tab).
-const PANEL_IDS = ['conversation', 'roadmap', 'session', 'agents', 'files', 'browser'];
 const ZONES = ['center', 'left', 'right', 'top', 'bottom'];
 
 const OUT_ROOT = resolve('.local/docking-4.3/captures');
@@ -243,20 +240,6 @@ async function freshShot(name) {
 function step(text) {
   checks.push(text);
   console.log(`ok - ${text}`);
-}
-async function seedSelection(context, selection, { docked = true } = {}) {
-  await context.addInitScript(
-    ({ sel, dockedMode, layout }) => {
-      if (!localStorage.getItem('prime-studio.selection'))
-        localStorage.setItem('prime-studio.selection', JSON.stringify(sel));
-      // Deterministic dock preference without touching the DOM: an explicit
-      // opt-out (enabled:false) keeps the classic baseline undocked, while a
-      // missing envelope exercises the default-ON path for fresh profiles.
-      if (!dockedMode && !localStorage.getItem('prime-studio.docking.layout'))
-        localStorage.setItem('prime-studio.docking.layout', JSON.stringify(layout));
-    },
-    { sel: selection, dockedMode: docked, layout: { ...layoutDefault, enabled: false } },
-  );
 }
 async function contractGaps(page) {
   // Probe without long waits: missing nodes mean the UI slice is not there yet.
@@ -476,7 +459,7 @@ try {
   // Explicit opt-out seed: the classic baseline (Phase 0) runs undocked,
   // and Phase 1 opts in through the real toggle. Fresh profiles with no
   // seeded envelope exercise default-ON instead (Phase 12).
-  await seedSelection(context, { cwd, sessionId: 'docking-demo', projectOverview: false }, { docked: false });
+  await seedSelection(layoutDefault, context, { cwd, sessionId: 'docking-demo', projectOverview: false }, { docked: false });
   page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on('pageerror', (error) => errors.push(error.message));
@@ -578,38 +561,6 @@ try {
   );
 
   // ------------------------------------------------ Phase 2: real mouse drags.
-  // previewSelector defaults to the pane zone preview; tab-BAR drops show
-  // the insertion marker instead (public/docking.js showDropPreview).
-  async function manualDrag(fromBox, toBox, observePreview, previewSelector = DOCK.dropPreview) {
-    await page.mouse.move(fromBox.x + fromBox.width / 2, fromBox.y + fromBox.height / 2);
-    await page.mouse.down();
-    const steps = 10;
-    let previewSeen = false;
-    for (let i = 1; i <= steps; i++) {
-      await page.mouse.move(
-        fromBox.x + ((toBox.x - fromBox.x) * i) / steps,
-        fromBox.y + ((toBox.y - fromBox.y) * i) / steps,
-        { steps: 2 },
-      );
-      if (observePreview && i === Math.floor(steps / 2)) {
-        previewSeen = await page
-          .locator(previewSelector)
-          .isVisible()
-          .catch(() => false);
-      }
-    }
-    // Chromium native HTML5 DnD: repeat the final move onto the new target so
-    // dragover hit-testing engages before mouse.up fires drop.
-    await page.mouse.move(toBox.x, toBox.y);
-    await page.mouse.move(toBox.x, toBox.y);
-    if (observePreview && !previewSeen)
-      previewSeen = await page
-        .locator(previewSelector)
-        .isVisible()
-        .catch(() => false);
-    await page.mouse.up();
-    return previewSeen;
-  }
   // 2a. Center drop: session tool tab -> conversation group center.
   // The tab strip scrolls when tabs overflow: bring the source tab into view
   // through the normal UI first so the grab point lands on the tab itself.
@@ -617,6 +568,7 @@ try {
   const sessionTabBox = await page.locator('button[data-dock-tab="session"]').boundingBox();
   const convGroupBox = await page.locator('.dock-group[data-dock-group="conversation-group"]').boundingBox();
   const previewCenter = await manualDrag(
+    page,
     {
       x: sessionTabBox.x,
       y: sessionTabBox.y,
@@ -648,6 +600,7 @@ try {
   const roadmapTabBox = await page.locator('button[data-dock-tab="roadmap"]').boundingBox();
   const convBox2 = await page.locator('.dock-group[data-dock-group="conversation-group"]').boundingBox();
   const previewEdge = await manualDrag(
+    page,
     { x: roadmapTabBox.x, y: roadmapTabBox.y, width: roadmapTabBox.width, height: roadmapTabBox.height },
     { x: convBox2.x + convBox2.width - 8, y: convBox2.y + convBox2.height / 2, width: 4, height: 4 },
     true,
@@ -679,6 +632,7 @@ try {
     .locator(`button[data-dock-tab="${orderBefore[orderBefore.length - 1]}"]`)
     .boundingBox();
   await manualDrag(
+    page,
     { x: reorderFrom.x, y: reorderFrom.y, width: reorderFrom.width, height: reorderFrom.height },
     { x: reorderLast.x + reorderLast.width - 4, y: reorderLast.y + reorderLast.height / 2 },
     false,
@@ -819,6 +773,7 @@ try {
   // Tab-bar drop: the product shows the insertion marker, never the zone
   // preview (public/docking.js showDropPreview; dropTarget sets tabX on bars).
   const dragPreview = await manualDrag(
+    page,
     { x: dragFrom.x, y: dragFrom.y, width: dragFrom.width, height: dragFrom.height },
     {
       x: dragTargetBar.x + dragTargetBar.width / 2,
@@ -1108,6 +1063,7 @@ try {
       return box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
     });
     await manualDrag(
+      page,
       { x: rmBox.x, y: rmBox.y, width: rmBox.width, height: rmBox.height },
       { x: rmGroupBox.x + 6, y: rmGroupBox.y + rmGroupBox.height / 2, width: 4, height: 4 },
       true,
@@ -1193,7 +1149,7 @@ try {
     hasTouch: true,
     reducedMotion: 'reduce',
   });
-  await seedSelection(mobileContext, { cwd, sessionId: 'docking-demo', projectOverview: false });
+  await seedSelection(layoutDefault, mobileContext, { cwd, sessionId: 'docking-demo', projectOverview: false });
   const mobile = await mobileContext.newPage();
   mobile.setDefaultTimeout(15000);
   mobile.on('pageerror', (error) => errors.push(error.message));
@@ -1236,7 +1192,7 @@ try {
     viewport: { width: 1600, height: 1000 },
     reducedMotion: 'reduce',
   });
-  await seedSelection(enContext, { cwd, sessionId: 'docking-demo', projectOverview: false });
+  await seedSelection(layoutDefault, enContext, { cwd, sessionId: 'docking-demo', projectOverview: false });
   const english = await enContext.newPage();
   english.setDefaultTimeout(15000);
   english.on('pageerror', (error) => errors.push(error.message));
@@ -1284,6 +1240,7 @@ try {
     const sessBox = await page.locator('button[data-dock-tab="session"]').boundingBox();
     const toolsBox = await page.locator(`[data-dock-group="${toolsId}"]`).boundingBox();
     await manualDrag(
+      page,
       { x: sessBox.x, y: sessBox.y, width: sessBox.width, height: sessBox.height },
       { x: toolsBox.x + toolsBox.width / 2, y: toolsBox.y + toolsBox.height - 6, width: 4, height: 4 },
       true,
@@ -1367,6 +1324,7 @@ try {
       reducedMotion: 'reduce',
     });
     await seedSelection(
+      layoutDefault,
       roContext,
       { cwd, sessionId: 'docking-demo', projectOverview: false },
       { docked: false },
