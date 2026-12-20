@@ -150,17 +150,11 @@
   font-size: 13px;
   color: var(--text);
 }
-#worktree-dialog .wt-radio strong,
-#worktree-task-dialog .wt-radio strong {
+#worktree-dialog .wt-radio strong {
   font-size: 13px;
   color: var(--text);
 }
-.wt-radio small {
-  font-size: 12px;
-  color: var(--text);
-}
-#worktree-dialog .wt-radio small,
-#worktree-task-dialog .wt-radio small {
+#worktree-dialog .wt-radio small {
   font-size: 12px;
   color: var(--text);
 }
@@ -330,10 +324,6 @@
   color: var(--text);
   font-weight: 400;
   margin-left: 0;
-}
-#worktree-task-dialog .wt-radio small {
-  font-size: 12px;
-  color: var(--text);
 }
 #worktree-task-dialog .wt-details > summary {
   cursor: pointer;

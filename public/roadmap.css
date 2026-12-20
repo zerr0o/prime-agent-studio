@@ -899,12 +899,6 @@
   .rm-step-copy .rm-description-toggle {
     font-size: 12px;
   }
-  .rm-step-row > .rm-drag {
-    margin-left: -16px;
-  }
-  .rm-drag {
-    width: 12px;
-  }
   .rm-steps .rm-steps {
     margin-left: 17px;
   }
