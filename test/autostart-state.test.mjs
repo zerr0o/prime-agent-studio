@@ -16,7 +16,7 @@ for (const previous of [false, true]) {
     const calls = [];
     const context = vm.createContext({
       $: (id) => (id === 'settings-autostart-row' ? row : input),
-      isAutostartAvailable: () => true,
+      isDesktopSettingAvailable: () => true,
       tr: (key) => key,
       bindText: (node, value) => {
         node.textContent = value();

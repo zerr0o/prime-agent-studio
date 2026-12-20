@@ -53,7 +53,7 @@ export function createComputerPreferences({
   onChanged = () => {},
 } = {}) {
   const $ = (id) => (typeof getElement === 'function' ? getElement(id) : document.getElementById(id));
-  let backend = 'native';
+  const backend = 'native';
   let model = '';
   let thinking = '';
   let known = false;
@@ -62,20 +62,16 @@ export function createComputerPreferences({
   let offLanguage = null;
   let started = false;
 
-  function readOnly() {
+  // Remote consultation stays read-only for desktop control itself, but the
+  // global engine choice is a local PC setting. Only read-only locks it here,
+  // matching the previous header selector semantics.
+  function locked() {
     try {
       const context = getContext();
       return context?.remote === true ? false : context?.readOnly === true;
     } catch {
       return false;
     }
-  }
-
-  // Remote consultation stays read-only for desktop control itself, but the
-  // global engine choice is a local PC setting. Only read-only locks it here,
-  // matching the previous header selector semantics.
-  function locked() {
-    return readOnly();
   }
 
   function liveModels() {
@@ -162,11 +158,9 @@ export function createComputerPreferences({
       if (incomingRev !== undefined && incomingRev < sharedComputerRevision && sharedComputer) {
         if (typeof sharedComputer.model === 'string') model = sharedComputer.model;
         if (typeof sharedComputer.thinking === 'string') thinking = sharedComputer.thinking;
-        backend = 'native';
         known = true;
         showError(false);
       } else {
-        backend = 'native';
         model = typeof prefs?.computerModel === 'string' ? prefs.computerModel : '';
         thinking = typeof prefs?.computerThinking === 'string' ? prefs.computerThinking : '';
         known = true;
@@ -245,10 +239,6 @@ export function createComputerPreferences({
   function onShared(next) {
     if (!next || busy) return;
     let changed = false;
-    if (backend !== 'native') {
-      backend = 'native';
-      changed = true;
-    }
     if (typeof next.model === 'string' && next.model !== model) {
       model = next.model;
       changed = true;
@@ -318,16 +308,12 @@ export function createComputerPreferences({
     }, () => { thinking = previous; });
   }
 
-  const ownedRoot = () =>
-    typeof getElement === 'function'
-      ? getElement('settings-dialog')
-      : document.getElementById('settings-dialog');
   return {
     start,
     refresh,
     update: render,
     get root() {
-      return ownedRoot();
+      return $('settings-dialog');
     },
     dispose: () => {
       generation++;

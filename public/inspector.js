@@ -643,20 +643,20 @@ export function createInspector({
   // only retargets Files requests, never the conversation project.
   let filesCwdOverride = null;
   // History tab state (bounded pagination, client-side search over pages).
-  let historyState = {
+  const emptyHistory = ({ search, tagsOnly } = { search: '', tagsOnly: false }) => ({
     commits: [],
     hasMore: false,
-    ref: 'HEAD',
     offset: 0,
     loading: false,
     error: '',
     selected: '',
-    search: '',
-    tagsOnly: false,
-  };
+    search,
+    tagsOnly,
+  });
+  let historyState = emptyHistory();
   let historyDetail = { hash: '', commit: null, loading: false, error: '' };
   // Worktrees tab state (read-only list; mutations stay in worktrees.js).
-  let worktreeState = { list: [], currentPath: '', loading: false, error: '', loadedFor: '' };
+  let worktreeState = { list: [], loading: false, error: '', loadedFor: '' };
   // Dock split state. Null = classic/mobile singleton (unchanged behavior).
   // Docked = { visible: Set<unitId>, show: (id) => bool }. #details-panel stays
   // the classic home; docking owns every move/restore, so no markers here.
@@ -2006,19 +2006,9 @@ export function createInspector({
     closeFileMenu();
     closeGitMenu();
     if (viewer.open) viewer.close();
-    historyState = {
-      commits: [],
-      hasMore: false,
-      ref: 'HEAD',
-      offset: 0,
-      loading: false,
-      error: '',
-      selected: '',
-      search: historyState.search,
-      tagsOnly: historyState.tagsOnly,
-    };
+    historyState = emptyHistory(historyState);
     historyDetail = { hash: '', commit: null, loading: false, error: '' };
-    worktreeState = { list: [], currentPath: '', loading: false, error: '', loadedFor: '' };
+    worktreeState = { list: [], loading: false, error: '', loadedFor: '' };
     syncFilesContext();
     syncFilesView();
     syncGitBar();
@@ -2059,16 +2049,7 @@ export function createInspector({
     if (historyState.loading) return;
     if (reset) {
       cancel('history');
-      historyState = {
-        ...historyState,
-        commits: [],
-        hasMore: false,
-        ref: 'HEAD',
-        offset: 0,
-        loading: false,
-        error: '',
-        selected: '',
-      };
+      historyState = emptyHistory(historyState);
       historyDetail = { hash: '', commit: null, loading: false, error: '' };
     }
     historyState.loading = true;
@@ -2082,7 +2063,6 @@ export function createInspector({
       const normalized = normalizeHistory(data);
       historyState.commits = reset ? normalized.commits : [...historyState.commits, ...normalized.commits];
       historyState.hasMore = normalized.hasMore && normalized.commits.length > 0;
-      historyState.ref = normalized.ref || 'HEAD';
       historyState.offset = offset + normalized.commits.length;
       if (reset) {
         historyState.selected = normalized.commits[0]?.hash || '';
@@ -2305,7 +2285,6 @@ export function createInspector({
       if (token !== generation) return;
       const normalized = normalizeWorktrees(data);
       worktreeState.list = normalized.worktrees;
-      worktreeState.currentPath = normalized.currentPath;
       worktreeState.loadedFor = cwd;
     } catch (error) {
       if (error.name === 'AbortError' || token !== generation) return;
@@ -3643,11 +3622,7 @@ export function createInspector({
   function setDocked(active, visiblePanels, showPanel) {
     // visiblePanels: array/Set (legacy) or boolean (single-unit shorthand).
     const visible =
-      visiblePanels instanceof Set
-        ? new Set(visiblePanels)
-        : Array.isArray(visiblePanels)
-          ? new Set(visiblePanels)
-          : visiblePanels;
+      visiblePanels instanceof Set || Array.isArray(visiblePanels) ? new Set(visiblePanels) : visiblePanels;
     docked = active ? { visible, show: showPanel } : null;
     applyUnitAria();
     update();
@@ -3683,19 +3658,9 @@ export function createInspector({
       suggestBusy = false;
       suggestTurn++;
       if ($('git-suggest-button')) $('git-suggest-button').textContent = tr('git.panel_suggest');
-      historyState = {
-        commits: [],
-        hasMore: false,
-        ref: 'HEAD',
-        offset: 0,
-        loading: false,
-        error: '',
-        selected: '',
-        search: historyState.search,
-        tagsOnly: historyState.tagsOnly,
-      };
+      historyState = emptyHistory(historyState);
       historyDetail = { hash: '', commit: null, loading: false, error: '' };
-      worktreeState = { list: [], currentPath: '', loading: false, error: '', loadedFor: '' };
+      worktreeState = { list: [], loading: false, error: '', loadedFor: '' };
         if (owns('files')) {
         closeFileMenu();
         closeGitMenu();

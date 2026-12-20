@@ -78,16 +78,12 @@ export function createFilePreviewSettings({
   let started = false;
   let offLanguage = null;
 
-  function readOnly() {
+  function locked() {
     try {
       return getContext()?.readOnly === true;
     } catch {
       return false;
     }
-  }
-
-  function locked() {
-    return readOnly();
   }
 
   function showError(message) {

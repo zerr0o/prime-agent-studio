@@ -393,7 +393,7 @@ export function createRoadmap({
     if (!step.done) return true;
     return (step.children || []).some(hasRemaining);
   }
-  function remainingToggle(key) {
+  function remainingButton(key) {
     const btn = button(
       rt('remainingOnly'),
       () => {
@@ -411,6 +411,11 @@ export function createRoadmap({
     btn.setAttribute('aria-pressed', String(showRemainingOnly));
     btn.dataset.rmFocus = `remaining:${key}`;
     return btn;
+  }
+  function remainingToggle(key) {
+    const viewTools = node('div', 'rm-view-tools');
+    viewTools.append(remainingButton(key));
+    content.append(viewTools);
   }
   function description(key, text) {
     const box = node('div', 'rm-description-disclosure'),
@@ -1103,11 +1108,7 @@ export function createRoadmap({
       node('p', doc.overview.vision ? 'rm-description' : 'rm-note', doc.overview.vision || rt('visionHint')),
     );
     content.append(vision);
-    if (doc.plans.some((p) => !p.archived && p.steps.length)) {
-      const viewTools = node('div', 'rm-view-tools');
-      viewTools.append(remainingToggle('project'));
-      content.append(viewTools);
-    }
+    if (doc.plans.some((p) => !p.archived && p.steps.length)) remainingToggle('project');
     for (const [index, milestone] of doc.overview.milestones.entries()) {
       const group = node('section', 'rm-milestone');
       group.dataset.milestoneId = milestone.id;
@@ -1195,11 +1196,7 @@ export function createRoadmap({
   function renderBacklog() {
     content.append(node('p', 'rm-note', rt('backlogHint')));
     if (canEdit()) content.append(button(rt('addItem'), () => backlogForm(), 'rm-primary'));
-    if (doc.backlog.items.length) {
-      const viewTools = node('div', 'rm-view-tools');
-      viewTools.append(remainingToggle('backlog'));
-      content.append(viewTools);
-    }
+    if (doc.backlog.items.length) remainingToggle('backlog');
     if (selected.size && canEdit()) {
       const selection = node('div', 'rm-selection');
       selection.append(
@@ -1362,11 +1359,7 @@ export function createRoadmap({
       const plans = doc.plans.filter((p) => !p.archived && p.sessions.includes(getContext().sessionId));
       if (!plans.length)
         content.append(node('p', 'rm-note', rt(getContext().sessionId ? 'noSession' : 'chooseSession')));
-      if (plans.some((p) => p.steps.length)) {
-        const viewTools = node('div', 'rm-view-tools');
-        viewTools.append(remainingToggle('session'));
-        content.append(viewTools);
-      }
+      if (plans.some((p) => p.steps.length)) remainingToggle('session');
       for (const plan of plans) content.append(renderPlan(plan));
     }
     footer.append(

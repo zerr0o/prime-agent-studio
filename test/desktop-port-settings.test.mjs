@@ -56,7 +56,7 @@ test('desktopPortErrorKey maps every stable backend error, even when wrapped', a
 // Behavior below: refresh + apply with a mocked Tauri bridge, mocked DOM and a
 // canned confirm dialog. No app/server restart, no real agents.
 const behavior = source.slice(
-  source.indexOf('  function isPortAvailable()'),
+  source.indexOf('  function isDesktopSettingAvailable()'),
   source.indexOf('  const portApply = '),
 );
 assert.ok(behavior.includes('async function refreshPort'), 'refresh block is extractable');

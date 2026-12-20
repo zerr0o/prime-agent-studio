@@ -820,21 +820,11 @@ export function createSettings({
       if (turn === generation) error('settings-system-error', e.message);
     }
   }
-  function isAutostartAvailable() {
-    try {
-      const context = getContext();
-      // Desktop-only Tauri bridge: remote browsers never have it, so they stay hidden.
-      if (context?.readOnly === true) return false;
-    } catch {
-      return false;
-    }
-    return isNewComponentsBridgeAvailable();
-  }
   async function refreshAutostart() {
     const row = $('settings-autostart-row');
     const input = $('settings-autostart');
     if (!row || !input) return;
-    if (!isAutostartAvailable()) {
+    if (!isDesktopSettingAvailable()) {
       row.hidden = true;
       return;
     }
@@ -880,7 +870,7 @@ export function createSettings({
     return '';
   }
   // desktop-port:end
-  function isPortAvailable() {
+  function isDesktopSettingAvailable() {
     try {
       const context = getContext();
       // Desktop-only Tauri bridge: remote browsers never have it, so they stay hidden.
@@ -909,7 +899,7 @@ export function createSettings({
     const input = $('settings-port');
     const apply = $('settings-port-apply');
     if (!row || !input || !apply) return;
-    if (!isPortAvailable()) {
+    if (!isDesktopSettingAvailable()) {
       row.hidden = true;
       portStatus(null);
       return;
@@ -977,7 +967,7 @@ export function createSettings({
   async function applyPort() {
     const input = $('settings-port');
     const apply = $('settings-port-apply');
-    if (!input || !apply || !isPortAvailable()) return;
+    if (!input || !apply || !isDesktopSettingAvailable()) return;
     error('settings-system-error');
     const port = parseDesktopPort(input.value);
     if (port === null) {
@@ -1087,7 +1077,7 @@ export function createSettings({
   const autostartInput = $('settings-autostart');
   if (autostartInput) {
     autostartInput.onchange = async () => {
-      if (!isAutostartAvailable()) {
+      if (!isDesktopSettingAvailable()) {
         $('settings-autostart').checked = !$('settings-autostart').checked;
         return;
       }

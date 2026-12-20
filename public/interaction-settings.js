@@ -233,15 +233,11 @@ export function createInteractionSettings({ api, getContext, onStudioPreferences
   };
   const offLanguage = onLanguageChange(syncLanguage);
   syncLanguage();
-  const root = () =>
-    typeof getElement === 'function'
-      ? getElement('settings-dialog')
-      : document.getElementById('settings-dialog');
   return {
     refreshDefault,
     refreshNotifications,
     get root() {
-      return root();
+      return $('settings-dialog');
     },
     dispose: () => {
       try {

@@ -180,6 +180,14 @@ export function createSubagentSettings({
   }
   const endpoint = () =>
     project ? `/api/project-subagent-defaults?cwd=${encodeURIComponent(cwd)}` : '/api/subagent-defaults';
+  function applyResponse(next) {
+    data = next;
+    const source = project ? data.effective : data.global;
+    policy = { model: source?.model || '', thinking: source?.thinking || '', level3: { model: source?.level3?.model || '', thinking: source?.level3?.thinking || '' } };
+    $('.subagent-reload').hidden = true;
+    render();
+    savedStatus();
+  }
   async function load() {
     const turn = ++generation;
     busy = true;
@@ -190,14 +198,7 @@ export function createSubagentSettings({
     try {
       const response = await api(endpoint());
       if (turn !== generation) return;
-      data = response;
-      {
-        const source = project ? data.effective : data.global;
-        policy = { model: source?.model || '', thinking: source?.thinking || '', level3: { model: source?.level3?.model || '', thinking: source?.level3?.thinking || '' } };
-      }
-      $('.subagent-reload').hidden = true;
-      render();
-      savedStatus();
+      applyResponse(response);
     } catch (e) {
       if (turn !== generation) return;
       data = null;
@@ -226,14 +227,7 @@ export function createSubagentSettings({
     try {
       const saved = await api(endpoint(), { method: 'POST', body });
       if (turn !== generation) return;
-      data = saved;
-      {
-        const source = project ? data.effective : data.global;
-        policy = { model: source?.model || '', thinking: source?.thinking || '', level3: { model: source?.level3?.model || '', thinking: source?.level3?.thinking || '' } };
-      }
-      $('.subagent-reload').hidden = true;
-      render();
-      savedStatus();
+      applyResponse(saved);
       document.dispatchEvent(
         new CustomEvent('subagent-defaults-changed', { detail: { source: root, cwd: project ? cwd : null } }),
       );
