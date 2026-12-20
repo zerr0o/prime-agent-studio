@@ -198,13 +198,6 @@ export function getAgentDurationMs(agent) {
   if (Number.isFinite(start) && Number.isFinite(end) && end >= start) return Math.floor(end - start);
   return null;
 }
-export function getAgentElapsedMs(agent, now = Date.now()) {
-  const start = getAgentStartMs(agent);
-  if (!Number.isFinite(start) || !Number.isFinite(now) || now < start) return null;
-  const duration = getAgentDurationMs(agent);
-  if (Number.isFinite(duration)) return duration;
-  return Math.floor(now - start);
-}
 export function formatAgentDuration(ms) {
   if (!Number.isFinite(ms) || ms < 0) return '';
   const totalSeconds = Math.floor(ms / 1000);
@@ -718,7 +711,6 @@ export function createInspector({
           // clone domId maps it to the physical panel prefix (CSS.escape
           // covers any panel-prefix colons at query time).
           prefix: mapId('project-subagent'),
-          instanceId: instance,
         })
       : null;
   let mobileModal = false;
@@ -1096,18 +1088,6 @@ export function createInspector({
     const label = document.createElement('div');
     label.className = 'context-label';
     bindText(label, () => tr('ui.session_context_title'));
-    const locale = getLanguage() === 'en' ? 'en-US' : 'fr-FR';
-    let formatted = '';
-    try {
-      const number = (value) => new Intl.NumberFormat(locale).format(value);
-      formatted = tr('ui.session_context_detail', {
-        used: number(usage.tokens),
-        total: number(usage.contextWindow),
-        percent: usage.percent,
-      });
-    } catch {
-      formatted = `${usage.tokens} / ${usage.contextWindow} (${usage.percent}%)`;
-    }
     const line = document.createElement('p');
     line.className = 'session-context-line';
     bindText(line, () => {
@@ -3490,24 +3470,6 @@ export function createInspector({
   // Same reading model as the main conversation: messages stay visible, and
   // the tool calls and reasoning between two messages fold into one
   // "Agent activity" block. Block bodies build only when opened.
-  function agentToolBlock(tool, messageId) {
-    if (typeof renderTool === 'function') return renderTool(tool, messageId);
-    const details = node('details', 'inspector-tool');
-    details.append(
-      node(
-        'summary',
-        '',
-        () =>
-          `${tool.name || tr('common.tool')} · ${tool.status === 'done' ? tr('ui.termine') : tool.status === 'error' ? tr('common.error') : tr('ui.appel_enregistre')}`,
-      ),
-    );
-    details.append(
-      node('pre', 'inspector-code', () =>
-        typeof tool.result === 'string' ? tool.result : JSON.stringify(tool.args || {}, null, 2),
-      ),
-    );
-    return details;
-  }
   function agentActivity(messages) {
     const tools = messages.flatMap((m) => m.tools || []);
     const reasoning = messages.filter((m) => m.thinking?.trim()).length;
@@ -3553,7 +3515,7 @@ export function createInspector({
           thinking.append(label, text);
           step.append(thinking);
         }
-        for (const tool of m.tools || []) step.append(agentToolBlock(tool, m.id));
+        for (const tool of m.tools || []) step.append(renderTool(tool, m.id));
         if (step.childElementCount) content.append(step);
       }
     });

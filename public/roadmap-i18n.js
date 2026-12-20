@@ -54,7 +54,6 @@ const words = {
   paused: ['En pause', 'Paused'],
   abandoned: ['Abandonné', 'Abandoned'],
   excluded: ['Exclu de la progression', 'Excluded from progress'],
-  steps: ['Tâches', 'Tasks'],
   addStep: ['Ajouter une tâche', 'Add a task'],
   addChild: ['Ajouter une sous-tâche', 'Add a subtask'],
   initialSteps: ['Tâches initiales · une par ligne', 'Initial tasks · one per line'],
@@ -66,7 +65,6 @@ const words = {
   addEntry: ['Ajouter une note au journal', 'Add a journal entry'],
   conversations: ['Conversations', 'Conversations'],
   attach: ['Lier la conversation actuelle', 'Link current conversation'],
-  noLinks: ['Aucune conversation liée.', 'No linked conversations.'],
   work: ['Travailler dessus', 'Work on this'],
   workTitle: ['Confier ce travail à l’agent', 'Ask the agent to work on this'],
   workHint: [
@@ -121,14 +119,12 @@ const words = {
   remainingOnly: ['Reste à faire uniquement', 'Remaining only'],
   noRemaining: ['Aucune tâche restante.', 'No remaining tasks.'],
   noPending: ['Aucune tâche en attente.', 'No pending tasks.'],
-  activity: ['Activité déclarée', 'Declared activity'],
   working: ['En cours', 'In progress'],
   showMoreActivity: ['Afficher les autres conversations en cours', 'Show other active conversations'],
   hideMoreActivity: ['Masquer les autres conversations en cours', 'Hide other active conversations'],
   openConversation: ['Ouvrir la conversation', 'Open conversation'],
   more: ['Options de la roadmap', 'Roadmap options'],
   refresh: ['Actualiser', 'Refresh'],
-  details: ['Détails', 'Details'],
   select: ['Sélectionner', 'Select'],
   selected: ['Sélectionné', 'Selected'],
   user: ['Vous', 'You'],
@@ -146,10 +142,6 @@ const words = {
   ],
   noArchived: ['Aucun plan archivé.', 'No archived plans.'],
   archivedBadge: ['Archivé', 'Archived'],
-  sessionChanged: [
-    'Le projet a changé. Votre brouillon est conservé.',
-    'The project changed. Your draft is preserved.',
-  ],
 };
 export function rt(key) {
   return words[key]?.[getLanguage() === 'fr' ? 0 : 1] || key;

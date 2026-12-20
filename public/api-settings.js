@@ -59,11 +59,7 @@ export function createPublicApiSettings({
   icon,
   getElement = null,
   domId = null,
-  instanceId = '',
-  isPrimary = true,
 } = {}) {
-  void instanceId;
-  void isPrimary;
   const scoped = typeof getElement === 'function';
   const $ = (id) => (scoped ? getElement(id) : document.getElementById(id));
   const scopedId = (logical) => (typeof domId === 'function' ? domId(logical) : logical);
@@ -81,7 +77,6 @@ export function createPublicApiSettings({
   if (!dialog || !content)
     return {
       refresh: async () => {},
-      root: null,
       dispose: () => {},
     };
 
@@ -900,9 +895,6 @@ export function createPublicApiSettings({
 
   return {
     refresh,
-    get root() {
-      return dialog;
-    },
     dispose: () => {
       generation++;
       clearSecret();

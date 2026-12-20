@@ -49,14 +49,12 @@ export function createSubagentSettings({
   icon,
   project = false,
   prefix: prefixOverride,
-  instanceId,
 }) {
   // Scoped prefix for multi-instance hosts. Default preserves legacy IDs.
   // Clones pass a unique prefix (e.g. `tool-agents-<nonce>--project-subagent`)
   // so model/thinking/save IDs never collide across instances. All lookups
   // stay scoped to `root`, so duplicate legacy IDs cannot leak across roots.
   const prefix = prefixOverride || (project ? 'project-subagent' : 'default-subagent');
-  void instanceId;
   let data = null,
     cwd = '',
     busy = false,

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   getAgentStartMs,
   getAgentDurationMs,
-  getAgentElapsedMs,
   formatAgentDuration,
   sortAgentsByStart,
   orderAgentsForDisplay,
@@ -26,9 +25,6 @@ test('agent duration keeps live then endedAt-startedAt', () => {
   assert.equal(getAgentDurationMs({ startedAt: 1000, endedAt: 2500 }), 1500);
   assert.equal(getAgentDurationMs({ startedAt: 2500, endedAt: 1000 }), null);
   assert.equal(getAgentDurationMs({ startedAt: 1000 }), null);
-  assert.equal(getAgentElapsedMs({ startedAt: 1000 }, 2500), 1500);
-  assert.equal(getAgentElapsedMs({ startedAt: 1000, durationMs: 400 }, 9999), 400);
-  assert.equal(getAgentElapsedMs({ startedAt: 5000 }, 1000), null);
 });
 
 test('agent duration formats dense units', () => {

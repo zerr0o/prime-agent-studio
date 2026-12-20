@@ -36,18 +36,7 @@ export const AGENT_SESSION_CREATION_MODES = ['allow', 'ask', 'deny'];
 export function normalizeAgentSessionCreation(value) {
   return AGENT_SESSION_CREATION_MODES.includes(value) ? value : 'allow';
 }
-export function createInteractionSettings({
-  api,
-  getContext,
-  onStudioPreferences,
-  getElement = null,
-  domId = null,
-  instanceId = '',
-  isPrimary = true,
-} = {}) {
-  void domId;
-  void instanceId;
-  void isPrimary;
+export function createInteractionSettings({ api, getContext, onStudioPreferences, getElement = null } = {}) {
   const $ = (id) => (typeof getElement === 'function' ? getElement(id) : document.getElementById(id));
   const core = window.__PRIME_STUDIO_NOTIFICATIONS__ === true && window.__TAURI__?.core;
   let defaultBusy = false,

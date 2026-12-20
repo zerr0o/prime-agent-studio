@@ -333,20 +333,18 @@ export function createRoadmap({
         }),
       );
   }
-  function counts(value, overall = false) {
+  function counts(value) {
     const p = value || { done: 0, total: 0, percent: 0 },
-      box = node('div', overall ? 'rm-counts rm-counts-overall' : 'rm-counts');
+      box = node('div', 'rm-counts rm-counts-overall');
     const caption = node('span', '', p.total ? `${p.done}/${p.total} ${rt('progress')}` : rt('noSteps'));
-    if (overall) {
-      const row = node('div', 'rm-progress-label');
-      row.append(caption, node('strong', '', `${p.percent || 0}%`));
-      box.append(row);
-      const track = node('progress');
-      track.max = p.total || 1;
-      track.value = p.done;
-      track.setAttribute('aria-label', caption.textContent);
-      box.append(track);
-    } else box.append(caption);
+    const row = node('div', 'rm-progress-label');
+    row.append(caption, node('strong', '', `${p.percent || 0}%`));
+    box.append(row);
+    const track = node('progress');
+    track.max = p.total || 1;
+    track.value = p.done;
+    track.setAttribute('aria-label', caption.textContent);
+    box.append(track);
     return box;
   }
   function inlineCount(value) {
@@ -1351,9 +1349,7 @@ export function createRoadmap({
       content.append(node('p', 'rm-note', error || rt('loading')));
       return;
     }
-    progress.append(
-      counts(tab === 'session' ? sessionProgress() : doc.progress || doc.overview.progress, true),
-    );
+    progress.append(counts(tab === 'session' ? sessionProgress() : doc.progress || doc.overview.progress));
     if (!doc.initialized) {
       const empty = node('div', 'rm-empty');
       empty.append(node('h3', '', rt('empty')), node('p', '', rt('intro')));

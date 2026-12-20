@@ -85,7 +85,6 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
   function show(child) {
     view.replaceChildren(child);
     error();
-    $('providers-content')?.scrollTo(0, 0);
   }
   async function changed() {
     try {

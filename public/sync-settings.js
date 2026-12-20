@@ -140,11 +140,7 @@ export function createSyncSettings({
   toast,
   getElement = null,
   domId = null,
-  instanceId = '',
-  isPrimary = true,
 } = {}) {
-  void instanceId;
-  void isPrimary;
   const $ = (id) => (typeof getElement === 'function' ? getElement(id) : document.getElementById(id));
   const scopedId = (logical) => (typeof domId === 'function' ? domId(logical) : logical);
   // Global confirm dialog outside the settings root stays global by design.
@@ -154,7 +150,6 @@ export function createSyncSettings({
   if (!form || !content)
     return {
       refresh: async () => {},
-      root: null,
       dispose: () => {},
     };
   initSyncMonitor({ api, getContext });
@@ -844,11 +839,6 @@ export function createSyncSettings({
 
   return {
     refresh,
-    get root() {
-      return typeof getElement === 'function'
-        ? getElement('settings-dialog')
-        : document.getElementById('settings-dialog');
-    },
     dispose: () => {
       disposed = true;
       generation++;

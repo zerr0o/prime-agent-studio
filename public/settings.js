@@ -990,7 +990,6 @@ export function createSettings({
     portStatus(() => tr('settings.port_applying'));
     let restarted = false;
     let sameNotice = false;
-    let cancelled = false;
     // Requested-port failures stay prominent with the requested value kept
     // for correction; a stale startup fallback notice must never replace them.
     let problem = '';
@@ -1004,7 +1003,6 @@ export function createSettings({
       // even with no known active runs.
       const knownRuns = system && system.activeRuns != null ? Number(system.activeRuns) : null;
       if (!(await confirmPortRestart(port, Number.isFinite(knownRuns) ? knownRuns : null))) {
-        cancelled = true;
         return;
       }
       const attempt = async (force) =>
@@ -1026,7 +1024,6 @@ export function createSettings({
         const activeRuns = Number(first?.activeRuns ?? system?.activeRuns) || 0;
         // Second, explicit confirmation to force past active agents.
         if (!(await confirmPortRestart(port, activeRuns))) {
-          cancelled = true;
           return;
         }
         const retry = await attempt(true);
@@ -1068,7 +1065,7 @@ export function createSettings({
             const retryMessage = String(retryError?.message || retryError);
             fail(desktopPortErrorKey(retryMessage) || retryMessage);
           }
-        } else cancelled = true;
+        }
       } else fail(desktopPortErrorKey(message) || message);
     } finally {
       // A requested restart keeps its notice with disabled controls; a
@@ -1173,9 +1170,7 @@ export function createSettings({
     const reveal = () => {
       try {
         const panel = $('studio-update-components');
-        const heading = $('studio-update-components-heading');
         if (panel && !panel.hidden) panel.scrollIntoView({ block: 'start' });
-        if (heading) heading.focus({ preventScroll: true });
       } catch {}
     };
     // One layout frame after revealing the tab; never steal focus again later.
@@ -1335,14 +1330,8 @@ export function createSettings({
     prepareDockMove,
     refreshContext,
     trackChild,
-    openUpdates: () => openUpdatesPane(false),
     openTab,
     updates,
-    getComputerBackend: () => computerPreferences.getBackend(),
-    getComputerModel: () => computerPreferences.getModel(),
-    getComputerThinking: () => computerPreferences.getThinking(),
-    filePreview,
-    refreshComputerPreferences: () => computerPreferences.refresh(),
     get root() {
       return dialog;
     },

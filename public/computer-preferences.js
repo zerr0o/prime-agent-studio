@@ -50,14 +50,8 @@ export function createComputerPreferences({
   getModels,
   openModelPicker,
   getElement = null,
-  domId = null,
-  instanceId = '',
-  isPrimary = true,
   onChanged = () => {},
 } = {}) {
-  void domId;
-  void instanceId;
-  void isPrimary;
   const $ = (id) => (typeof getElement === 'function' ? getElement(id) : document.getElementById(id));
   let backend = 'native';
   let model = '';
@@ -100,18 +94,12 @@ export function createComputerPreferences({
   function modelDisplay(models, draft, emptyName, emptyDetail) {
     const current = typeof draft === 'string' ? draft : '';
     const found = models.find((entry) => entry?.id === current);
-    const imageNote =
-      found && Array.isArray(found.input) && !found.input.includes('image')
-        ? tr('computer.modelImageNote')
-        : '';
     if (!current)
-      return { draft: current, found: null, name: tr(emptyName), provider: tr(emptyDetail), imageNote };
+      return { draft: current, name: tr(emptyName), provider: tr(emptyDetail) };
     return {
       draft: current,
-      found: found || null,
       name: found?.name || tr('common.unavailable', { value1: current }),
       provider: found?.provider || (found ? '' : tr('ui.modele_indisponible')),
-      imageNote,
     };
   }
   function decisionDisplay(models) {
