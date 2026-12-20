@@ -38,7 +38,6 @@ export function createProjectSorting({ root, canSort, move, refresh, render, rep
     idKey: 'cwd',
     targetKey: 'targetCwd',
     idOf: (entry) => entry.dataset.cwd,
-    targetIdOf: (target) => target.dataset.cwd,
     keyboardGroupOf: (entry, all) => all.filter((other) => other.dataset.category === entry.dataset.category),
     keyboardBody: (entry, next, direction) =>
       next && (entry.dataset.category || next.dataset.pinned === entry.dataset.pinned) ? { cwd: entry.dataset.cwd, direction } : null,

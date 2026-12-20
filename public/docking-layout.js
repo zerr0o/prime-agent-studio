@@ -432,7 +432,7 @@ export function groupsOf(doc) {
   return groups;
 }
 
-function findGroupId(root, groupId) {
+function findGroup(root, match) {
   const stack = [root];
   const seen = new Set();
   let guard = 0;
@@ -443,7 +443,7 @@ function findGroupId(root, groupId) {
     guard += 1;
     if (guard > MAX_VISITED_NODES) return null;
     if (node.kind === 'group') {
-      if (node.id === groupId) return node;
+      if (match(node)) return node;
     } else if (node.kind === 'split') {
       stack.push(node.second);
       stack.push(node.first);
@@ -454,26 +454,10 @@ function findGroupId(root, groupId) {
   return null;
 }
 
+const findGroupId = (root, groupId) => findGroup(root, (g) => g.id === groupId);
 function findPanelGroupId(root, panel) {
-  const stack = [root];
-  const seen = new Set();
-  let guard = 0;
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (node === null || typeof node !== 'object' || seen.has(node)) continue;
-    seen.add(node);
-    guard += 1;
-    if (guard > MAX_VISITED_NODES) return null;
-    if (node.kind === 'group') {
-      if (Array.isArray(node.panels) && node.panels.includes(panel)) return node.id;
-    } else if (node.kind === 'split') {
-      stack.push(node.second);
-      stack.push(node.first);
-    } else {
-      return null;
-    }
-  }
-  return null;
+  const group = findGroup(root, (g) => Array.isArray(g.panels) && g.panels.includes(panel));
+  return group === null ? null : group.id;
 }
 
 // Remove `panel` from the tree. Returns { node, removed } where node is null

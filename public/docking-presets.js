@@ -51,26 +51,9 @@ export const MAX_PRESET_NAME = 64;
 const PRESET_KEYS = new Set(['name', 'layout']);
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-/** Tool slot refs of a validated doc in position (pre-order) order. */
-function toolSlotsOf(clean) {
-  const slots = [];
-  for (const group of groupsOf(clean)) {
-    for (const panel of group.panels) {
-      if (isToolPanel(panel)) slots.push(panel);
-    }
-  }
-  return slots;
-}
-
-/** Conversation slot refs of a validated doc in position (pre-order) order. */
-function slotsOf(clean) {
-  const slots = [];
-  for (const group of groupsOf(clean)) {
-    for (const panel of group.panels) {
-      if (isConversationPanel(panel)) slots.push(panel);
-    }
-  }
-  return slots;
+/** Slots of a validated doc in position (pre-order) order. */
+function slotsOf(clean, accepts) {
+  return groupsOf(clean).flatMap((group) => group.panels.filter((panel) => accepts(panel)));
 }
 
 function remapConversations(clean, mapping) {
@@ -147,12 +130,12 @@ export function createPresetLayout(layout) {
   if (!clean) return null;
   const mapping = new Map();
   let extra = 0;
-  for (const slot of slotsOf(clean)) {
+  for (const slot of slotsOf(clean, isConversationPanel)) {
     if (!mapping.has(slot))
       mapping.set(slot, mapping.size === 0 ? 'conversation' : `conv:slot-${(extra += 1)}`);
   }
   const perKind = new Map();
-  for (const slot of toolSlotsOf(clean)) {
+  for (const slot of slotsOf(clean, isToolPanel)) {
     if (mapping.has(slot)) continue;
     const kind = toolKindOf(slot);
     const n = (perKind.get(kind) || 0) + 1;
@@ -170,7 +153,7 @@ export function createPresetLayout(layout) {
 export function presetConversationCount(layout) {
   const clean = validateLayout(layout);
   if (!clean) return 0;
-  return slotsOf(clean).length;
+  return slotsOf(clean, isConversationPanel).length;
 }
 
 /**
@@ -182,7 +165,7 @@ export function presetConversationCount(layout) {
 export function presetToolNeeds(layout) {
   const clean = validateLayout(layout);
   if (!clean) return [];
-  return toolSlotsOf(clean).map((slot) => toolKindOf(slot));
+  return slotsOf(clean, isToolPanel).map((slot) => toolKindOf(slot));
 }
 
 /**
@@ -201,8 +184,8 @@ export function presetToolNeeds(layout) {
 export function applyPresetLayout(layout, conversationIds, toolIds = []) {
   const clean = validateLayout(layout);
   if (!clean) return null;
-  const slots = slotsOf(clean);
-  const toolSlots = toolSlotsOf(clean);
+  const slots = slotsOf(clean, isConversationPanel);
+  const toolSlots = slotsOf(clean, isToolPanel);
   if (slots.length === 0 && toolSlots.length === 0) return clean;
   if (!Array.isArray(conversationIds) || conversationIds.length < slots.length) return null;
   if (!Array.isArray(toolIds) || toolIds.length < toolSlots.length) return null;

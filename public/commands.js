@@ -36,9 +36,6 @@ let paletteCounter = 0;
 // loads, generations, and drafts stay per-instance (focus-safe).
 const sharedCatalogCache = new Map();
 const SHARED_CATALOG_CAP = 12;
-function sharedCacheGet(key) {
-  return sharedCatalogCache.get(key);
-}
 function sharedCacheSet(key, value) {
   if (sharedCatalogCache.size >= SHARED_CATALOG_CAP) {
     const oldest = sharedCatalogCache.keys().next().value;
@@ -89,12 +86,9 @@ export function createCommands({
 }) {
   // Own detached namespace in resource mode: never the global `#composer` and
   // never a live toolbar group. The textarea stays detached (no document
-  // insertion) and only carries local text fns; the controls group only
-  // namespaces a launcher that resource mode never creates.
+  // insertion) and only carries local text fns.
   const detachedInput = resourceOnly ? document.createElement('textarea') : null;
   if (detachedInput) detachedInput.setAttribute('data-cmd', 'resource-input');
-  const detachedControls = resourceOnly ? document.createElement('div') : null;
-  if (detachedControls) detachedControls.setAttribute('data-cmd', 'resource-controls');
   const input = resourceOnly ? detachedInput : inputOverride || document.getElementById('composer');
   const scoped = Boolean(resourceOnly || inputOverride);
   const ns = scoped ? `cmd${(paletteCounter += 1)}` : '';
@@ -196,9 +190,6 @@ export function createCommands({
   // Resource mode mounts only the dialog; the popup/launcher never exist.
   if (popup) document.body.append(popup, dialog);
   else document.body.append(dialog);
-  const cache = {
-    get: (key) => sharedCacheGet(key),
-  };
   let catalog = null,
     catalogKey = '',
     loadedAt = 0,
@@ -249,7 +240,7 @@ export function createCommands({
   }
   async function load({ force = false } = {}) {
     update();
-    const cached = cache.get(key());
+    const cached = sharedCatalogCache.get(key());
     if (!catalog && cached) {
       catalog = cached.data;
       loadedAt = cached.at;
@@ -341,7 +332,7 @@ export function createCommands({
     onChange();
   }
   function available() {
-    return catalog?.commands || cache.get(key())?.data.commands || immediateCommands;
+    return catalog?.commands || sharedCatalogCache.get(key())?.data.commands || immediateCommands;
   }
   function filtered(items, query) {
     const q = normalize(query).replace(/^\//, '');

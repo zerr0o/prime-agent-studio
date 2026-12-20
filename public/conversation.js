@@ -75,6 +75,18 @@ export function createConversationRenderer({
   // differs, but overlapping open messages keep the merged turn open so an
   // interior visible step stays mounted for exact <3px anchoring).
   let carryOpenMsgIds = null;
+  function rememberOpenMessages() {
+    carryOpenMsgIds = null;
+    const openIds = new Set();
+    for (const tn of turns.values()) {
+      for (const pt of tn.parts.values()) {
+        if (pt.node?.open && Array.isArray(pt.lastMessages)) {
+          for (const m of pt.lastMessages) if (m?.id) openIds.add(m.id);
+        }
+      }
+    }
+    if (openIds.size) carryOpenMsgIds = openIds;
+  }
   let reasoningPreference = reasoningMode();
   let highlightPreference = codeHighlight();
   let resetReasoning = false;
@@ -452,16 +464,7 @@ export function createConversationRenderer({
     flush();
     reconcile(root, nodes);
     {
-      carryOpenMsgIds = null;
-      const openIds = new Set();
-      for (const tn of turns.values()) {
-        for (const pt of tn.parts.values()) {
-          if (pt.node?.open && Array.isArray(pt.lastMessages)) {
-            for (const m of pt.lastMessages) if (m?.id) openIds.add(m.id);
-          }
-        }
-      }
-      if (openIds.size) carryOpenMsgIds = openIds;
+      rememberOpenMessages();
       for (const key of [...turns.keys()]) if (!activeTurns.has(key)) turns.delete(key);
     }
     resetReasoning = false;
@@ -811,16 +814,13 @@ export function createConversationRenderer({
     rootStates.set(root, state);
     return state;
   };
-  const applyWindowFromScroll = (state) => {
-    if (!state.blocks || !state.blocks.length) return;
-    const scroller = state.scroller;
-    if (!scroller) return;
-    const scrollTop = scroller.scrollTop;
-    const viewportHeight = scroller.clientHeight || 0;
-    if (!viewportHeight) return;
-    const entry = heightsFor(state.bindingKey);
-    const pinned = collectPinnedKeys(state);
-    const win = computeWindow(state.blocks, {
+  function mountMeasured(state, win) {
+    mountWindow(state, win);
+    refreshHeights(state);
+    recomputeSpacers(state);
+  }
+  function windowAt(blocks, scrollTop, viewportHeight, entry, pinned) {
+    return computeWindow(blocks, {
       scrollTop,
       viewportHeight,
       heights: entry.heights,
@@ -830,6 +830,17 @@ export function createConversationRenderer({
       maxMounted: wOpts.maxMounted,
       pinnedKeys: pinned,
     });
+  }
+  const applyWindowFromScroll = (state) => {
+    if (!state.blocks || !state.blocks.length) return;
+    const scroller = state.scroller;
+    if (!scroller) return;
+    const scrollTop = scroller.scrollTop;
+    const viewportHeight = scroller.clientHeight || 0;
+    if (!viewportHeight) return;
+    const entry = heightsFor(state.bindingKey);
+    const pinned = collectPinnedKeys(state);
+    const win = windowAt(state.blocks, scrollTop, viewportHeight, entry, pinned);
     if (win.start === state.winStart && win.end === state.winEnd) {
       // Same window: only spacer estimates refined (measured heights, avg).
       // Preserve detached reading by the top-spacer delta; bottom follow
@@ -848,9 +859,7 @@ export function createConversationRenderer({
     const oldTop = scroller.scrollHeight;
     const oldScrollTop = scroller.scrollTop;
     const wasAtBottom = oldTop - oldScrollTop - viewportHeight < 3;
-    mountWindow(state, win);
-    refreshHeights(state);
-    recomputeSpacers(state);
+    mountMeasured(state, win);
     // Scroll-driven windowing must not yank reading position; keep scrollTop
     // unless we were pinned to the bottom (follow owned by parent).
     if (wasAtBottom) scroller.scrollTop = scroller.scrollHeight;
@@ -973,16 +982,7 @@ export function createConversationRenderer({
     // gate; the CTA needs onContinue + trailing-failure eligibility).
     state.stopCtx = stopCtxFor(messages, opts);
     {
-      carryOpenMsgIds = null;
-      const openIds = new Set();
-      for (const tn of turns.values()) {
-        for (const pt of tn.parts.values()) {
-          if (pt.node?.open && Array.isArray(pt.lastMessages)) {
-            for (const m of pt.lastMessages) if (m?.id) openIds.add(m.id);
-          }
-        }
-      }
-      if (openIds.size) carryOpenMsgIds = openIds;
+      rememberOpenMessages();
       const keepTurns = new Set();
       for (const b of blocks) if (b.kind === 'turn') keepTurns.add(b.key);
       for (const k of [...turns.keys()]) if (!keepTurns.has(k)) turns.delete(k);
@@ -1027,38 +1027,22 @@ export function createConversationRenderer({
       if (wantsSaved && scroller && viewportHeight) {
         const at = Math.max(0, savedTop);
         const barH = state.topBar && !state.topBar.hidden ? measureNode(state.topBar) : 0;
-        const base = computeWindow(blocks, {
-          scrollTop: at - barH,
-          viewportHeight,
-          heights: entry.heights,
-          avgHeight: entry.avg,
-          estimateHeight: wOpts.estimateHeight,
-          overscanPx: wOpts.overscanPx,
-          maxMounted: wOpts.maxMounted,
-          pinnedKeys: pinned,
-        });
-        win = base;
-        mountWindow(state, win);
-        refreshHeights(state);
-        recomputeSpacers(state);
+        win = windowAt(blocks, at - barH, viewportHeight, entry, pinned);
+        mountMeasured(state, win);
         scroller.scrollTop = at;
         state.needBottomSnap = false;
         return finishInfo(state, win, false);
       }
       // Bottom-anchored: mount only the newest blocks the viewport needs.
       win = bottomWinFor(blocks, entry, viewportHeight);
-      mountWindow(state, win);
-      refreshHeights(state);
-      recomputeSpacers(state);
+      mountMeasured(state, win);
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
       state.needBottomSnap = false;
       return finishInfo(state, win, false);
     }
     if (!viewportHeight) {
       win = bottomWinFor(blocks, entry, 0);
-      mountWindow(state, win);
-      refreshHeights(state);
-      recomputeSpacers(state);
+      mountMeasured(state, win);
       return finishInfo(state, win, false);
     }
     // Interior-leaf anchor for same-binding prepend preservation (parent:
@@ -1123,16 +1107,7 @@ export function createConversationRenderer({
       }
     }
     const barH = state.topBar && !state.topBar.hidden ? measureNode(state.topBar) : 0;
-    win = computeWindow(blocks, {
-      scrollTop: winScrollTop - barH,
-      viewportHeight,
-      heights: entry.heights,
-      avgHeight: entry.avg,
-      estimateHeight: wOpts.estimateHeight,
-      overscanPx: wOpts.overscanPx,
-      maxMounted: wOpts.maxMounted,
-      pinnedKeys: pinned,
-    });
+    win = windowAt(blocks, winScrollTop - barH, viewportHeight, entry, pinned);
     // Guarantee the anchor block stays mounted (prepend stability, incl. merges).
     if (anchorMsgId && anchorNewIdx >= 0 && (anchorNewIdx < win.start || anchorNewIdx >= win.end)) {
       let start = Math.min(win.start, anchorNewIdx);
@@ -1153,9 +1128,7 @@ export function createConversationRenderer({
       const { topHeight } = spacerFor(est, start, end, blocks.length);
       win = { start, end, topHeight, bottomHeight: 0, total: 0 };
     }
-    mountWindow(state, win);
-    refreshHeights(state);
-    recomputeSpacers(state);
+    mountMeasured(state, win);
     const newScrollHeight = scroller ? scroller.scrollHeight || 0 : 0;
     // Interior-leaf rect restore: the new viewport offset measures growth
     // above the anchor even when layout clamped scrollTop (margins,

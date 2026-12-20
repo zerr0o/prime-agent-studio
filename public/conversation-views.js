@@ -1000,7 +1000,7 @@ export function createConversationViews(deps) {
       // Same-id activation is NOT a no-op for globals: re-affirm the mirror
       // (covers boot, where no focus ever ran) and persist the selection.
       // Explicit activation also invalidates old navigation via requestId.
-      mirrorFocused(view);
+      deps.mirrorToGlobal(view);
       saveSelection();
       if (opts.reveal) ensureFocusedVisible();
       return true;
@@ -1029,7 +1029,7 @@ export function createConversationViews(deps) {
       prev.shell.bg.hidden = false;
       renderBg(prev);
     }
-    mirrorFocused(view);
+    deps.mirrorToGlobal(view);
     restoreFocusedDraft();
     // No cache clears on a pure focus switch: message nodes memoize by
     // content signature and revalidate themselves, so the same transcript
@@ -1068,10 +1068,6 @@ export function createConversationViews(deps) {
     return true;
   }
 
-  function mirrorFocused(view) {
-    deps.mirrorToGlobal(view);
-  }
-
   function bindFocused(binding, opts = {}) {
     const view = focused() || views.get(PRIMARY_VIEW_ID);
     saveFocusedDraft();
@@ -1102,7 +1098,7 @@ export function createConversationViews(deps) {
     view.follow = true;
     view.scrollTop = 0;
     view.token += 1;
-    mirrorFocused(view);
+    deps.mirrorToGlobal(view);
     const inherit =
       opts.inheritLegacy !== false && binding.kind === 'new' && !readDraftKey(draftKeyFor(view));
     if (inherit) adoptLegacyBackup(view);
@@ -1187,7 +1183,20 @@ export function createConversationViews(deps) {
     return false;
   }
 
-  function createView(binding, opts = {}) {
+  function mountNewView(binding, id) {
+    const view = makeView({ ...binding, nonce: binding.nonce || freshNonce() }, id);
+    try {
+      getDocking()?.registerPanel?.(view.id, view.shell.root);
+    } catch {}
+    try {
+      mountComposer(view.id);
+    } catch {}
+    persist();
+    refreshTitles();
+    return view;
+  }
+
+  function createView(binding) {
     // Bound BEFORE any mutation: at the cap, free the oldest safe closed view;
     // refuse only when every closed view still holds work.
     if (views.size >= REGISTRY_HARD_CAP) evictOldestClosed();
@@ -1201,20 +1210,11 @@ export function createConversationViews(deps) {
     }
     nonceSeed += 1;
     const id = `conv:v${nonceSeed}${Math.floor(Math.random() * 1296).toString(36)}`;
-    if (!CONV_ID_PATTERN.test(id) || views.has(id)) return createViewFallback(binding, opts);
-    const view = makeView({ ...binding, nonce: binding.nonce || freshNonce() }, id);
-    try {
-      getDocking()?.registerPanel?.(view.id, view.shell.root);
-    } catch {}
-    try {
-      mountComposer(view.id);
-    } catch {}
-    persist();
-    refreshTitles();
-    return view;
+    if (!CONV_ID_PATTERN.test(id) || views.has(id)) return createViewFallback(binding);
+    return mountNewView(binding, id);
   }
 
-  function createViewFallback(binding, opts) {
+  function createViewFallback(binding) {
     if (views.size >= REGISTRY_HARD_CAP) evictOldestClosed();
     if (views.size >= REGISTRY_HARD_CAP) {
       onToast(tr('conversation_view.registry_full', { count: REGISTRY_HARD_CAP }), true);
@@ -1223,21 +1223,12 @@ export function createConversationViews(deps) {
     for (let n = 1; n < 500; n += 1) {
       const id = `conv:w${n}`;
       if (views.has(id)) continue;
-      const view = makeView({ ...binding, nonce: binding.nonce || freshNonce() }, id);
-      try {
-        getDocking()?.registerPanel?.(view.id, view.shell.root);
-      } catch {}
-      try {
-        mountComposer(view.id);
-      } catch {}
-      persist();
-      refreshTitles();
-      return view;
+      return mountNewView(binding, id);
     }
     return null;
   }
 
-  function handleCreateConversation(opts = {}) {
+  function handleCreateConversation() {
     const current = focused();
     const binding = {
       kind: 'new',
@@ -1246,7 +1237,7 @@ export function createConversationViews(deps) {
       execCwd: current?.execCwd || current?.projectCwd || null,
       nonce: freshNonce(),
     };
-    const view = createView(binding, { inheritLegacy: false });
+    const view = createView(binding);
     if (!view) return null;
     renderBg(view);
     return view.id;

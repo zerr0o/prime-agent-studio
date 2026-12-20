@@ -226,9 +226,6 @@ function openLinkMenu(anchor, x, y) {
     [
       () => tr('ui.ouvrir'),
       () => {
-        const anchorNode = linkMenuAnchor;
-        closeLinkMenu();
-        anchorNode?.focus({ preventScroll: true });
         void entry.open(reference);
       },
       false,
@@ -236,9 +233,6 @@ function openLinkMenu(anchor, x, y) {
     [
       () => folderLabel,
       () => {
-        const anchorNode = linkMenuAnchor;
-        closeLinkMenu();
-        anchorNode?.focus({ preventScroll: true });
         void (async () => {
           try {
             await menu.reveal(reference, context);
@@ -253,9 +247,6 @@ function openLinkMenu(anchor, x, y) {
     [
       () => tr('ui.copier_le_chemin'),
       () => {
-        const anchorNode = linkMenuAnchor;
-        closeLinkMenu();
-        anchorNode?.focus({ preventScroll: true });
         void (async () => {
           const current = menu.context();
           try {
@@ -277,11 +268,13 @@ function openLinkMenu(anchor, x, y) {
     item.type = 'button';
     item.setAttribute('role', 'menuitem');
     item.disabled = Boolean(disabled);
-    const update = () => {
-      item.textContent = typeof label === 'function' ? label() : label;
+    item.textContent = label();
+    item.onclick = () => {
+      const anchorNode = linkMenuAnchor;
+      closeLinkMenu();
+      anchorNode?.focus({ preventScroll: true });
+      run();
     };
-    update();
-    item.onclick = run;
     items.append(item);
   }
   linkMenuAnchor = anchor;

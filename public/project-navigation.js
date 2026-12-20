@@ -324,23 +324,15 @@ export function createProjectNavigation({
         badge.className = 'sync-badge';
         badge.dataset.state = badgeState;
         badge.setAttribute('role', 'img');
-        if (badgeState === 'synced') {
-          badge.append(icon('check'));
-          bindAttribute(badge, 'aria-label', () => t('sync.badge_synced'));
-          bindAttribute(badge, 'title', () => t('sync.badge_synced'));
-        } else if (badgeState === 'pending') {
-          badge.append(icon('upload'));
-          bindAttribute(badge, 'aria-label', () => t('sync.badge_pending'));
-          bindAttribute(badge, 'title', () => t('sync.badge_pending'));
-        } else if (badgeState === 'syncing') {
-          badge.append(icon('refresh'));
-          bindAttribute(badge, 'aria-label', () => t('sync.badge_syncing'));
-          bindAttribute(badge, 'title', () => t('sync.badge_syncing'));
-        } else {
-          badge.append(icon('alert'));
-          bindAttribute(badge, 'aria-label', () => t('sync.badge_error'));
-          bindAttribute(badge, 'title', () => t('sync.badge_error'));
-        }
+        const [glyph, message] = {
+          synced: ['check', 'sync.badge_synced'],
+          pending: ['upload', 'sync.badge_pending'],
+          syncing: ['refresh', 'sync.badge_syncing'],
+          error: ['alert', 'sync.badge_error'],
+        }[badgeState] ?? ['alert', 'sync.badge_error'];
+        badge.append(icon(glyph));
+        bindAttribute(badge, 'aria-label', () => t(message));
+        bindAttribute(badge, 'title', () => t(message));
         folderWrap.append(badge);
       }
       row.append(folderWrap, el('span', 'project-label', () => name));

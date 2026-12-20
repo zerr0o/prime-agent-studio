@@ -147,10 +147,6 @@ export function inCodeLiteral(text, position) {
   );
 }
 
-function tokenRanges(text) {
-  return codeRanges(text);
-}
-
 /**
  * Enumerate every invocable /skill:name token at any position (start, middle,
  * end, across newlines), in source order. Tokens inside code literals,
@@ -159,7 +155,7 @@ function tokenRanges(text) {
  */
 export function skillTokens(text) {
   if (typeof text !== 'string' || !text) return [];
-  const excluded = tokenRanges(text);
+  const excluded = codeRanges(text);
   const inside = (index) => excluded.some(([start, end]) => index >= start && index < end);
   const found = [];
   TOKEN.lastIndex = 0;

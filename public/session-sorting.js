@@ -49,7 +49,6 @@ export function createSessionSorting({
     idKey: 'id',
     targetKey: 'targetId',
     idOf: (entry) => entry.dataset.sessionId,
-    targetIdOf: (target) => target.dataset.sessionId,
     keyboardGroupOf: (entry, all) => groupOf(entry, all),
     keyboardBody: (entry, next, direction) =>
       next && entry?.dataset.sessionId ? { id: entry.dataset.sessionId, direction } : null,

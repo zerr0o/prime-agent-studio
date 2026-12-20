@@ -28,7 +28,6 @@ export function createListSorting({
   idKey,
   targetKey,
   idOf,
-  targetIdOf,
   keyboardGroupOf,
   keyboardBody,
   externalBody = null,
@@ -98,7 +97,7 @@ export function createListSorting({
       to = group.indexOf(target);
     if ((position === 'before' && to === from + 1) || (position === 'after' && to === from - 1)) return;
     target.dataset.drop = position;
-    gesture.target = { [targetKey]: targetIdOf(target), position };
+    gesture.target = { [targetKey]: idOf(target), position };
   }
   function autoScroll() {
     if (!gesture?.dragging) return;

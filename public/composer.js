@@ -375,20 +375,11 @@ function createComposerScope(getTextarea) {
     wrap.append(chip);
     textarea.before(wrap);
     const changed = () => textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    function clear() {
+    function clear(first = false) {
       if (!commands.length || textarea.disabled) return;
       // Backspace at the textarea start removes the last stacked chip.
-      commands.pop();
-      selectedAll = false;
-      syncExtras();
-      render();
-      textarea.focus({ preventScroll: true });
-      textarea.setSelectionRange(0, 0);
-      changed();
-    }
-    function clearFirst() {
-      if (!commands.length || textarea.disabled) return;
-      commands.shift();
+      if (first) commands.shift();
+      else commands.pop();
       selectedAll = false;
       // After removing the first chip, the next chip keeps the stable ids.
       syncExtras();
@@ -397,11 +388,11 @@ function createComposerScope(getTextarea) {
       textarea.setSelectionRange(0, 0);
       changed();
     }
-    remove.onclick = clearFirst;
+    remove.onclick = () => clear(true);
     remove.onkeydown = (event) => {
       if (['Backspace', 'Delete'].includes(event.key)) {
         event.preventDefault();
-        clearFirst();
+        clear(true);
       }
       if (event.key === 'ArrowRight') {
         event.preventDefault();
@@ -468,16 +459,12 @@ function createComposerScope(getTextarea) {
       }
     };
     for (const type of ['copy', 'cut']) listen(textarea, type, onCopyCut);
-    const onPointerDown = () => {
+    const resetSelection = () => {
       selectedAll = false;
       render();
     };
-    const onInput = () => {
-      selectedAll = false;
-      render();
-    };
-    listen(textarea, 'pointerdown', onPointerDown);
-    listen(textarea, 'input', onInput);
+    listen(textarea, 'pointerdown', resetSelection);
+    listen(textarea, 'input', resetSelection);
     mirror ||= createMirror(textarea);
     listen(textarea, 'scroll', () => mirror?.scrolled(), { passive: true });
     // A pane resize or a composer growth moves the characters without any text
