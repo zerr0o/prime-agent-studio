@@ -114,8 +114,6 @@ After a successful server start, Studio keeps the current copy and the previous 
 
 **Upgrading to 3.0.0:** if the previous server stays running after installation, Studio still shows that server’s version and features. Wait for agents to finish, then use **Preferences → Updates → Restart server** in the Windows application to load V3. [Collapsible project navigation](navigation.md) and [project knowledge](knowledge.md) then become available; new runs and their subagents receive the history search and reading tools.
 
-The **2.8.1** fix adds a one-time startup repair: the ten helpers omitted from release 2.8.0 are added to its original cache, even while its server is running. Existing files are preserved. This restores messages, skill discovery and providers without stopping agents.
-
 In Studio, open **Preferences → Updates**. Three actions have distinct roles:
 
 - **Check for updates** looks for a new version without installing anything.

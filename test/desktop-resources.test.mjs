@@ -1,12 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, cp, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, cp, rm, readdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import {
   desktopRuntimeScripts,
-  desktop280Identity,
-  repairDesktop280Resources,
   verifyDesktopRuntimeResources,
 } from '../scripts/desktop-runtime-resources.mjs';
 import { startDesktop } from '../scripts/desktop-start.mjs';
@@ -43,7 +41,8 @@ test('packaging validates workers, transitive modules and future file references
   await rm(join(f.studio, 'scripts', 'native-skill-resources.mjs'));
   await assert.rejects(verifyDesktopRuntimeResources(f.studio), /native-skill-resources/);
 });
-test('upgrading 2.8.0 repairs missing helpers while preserving the active server and existing files', async (t) => {
+test('upgrading leaves an active 2.8.0 server and its resources untouched', async (t) => {
+  const desktop280Identity = '3aaa070e42d268e555a705e67656c5428fc62478c07d86e1ba363be4e96fc6ef';
   const f = await fixture(t),
     generation = join(f.dataRoot, 'versions', desktop280Identity),
     scripts = join(generation, 'studio', 'scripts');
@@ -63,49 +62,21 @@ test('upgrading 2.8.0 repairs missing helpers while preserving the active server
     await readFile(join(scripts, 'provider-auth-worker.mjs'), 'utf8'),
     'preserved existing worker',
   );
-  assert.equal(
-    await readFile(join(scripts, 'kernel-catalog-worker.mjs'), 'utf8'),
-    await readFile(resolve('scripts/kernel-catalog-worker.mjs'), 'utf8'),
-  );
-  assert.deepEqual(await repairDesktop280Resources(f.resourceDir, f.dataRoot), []);
+  assert.deepEqual(await readdir(scripts), ['provider-auth-worker.mjs']);
+  assert.deepEqual((await readdir(generation)).sort(), ['ready.json', 'studio']);
 });
-test('legacy repair does not follow directory links', async (t) => {
+test('desktop startup rejects a linked versions directory before probing', async (t) => {
   const f = await fixture(t),
     outside = join(f.root, 'outside');
   await mkdir(outside);
   await mkdir(f.dataRoot);
   await symlink(outside, join(f.dataRoot, 'versions'), process.platform === 'win32' ? 'junction' : 'dir');
-  await assert.rejects(repairDesktop280Resources(f.resourceDir, f.dataRoot), /Invalid legacy/);
-});
-
-test('legacy repair ignores other resource generations', async (t) => {
-  const f = await fixture(t);
-  const scripts = join(f.dataRoot, 'versions', 'other-build', 'studio', 'scripts');
-  await mkdir(scripts, { recursive: true });
-  await writeFile(join(scripts, 'keep.txt'), 'unchanged');
-  assert.deepEqual(await repairDesktop280Resources(f.resourceDir, f.dataRoot), []);
-  assert.equal(await readFile(join(scripts, 'keep.txt'), 'utf8'), 'unchanged');
-  await assert.rejects(readFile(join(scripts, 'kernel-catalog-worker.mjs')), { code: 'ENOENT' });
-});
-
-test('concurrent legacy repairs publish complete helpers without overwriting', async (t) => {
-  const f = await fixture(t);
-  const generation = join(f.dataRoot, 'versions', desktop280Identity);
-  await mkdir(join(generation, 'studio', 'scripts'), { recursive: true });
-  await writeFile(
-    join(generation, 'ready.json'),
-    JSON.stringify({ identity: desktop280Identity, version: '2.8.0' }),
+  await assert.rejects(
+    startDesktop(f, {
+      probe: () => assert.fail('Must not probe with a linked versions directory'),
+      start: () => assert.fail('Must not start with a linked versions directory'),
+    }),
+    { message: 'Invalid legacy desktop resource directory' },
   );
-  const results = await Promise.all([
-    repairDesktop280Resources(f.resourceDir, f.dataRoot),
-    repairDesktop280Resources(f.resourceDir, f.dataRoot),
-  ]);
-  assert.equal(results.flat().length, 14);
-  assert.ok(results.flat().includes('model-catalog-worker.mjs'));
-  for (const name of results.flat()) {
-    assert.equal(
-      await readFile(join(generation, 'studio', 'scripts', name), 'utf8'),
-      await readFile(join(f.studio, 'scripts', name), 'utf8'),
-    );
-  }
+  assert.deepEqual(await readdir(outside), []);
 });

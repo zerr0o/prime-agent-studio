@@ -7,7 +7,6 @@ import { rememberLaunch } from '../lib/desktop-retention.mjs';
 import { fileURLToPath } from 'node:url';
 import { startServer } from './start-server.mjs';
 import { acquireLock, probeHealth, parsePort, isDirectInvocation } from './launcher-common.mjs';
-import { repairDesktop280Resources } from './desktop-runtime-resources.mjs';
 import { quickComponentReceipt, selectedEnvironment } from '../lib/desktop-components.mjs';
 
 const resources = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -60,7 +59,12 @@ export async function startDesktop(
 ) {
   port = parsePort(port);
   dataRoot = resolve(dataRoot);
-  await repairDesktop280Resources(resourceDir, dataRoot);
+  const versions = join(dataRoot, 'versions');
+  const info = await lstat(versions).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (info && (!info.isDirectory() || info.isSymbolicLink()))
+    throw new Error('Invalid legacy desktop resource directory');
   const probe = deps.probe || probeHealth;
   const initial = await probe(port);
   // Never attach Desktop to a backend that could silently launch a headless target.
@@ -103,7 +107,6 @@ export async function startDesktop(
       throw new Error('Le port du Studio est occupé. / Studio port is occupied.');
     const manifest = JSON.parse(await readFile(join(resourceDir, 'desktop-resource.json'), 'utf8'));
     if (!/^[a-f0-9]{64}$/.test(manifest.identity)) throw new Error('Invalid desktop resource manifest');
-    const versions = join(dataRoot, 'versions');
     const generation = join(versions, manifest.identity);
     await mkdir(versions, { recursive: true });
     if (!existsSync(join(generation, 'ready.json'))) {
