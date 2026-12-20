@@ -1396,15 +1396,14 @@ try {
   step('Classic baseline: Atelier session ws-alpha renders with inspector session id.');
   await expectHistoricalTool(page, 'conversation', 'ws-alpha');
   step('Historical native tool call/result renders in classic mode without hiding the transcript.');
-  await page.locator('#project-list .project-row').filter({ hasText: 'Vtrott' }).click();
-  await page.locator('#session-list .session-select').filter({ hasText: 'migration du volant' }).click();
+  // Both pinned projects are expanded; clicking a project row would collapse its sessions.
+  await page.locator('#session-list .project-entry:has(.project-row:has-text("Vtrott")) .session-select').filter({ hasText: 'migration du volant' }).click();
   // Bounded virtual history: the tail is mounted while the first prompt is
   // offscreen. Wheel the head into view with normal scroller navigation, keep
   // the SAME expected head text, then restore the tail for later tests.
   await expectHistoryHeadThenRestoreTail(page, 'conversation', 'Planifier la migration');
   step('Classic baseline: second project Vtrott session ws-gamma loads (2 projects, 3 histories seeded).');
-  await page.locator('#project-list .project-row').filter({ hasText: 'Atelier' }).click();
-  await page.locator('#session-list .session-select').filter({ hasText: 'Calibrer la sortie' }).click();
+  await page.locator('#session-list .project-entry:has(.project-row:has-text("Atelier")) .session-select').filter({ hasText: 'Calibrer la sortie' }).click();
   await expect(page.locator('#messages')).toContainText('Synthèse disponible');
   await page.locator('#composer').fill('Brouillon baseline à conserver');
   await manuallyDetachScroller(page);
@@ -4406,11 +4405,6 @@ try {
       assert.equal(marked.length, 1, 'Exactly one conversation holds focus');
       return marked[0];
     }
-    await page
-      .locator('#project-list .project-row')
-      .filter({ hasText: 'Atelier' })
-      .click()
-      .catch(() => {});
     // The detail paint follows focus asynchronously: poll for it instead of
     // reading once (same at-cap rule as Phase 14: 309ef62 + MAX_CONVERSATIONS).
     async function readDetailId(page, label) {
@@ -4429,10 +4423,7 @@ try {
     }
     await page.locator('#session-list .session-select').filter({ hasText: 'Calibrer la sortie' }).click();
     const roundTripA = await readDetailId(page, 'roundtrip-alpha');
-    // Project picks open the project overview in its own session-less tab
-    // (a mounted one for the project is reused, else one is created: app.js
-    // selectProject), so the Vtrott switch consumes one slot and ws-gamma
-    // needs another: free two slots through real tab closes first.
+    // Leave room for both ws-gamma and the project overview (app.js selectProject).
     const tripTabs = await convTabIds(page);
     const tripSidecar = ((await storageEnvelope(page, CONV_KEY))?.parsed?.entries || []);
     const tripEmpties = tripTabs.filter(
@@ -4446,8 +4437,7 @@ try {
     await expect
       .poll(() => convTabIds(page).then((tabs) => tabs.length), { timeout: 10000 })
       .toBe(tripTabs.length - 2);
-    await page.locator('#project-list .project-row').filter({ hasText: 'Vtrott' }).click();
-    // The Vtrott overview takes one freed slot; ws-gamma must take the other.
+    // ws-gamma takes the first slot; the overview can use the second after the switch.
     const gammaTabsBefore = await convTabIds(page);
     await page.locator('#session-list .session-select').filter({ hasText: 'migration du volant' }).click();
     await expect
@@ -4464,7 +4454,9 @@ try {
     // Wheel the head into view with normal scroller navigation, keep the SAME
     // expected head text, then restore the tail for the next round-trip step.
     await expectHistoryHeadPollThenRestoreTail(page, roundTripView, 'Planifier la migration');
-    await page.locator('#project-list .project-row').filter({ hasText: 'Atelier' }).click();
+    // Open Vtrott's overview from its header, not the sidebar disclosure.
+    await expect(page.locator('#header-project')).toHaveText('Vtrott');
+    await page.locator('#header-project').click();
     await page.locator('#session-list .session-select').filter({ hasText: 'Calibrer la sortie' }).click();
     const roundTripA2 = await readDetailId(page, 'roundtrip-alpha-again');
     assert.equal(roundTripA2.trim(), roundTripA.trim(), 'Prior session reopens with identical context');
@@ -4536,10 +4528,8 @@ try {
     // offscreen. Wheel the head into view with normal scroller navigation, keep
     // the SAME expected head text, then restore the tail for later read-only steps.
     await expectHistoryHeadThenRestoreTail(roPage, 'conversation', 'Préparer la distribution');
-    // Project switch without selecting the drop target session: clicking
-    // ws-gamma here would bind it to primary, and the drop below must prove
-    // creation (not dedupe) for an unowned session.
-    await roPage.locator('#project-list .project-row').filter({ hasText: 'Vtrott' }).click();
+    // Keep ws-gamma unowned for the drop. Both pinned projects are expanded already.
+    await expect(roPage.locator('.session-row[data-session-id="ws-gamma"]')).toBeVisible();
     await expect(roPage.locator('#project-list .project-row').filter({ hasText: 'Vtrott' })).toBeVisible({
       timeout: 10000,
     });

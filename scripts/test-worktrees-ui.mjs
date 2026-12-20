@@ -187,10 +187,10 @@ try {
   await page.locator('#project-session-list .project-session-card').first().click();
   await expect(page.locator('#conversation-scroll')).toContainText('Bonjour le worktree', { timeout: 15000 });
 
-  // Reload, resume the same session from the sidebar, second send stays in task.
+  // Reload, resume the same session from the owner overview, second send stays in task.
   await page.reload();
   await expect(page.locator('#connection-label')).toContainText('connect', { timeout: 15000 });
-  await projectRows(page).filter({ hasText: 'Atelier' }).click();
+  await page.locator('#header-project').filter({ hasText: 'Atelier' }).click();
   await expect(page.locator('#project-session-list .project-session-card')).toHaveCount(1, { timeout: 15000 });
   await page.locator('#project-session-list .project-session-card').first().click();
   await expect(page.locator('#conversation-scroll')).toContainText('Bonjour le worktree', { timeout: 15000 });
@@ -289,7 +289,7 @@ try {
   expect((await git(src, ['branch', '--list', branch])).stdout).toContain(branch);
   await page.screenshot({ path: join(SHOTS, '06-after-remove-1440.png') });
 
-  await projectRows(page).filter({ hasText: 'Atelier' }).click();
+  await page.locator('#header-project').filter({ hasText: 'Atelier' }).click();
   // Kept worktrees reopen from the owner dialog list without any session.
   await newWorktree(page);
   await page.locator('#worktree-form input[name="worktree-mode"][value="isolated"]').check();
@@ -305,7 +305,7 @@ try {
     console.log('BANNER2-DUMP:', JSON.stringify(dump).slice(0, 600));
     throw error;
   }
-  await projectRows(page).filter({ hasText: 'Atelier' }).click();
+  await page.locator('#header-project').filter({ hasText: 'Atelier' }).click();
   await newWorktree(page);
   await expect(page.locator('#worktree-list li').first()).toBeVisible({ timeout: 15000 });
   await page.screenshot({ path: join(SHOTS, '07-kept-list-1440.png') });

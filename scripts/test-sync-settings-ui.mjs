@@ -622,10 +622,14 @@ try {
     timeout: 15000,
   });
   // Ensure the synced project is expanded so its sessions are visible.
-  const troisiemeRow = page
-    .locator('.project-entry', { has: page.locator('.project-label', { hasText: 'Troisieme' }) })
-    .locator('.project-row');
-  await troisiemeRow.click();
+  const demoEntry = page.locator('.project-entry', {
+    has: page.locator('.project-label', { hasText: 'Troisieme' }),
+  });
+  async function expandProject(entry) {
+    const toggle = entry.locator('.project-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  }
+  await expandProject(demoEntry);
   await expect(page.locator('.session-row[data-session-id="sync-read-2"]')).toBeVisible({ timeout: 15000 });
 
   // Global footer: pending count, always visible near the engine status.
@@ -635,9 +639,6 @@ try {
   await expect(footer).toHaveAttribute('data-state', 'pending');
 
   // Project badges: synced projects show a corner glyph, opted-out show none.
-  const demoEntry = page.locator('.project-entry', {
-    has: page.locator('.project-label', { hasText: 'Troisieme' }),
-  });
   await expect(demoEntry.locator('.sync-badge')).toBeVisible({ timeout: 15000 });
   await expect(demoEntry.locator('.sync-badge')).toHaveAttribute('data-state', 'pending');
   const autreEntry = page.locator('.project-entry', {
@@ -680,10 +681,10 @@ try {
       .then((r) => r.json())
       .then((d) => d.totalSessions),
   );
-  await page
-    .locator('.project-entry', { has: page.locator('.project-label', { hasText: 'Autre' }) })
-    .locator('.project-row')
-    .click();
+  await offRowMenu.click({ button: 'right' });
+  await page.locator('#project-menu [data-project-action="new-session"]').click();
+  await expect(page.locator('#header-project')).toHaveText('Autre');
+  await page.locator('#header-project').click();
   await pendingRow.locator('.session-select').click();
   await expect.poll(() => sessionCheckCalls.length).toBe(2);
   await expect(page.locator('#sync-header-state')).toContainText(/Synchronis\u00e9e|V\u00e9rification/i, {
@@ -826,10 +827,7 @@ try {
   await expect(page.locator('#connection-label')).toContainText(/connect|moteur|connect/i, {
     timeout: 15000,
   });
-  const troisiemeRow2 = page
-    .locator('.project-entry', { has: page.locator('.project-label', { hasText: 'Troisieme' }) })
-    .locator('.project-row');
-  await troisiemeRow2.click();
+  await expandProject(demoEntry);
   const otherRow = page.locator('.session-row[data-session-id="sync-read-2"]');
   const localRow = page.locator('.session-row[data-session-id="sync-read-1"]');
   await expect(otherRow).toBeVisible({ timeout: 15000 });

@@ -56,18 +56,22 @@ try {
       { timeout: 30000 },
     )
     .toBeGreaterThan(0);
-  await reading.locator('#conversation-scroll').evaluate((scroll) => {
+  // Wait for the image to push the reader down and for Chrome to deliver that scroll.
+  const scroller = reading.locator('#conversation-scroll');
+  await expect.poll(() => scroller.evaluate((scroll) => scroll.scrollTop)).toBeGreaterThan(0);
+  await scroller.evaluate(async (scroll) => {
+    await new Promise(requestAnimationFrame);
     scroll.scrollTop = 0;
   });
   await expect(reading.locator('#scroll-bottom')).toBeVisible();
-  const before = await reading.locator('#conversation-scroll').evaluate((scroll) => scroll.scrollTop);
+  const before = await scroller.evaluate((scroll) => scroll.scrollTop);
   releaseQuestion();
 
   const question = '.agent-question:not(.question-resolved)';
   await expect(watching.locator(question)).toBeInViewport({ ratio: 0.9, timeout: 30000 });
   await expect(reading.locator(question)).toBeVisible();
   await expect(reading.locator('#scroll-bottom')).toBeVisible();
-  const after = await reading.locator('#conversation-scroll').evaluate((scroll) => scroll.scrollTop);
+  const after = await scroller.evaluate((scroll) => scroll.scrollTop);
   assert.equal(after, before, 'A question must not move a reader who scrolled up');
   await expect(reading.locator(question)).not.toBeInViewport();
   await watching.screenshot({ path: join(out, 'desktop-question-auto.png') });

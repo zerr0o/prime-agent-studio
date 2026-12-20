@@ -329,7 +329,8 @@ try {
     await expect(popup.locator('.inspector-open, .inspector-run')).toHaveCount(0);
     await popup.locator('.inspector-view-close').click();
     await phoneLinks.filter({ hasText: 'Vidéo' }).click();
-    const movie = popup.locator('video');
+    const media = remote.locator('.media-viewer[open]');
+    const movie = media.locator('video');
     await expect.poll(() => movie.evaluate((el) => el.videoWidth)).toBe(800);
     await movie.evaluate(async (el) => {
       el.muted = true;
@@ -344,8 +345,8 @@ try {
     });
     assert.ok([39, 52, 72].every((v, i) => Math.abs(pixel[i] - v) < 10), `decoded frame: ${pixel}`);
     await remote.screenshot({ path: 'test-results/file-links/video.png', animations: 'disabled' });
-    await popup.locator('.inspector-view-close').click();
-    await expect(remote.locator('.inspector-viewer video')).toHaveCount(0);
+    await media.locator('.media-viewer-close').click();
+    await expect(remote.locator('.media-viewer video')).toHaveCount(0);
   } finally {
     await remote.close();
     phoneGateway.closeAllConnections();

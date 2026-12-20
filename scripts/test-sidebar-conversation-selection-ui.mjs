@@ -22,7 +22,7 @@ let minute = 0;
 for (const [id, title] of Object.entries(TITLES)) {
   const at = new Date(Date.UTC(2026, 9, 1, 10, minute++)).toISOString();
   const records = [
-    { type: 'session', id, cwd: cwdA, version: 3, timestamp: at },
+    { type: 'session', id, cwd: id === 'beta' ? cwdB : cwdA, version: 3, timestamp: at },
     {
       type: 'message',
       id: `${id}-u`,
@@ -162,16 +162,24 @@ try {
   s = await snap(page);
   assert.equal(sessionsIn(s).filter((id) => id === 'beta').length, 1, 'one Beta tab');
 
-  // 5. Project name: the overview opens in its own tab; a second click reuses it.
-  await page.locator('.project-row').filter({ hasText: 'Vtrott' }).click();
+  // 5. The sidebar only toggles the group. The header opens or reuses the active project's overview.
+  const vtrott = page.locator('.project-row').filter({ hasText: 'Vtrott' });
+  await vtrott.click();
+  assert.deepEqual(await snap(page), s, 'disclosure leaves conversation tabs unchanged');
+  const header = page.locator('#header-project');
+  await expect(header).toHaveText('Vtrott');
+  await header.click();
   await expect
     .poll(async () => sessionsIn(await snap(page)))
     .toEqual(['alpha', 'beta', `new:${cwdB}`, 'gamma']);
-  await page.locator('.project-row').filter({ hasText: 'Vtrott' }).click();
+  await header.click();
   assert.equal((await snap(page)).groups.flat().length, 4, 'no second overview tab');
-  await page.locator('.project-row').filter({ hasText: 'Atelier' }).click();
+  await clickSession(page, 'alpha');
+  await expect(header).toHaveText('Atelier');
+  await header.click();
   s = await snap(page);
   assert.equal(s.groups.flat().length, 5);
+  assert.ok(sessionsIn(s).includes(`new:${cwdA}`));
   assert.deepEqual(
     ['alpha', 'beta', 'gamma'].map((id) => sessionsIn(s).includes(id)),
     [true, true, true],

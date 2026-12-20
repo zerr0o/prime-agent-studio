@@ -118,15 +118,19 @@ async function run(id) {
 }
 async function openSession(id, target = page) {
   const row = project(id === 'other' ? 'Documents' : 'Atelier', target);
-  if (target.viewportSize().width <= 760) {
-    if (!(await target.locator('#sidebar').evaluate((node) => node.classList.contains('mobile-open'))))
-      await target.locator('#toggle-sidebar').click();
-    // Mobile project rows expand the group; select the conversation inside the drawer.
+  const mobile = target.viewportSize().width <= 760;
+  if (
+    mobile &&
+    !(await target.locator('#sidebar').evaluate((node) => node.classList.contains('mobile-open')))
+  )
+    await target.locator('#toggle-sidebar').click();
+  // Only the active project can be opened from the desktop header.
+  if (mobile || (await row.getAttribute('aria-pressed')) !== 'true') {
     const session = target.locator(`.session-row[data-session-id="${id}"] .session-select`);
     if (!(await session.isVisible())) await row.click();
     await session.click();
   } else {
-    await row.click();
+    await target.locator('#header-project').click();
     await target.locator(`.project-session-card[data-session-id="${id}"]`).click();
   }
   await expect(target.locator('#messages')).toBeVisible();
@@ -154,7 +158,7 @@ try {
   await refresh();
   await expect(project()).toHaveAttribute('data-activity', 'unread');
   await expect(project().locator('.unread-dot')).toHaveAttribute('aria-label', 'Réponse terminée non lue');
-  await project().click();
+  await page.locator('#header-project').click();
   await expect(project()).toHaveAttribute('data-activity', 'unread');
   await expect(page.locator('.project-session-card[data-session-id="first"]')).toContainText(
     'Réponse non lue',
@@ -254,7 +258,8 @@ try {
   await expect(project()).toHaveAttribute('data-activity', 'idle');
   checks.push('Le point bleu reste affiché lorsque la dernière réponse est hors écran');
 
-  await project('Documents').click();
+  await openSession('other');
+  await page.locator('#header-project').click();
   const tabRun = await run('first');
   await tabRun.finish();
   await refresh();
@@ -279,7 +284,7 @@ try {
   await independentDevice.close();
   checks.push('La lecture sur téléphone en consultation est partagée avec le PC, stockages indépendants');
 
-  await project('Documents').click();
+  await page.locator('#header-project').click();
   const offline = await run('first');
   await page.close();
   await offline.finish();

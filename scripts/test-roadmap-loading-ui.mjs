@@ -164,20 +164,11 @@ try {
       await page.waitForSelector('[data-dock-tab="roadmap"]', { timeout: 30000 });
       await page.click('[data-dock-tab="roadmap"]');
       await sleep(150); // GET #1 (cwd A) in flight
-      const switched = await page.evaluate(() => {
-        const els = [
-          ...document.querySelectorAll(
-            '#project-list button, #project-list a, #project-list [role="button"]',
-          ),
-        ];
-        const hit = els.find((el) => /vtrott/i.test(el.textContent || ''));
-        if (hit) {
-          hit.click();
-          return true;
-        }
-        return false;
-      });
-      assert.ok(switched, 'must find the Vtrott project entry to switch projects');
+      // Project rows only toggle disclosure. Select the session under the pinned project.
+      await page
+        .locator('#project-list .project-entry', { has: page.locator('.project-row', { hasText: 'Vtrott' }) })
+        .locator('button[data-navigation-key="session:other-project"]')
+        .click();
       const t0 = Date.now();
       // Keep the roadmap tab visible after the switch when the layout hides it.
       const tabVisible = await page.evaluate(() => {

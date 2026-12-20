@@ -129,7 +129,9 @@ try {
       await expect.poll(() => typeof release).toBe('function');
       await button.evaluate((element) => element.click());
       assert.equal(opened.length, before + 2, 'Pending opens must not be duplicated');
-      await page.locator('.project-row').filter({ hasText: 'Projet suivant' }).click();
+      await page.locator('.project-row').filter({ hasText: 'Projet suivant' }).click({ button: 'right' });
+      await page.locator('#project-menu [data-project-action="new-session"]').click();
+      await page.locator('#header-project').click();
       await expect(page.locator('#detail-project-name')).toHaveText('Projet suivant');
       release({ opened: true });
       await expect(button).toBeEnabled();

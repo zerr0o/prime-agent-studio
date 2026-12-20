@@ -88,12 +88,10 @@ try {
   await page.goto(url);
   await expect(page.locator('#connection-label')).toContainText(/connect/i, { timeout: 15000 });
 
-  const projectRow = (name) =>
-    page.locator('#project-list .project-row').filter({ hasText: name });
-
-  // Reported path first: PROJECT TITLE opens the listing view, top-right button starts the conversation.
-  await projectRow('_TESTS').click();
-  await expect(page.locator('#header-project')).toContainText('_TESTS');
+  // The header project title opens the listing; the sidebar row only toggles its sessions.
+  const project = page.locator('#header-project');
+  await expect(project).toContainText('_TESTS');
+  await project.click();
   await expect(page.locator('#project-overview')).toBeVisible();
   await page.locator('#project-new-session').click();
   await expect(page.locator('#header-session')).toHaveText('Nouvelle session');
@@ -112,7 +110,7 @@ try {
   await page.screenshot({ path: join(evidenceDir, '01-listing-new-session.png'), animations: 'disabled' });
 
   // Sidebar path shares the same routing point: top "Nouvelle session" button.
-  await projectRow('_TESTS').click();
+  await project.click();
   await page.locator('#new-session').click();
   await expect(page.locator('#header-session')).toHaveText('Nouvelle session');
   await page.locator('#composer').fill('Premier message depuis la sidebar _TESTS');

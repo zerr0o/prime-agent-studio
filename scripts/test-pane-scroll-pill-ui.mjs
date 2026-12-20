@@ -101,7 +101,11 @@ try {
     const pill = shell.locator('.cvw-pill');
     await expect(shell.locator('.cvw-messages')).toContainText('Réponse 30');
     await expect(pill).toBeHidden();
-    await scroller.evaluate((node) => node.scrollTo({ top: 0 }));
+    // Let the pane receive its initial bottom scroll before scrolling up.
+    await scroller.evaluate(async (node) => {
+      await new Promise(requestAnimationFrame);
+      node.scrollTo({ top: 0 });
+    });
     await expect(pill).toBeVisible();
     await expect(pill).toHaveText(label);
     await expect(pill.locator('svg')).toHaveCount(1);

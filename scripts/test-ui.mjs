@@ -366,6 +366,15 @@ try {
   await forceClassicLayout(context);
   const page = await context.newPage();
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
+  // Each reload and run completion refreshes both subscriptions. Let those reads
+  // finish between scenarios so repeated reloads don't exhaust the four provider workers.
+  const quotaReads = new Set();
+  page.on('request', (request) => {
+    if (request.url().startsWith(`${url}/api/providers/codex-link?`)) quotaReads.add(request);
+  });
+  page.on('requestfinished', (request) => quotaReads.delete(request));
+  page.on('requestfailed', (request) => quotaReads.delete(request));
+  const waitForQuotaReads = () => expect.poll(() => quotaReads.size, { timeout: 15000 }).toBe(0);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
@@ -463,6 +472,7 @@ try {
     fullPage: true,
     animations: 'disabled',
   });
+  await waitForQuotaReads();
   await page.locator('#composer').fill('Vérifie la reprise après rechargement.');
   await page.locator('#send-button').click();
   await expect(page.locator('#stop-button')).toBeVisible();
@@ -490,6 +500,7 @@ try {
   await expect(page.locator('#messages .tool-block')).toHaveCount(1);
   report.push('Envoi, streaming, rechargement et reprise sans doublon');
   await page.locator('#new-session').click();
+  await waitForQuotaReads();
   await page.locator('#composer').fill('__late_history__');
   await page.locator('#send-button').click();
   await expect(page.locator('#detail-session-id')).toContainText('session-ui-');
@@ -549,6 +560,7 @@ try {
   await expect(page.locator('#project-list')).toContainText('Nouveau projet');
   await expect(page.locator('#project-overview')).toBeVisible();
   await page.locator('#project-new-session').click();
+  await waitForQuotaReads();
   await page.locator('#composer').fill('Brouillon conservé');
   await page.reload();
   await expect(page.locator('#composer')).toHaveValue('Brouillon conservé');
@@ -648,11 +660,7 @@ try {
   report.push('Configurateur générique, modèle principal natif et héritage fidèle des sous-agents');
 
   // History keeps its own model; every entry point for a new conversation restores the configured default.
-  await page.locator('#project-list').getByText('Atelier', { exact: true }).click();
-  await page
-    .locator('#project-session-list')
-    .getByText('Conversation de démonstration', { exact: true })
-    .click();
+  await page.locator('#session-list').getByText('Conversation de démonstration', { exact: true }).click();
   await expect(page.locator('#model-picker-button')).toContainText('GPT-5.6 Luna');
   await page.keyboard.press('Control+n');
   await expect(page.locator('#model-picker-button')).toContainText('Muse Spark 1.3 Free configuré');

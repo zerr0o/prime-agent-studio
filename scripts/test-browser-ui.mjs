@@ -1,6 +1,5 @@
 // Browser UI contracts. The real Windows pane is tested by test-native-shell --pane.
 import { checkDirectory } from './fixtures/browser-directory-ui.mjs';
-import { openDockMenu } from './fixtures/dock-menu.mjs';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -46,7 +45,9 @@ try {
       finally { await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach(); }
       await page.keyboard.press('Escape');
       await tab.click({button:'middle'});await expect(tab).toHaveCount(0);
-      await (await openDockMenu(page,{group:'tools-group'})).locator('[aria-controls="docking-add-menu"]').click();
+      // Touch-sized lock controls can cover the center of the active tab.
+      await page.locator('[data-dock-group="tools-group"] [data-dock-tab][aria-selected="true"] .dock-tab-label').click({button:'right'});
+      await menu.locator('[aria-controls="docking-add-menu"]').click();
       await page.locator('#docking-add-menu [data-dock-add="browser"]').click();
       await expect(tab).toHaveAttribute('aria-selected','true');await expect(panel).toContainText(message);
     }

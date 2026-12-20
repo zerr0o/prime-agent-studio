@@ -135,26 +135,10 @@ async function clickSession(page, sessionId, timeoutMs = 8000) {
     await sleep(200);
   }
 }
-async function clickText(page, rootSel, substr, timeoutMs = 5000) {
-  const t0 = Date.now();
-  for (;;) {
-    const found = await page.evaluate(
-      ({ rootSel, substr }) => {
-        const root = document.querySelector(rootSel) || document;
-        const els = [...root.querySelectorAll('button, a, [role="button"]')];
-        const hit = els.find((el) => (el.textContent || '').toLowerCase().includes(substr.toLowerCase()));
-        if (hit) {
-          hit.click();
-          return true;
-        }
-        return false;
-      },
-      { rootSel, substr },
-    );
-    if (found) return true;
-    if (Date.now() - t0 > timeoutMs) return false;
-    await sleep(150);
-  }
+// Pinned project rows are expanded already; clicking the row would hide its sessions.
+async function selectProjectSession(page, project, sessionId) {
+  await page.locator('#project-list .project-row', { hasText: project }).waitFor({ timeout: 5000 });
+  assert.ok(await clickSession(page, sessionId, 5000), `must find ${project} session ${sessionId}`);
 }
 
 let browser;
@@ -408,13 +392,11 @@ try {
       await page.goto(fixture.url);
       await page.waitForSelector('#roadmap-panel', { timeout: 30000 });
       assert.ok((await waitMarker(page, 'Rendre la calibration', BOUND_MS)) !== null, 'initial load');
-      assert.ok(await clickText(page, '#project-list', 'vtrott'), 'must find Vtrott project');
+      await selectProjectSession(page, 'Vtrott', 'other-project');
       const tOther = await waitMarker(page, 'OTHER_PROJECT_MARKER', BOUND_MS);
       assert.ok(tOther !== null, 'other project doc must load bounded, no stale');
       assert.ok(!(await panelHas(page, 'Rendre la calibration')), 'no stale cross-project doc');
-      // Back to first project via its name (SoundsPerfect dir name)
-      const backName = String(fixture.cwd).split(/[\\/]/).pop().slice(0, 6);
-      assert.ok(await clickText(page, '#project-list', backName), `must find back project ${backName}`);
+      await selectProjectSession(page, 'SoundsPerfect', 'calibration-demo');
       const tBack = await waitMarker(page, 'Rendre la calibration', BOUND_MS);
       assert.ok(tBack !== null, 'back to A must load bounded');
       assert.ok(!(await panelHas(page, 'OTHER_PROJECT_MARKER')), 'no stale other doc after back');
@@ -597,7 +579,7 @@ try {
         await sleep(100);
       }
       assert.ok(sawPost, 'inline POST must be in flight behind the gate');
-      await page.locator('#session-list button.project-row', { hasText: 'Vtrott' }).click();
+      await selectProjectSession(page, 'Vtrott', 'other-project');
       const tOther = await waitMarker(page, 'OTHER_PROJECT_MARKER', BOUND_MS);
       assert.ok(tOther !== null, 'new doc must paint WHILE stale POST still held');
       assert.ok(!(await panelHas(page, 'Rendre la calibration')), 'no stale old doc while held');
