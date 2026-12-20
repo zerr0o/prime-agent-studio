@@ -86,7 +86,8 @@ export function createPublicApiSettings({
     };
 
   let revision;
-  let enabled = false;
+  let enabled = false,
+    mcpEnabled = false;
   let tokens = [];
   let projects = [];
   let machineId = '';
@@ -163,9 +164,10 @@ export function createPublicApiSettings({
 
   function setControlsDisabled() {
     const off = busy || loading || !allowed() || !loaded;
-    const formOff = off || !enabled;
+    const formOff = off || (!enabled && !mcpEnabled);
     const enableInput = $('public-api-enabled');
     if (enableInput) enableInput.disabled = busy || loading || !allowed() || !loaded;
+    if ($('public-mcp-enabled')) $('public-mcp-enabled').disabled = off;
     for (const id of [
       'public-api-name',
       'public-api-expiry',
@@ -203,6 +205,7 @@ export function createPublicApiSettings({
   function renderEnable() {
     const input = $('public-api-enabled');
     if (input) input.checked = enabled === true;
+    if ($('public-mcp-enabled')) $('public-mcp-enabled').checked = mcpEnabled;
     renderStatus();
   }
 
@@ -215,21 +218,30 @@ export function createPublicApiSettings({
     list.replaceChildren();
     const rows = Array.isArray(endpoints) ? endpoints.filter((e) => e && e.url) : [];
     if (empty) empty.hidden = rows.length > 0;
+    const mcpList = $('public-mcp-endpoints');
+    mcpList?.replaceChildren();
     for (const entry of rows) {
+      appendEndpoint(list, entry.kind, entry.url);
+      if (mcpList && ['local','tailscale','https'].includes(entry.kind)) {
+        const name = {local:'Local', tailscale:'Tailscale', https:'Tailscale HTTPS'}[entry.kind];
+        appendEndpoint(mcpList,name,new URL('/api/v1/mcp', entry.url).href);
+      }
+    }
+  }
+  function appendEndpoint(list, label, address) {
       const row = document.createElement('div');
       row.className = 'public-api-endpoint';
       const kind = document.createElement('span');
       kind.className = 'public-api-kind';
-      kind.textContent = entry.kind || '—';
+      kind.textContent = label || '—';
       const url = document.createElement('code');
       url.className = 'network-url';
-      url.textContent = entry.url;
+      url.textContent = address;
       const copy = node('button', 'secondary-button', 'settings.copy_link');
       copy.type = 'button';
-      copy.onclick = () => void copyText(entry.url);
+      copy.onclick = () => void copyText(address);
       row.append(kind, url, copy);
       list.append(row);
-    }
   }
 
   function renderTokens() {
@@ -295,7 +307,7 @@ export function createPublicApiSettings({
       input.type = 'checkbox';
       input.value = project.id;
       input.checked = previous.has(project.id);
-      input.disabled = allChecked || !enabled || busy || loading;
+      input.disabled = allChecked || (!enabled && !mcpEnabled) || busy || loading;
       const text = document.createElement('span');
       text.textContent = project.name || project.id;
       label.append(input, text);
@@ -332,6 +344,7 @@ export function createPublicApiSettings({
       if (turn !== generation) return;
       revision = state.revision;
       enabled = state.enabled === true;
+      mcpEnabled = state.mcpEnabled === true;
       tokens = Array.isArray(state.tokens) ? state.tokens : [];
       projects = Array.isArray(state.projects) ? state.projects : [];
       machineId = typeof state.machineId === 'string' ? state.machineId : '';
@@ -353,7 +366,7 @@ export function createPublicApiSettings({
     }
   }
 
-  async function applyEnabled(next) {
+  async function applyEnabled(next, field = 'enabled') {
     if (busy || loading || !allowed() || !loaded) {
       renderEnable();
       return;
@@ -363,10 +376,11 @@ export function createPublicApiSettings({
     setControlsDisabled();
     const turn = generation;
     try {
-      const state = await api(ADMIN_ROOT, { method: 'PATCH', body: { enabled: next, revision } });
+      const state = await api(ADMIN_ROOT, { method: 'PATCH', body: { [field]: next, revision } });
       if (turn !== generation) return;
       revision = state.revision;
       enabled = state.enabled === true;
+      mcpEnabled = state.mcpEnabled === true;
       tokens = Array.isArray(state.tokens) ? state.tokens : [];
       projects = Array.isArray(state.projects) ? state.projects : [];
       machineId = typeof state.machineId === 'string' ? state.machineId : machineId;
@@ -422,7 +436,7 @@ export function createPublicApiSettings({
 
   async function createToken(event) {
     event.preventDefault();
-    if (busy || loading || !allowed() || !loaded || !enabled) return;
+    if (busy || loading || !allowed() || !loaded || (!enabled && !mcpEnabled)) return;
     const parsed = readForm();
     const formError = $('public-api-form-error');
     if (parsed.error) {
@@ -540,6 +554,24 @@ export function createPublicApiSettings({
     enableInput.setAttribute('role', 'switch');
     enableInput.onchange = () => void applyEnabled(enableInput.checked);
     enableRow.append(enableText, enableInput);
+    const mcpCard = document.createElement('div');
+    mcpCard.className = 'public-api-card';
+    const mcpRow = document.createElement('div');
+    mcpRow.className = 'settings-row';
+    const label = node('label', '', 'api.mcp');
+    label.htmlFor = scopedId('public-mcp-enabled');
+    const toggle = enableInput.cloneNode(false);
+    id(toggle, 'public-mcp-enabled');
+    toggle.onchange = () => void applyEnabled(toggle.checked, 'mcpEnabled');
+    mcpRow.append(label, toggle);
+    const mcpEndpoint = document.createElement('div');
+    id(mcpEndpoint, 'public-mcp-endpoints');
+    mcpCard.append(
+      mcpRow,
+      node('p', 'settings-footnote', 'api.mcp_note'),
+      mcpEndpoint,
+      node('p', 'settings-footnote', 'api.mcp_auth'),
+    );
     const kept = node('p', 'settings-footnote', 'api.disabled_keeps_tokens');
     const networkNote = node('p', 'settings-footnote', 'api.network_note');
     const status = document.createElement('p');
@@ -666,6 +698,7 @@ export function createPublicApiSettings({
     secretActions.append(copyButton, dismissButton);
     secret.append(credential, secretActions);
     content.append(
+      mcpCard,
       enableRow,
       kept,
       networkNote,

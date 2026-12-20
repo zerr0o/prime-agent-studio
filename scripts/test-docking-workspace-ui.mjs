@@ -1534,7 +1534,7 @@ try {
 
   // ------------------------------------------------ Phase 3: right-click opens the context menu, Agencement opens settings.
   proofPhase = 'tab-context-menu';
-  await expect(page.locator('.dock-bar .dock-chrome-button, .dock-bar [data-dock-close]')).toHaveCount(0);
+  await expect(page.locator('.dock-bar [data-dock-close]')).toHaveCount(await page.locator('.dock-bar [data-dock-tab]').count());
   await openDockMenu(page, { group: 'conversation-group' });
   await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
   assert.equal(

@@ -309,6 +309,12 @@ test('plaintext local gateway refuses versioned access while encrypted bindings 
     upstreamPort: upstream.address().port,
   });
   const tailPort = tail.address().port;
+  await api.configure({revision:(await api.get()).revision, mcpEnabled:true});
+  const mcpHeaders = { ...gatewayHeaders(tail, '100.64.0.1'), Authorization: `Bearer ${credential}` };
+  assert.equal((await http(tailPort,'/api/v1/mcp',{headers:mcpHeaders})).status,200);
+  assert.equal((await http(lanPort,'/api/v1/mcp',{headers:{...lanHeaders,Authorization:`Bearer ${credential}`}})).status,403);
+  await api.configure({revision:(await api.get()).revision, mcpEnabled:false});
+  assert.equal((await http(tailPort,'/api/v1/mcp',{headers:mcpHeaders})).status,404);
   assert.equal(
     (
       await http(tailPort, '/api/v1/projects', {

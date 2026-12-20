@@ -1015,6 +1015,10 @@ export function createDocking({
         paintLock(lock, id, lockState);
         item.append(lock);
       }
+      const close = button('×', () => removePanel(id), 'dock-tab-close');
+      close.dataset.dockClose = id;
+      bindAttribute(close, 'aria-label', () => `${tr('ui.fermer')} · ${label(id)}`);
+      item.append(close);
       tabs.append(item);
     }
     bar.append(tabs);

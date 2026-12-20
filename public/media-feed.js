@@ -113,6 +113,7 @@ export function collectWebLinks(message, { marked, cwd = '', basePath = '' } = {
 // grows as older pages arrive. `done` turns true once the oldest page has been
 // returned, or as soon as the walk cannot continue honestly (no cursor,
 // repeated cursor, replaced history generation).
+let feedRevision = 0;
 export function createMediaFeed({
   api,
   marked,
@@ -124,6 +125,7 @@ export function createMediaFeed({
 } = {}) {
   if (typeof api !== 'function') throw new TypeError('createMediaFeed needs an api function');
   const byId = new Map();
+  const revision = ++feedRevision;
   const requested = new Set();
   let cursor = null;
   let started = false;
@@ -164,6 +166,10 @@ export function createMediaFeed({
       if (known) {
         known.count++;
         return;
+      }
+      if (item.path && (item.kind === 'image' || item.kind === 'video')) {
+        item.previewRevision = revision;
+        if (item.url) item.thumbnailUrl = item.url = `${item.url}&preview=${revision}`;
       }
       byId.set(item.id, item);
       items.push(item);

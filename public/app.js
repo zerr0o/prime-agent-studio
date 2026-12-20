@@ -61,6 +61,7 @@ import {
 } from './project-navigation.js';
 import { createKnowledgeBrowser } from './knowledge.js';
 import { createPerformance } from './performance.js';
+import { installConversationFind } from './conversation-find.js';
 import { createMediaPanel } from './media-panel.js';
 import { createChatMedia } from './media-chat.js';
 import { voteButtons } from './votes.js';
@@ -2443,6 +2444,7 @@ function renderMissingProject(scroller, cwd) {
   scroller.before(row);
 }
 function renderDetails() {
+  syncFind();
   const p = project(),
     s = session(),
     run = activeRun();
@@ -6250,6 +6252,28 @@ document.addEventListener('click', event => {
   event.stopPropagation();
   openChatMedia(button, ref && JSON.parse(ref)[2], () => button.onclick(event));
 }, true);
+const syncFind = installConversationFind({
+  getTarget() {
+    const view = convViews?.focused() || state;
+    const pane = dockingUI?.active && view.id !== PRIMARY_VIEW_ID;
+    const root = pane ? view.shell?.scroller : $('conversation-scroll');
+    if (!root?.getClientRects().length || (!view.sessionId && !view.viewRunId)) return null;
+    return {view, id:view.sessionId, root, pane};
+  },
+  messages: actionMessages,
+  async older(view) {
+    const page = historyPageFor(view);
+    if (!page?.meta?.hasBefore) return false;
+    await loadOlderViewHistory(view);
+    return historyPageFor(view) !== page;
+  },
+  reveal({view,pane},id) {
+    view.follow=false;
+    if (!pane) detachConversation();
+    const renderer=pane ? view.renderer : conversationRenderer;
+    return renderer.reveal(pane ? view.shell.messages : $('messages'),id);
+  },
+});
 function toolSnapshot() {
   return {
     focused: convViews?.focused() || null,

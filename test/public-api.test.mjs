@@ -456,30 +456,55 @@ test('runs start, report, interact, stream, accept direct messages, and stop', a
   assert.equal(answered.status, 200);
   assert.equal(answered.json.answered, true);
   const batch = {
-    id: 'batch-1', method: 'input', kind: 'questions', status: 'pending', allowCustom: true,
+    id: 'batch-1',
+    method: 'input',
+    kind: 'questions',
+    status: 'pending',
+    allowCustom: true,
     title: 'Questions (2)',
-    questions: ['First?', 'Second?'].map((question, index) => ({ id: `q${index + 1}`, question,
-      options: [{ id: 'o1', label: 'A', description: 'First' }, { id: 'o2', label: 'B', description: 'Second' }],
+    questions: ['First?', 'Second?'].map((question, index) => ({
+      id: `q${index + 1}`,
+      question,
+      options: [
+        { id: 'o1', label: 'A', description: 'First' },
+        { id: 'o2', label: 'B', description: 'Second' },
+      ],
     })),
   };
   control.emit({ kind: 'interaction', request: batch });
   const batchRun = await f.api(`/api/v1/runs/${runId}`, { headers: auth });
-  assert.deepEqual(batchRun.json.interactions.find((item) => item.id === batch.id), batch);
+  assert.deepEqual(
+    batchRun.json.interactions.find((item) => item.id === batch.id),
+    batch,
+  );
   let received;
-  control.respond = async (id, response) => { received = { id, response }; return batch; };
+  control.respond = async (id, response) => {
+    received = { id, response };
+    return batch;
+  };
   const values = [{ option: 1 }, { text: 'Custom' }];
   const batchReply = await f.api(`/api/v1/runs/${runId}/interactions`, {
-    method: 'POST', body: { id: batch.id, response: { values } }, headers: auth,
+    method: 'POST',
+    body: { id: batch.id, response: { values } },
+    headers: auth,
   });
   assert.equal(batchReply.status, 200);
   assert.deepEqual(received, { id: batch.id, response: { values } });
-  const resolved = { ...batch, status: 'answered', answers: [
-    { question: 'First?', answer: 'B', wasCustom: false, skipped: false },
-    { question: 'Second?', answer: 'Custom', wasCustom: true, skipped: false },
-  ] };
+  const resolved = {
+    ...batch,
+    status: 'answered',
+    answers: [
+      { question: 'First?', answer: 'B', wasCustom: false, skipped: false },
+      { question: 'Second?', answer: 'Custom', wasCustom: true, skipped: false },
+    ],
+  };
   control.emit({ kind: 'interaction', request: resolved });
-  assert.deepEqual((await f.api(`/api/v1/runs/${runId}`, { headers: auth })).json.interactions
-    .find((item) => item.id === batch.id).answers, resolved.answers);
+  assert.deepEqual(
+    (await f.api(`/api/v1/runs/${runId}`, { headers: auth })).json.interactions.find(
+      (item) => item.id === batch.id,
+    ).answers,
+    resolved.answers,
+  );
   assert.equal(
     (
       await f.api(`/api/v1/runs/${runId}/interactions`, {
@@ -1753,11 +1778,67 @@ test('public API runs start without budget caps; allowQuestions stays as request
   const f = await fixture(t);
   const token = await enableApi(f);
   const projectId = projectIdFor(token.projects, f.cwd);
-  const started = await f.api(`/api/v1/projects/${projectId}/runs`, { method: 'POST',
-    headers: bearer(token.credential), body: { requestId: 'budget-request-0001', message: 'Fixture', allowQuestions: true },
+  const started = await f.api(`/api/v1/projects/${projectId}/runs`, {
+    method: 'POST',
+    headers: bearer(token.credential),
+    body: { requestId: 'budget-request-0001', message: 'Fixture', allowQuestions: true },
   });
   assert.equal(started.status, 201, started.text);
   assert.equal(f.runtime.controls[0].input.allowQuestions, true);
   assert.equal(f.runtime.controls[0].input.budget, undefined);
 });
 
+test('local MCP respects opt-in, project scope, authentication and disabling', async (t) => {
+  const f = await fixture(t);
+  const { credential, admin } = await enableApi(f, { scopes: ['read'] });
+  const call = (method, params = {}, headers = bearer(credential)) =>
+    f.api('/api/v1/mcp', { method: 'POST', headers, body: { jsonrpc: '2.0', id: 1, method, params } });
+  assert.equal((await call('initialize')).status, 404);
+  const setup = await f.api('/api/public-api', {
+    method: 'PATCH',
+    body: { revision: admin.revision, mcpEnabled: true },
+  });
+  assert.equal(setup.json.mcpEnabled, true);
+  assert.equal((await call('initialize', {}, {})).status, 401);
+  assert.equal(
+    (await call('initialize', { protocolVersion: '2025-06-18' })).json.result.protocolVersion,
+    '2025-06-18',
+  );
+  const list = (await call('tools/list')).json.result.tools.map((tool) => tool.name);
+  assert.ok(list.includes('studio_projects') && !list.includes('studio_createRun'));
+  assert.equal((await call('tools/call', { name: 'studio_createRun' })).json.error.code, -32602);
+  const result = await call('tools/call', { name: 'studio_projects' });
+  assert.ok(JSON.parse(result.json.result.content[0].text).items.length);
+  const off = await f.api('/api/public-api', {
+    method: 'PATCH',
+    body: { revision: setup.json.revision, enabled: false },
+  });
+  assert.equal(off.json.mcpEnabled, true);
+  assert.equal((await call('ping')).status, 200);
+  assert.equal((await f.api('/api/v1/projects', {headers: bearer(credential)})).status,404);
+  await f.api('/api/public-api',{method:'PATCH',body:{revision:off.json.revision,mcpEnabled:false}});
+  assert.equal((await call('ping')).status,404);
+});
+
+test('MCP can start a Studio run and inspect it with an authorized token', async (t) => {
+  const f = await fixture(t);
+  const { credential, admin, projects } = await enableApi(f);
+  await f.api('/api/public-api', { method: 'PATCH', body: { revision: admin.revision, mcpEnabled: true } });
+  const call = async (name, args) => {
+    const r = await f.api('/api/v1/mcp', {
+      method: 'POST',
+      headers: bearer(credential),
+      body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+    });
+    assert.equal(r.status, 200);
+    assert.ok(!r.json.error && !r.json.result.isError);
+    return JSON.parse(r.json.result.content[0].text);
+  };
+  const run = await call('studio_createRun', {
+    projectId: projects[0].id,
+    message: 'Test MCP',
+    requestId: 'studio_mcp_fixture_01',
+  });
+  assert.ok(run.id);
+  assert.equal((await call('studio_run', { runId: run.id })).id, run.id);
+});

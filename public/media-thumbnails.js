@@ -42,7 +42,9 @@ export function thumbnailKey(item) {
   const identity = [value.id, value.path, value.url, value.downloadUrl, value.name].find(
     (part) => typeof part === 'string' && part,
   );
-  return identity ? `${value.cwd || ''}|${value.basePath || ''}|${identity}` : '';
+  if (!identity) return '';
+  const key = `${value.cwd || ''}|${value.basePath || ''}|${identity}`;
+  return value.previewRevision ? `${key}|${value.previewRevision}` : key;
 }
 
 // Only Studio's own routes and inline attachment bytes are read. Another

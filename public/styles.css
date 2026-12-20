@@ -945,6 +945,17 @@ a.sidebar-settings {
   flex: 1;
   min-height: 0;
 }
+.conversation-find {
+  position: absolute; z-index: 8; right: 12px; top: 10px;
+  display:flex; align-items:center; gap:4px; max-width:calc(100% - 24px);
+  padding:6px; border-radius:8px; border:1px solid var(--line); background:var(--surface-raised);
+  box-shadow:0 6px 20px #0002; color:var(--text); font-size:12px;
+}
+.conversation-find input { min-width:0; width:230px; padding:7px; color:inherit; font:inherit; background:var(--bg); border:1px solid var(--line); border-radius:5px; }
+.conversation-find button { padding:5px 8px; color:inherit; border-radius:5px; }
+.conversation-find button:hover { background:var(--surface-hover); }
+.conversation-find output { color:var(--muted); font-variant-numeric:tabular-nums; }
+::highlight(conversation-find) { background:var(--accent); color:var(--bg); }
 .conversation-column {
   position: relative;
   flex: 1;

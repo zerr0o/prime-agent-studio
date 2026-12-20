@@ -1,7 +1,7 @@
 import { mediaMenu } from './media-menu.js';
 
 import { marked } from '/vendor/marked.js';
-import { t as tr } from './i18n.js';
+import { t as tr, bindAttribute } from './i18n.js';
 import { resolveMediaUrl } from './media-index.js';
 import { openMediaViewer } from './media-viewer.js';
 
@@ -22,7 +22,29 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
   header.append(title, count);
   const tabs = node('div', 'media-tabs'),
     filters = node('div', 'media-tabs media-filters');
-  root.append(header, tabs, filters, grid);
+  const search = node('input', 'media-search');
+  search.type = 'search';
+  search.autocomplete = 'off';
+  bindAttribute(search, 'placeholder', () => tr('mediaPanel.search'));
+  bindAttribute(search, 'aria-label', () => tr('mediaPanel.search'));
+  root.append(header, search, tabs, filters, grid);
+  const fold = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const labels = new WeakMap();
+  let query = '', searchTimer;
+  function matches(item) {
+    if (bucket(item) !== category || (category === 'gallery' && filter !== 'all' && item.kind !== filter)) return false;
+    if (!query) return true;
+    if (!labels.has(item)) labels.set(item, fold([item.name, item.path, item.domain, item.downloadName].filter(Boolean).join(' ')));
+    return labels.get(item).includes(query);
+  }
+  search.oninput = () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      query = fold(search.value.trim());
+      grid.scrollTop = limit = 0;
+      if (createMediaThumbnails && !root.hidden) render();
+    }, 120);
+  };
   let key,
     feed,
     timer,
@@ -58,9 +80,7 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
       b.setAttribute('aria-pressed', String([category, filter].includes(b.dataset.choice)));
     filters.hidden = category !== 'gallery';
     grid.classList.toggle('is-list', filters.hidden);
-    const matching = items.filter(
-      (i) => bucket(i) === category && (filters.hidden || filter === 'all' || i.kind === filter),
-    );
+    const matching = items.filter(matches);
 
     const cols = filters.hidden ? 1 : Math.max(1, Math.floor((grid.clientWidth - 14) / 136));
     const rows = Math.max(
@@ -89,7 +109,7 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
       }
       tile.onclick = () => {
         if (isVisual) {
-          const visuals = items.filter((i) => visual(i) && (filter === 'all' || i.kind === filter)).reverse();
+          const visuals = items.filter(matches).reverse();
           openMediaViewer(visuals, visuals.indexOf(item), { resolve, api, context: getContext, toast });
         } else if (item.kind === 'link') window.open(item.url, '_blank', 'noopener,noreferrer');
         else if (item.downloadUrl) {
@@ -109,7 +129,7 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
       fragment.append(tile);
     }
     const more = matching.length > limit || (feed && !feed.done);
-    if (!matching.length && !more) fragment.append(node('p', 'media-status', tr('mediaPanel.empty')));
+    if (!matching.length && !more) fragment.append(node('p', 'media-status', tr(query ? 'mediaPanel.noResults' : 'mediaPanel.empty')));
     if (append) {
       grid.querySelector('.media-end')?.remove();
       grid.append(fragment);
@@ -124,7 +144,7 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
   async function more() {
     if (busy || root.hidden || !feed) return;
     if (
-      items.filter((i) => bucket(i) === category && (filters.hidden || filter === 'all' || i.kind === filter))
+      items.filter(matches)
         .length > limit
     ) {
       limit += Math.max(1, Math.floor(grid.clientWidth / 136));
@@ -205,6 +225,8 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
     key = null;
     observer?.disconnect();
     clearTimeout(timer);
+    clearTimeout(searchTimer);
+    query = fold(search.value.trim());
     grid.replaceChildren();
   }
   return {

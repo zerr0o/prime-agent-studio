@@ -153,6 +153,7 @@ try {
   const context = await browser.newContext({
     locale: 'fr-FR',
     colorScheme: 'dark',
+    hasTouch: true,
     viewport: { width: 1600, height: 1000 },
   });
   await context.addInitScript(
@@ -221,6 +222,33 @@ try {
     .toBe(true);
   await expect.poll(() => streamed.some((url) => url.includes('media?'))).toBe(true);
   await panel.screenshot({ path: join(out, 'media-panel-conversation-a.png') });
+  // Reuse the same path for a different picture while the old thumbnail is cached.
+  const replacement = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 30;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#00ff00'; ctx.fillRect(0,0,30,30);
+    return canvas.toDataURL().split(',')[1];
+  });
+  await writeFile(join(fixture.cwd, 'media', 'capture.png'), Buffer.from(replacement, 'base64'));
+  await page.locator('#composer').focus();
+  await page.keyboard.press('Control+f');
+  const localFind = page.locator('.conversation-find');
+  await localFind.locator('input').fill('Export prêt');
+  await expect(localFind.locator('output')).toHaveText('0/0');
+  await localFind.locator('input').fill('Mesures terminées');
+  await expect(localFind.locator('output')).toHaveText('1/1');
+  await expect.poll(() => page.evaluate(() => CSS.highlights.has('conversation-find'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(localFind).toHaveCount(0);
+  const search = panel.locator('.media-search');
+  await search.fill('MÉDIA/CLIP');
+  await expect(tile('capture.png')).toHaveCount(0);
+  await expect(tile('clip.webm')).toHaveCount(1);
+  await search.fill('introuvable-462');
+  await expect(panel.locator('.media-status')).toContainText('Aucun résultat');
+  await search.fill('');
+  await expect(tile('capture.png')).toHaveCount(1);
 
   // 2. Switching conversation repaints the panel, with no stale tile.
   await page.locator('[data-dock-tab="conv:second1"]').click();
@@ -264,6 +292,13 @@ try {
     'the unlocked panel lists exactly the visuals linked by conversation A',
   );
 
+  await expect.poll(() => tile('capture.png').evaluate(tile => {
+    const img = tile.querySelector('img');
+    if (!img?.naturalWidth) return 0;
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.drawImage(img, 0, 0, 1, 1);
+    return ctx.getImageData(0,0,1,1).data[1];
+  })).toBeGreaterThan(220);
   // 5. An image tile opens the shared viewer on the visual gallery.
   await tile('capture.png').click();
   const viewer = page.locator('dialog.media-viewer');
@@ -307,6 +342,12 @@ try {
   const docThumb = tile('protocole.md').locator('.media-thumb');
   await expect(docThumb).not.toHaveClass(/is-image|is-video/);
   await expect(tile('protocole.md').locator('.media-format')).toHaveText('MD');
+  const closeB = page.locator('[data-dock-close="conv:second1"]');
+  await closeB.tap();
+  await expect(closeB).toHaveCount(0);
+  const lockBox = await page.locator('[data-dock-lock="media"]').boundingBox();
+  const closeBox = await page.locator('[data-dock-close="media"]').boundingBox();
+  assert.ok(closeBox.x >= lockBox.x + lockBox.width && closeBox.width >= 40);
   await tile('protocole.md').click();
   const docViewer = page.locator('.inspector-viewer[open]');
   await expect(docViewer).toBeVisible();

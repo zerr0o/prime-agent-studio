@@ -27,6 +27,8 @@ export function bindInlineImages(root, references, { cwd, basePath = '', imageRo
     const caption = text || href.split(/[\\/]/).at(-1) || tr('ui.image_jointe', { value1: 1 });
     const url = new URL('/api/project-files/image', location.origin);
     url.search = new URLSearchParams({ cwd: cwd || '', reference: href, basePath });
+    // New messages can reuse a path while an older image is still mounted.
+    url.searchParams.set('preview', crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`);
     const local = !/^\/\//.test(href) && !/^[a-z][\w+.-]*:/i.test(href.replace(/^[a-z]:[\\/]/i, ''));
     const isFile = /^file:\/\//i.test(href);
     const button = document.createElement('button');
