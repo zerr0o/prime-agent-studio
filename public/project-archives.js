@@ -20,11 +20,6 @@ import { t as tr, bindText, translateKnown } from './i18n.js';
 // pastudioOpenedAt) or 3 min TTL from pastudioImportedAt, whichever first.
 // Imported sessions are auto-READ (no blue dot) via server receipts init-once.
 export const ARCHIVE_MAX_BYTES = 128 * 1024 * 1024;
-export const ARCHIVE_ENDPOINTS = {
-  export: '/api/project-archives/export',
-  preview: '/api/project-archives/preview',
-  import: '/api/project-archives/import',
-};
 const COUNT_KEYS = [
   ['sessions', 'archives.count_sessions'],
   ['childSessions', 'archives.count_children'],
@@ -208,7 +203,7 @@ export function createProjectArchives({ toast, getContext, refreshOverview, open
     showError();
     try {
       const response = await fetch(
-        `${ARCHIVE_ENDPOINTS.export}?cwd=${encodeURIComponent(destCwd)}`,
+        `/api/project-archives/export?cwd=${encodeURIComponent(destCwd)}`,
       );
       if (!response.ok) {
         const detail = bodyMessage(await readBodyJson(response));
@@ -247,7 +242,7 @@ export function createProjectArchives({ toast, getContext, refreshOverview, open
     showError();
     try {
       const response = await fetch(
-        `${ARCHIVE_ENDPOINTS.preview}?cwd=${encodeURIComponent(destCwd)}`,
+        `/api/project-archives/preview?cwd=${encodeURIComponent(destCwd)}`,
         { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } },
       );
       if (!response.ok) {
@@ -280,7 +275,7 @@ export function createProjectArchives({ toast, getContext, refreshOverview, open
     let failedStatus = 0;
     try {
       const response = await fetch(
-        `${ARCHIVE_ENDPOINTS.import}?cwd=${encodeURIComponent(destCwd)}&token=${encodeURIComponent(preview.previewToken)}`,
+        `/api/project-archives/import?cwd=${encodeURIComponent(destCwd)}&token=${encodeURIComponent(preview.previewToken)}`,
         { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } },
       );
       if (!response.ok) {

@@ -314,17 +314,7 @@ export function createPushSettings({
   // skip pushes for THIS subscription. Incoming pushes are still always shown.
   async function beat(immediate = false) {
     stopBeat();
-    const send = async () => {
-      try {
-        if (!subscription || document.hidden) return;
-        const token = storedToken(subscription.endpoint);
-        if (!token) return;
-        await api('/api/push/focus', {
-          method: 'POST',
-          body: { endpoint: subscription.endpoint, token, focused: true },
-        });
-      } catch {}
-    };
+    const send = () => setFocus(true);
     if (immediate) void send();
     focusTimer = window.setInterval(send, FOCUS_BEAT_MS);
   }
@@ -334,14 +324,14 @@ export function createPushSettings({
     focusTimer = 0;
   }
 
-  async function clearFocus() {
+  async function setFocus(focused) {
     try {
-      if (!subscription) return;
+      if (!subscription || (focused && document.hidden)) return;
       const token = storedToken(subscription.endpoint);
       if (!token) return;
       await api('/api/push/focus', {
         method: 'POST',
-        body: { endpoint: subscription.endpoint, token, focused: false },
+        body: { endpoint: subscription.endpoint, token, focused },
       });
     } catch {}
   }
@@ -353,10 +343,10 @@ export function createPushSettings({
     if (!subscription) return;
     // Clear the lease as soon as the PWA hides, so background pushes resume at once.
     if (!document.hidden) beat(true);
-    else void clearFocus();
+    else void setFocus(false);
   };
   const onPageHide = () => {
-    void clearFocus();
+    void setFocus(false);
   };
   if (primary) {
     document.addEventListener('visibilitychange', onVisibility);

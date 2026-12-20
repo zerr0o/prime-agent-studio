@@ -20,10 +20,6 @@ import { t as tr, translateKnown, onLanguageChange } from './i18n.js';
 // Mutations need full control: buttons disable for consultation (read-only).
 // No auto commit, no push, no dependency install, no secret handling.
 
-export const WORKTREE_ENDPOINTS = {
-  list: '/api/worktrees',
-};
-
 const listQuery = (cwd) => `/api/worktrees?cwd=${encodeURIComponent(cwd || '')}`;
 const inspectQuery = (id, cwd) =>
   `/api/worktrees/${encodeURIComponent(id)}?cwd=${encodeURIComponent(cwd || '')}`;
@@ -306,7 +302,7 @@ export function createWorktreesUI({
     state.creating = true;
     showError(ui.error, null);
     try {
-      const result = await api(WORKTREE_ENDPOINTS.list, {
+      const result = await api('/api/worktrees', {
         method: 'POST',
         body: { cwd, ...(name ? { name } : {}) },
       });
@@ -737,18 +733,17 @@ export function createWorktreesUI({
         radio.addEventListener('change', syncNameField);
       }
     }
-    if (ui.bannerCopy) {
-      ui.bannerCopy.addEventListener('click', async () => {
-        const text = els().bannerPath?.textContent || '';
-        if (!text) return;
-        try {
-          await navigator.clipboard.writeText(text);
-          toast(tr('worktrees.chemin_copie'));
-        } catch {
-          toast(tr('common.error'), true);
-        }
-      });
-    }
+    const copyFrom = (read) => async () => {
+      const text = read();
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        toast(tr('worktrees.chemin_copie'));
+      } catch {
+        toast(tr('common.error'), true);
+      }
+    };
+    ui.bannerCopy?.addEventListener('click', copyFrom(() => els().bannerPath?.textContent || ''));
     if (ui.form) ui.form.addEventListener('submit', (event) => void submitCreate(event));
     if (ui.bannerButton) {
       ui.bannerButton.addEventListener('click', (event) => {
@@ -756,18 +751,7 @@ export function createWorktreesUI({
         if (id) void openTask(id, event.currentTarget);
       });
     }
-    if (ui.copyPath) {
-      ui.copyPath.addEventListener('click', async () => {
-        const text = ui.metaPath?.textContent || '';
-        if (!text) return;
-        try {
-          await navigator.clipboard.writeText(text);
-          toast(tr('worktrees.chemin_copie'));
-        } catch {
-          toast(tr('common.error'), true);
-        }
-      });
-    }
+    ui.copyPath?.addEventListener('click', copyFrom(() => ui.metaPath?.textContent || ''));
     if (ui.refreshButton) ui.refreshButton.addEventListener('click', () => void refreshInspect());
     if (ui.prepareCheck) ui.prepareCheck.addEventListener('change', () => renderTask());
     if (ui.integrateCheck) ui.integrateCheck.addEventListener('change', () => renderTask());

@@ -3,11 +3,7 @@ export function isDesktopComponentsAvailable() {
   return window.__PRIME_STUDIO_DESKTOP__ === true && typeof window.__TAURI__?.core?.invoke === 'function';
 }
 export function isNewComponentsBridgeAvailable() {
-  return (
-    window.__PRIME_STUDIO_COMPONENTS__ === true &&
-    window.__PRIME_STUDIO_DESKTOP__ === true &&
-    typeof window.__TAURI__?.core?.invoke === 'function'
-  );
+  return window.__PRIME_STUDIO_COMPONENTS__ === true && isDesktopComponentsAvailable();
 }
 let componentsOpening = false;
 let updatesOpener = null;

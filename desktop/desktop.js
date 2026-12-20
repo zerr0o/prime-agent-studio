@@ -964,16 +964,13 @@ function renderLauncherNotes(raw) {
     .replace(/\r\n/g, '\n')
     .split('\n');
   let list = null;
-  const closeList = () => {
-    list = null;
-  };
   let fence = null;
   for (const line of lines) {
     if (/^```/.test(line.trim())) {
       if (fence) {
         fence = null;
       } else {
-        closeList();
+        list = null;
         fence = document.createElement('pre');
         const code = document.createElement('code');
         fence.append(code);
@@ -987,7 +984,7 @@ function renderLauncherNotes(raw) {
     }
     const heading = line.match(/^(#{1,3})\s+(.*\S)\s*$/);
     if (heading) {
-      closeList();
+      list = null;
       const level = heading[1].length;
       const el = document.createElement(level === 1 ? 'h4' : 'h5');
       el.innerHTML = inlineNotes(heading[2]);
@@ -1006,10 +1003,10 @@ function renderLauncherNotes(raw) {
       continue;
     }
     if (!line.trim()) {
-      closeList();
+      list = null;
       continue;
     }
-    closeList();
+    list = null;
     const p = document.createElement('p');
     p.innerHTML = inlineNotes(line.trim());
     body.append(p);

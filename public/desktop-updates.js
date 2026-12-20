@@ -378,6 +378,16 @@ export function createDesktopUpdates({
       $('remote').setAttribute('aria-busy', 'false');
     }
   }
+  function askConfirm(dialog) {
+    return new Promise((resolve) => {
+      dialog.returnValue = '';
+      $('cancel').onclick = () => dialog.close('cancel');
+      $('proceed').onclick = () => dialog.close('proceed');
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'proceed'), { once: true });
+      dialog.showModal();
+      $('cancel').focus();
+    });
+  }
   async function requestRemote() {
     const context = getContext();
     if (context.readOnly || remoteRequestBusy) return;
@@ -397,14 +407,7 @@ export function createDesktopUpdates({
         t('updates.request_confirm_note', { version: meta.published.version }),
       );
       bindText($('proceed'), () => t('updates.request_confirm'));
-      const accepted = await new Promise((resolve) => {
-        dialog.returnValue = '';
-        $('cancel').onclick = () => dialog.close('cancel');
-        $('proceed').onclick = () => dialog.close('proceed');
-        dialog.addEventListener('close', () => resolve(dialog.returnValue === 'proceed'), { once: true });
-        dialog.showModal();
-        $('cancel').focus();
-      });
+      const accepted = await askConfirm(dialog);
       if (!accepted) return;
       await remoteApi('/api/updates/request', {
         method: 'POST',
@@ -496,14 +499,7 @@ export function createDesktopUpdates({
           ? 'updates.update_studio'
           : 'updates.restart_now',
     );
-    return new Promise((resolve) => {
-      dialog.returnValue = '';
-      $('cancel').onclick = () => dialog.close('cancel');
-      $('proceed').onclick = () => dialog.close('proceed');
-      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'proceed'), { once: true });
-      dialog.showModal();
-      $('cancel').focus();
-    });
+    return askConfirm(dialog);
   }
   function beginLocal(kind) {
     localKind = kind;

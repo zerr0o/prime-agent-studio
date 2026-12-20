@@ -20,13 +20,8 @@ function truncate(text, limit = ACTION_PREVIEW_LIMIT) {
 export function ownerDisplayName(owner) {
   if (!owner || typeof owner !== 'object') return '';
   if (typeof owner.name === 'string' && owner.name.trim()) return owner.name.trim().slice(0, 60);
-  if (typeof owner.agentSessionId === 'string' && owner.agentSessionId.trim())
-    return `#${owner.agentSessionId.trim().slice(0, 8)}`;
-  if (typeof owner.agentId === 'string' && owner.agentId.trim())
-    return `#${owner.agentId.trim().slice(0, 8)}`;
-  if (typeof owner.sessionId === 'string' && owner.sessionId.trim())
-    return `#${owner.sessionId.trim().slice(0, 8)}`;
-  if (typeof owner.runId === 'string' && owner.runId.trim()) return `#${owner.runId.trim().slice(0, 8)}`;
+  for (const key of ['agentSessionId', 'agentId', 'sessionId', 'runId'])
+    if (typeof owner[key] === 'string' && owner[key].trim()) return `#${owner[key].trim().slice(0, 8)}`;
   if (typeof owner.cwd === 'string' && owner.cwd.trim()) return basenameOf(owner.cwd).slice(0, 60);
   return '';
 }
