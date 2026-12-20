@@ -178,99 +178,88 @@ export async function restartDesktop(options, deps = {}) {
   const manifest = await readManifest(options.resourceDir);
   const statusDeps = { ...deps, resourceDir: options.resourceDir };
   const before = await desktopServerStatus(options, statusDeps);
-  if (!before.running) {
-    // Stopped server: fresh start path, no ownership gate and no stop phase.
-    if (!options.allowUnconfigured) {
-      const receipt = await (deps.quickReceipt || quickComponentReceipt)(options);
-      if (!receipt.ok) return { ...before, restarted: false, reason: 'components_required' };
-    }
-    emit('starting');
-    const started = await (deps.start || startDesktop)(options);
-    const after = await (deps.probe || probeHealth)(options.port);
-    if (after.state !== 'ready' || after.health.version !== manifest.version || started.reused) {
-      throw new Error('server_version_mismatch');
-    }
-    emit('ready', { version: after.health.version, pid: after.health.pid });
-    return { ...started, restarted: true, version: after.health.version };
+  if (before.running) {
+    if (!before.canRestart) throw new Error('server_not_managed');
+    if (before.activeRuns && !options.force) return { ...before, restarted: false, reason: 'agents_running' };
   }
-  if (!before.canRestart) throw new Error('server_not_managed');
-  if (before.activeRuns && !options.force) return { ...before, restarted: false, reason: 'agents_running' };
   // Never stop a working server before the newly installed backend has its
   // required engine/Python receipt. Explicit Later remains allowed.
   if (!options.allowUnconfigured) {
     const receipt = await (deps.quickReceipt || quickComponentReceipt)(options);
     if (!receipt.ok) return { ...before, restarted: false, reason: 'components_required' };
   }
-  const dataDir = join(resolve(options.dataRoot), 'data');
-  emit('stopping', { pid: before.pid, ownership: before.ownership });
-  if (before.ownership === 'managed') {
-    try {
-      const ownerRecord =
-        statusDeps.owner !== undefined
-          ? statusDeps.owner
-          : await readJson(join(resolve(options.dataRoot), 'data', 'server.json'));
-      const gate = await verifyManagedTarget(
-        {
-          health: { pid: before.pid, instanceId: before.instanceId },
-          owner: ownerRecord,
-          port: options.port,
-          dataRoot: options.dataRoot,
-          resourceDir: options.resourceDir,
-        },
-        { ...statusDeps, stop: deps.stop },
-      );
-      if (!gate.ok) throw new Error('server_not_managed');
-      const stopped = await (deps.stop || stopServer)({
-        root: join(options.resourceDir, 'studio'),
-        dataDir,
-        expectedInstanceId: before.instanceId,
-        beforeStop: async () => {
-          // Fail closed on unreadable activity; re-verify OS plus port plus
-          // process creation stability under the lock immediately before kill.
-          const active = await (deps.activity || activity)(options.port);
-          if (active && !options.force) throw new Error('agents_running');
-          const regate = await verifyManagedTarget(
-            {
-              health: { pid: before.pid, instanceId: before.instanceId },
-              owner: ownerRecord,
-              port: options.port,
-              dataRoot: options.dataRoot,
-              resourceDir: options.resourceDir,
-            },
-            { ...statusDeps, stop: deps.stop },
-          );
-          if (!regate.ok) throw new Error('server_not_managed');
-          if (gate.createdAt && regate.createdAt && gate.createdAt !== regate.createdAt) {
-            throw new Error('server_not_managed');
-          }
-        },
-      });
-      if (!stopped.stopped && stopped.reason !== 'already-stopped') throw new Error('server_not_managed');
-    } catch (error) {
-      if (error.message === 'agents_running') return { restarted: false, reason: 'agents_running' };
-      throw error;
-    }
-  } else if (before.ownership === 'recoverable') {
-    try {
-      await stopRecoverableServer(
-        {
-          port: options.port,
-          dataRoot: options.dataRoot,
-          resourceDir: options.resourceDir,
-          expectedPid: before.pid,
+  if (before.running) {
+    const dataDir = join(resolve(options.dataRoot), 'data');
+    emit('stopping', { pid: before.pid, ownership: before.ownership });
+    if (before.ownership === 'managed') {
+      try {
+        const ownerRecord =
+          statusDeps.owner !== undefined
+            ? statusDeps.owner
+            : await readJson(join(resolve(options.dataRoot), 'data', 'server.json'));
+        const gate = await verifyManagedTarget(
+          {
+            health: { pid: before.pid, instanceId: before.instanceId },
+            owner: ownerRecord,
+            port: options.port,
+            dataRoot: options.dataRoot,
+            resourceDir: options.resourceDir,
+          },
+          { ...statusDeps, stop: deps.stop },
+        );
+        if (!gate.ok) throw new Error('server_not_managed');
+        const stopped = await (deps.stop || stopServer)({
+          root: join(options.resourceDir, 'studio'),
+          dataDir,
           expectedInstanceId: before.instanceId,
-          force: options.force,
-        },
-        statusDeps,
-      );
-    } catch (error) {
-      if (error.message === 'agents_running' || error.code === 'agents_running') {
-        return { restarted: false, reason: 'agents_running' };
+          beforeStop: async () => {
+            // Fail closed on unreadable activity; re-verify OS plus port plus
+            // process creation stability under the lock immediately before kill.
+            const active = await (deps.activity || activity)(options.port);
+            if (active && !options.force) throw new Error('agents_running');
+            const regate = await verifyManagedTarget(
+              {
+                health: { pid: before.pid, instanceId: before.instanceId },
+                owner: ownerRecord,
+                port: options.port,
+                dataRoot: options.dataRoot,
+                resourceDir: options.resourceDir,
+              },
+              { ...statusDeps, stop: deps.stop },
+            );
+            if (!regate.ok) throw new Error('server_not_managed');
+            if (gate.createdAt && regate.createdAt && gate.createdAt !== regate.createdAt) {
+              throw new Error('server_not_managed');
+            }
+          },
+        });
+        if (!stopped.stopped && stopped.reason !== 'already-stopped') throw new Error('server_not_managed');
+      } catch (error) {
+        if (error.message === 'agents_running') return { restarted: false, reason: 'agents_running' };
+        throw error;
       }
-      throw error;
+    } else if (before.ownership === 'recoverable') {
+      try {
+        await stopRecoverableServer(
+          {
+            port: options.port,
+            dataRoot: options.dataRoot,
+            resourceDir: options.resourceDir,
+            expectedPid: before.pid,
+            expectedInstanceId: before.instanceId,
+            force: options.force,
+          },
+          statusDeps,
+        );
+      } catch (error) {
+        if (error.message === 'agents_running' || error.code === 'agents_running') {
+          return { restarted: false, reason: 'agents_running' };
+        }
+        throw error;
+      }
+    } else {
+      throw new Error('server_not_managed');
     }
-  } else {
-    throw new Error('server_not_managed');
   }
   emit('starting');
   const result = await (deps.start || startDesktop)(options);

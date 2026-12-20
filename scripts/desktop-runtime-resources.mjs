@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 
 // Runtime entrypoints include child-process workers and native Windows helpers, not just the launcher.
-export const desktopRuntimeScripts = [
+const base280 = [
   'start-server.mjs',
   'launcher-common.mjs',
   'desktop-start.mjs',
@@ -13,6 +13,9 @@ export const desktopRuntimeScripts = [
   'component-probe.mjs',
   'stop-server.mjs',
   'desktop-runtime-resources.mjs',
+];
+export const desktopRuntimeScripts = [
+  ...base280,
   'command-catalog-worker.mjs',
   'model-catalog-worker.mjs',
   'git-suggest-worker.mjs',
@@ -30,19 +33,7 @@ export const desktopRuntimeScripts = [
   'pick-directory.ps1',
 ];
 const missingIn280 = desktopRuntimeScripts.filter(
-  (name) =>
-    ![
-      'start-server.mjs',
-      'launcher-common.mjs',
-      'desktop-start.mjs',
-      'desktop-control.mjs',
-      'desktop-server-identity.mjs',
-      'desktop-components.mjs',
-      'component-probe.mjs',
-      'stop-server.mjs',
-      'desktop-runtime-resources.mjs',
-      'studio-knowledge-worker.mjs',
-    ].includes(name),
+  (name) => !base280.includes(name) && name !== 'studio-knowledge-worker.mjs',
 );
 export const desktop280Identity = '3aaa070e42d268e555a705e67656c5428fc62478c07d86e1ba363be4e96fc6ef';
 

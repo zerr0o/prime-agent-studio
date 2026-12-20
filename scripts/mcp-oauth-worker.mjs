@@ -4,8 +4,7 @@ import { buildMcpOAuthProvider, createMcpConfigStore, mcpRevision } from '../lib
 import { oauthErrorMessage } from '../lib/mcp-oauth-errors.mjs';
 
 const send = (data) => process.stdout.write(JSON.stringify(data) + '\n');
-let manualResolve,
-  manualReject,
+let manual,
   started = false;
 const input = createInterface({ input: process.stdin });
 input.on('line', (line) => {
@@ -13,8 +12,8 @@ input.on('line', (line) => {
   if (!started) {
     started = true;
     void login(message);
-  } else if (message.type === 'complete') manualResolve?.(message.url);
-  else if (message.type === 'cancel') manualReject?.(new Error('Cancelled'));
+  } else if (message.type === 'complete') manual?.resolve(message.url);
+  else if (message.type === 'cancel') manual?.reject(new Error('Cancelled'));
 });
 async function login({ agentHome, name, revision }) {
   try {
@@ -30,19 +29,15 @@ async function login({ agentHome, name, revision }) {
       builtin,
       config,
     });
+    function ask() {
+      manual = Promise.withResolvers();
+      return manual.promise;
+    }
     const credentials = await provider.login({
       onAuth: ({ url }) => send({ status: 'waiting', url }),
       onProgress: () => {},
-      onManualCodeInput: () =>
-        new Promise((resolve, reject) => {
-          manualResolve = resolve;
-          manualReject = reject;
-        }),
-      onPrompt: () =>
-        new Promise((resolve, reject) => {
-          manualResolve = resolve;
-          manualReject = reject;
-        }),
+      onManualCodeInput: () => ask(),
+      onPrompt: () => ask(),
     });
     await store.saveCredential(name, revision, credentials);
     send({ status: 'complete' });

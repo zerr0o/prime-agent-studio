@@ -120,10 +120,7 @@ try {
   summary.identityStable = JSON.stringify(idLogin) === JSON.stringify(idRefresh);
   summary.publicIdentity = Object.keys(idLogin).length === 0;
   const provider = sc.createConfiguredMcpProvider({ server: 'dcrproof', url: endpoint, identity: idLogin });
-  let manualResolve;
-  const manual = new Promise((resolve) => {
-    manualResolve = resolve;
-  });
+  const { promise: manual, resolve: manualResolve } = Promise.withResolvers();
   const loginPromise = provider.login({
     onAuth: async ({ url }) => {
       const response = await fetch(url, { redirect: 'manual' });
