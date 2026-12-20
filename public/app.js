@@ -188,6 +188,21 @@ function restoreHistoryScroll(entry, seq) {
   updateHistoryButtons();
 }
 async function doHistoryNavigate(entry, seq) {
+  function focusHistoryTarget(target) {
+    if (dockingUI?.active) {
+      const anchor = dockAnchor();
+      if (!canShowDocked(target.id, anchor)) {
+        toast(() => tr('navigation.limit_reached'), true);
+        updateHistoryButtons();
+        return false;
+      }
+      showDocked(target, anchor);
+    } else {
+      convViews.focusView(target.id, { reveal: true });
+    }
+    afterViewFocused();
+    return true;
+  }
   if (!entry) return false;
   if (!navHistory.isCurrent(seq)) return false;
   historyNavSilence = true;
@@ -234,18 +249,7 @@ async function doHistoryNavigate(entry, seq) {
       if (entry.viewId && convViews?.byId?.(entry.viewId)) {
         const target = convViews.byId(entry.viewId);
         if (!target.sessionId && !target.viewRunId && (!entry.projectCwd || (() => { try { return samePath(target.projectCwd, entry.projectCwd); } catch { return target.projectCwd === entry.projectCwd; } })())) {
-          if (dockingUI?.active) {
-            const anchor = dockAnchor();
-            if (!canShowDocked(target.id, anchor)) {
-              toast(() => tr('navigation.limit_reached'), true);
-              updateHistoryButtons();
-              return false;
-            }
-            showDocked(target, anchor);
-          } else {
-            convViews.focusView(target.id, { reveal: true });
-          }
-          afterViewFocused();
+          if (!focusHistoryTarget(target)) return false;
           ok = true;
         } else {
           selectProject(entry.projectCwd, { fromHistory: true, historyEntry: entry, historySeq: seq });
@@ -266,18 +270,7 @@ async function doHistoryNavigate(entry, seq) {
         const stillNew = !target.sessionId && !target.viewRunId;
         const nonceMatch = !entry.nonce || target.nonce === entry.nonce;
         if (stillNew && nonceMatch) {
-          if (dockingUI?.active) {
-            const anchor = dockAnchor();
-            if (!canShowDocked(target.id, anchor)) {
-              toast(() => tr('navigation.limit_reached'), true);
-              updateHistoryButtons();
-              return false;
-            }
-            showDocked(target, anchor);
-          } else {
-            convViews.focusView(target.id, { reveal: true });
-          }
-          afterViewFocused();
+          if (!focusHistoryTarget(target)) return false;
           ok = true;
         }
       }
@@ -3171,27 +3164,7 @@ function renderMessages(forceScroll = false, onlyRuns = null) {
   }
   const stick = forceScroll || followConversation,
     messages = activeMessages();
-  $('welcome').hidden = state.projectOverview || messages.length > 0 || state.loading;
-  $('conversation-loading').hidden = !state.loading;
-  $('messages').hidden = state.projectOverview || state.loading;
-  const root = $('messages'),
-    keep = new Set();
-  questionsUI?.update();
-  const windowInfo = conversationRenderer.render(root, messages, historyRenderOptions());
-  if (windowInfo?.anchorPreserved) lastConversationTop = windowInfo.scrollTop;
-  messages.forEach((m, i) => keep.add(m.id || `history-${i}`));
-  for (const key of messageNodes.keys()) if (!keep.has(key)) messageNodes.delete(key);
-  if (!messages.length && !state.loading) {
-    $('conversation-scroll').scrollTop = 0;
-    $('scroll-bottom').hidden = true;
-  } else if (stick && !windowInfo?.anchorPreserved)
-    // Re-check followConversation when the frame fires: the user may have scrolled up
-    // between render and paint, and scrollBottom() itself would otherwise reattach.
-    bottomScrollFrame = requestAnimationFrame(() => {
-      bottomScrollFrame = 0;
-      if (followConversation) scrollBottom();
-    });
-  else $('scroll-bottom').hidden = state.projectOverview || atConversationBottom();
+  paintHostMessages(messages, stick);
 }
 // Host transcript always shows the primary view (globals are primary-scoped
 // post-enable: dynamic restores never touch them). Inline question forms use
@@ -3209,23 +3182,29 @@ function renderHostPrimary(forceScroll = false, primary = null, onlyRuns = null)
   const stick = forceScroll || followConversation;
   const messages =
     run && run.initialized ? [...(run.base || []), ...(run.messages || [])] : view.history || [];
-  $('welcome').hidden = state.projectOverview || messages.length > 0 || view.loading;
-  $('conversation-loading').hidden = !view.loading;
-  $('messages').hidden = state.projectOverview || view.loading;
+  paintHostMessages(messages, stick, view);
+}
+function paintHostMessages(messages, stick, view) {
+  const source = view || state;
+  $('welcome').hidden = state.projectOverview || messages.length > 0 || source.loading;
+  $('conversation-loading').hidden = !source.loading;
+  $('messages').hidden = state.projectOverview || source.loading;
   const root = $('messages'),
     keep = new Set();
   questionsUI?.update();
-  const windowInfo = conversationRenderer.render(root, messages, historyRenderOptions(view));
+  const windowInfo = conversationRenderer.render(root, messages, view ? historyRenderOptions(view) : historyRenderOptions());
   if (windowInfo?.anchorPreserved) {
     lastConversationTop = windowInfo.scrollTop;
-    view.scrollTop = windowInfo.scrollTop;
+    if (view) view.scrollTop = windowInfo.scrollTop;
   }
   messages.forEach((m, i) => keep.add(m.id || `history-${i}`));
   for (const key of messageNodes.keys()) if (!keep.has(key)) messageNodes.delete(key);
-  if (!messages.length && !view.loading) {
+  if (!messages.length && !source.loading) {
     $('conversation-scroll').scrollTop = 0;
     $('scroll-bottom').hidden = true;
   } else if (stick && !windowInfo?.anchorPreserved)
+    // Re-check followConversation when the frame fires: the user may have scrolled up
+    // between render and paint, and scrollBottom() itself would otherwise reattach.
     bottomScrollFrame = requestAnimationFrame(() => {
       bottomScrollFrame = 0;
       if (followConversation) scrollBottom();
@@ -3266,55 +3245,41 @@ function newSession(execCwd, projectCwd = state.projectCwd, opts = {}) {
   }
   if (fromHistory && opts?.historySeq !== undefined && !navHistory.isCurrent(opts.historySeq)) return;
   const cwd = typeof execCwd === 'string' && execCwd.trim() ? execCwd : projectCwd;
-  if (!convViews) {
-    if (!fromHistory) {
-      try { navHistory.invalidate(); } catch {}
-      captureCurrentHistoryScroll();
-    }
-    saveDraft();
-    resetView();
-    state.projectCwd = projectCwd;
-    state.execCwd = cwd;
-    selectNewConversationModel();
-    state.archived = false;
-    saveSelection();
-    restoreDraft();
-    renderNavigation();
-    renderMessages(true);
-    closeSidebar();
-    computerUseUI?.onSessionChange();
-    if (!state.projectCwd) openProjectDialog();
-    else $('composer').focus();
-    if (fromHistory) restoreHistoryScroll(opts.historyEntry, opts.historySeq);
-    else pushUserSelection();
-    return;
-  }
+  const legacy = !convViews;
   if (!fromHistory) {
     try { navHistory.invalidate(); } catch {}
     captureCurrentHistoryScroll();
   }
   saveDraft();
-  const binding = {
-    kind: 'new',
-    sessionId: null,
-    viewRunId: null,
-    projectCwd,
-    execCwd: cwd || projectCwd,
-  };
-  // Modular creation is additive. Never rebind a tab that owns a conversation,
-  // draft or running agent; classic mode still uses its single editor.
-  const groupId = convViews.focused()?.shell?.root?.closest('[data-dock-group]')?.dataset.dockGroup;
-  const view = dockingUI?.active
-    ? convViews.createView(binding)
-    : convViews.bindFocused(binding, { inheritLegacy: true, keepNonce: true });
-  if (!view) return; // At the tab limit, leave the previous selection intact.
-  if (dockingUI?.active) {
-    dockingUI.openPanel(view.id, groupId);
-    convViews.focusView(view.id, { reveal: true });
+  let view;
+  if (legacy) {
+    resetView();
+    state.projectCwd = projectCwd;
+    state.execCwd = cwd;
+    selectNewConversationModel();
+  } else {
+    const binding = {
+      kind: 'new',
+      sessionId: null,
+      viewRunId: null,
+      projectCwd,
+      execCwd: cwd || projectCwd,
+    };
+    // Modular creation is additive. Never rebind a tab that owns a conversation,
+    // draft or running agent; classic mode still uses its single editor.
+    const groupId = convViews.focused()?.shell?.root?.closest('[data-dock-group]')?.dataset.dockGroup;
+    view = dockingUI?.active
+      ? convViews.createView(binding)
+      : convViews.bindFocused(binding, { inheritLegacy: true, keepNonce: true });
+    if (!view) return; // At the tab limit, leave the previous selection intact.
+    if (dockingUI?.active) {
+      dockingUI.openPanel(view.id, groupId);
+      convViews.focusView(view.id, { reveal: true });
+    }
+    afterViewFocused();
+    selectNewConversationModel();
+    projectNavigation?.reveal(state.projectCwd);
   }
-  afterViewFocused();
-  selectNewConversationModel();
-  projectNavigation?.reveal(state.projectCwd);
   state.archived = false;
   saveSelection();
   restoreDraft();
@@ -3323,6 +3288,7 @@ function newSession(execCwd, projectCwd = state.projectCwd, opts = {}) {
   closeSidebar();
   computerUseUI?.onSessionChange();
   if (!state.projectCwd) openProjectDialog();
+  else if (legacy) $('composer').focus();
   // A pane composer exists only while docked; classic and mobile use the host editor.
   else ((dockingUI?.active && view?.units?.nodes?.textarea) || $('composer')).focus();
   if (fromHistory) restoreHistoryScroll(opts.historyEntry, opts.historySeq);
@@ -4081,73 +4047,48 @@ async function viewsSelectSession(id, cwd, opts = {}) {
   // Dedupe: a view already showing this session is focused, never duplicated,
   // so two panels can never hold dual drafts for one session.
   const existing = convViews.bySession(id);
-  if (dockingUI?.active && !opts.replace) {
-    const anchor = dockAnchor();
+  const docked = dockingUI?.active && !opts.replace;
+  let anchor;
+  if (docked) {
+    anchor = dockAnchor();
     if (!canShowDocked(existing?.id, anchor)) return false;
-    if (existing) {
-      showDocked(existing, anchor);
-      afterViewFocused();
-      closeSidebar();
-      if (fromHistory) {
-        if (historySeq !== undefined && !navHistory.isCurrent(historySeq)) return true;
-        restoreHistoryScroll(historyEntry, historySeq);
-      } else pushUserSelection();
-      return true;
-    }
-    saveDraft();
-    const owner = cwd && state.projects.some((p) => samePath(p.cwd, cwd)) ? cwd : state.projectCwd;
-    const view = convViews.createView({
-      kind: 'session',
-      sessionId: id,
-      projectCwd: owner,
-      execCwd: session(id)?.cwd || cwd || owner,
-    });
-    if (!view) return false;
-    // Hydrated just below: keeps the dock activation callback from starting a second fetch.
-    view.loading = true;
-    showDocked(view, anchor);
-    afterViewFocused({ deferLoad: true });
-    projectNavigation?.reveal(state.projectCwd);
-    closeSidebar();
-    await loadSessionIntoView(view);
-    if (fromHistory) {
-      if (historySeq !== undefined && !navHistory.isCurrent(historySeq)) return true;
-      restoreHistoryScroll(historyEntry, historySeq);
-    } else pushUserSelection();
-    return true;
   }
   if (existing) {
     // Same-id activation runs the full focus contract (global mirror), so a
     // sidecar-restored focused session at boot mirrors state.sessionId before
     // any awaited hydration — first send and Roadmap provenance stay on S.
-    convViews.focusView(existing.id, { reveal: true });
+    if (docked) showDocked(existing, anchor);
+    else convViews.focusView(existing.id, { reveal: true });
     afterViewFocused();
     closeSidebar();
-    if (fromHistory) {
-      if (historySeq !== undefined && !navHistory.isCurrent(historySeq)) return true;
-      restoreHistoryScroll(historyEntry, historySeq);
-    } else if (!opts.replace) pushUserSelection();
-    return true;
-  }
-  saveDraft();
-  const knownOwner = cwd && state.projects.some((p) => samePath(p.cwd, cwd)) ? cwd : state.projectCwd;
-  const view = convViews.bindFocused(
-    {
+  } else {
+    saveDraft();
+    const owner = cwd && state.projects.some((p) => samePath(p.cwd, cwd)) ? cwd : state.projectCwd;
+    const binding = () => ({
       kind: 'session',
       sessionId: id,
-      projectCwd: knownOwner,
-      execCwd: session(id)?.cwd || cwd || knownOwner,
-    },
-    { inheritLegacy: false },
-  );
-  afterViewFocused({ deferLoad: true });
-  projectNavigation?.reveal(state.projectCwd);
-  closeSidebar();
-  await loadSessionIntoView(view);
+      projectCwd: owner,
+      execCwd: session(id)?.cwd || cwd || owner,
+    });
+    let view;
+    if (docked) {
+      view = convViews.createView(binding());
+      if (!view) return false;
+      // Hydrated just below: keeps the dock activation callback from starting a second fetch.
+      view.loading = true;
+      showDocked(view, anchor);
+    } else {
+      view = convViews.bindFocused(binding(), { inheritLegacy: false });
+    }
+    afterViewFocused({ deferLoad: true });
+    projectNavigation?.reveal(state.projectCwd);
+    closeSidebar();
+    await loadSessionIntoView(view);
+  }
   if (fromHistory) {
     if (historySeq !== undefined && !navHistory.isCurrent(historySeq)) return true;
     restoreHistoryScroll(historyEntry, historySeq);
-  } else if (!opts.replace) pushUserSelection();
+  } else if (docked || !opts.replace) pushUserSelection();
   return true;
 }
 
@@ -5475,6 +5416,19 @@ function syncLinkContext() {
   };
 }
 
+function appendSyncOptions(select, ctx, skipLocal) {
+  for (const remote of ctx.remotes) {
+    if (!remote || typeof remote.id !== 'string' || (skipLocal && remote.local)) continue;
+    const option = document.createElement('option');
+    option.value = remote.id;
+    option.textContent = remote.name || remote.id;
+    select.append(option);
+  }
+  const fresh = document.createElement('option');
+  fresh.value = 'new';
+  bindText(fresh, () => tr('sync.project_new'));
+  select.append(fresh);
+}
 function refreshProjectSyncSelect() {
   const wrap = $('project-sync-select-wrap');
   const select = $('project-sync-select');
@@ -5492,17 +5446,7 @@ function refreshProjectSyncSelect() {
   auto.value = 'auto';
   bindText(auto, () => tr('sync.project_auto'));
   select.append(auto);
-  for (const remote of ctx.remotes) {
-    if (!remote || typeof remote.id !== 'string' || remote.local) continue;
-    const option = document.createElement('option');
-    option.value = remote.id;
-    option.textContent = remote.name || remote.id;
-    select.append(option);
-  }
-  const fresh = document.createElement('option');
-  fresh.value = 'new';
-  bindText(fresh, () => tr('sync.project_new'));
-  select.append(fresh);
+  appendSyncOptions(select, ctx, true);
   select.value = [...select.options].some((option) => option.value === current) ? current : 'auto';
   wrap.hidden = false;
 }
@@ -5519,17 +5463,7 @@ function openSyncLinkDialog(p) {
   else if (remote) bindText(current, () => tr('sync.link_name', { value1: remote.name || '' }));
   else bindText(current, () => tr('sync.link_separate'));
   select.replaceChildren();
-  for (const entry of ctx.remotes) {
-    if (!entry || typeof entry.id !== 'string') continue;
-    const option = document.createElement('option');
-    option.value = entry.id;
-    option.textContent = entry.name || entry.id;
-    select.append(option);
-  }
-  const fresh = document.createElement('option');
-  fresh.value = 'new';
-  bindText(fresh, () => tr('sync.project_new'));
-  select.append(fresh);
+  appendSyncOptions(select, ctx, false);
   select.value = remote ? remote.id : 'new';
   dialog.returnValue = '';
   dialog.addEventListener('close', () => void confirmSyncLink(p.cwd, dialog), { once: true });
@@ -6462,10 +6396,7 @@ function makeToolPreferences(entry, scope) {
   bindToolPreferences(entry);
   return ui;
 }
-function bindToolPreferences(entry) {
-  const own = entry.getElement;
-  const root = entry.root;
-  bindOrderPreferences(own);
+function bindComposerPreferences(own) {
   own('enter-to-send').onchange = (event) => {
     savePreferences({ enterToSend: event.target.checked });
     applyPreferences();
@@ -6477,6 +6408,12 @@ function bindToolPreferences(entry) {
     if (convViews) for (const view of convViews.views.values()) convViews.markDirty(view.id);
     renderMessages(true);
   };
+}
+function bindToolPreferences(entry) {
+  const own = entry.getElement;
+  const root = entry.root;
+  bindOrderPreferences(own);
+  bindComposerPreferences(own);
   for (const input of root.querySelectorAll('[name="reasoning-mode"], [data-panel-name="reasoning-mode"]'))
     input.onchange = () => {
       savePreferences({ reasoningMode: input.value });
@@ -7416,17 +7353,7 @@ $('allow-shared-memories').onchange = () =>
     hostComposerView(),
   );
 questionsUI = makeQuestions(convViews.byId(PRIMARY_VIEW_ID), $('interactive-questions'));
-$('enter-to-send').onchange = (e) => {
-  savePreferences({ enterToSend: e.target.checked });
-  applyPreferences();
-};
-$('code-highlight').onchange = (e) => {
-  savePreferences({ codeHighlight: e.target.checked });
-  applyPreferences();
-  messageNodes.clear();
-  if (convViews) for (const view of convViews.views.values()) convViews.markDirty(view.id);
-  renderMessages(true);
-};
+bindComposerPreferences($);
 document.querySelectorAll('[name="reasoning-mode"]').forEach((input) => {
   input.onchange = () => {
     savePreferences({ reasoningMode: input.value });
