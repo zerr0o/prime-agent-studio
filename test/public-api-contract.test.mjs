@@ -4,8 +4,6 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  PUBLIC_API_VERSION,
-  PUBLIC_API_PREFIX,
   publicApiOperations,
   roadmapMutationFields,
   generateOpenApi,
@@ -62,7 +60,7 @@ test('operations: agreed IDs, methods, /api/v1 prefix and scope coverage', () =>
   const seen = new Set();
   for (const entry of publicApiOperations) {
     assert.match(entry.method, /^(GET|POST|HEAD)$/);
-    assert.ok(entry.path.startsWith(`${PUBLIC_API_PREFIX}/`), entry.operationId);
+    assert.ok(entry.path.startsWith('/api/v1/'), entry.operationId);
     assert.deepEqual(entry.scopes, expectedScopes[entry.operationId]);
     assert.ok(entry.scopes.includes('read'), entry.operationId);
     const key = `${entry.method} ${entry.path}`;
@@ -74,8 +72,7 @@ test('operations: agreed IDs, methods, /api/v1 prefix and scope coverage', () =>
         assert.ok(entry.bodyFields.includes(field), `${entry.operationId} requires ${field}`);
     }
   }
-  assert.equal(PUBLIC_API_VERSION, 'v1');
-  assert.equal(PUBLIC_API_PREFIX, '/api/v1');
+  assert.equal(generateOpenApi().info.version, 'v1');
 });
 
 test('mutation allowlists are closed against the native action list', async () => {
