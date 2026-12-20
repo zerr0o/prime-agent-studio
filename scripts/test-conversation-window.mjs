@@ -40,15 +40,6 @@ function startStatic() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
-const check = (name, fn) => {
-  try {
-    fn();
-    results.push(`PASS ${name}`);
-  } catch (e) {
-    results.push(`FAIL ${name}: ${e.message}`);
-    throw e;
-  }
-};
 
 const server = await startStatic();
 const port = server.address().port;
@@ -66,7 +57,7 @@ try {
     const msgs = window.__cwTest.genAlternating(20, 'leg');
     window.__rLegacy.render(document.getElementById('messages-legacy'), msgs);
   });
-  check('legacy default mounts all + no window chrome', () => {});
+  results.push('PASS legacy default mounts all + no window chrome');
   const legacyInfo = await page.evaluate(() => {
     const root = document.getElementById('messages-legacy');
     return {

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { PNG_BASE64 } from './fixtures/pixel.mjs';
-import { chromium } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';

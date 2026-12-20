@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAgentRuntime, discoverCli } from '../lib/agent.mjs';
 import { createLiveSessionClient } from '../lib/live-session-client.mjs';
+import { sendChildReply } from './fixtures/child-sse.mjs';
 
 const MANAGED_PYTHON = process.env.PRIME_AGENT_KERNEL_PYTHON;
 assert.ok(MANAGED_PYTHON, 'Set PRIME_AGENT_KERNEL_PYTHON to the managed native kernel.');
@@ -69,11 +70,6 @@ const REPLACE_CODE = [
   'print("SURVIVOR_ADMITTED:" + s.rlm_child_id)',
 ].join('\n');
 
-function sseFrame(res, requests, body, delta, finishReason = null) {
-  res.write(
-    `data: ${JSON.stringify({ id: `fixture-${requests.length}`, object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`,
-  );
-}
 
 async function runDeleteReplace({ allowQuestions, label }) {
   const root = await mkdtemp(join(tmpdir(), 'prime-quiescence-'));
@@ -110,18 +106,7 @@ async function runDeleteReplace({ allowQuestions, label }) {
       } else if (body.model === 'survivor' && !releaseSurvivor) {
         await until(() => releaseSurvivor, BOUND_MS, 'survivor-gate');
       }
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      sseFrame(res, requests, body, { role: 'assistant' });
-      if (code) {
-        sseFrame(res, requests, body, {
-          tool_calls: [{ index: 0, id: `call_${requests.length}`, type: 'function', function: { name: 'ipython', arguments: JSON.stringify({ code }) } }],
-        });
-        sseFrame(res, requests, body, {}, 'tool_calls');
-      } else {
-        sseFrame(res, requests, body, { content: 'Fixture completed.' });
-        sseFrame(res, requests, body, {}, 'stop');
-      }
-      res.end('data: [DONE]\n\n');
+      sendChildReply(res, requests, body, code, 'Fixture completed.');
     } catch (error) {
       try {
         res.writeHead(500, { 'Content-Type': 'application/json' });
@@ -239,18 +224,7 @@ async function runExplicitCancel({ allowQuestions, label, childOnly = false }) {
       } else if (body.model === 'victim' && !releaseVictim) {
         await until(() => releaseVictim, BOUND_MS, 'cancel-victim-gate');
       }
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      sseFrame(res, requests, body, { role: 'assistant' });
-      if (code) {
-        sseFrame(res, requests, body, {
-          tool_calls: [{ index: 0, id: `call_${requests.length}`, type: 'function', function: { name: 'ipython', arguments: JSON.stringify({ code }) } }],
-        });
-        sseFrame(res, requests, body, {}, 'tool_calls');
-      } else {
-        sseFrame(res, requests, body, { content: 'Fixture completed.' });
-        sseFrame(res, requests, body, {}, 'stop');
-      }
-      res.end('data: [DONE]\n\n');
+      sendChildReply(res, requests, body, code, 'Fixture completed.');
     } catch (error) {
       try { res.writeHead(500); res.end(JSON.stringify({ error: String(error) })); } catch {}
     }

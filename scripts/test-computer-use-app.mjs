@@ -1,7 +1,8 @@
 // True app integration smoke for Computer Use. Real createApp plus fake runtime and fake driver.
 // Temp dirs and ephemeral port only. No real desktop driver, no installed daemon.
-import { chromium, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
+import { forceClassicLayout } from './fixtures/ui-fix-shell-helpers.mjs';
 import { mkdtemp, mkdir, writeFile, appendFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, basename, sep } from 'node:path';
@@ -144,33 +145,7 @@ try {
   // Classic-UI acceptance: force the modular workspace off via saved state
   // (not DOM hiding). Default dock opens Roadmap and parks the primary
   // Session, leaving #computer-use-owner legitimately '-' while hidden.
-  await context.addInitScript(() => {
-    localStorage.setItem(
-      'prime-studio.docking.layout',
-      JSON.stringify({
-        version: 4,
-        enabled: false,
-        root: {
-          kind: 'split',
-          id: 'main',
-          dir: 'row',
-          ratio: 0.68,
-          first: {
-            kind: 'group',
-            id: 'conversation-group',
-            panels: ['conversation'],
-            active: 'conversation',
-          },
-          second: {
-            kind: 'group',
-            id: 'tools-group',
-            panels: ['roadmap', 'session', 'agents', 'files'],
-            active: 'roadmap',
-          },
-        },
-      }),
-    );
-  });
+  await forceClassicLayout(context);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
@@ -427,33 +402,7 @@ try {
   const roContext = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1280, height: 800 } });
   // Same classic profile as the main context: consultation assertions read
   // the classic computer-use surface, not a parked dock panel.
-  await roContext.addInitScript(() => {
-    localStorage.setItem(
-      'prime-studio.docking.layout',
-      JSON.stringify({
-        version: 4,
-        enabled: false,
-        root: {
-          kind: 'split',
-          id: 'main',
-          dir: 'row',
-          ratio: 0.68,
-          first: {
-            kind: 'group',
-            id: 'conversation-group',
-            panels: ['conversation'],
-            active: 'conversation',
-          },
-          second: {
-            kind: 'group',
-            id: 'tools-group',
-            panels: ['roadmap', 'session', 'agents', 'files'],
-            active: 'roadmap',
-          },
-        },
-      }),
-    );
-  });
+  await forceClassicLayout(roContext);
   const roPage = await roContext.newPage();
   roPage.setDefaultTimeout(15000);
   await roPage.goto(`http://127.0.0.1:${gateway.address().port}`);

@@ -11,7 +11,6 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { spawn } from 'node:child_process';
-import { stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createAgentRuntime, discoverCli, agentEnvironment } from '../lib/agent.mjs';
 import { createStore } from '../lib/store.mjs';
@@ -122,7 +121,6 @@ function makeFixturePng(width, height) {
   const stride = width * 3 + 1;
   const raw = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y += 1) {
-    raw[y * stride] = 0;
     for (let x = 0; x < width; x += 1) {
       const offset = y * stride + 1 + x * 3;
       const shade = 190 + Math.round((30 * (x + y)) / (width + height));
@@ -131,7 +129,6 @@ function makeFixturePng(width, height) {
       let b = 212;
       if (x === 0 || y === 0 || x === width - 1 || y === height - 1) {
         r = 40;
-        g = 40;
         g = 40;
         b = 40;
       }
@@ -339,17 +336,7 @@ function testChildEnv() {
   return env;
 }
 
-function startDirectCli({
-  label,
-  entry,
-  cwd,
-  agentHome,
-  sessionDir,
-  bridgeConfig,
-  run,
-  events,
-  resume = null,
-}) {
+function startDirectCli({ entry, cwd, agentHome, sessionDir, bridgeConfig, run, events, resume = null }) {
   const env = agentEnvironment({ agentHome, sessionDir, env: testChildEnv() });
   env.PRIME_STUDIO_COMPUTER_USE_CONFIG = JSON.stringify(bridgeConfig);
   const args = [
@@ -408,7 +395,7 @@ function startDirectCli({
   return { child, done };
 }
 
-async function runPhase({ label, interactive, pngBase64, pngPrefix, resultsDir, engineMode = 'runtime' }) {
+async function runPhase({ label, interactive, pngBase64, pngPrefix, engineMode = 'runtime' }) {
   const phaseRoot = await mkdtemp(join(tmpdir(), 'prime-computer-native-' + label + '-'));
   const cwd = join(phaseRoot, 'project');
   const agentHome = join(phaseRoot, 'agent');
@@ -482,7 +469,6 @@ async function runPhase({ label, interactive, pngBase64, pngPrefix, resultsDir, 
   let childFinished = false;
   let childAgentId = null;
   const CHILD_NAME = 'cu-child-1';
-  const CHILD_TASK = 'CU_NATIVE_CHILD_TASK';
   const RUN2 = 'bbbbbbbb-cccc-4ddd-8eee-ffffffffffff';
   const RUN3 = 'cccccccc-dddd-4eee-8fff-000000000000';
   let resumeArmed = false;
@@ -944,7 +930,6 @@ async function runPhase({ label, interactive, pngBase64, pngPrefix, resultsDir, 
     let done;
     if (engineMode === 'direct') {
       direct = startDirectCli({
-        label,
         entry: cli.launchPath ?? cli.path,
         cwd,
         agentHome,
@@ -1119,7 +1104,6 @@ async function runPhase({ label, interactive, pngBase64, pngPrefix, resultsDir, 
     resumeHandle = null;
     if (engineMode === 'direct') {
       const resumed = startDirectCli({
-        label,
         entry: cli.launchPath ?? cli.path,
         cwd,
         agentHome,
@@ -1362,7 +1346,7 @@ function withBudget(promise, label) {
 let headlessResult = null;
 try {
   headlessResult = await withBudget(
-    runPhase({ label: 'headless', interactive: false, pngBase64, pngPrefix, resultsDir }),
+    runPhase({ label: 'headless', interactive: false, pngBase64, pngPrefix }),
     'headless',
   );
   summary.phases.push({ ...headlessResult, evidence: headlessResult.evidence });
@@ -1382,10 +1366,7 @@ try {
 
 let rpcResult = null;
 try {
-  rpcResult = await withBudget(
-    runPhase({ label: 'rpc', interactive: true, pngBase64, pngPrefix, resultsDir }),
-    'rpc',
-  );
+  rpcResult = await withBudget(runPhase({ label: 'rpc', interactive: true, pngBase64, pngPrefix }), 'rpc');
   summary.phases.push({ ...rpcResult, evidence: rpcResult.evidence });
   for (const check of MANDATORY_CHECKS) summary.checks.push('RPC: ' + check);
 } catch (error) {
@@ -1418,7 +1399,6 @@ try {
       interactive: false,
       pngBase64,
       pngPrefix,
-      resultsDir,
       engineMode: 'direct',
     }),
     'direct-json',

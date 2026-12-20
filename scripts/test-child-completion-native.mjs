@@ -24,6 +24,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAgentRuntime, discoverCli } from '../lib/agent.mjs';
+import { sendChildReply } from './fixtures/child-sse.mjs';
 
 const MANAGED_PYTHON = process.env.PRIME_AGENT_KERNEL_PYTHON;
 assert.ok(MANAGED_PYTHON, 'Set PRIME_AGENT_KERNEL_PYTHON to the managed native kernel.');
@@ -58,11 +59,6 @@ async function until(check, timeout = BOUND_MS, label = 'fixture') {
     await sleep(100);
   }
   throw new Error(`Child-completion fixture timed out (${label}).`);
-}
-function sseFrame(res, requests, body, delta, finishReason = null) {
-  res.write(
-    `data: ${JSON.stringify({ id: `fixture-${requests.length}`, object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason: finishReason }] })}\n\n`,
-  );
 }
 async function histories(sessionDir, agentHome) {
   const result = [];
@@ -193,25 +189,7 @@ async function runCase({ allowQuestions, childMode, label }) {
           }
         }
       }
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-      sseFrame(res, requests, body, { role: 'assistant' });
-      if (code) {
-        sseFrame(res, requests, body, {
-          tool_calls: [
-            {
-              index: 0,
-              id: `call_${requests.length}`,
-              type: 'function',
-              function: { name: 'ipython', arguments: JSON.stringify({ code }) },
-            },
-          ],
-        });
-        sseFrame(res, requests, body, {}, 'tool_calls');
-      } else {
-        sseFrame(res, requests, body, { content: text });
-        sseFrame(res, requests, body, {}, 'stop');
-      }
-      res.end('data: [DONE]\n\n');
+      sendChildReply(res, requests, body, code, text);
     } catch (error) {
       try {
         res.writeHead(500, { 'Content-Type': 'application/json' });

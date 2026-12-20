@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { createAgentRuntime, discoverCli, agentEnvironment } from '../lib/agent.mjs';
+import { createAgentRuntime, discoverCli } from '../lib/agent.mjs';
 import { createStore } from '../lib/store.mjs';
 import { createRoadmapCallerResolver } from '../lib/roadmap-bridge.mjs';
 import { createComputerUseManager, modelSupportsImages } from '../lib/computer-use.mjs';
@@ -101,7 +101,6 @@ function makeFixturePng(width, height) {
   const stride = width * 3 + 1;
   const raw = Buffer.alloc(stride * height);
   for (let y = 0; y < height; y += 1) {
-    raw[y * stride] = 0;
     for (let x = 0; x < width; x += 1) {
       const o = y * stride + 1 + x * 3;
       const shade = 190 + Math.round((30 * (x + y)) / (width + height));
@@ -358,7 +357,6 @@ const CHILD_RESULT_2A = 'CU_CHILD_RESULT_1B_' + NONCE.slice(-6);
 
 const pngBuffer = makeFixturePng(FRAME_GEOM.width, FRAME_GEOM.height);
 const pngBase64 = pngBuffer.toString('base64');
-const pngPrefix = pngBase64.slice(0, 48);
 
 const proofRoot = await mkdtemp(join(tmpdir(), 'prime-cu-delegation-'));
 const cwd = join(proofRoot, 'project');

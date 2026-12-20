@@ -5,12 +5,12 @@
 // submission, while original session logs remain unchanged.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, appendFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, appendFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { createAgentRuntime, discoverCli, agentEnvironment } from '../lib/agent.mjs';
+import { createAgentRuntime, discoverCli } from '../lib/agent.mjs';
 import { createStore } from '../lib/store.mjs';
 import { createRoadmapCallerResolver } from '../lib/roadmap-bridge.mjs';
 import { createComputerUseManager, modelSupportsImages } from '../lib/computer-use.mjs';
@@ -87,7 +87,6 @@ function makeFixturePng(w, h) {
   const stride = w * 3 + 1;
   const raw = Buffer.alloc(stride * h);
   for (let y = 0; y < h; y++) {
-    raw[y * stride] = 0;
     for (let x = 0; x < w; x++) {
       const o = y * stride + 1 + x * 3;
       raw[o] = 190;
@@ -117,10 +116,6 @@ function pngHeaderBase64(w, h) {
   buf.writeUInt32BE(h, 20);
   buf[24] = 8;
   buf[25] = 2;
-  buf[26] = 0;
-  buf[27] = 0;
-  buf[28] = 0;
-  buf.writeUInt32BE(0, 29);
   return buf.toString('base64');
 }
 const FAKE_DESKTOP_BOUNDS = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -133,9 +128,6 @@ const FAKE_WINDOW = {
   bounds: { x: 100, y: 100, width: 800, height: 600 },
   foreground: true,
 };
-function sameRect(a, b) {
-  return a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-}
 function createFakeNativeDriver({ pngBase64 }) {
   const calls = { status: 0, windows: [], observes: [], acts: [] };
   const stopReasons = [];
@@ -327,10 +319,8 @@ async function runHistoryCase({ pngBase64, pngPrefix, resultsDir }) {
   let observedFrameId = null;
   let childFinished = false;
   const CHILD_NAME = 'cu-child-1';
-  const CHILD_TASK = 'CU_CHILD_TASK';
   let resumeArmed = false;
   let resumeStep = 0;
-  let resumeFirstBody = null;
   async function ensureEnabled() {
     const deadline = Date.now() + 15000;
     while (!run.sessionId && Date.now() < deadline) await sleep(50);
@@ -370,7 +360,6 @@ async function runHistoryCase({ pngBase64, pngPrefix, resultsDir }) {
         };
       if (resumeArmed) {
         if (resumeStep === 0) {
-          resumeFirstBody = body;
           const flat = JSON.stringify(body.messages || []);
           try {
             await writeFile(
