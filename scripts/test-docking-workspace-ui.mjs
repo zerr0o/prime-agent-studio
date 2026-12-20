@@ -4437,8 +4437,10 @@ try {
     await expect
       .poll(() => convTabIds(page).then((tabs) => tabs.length), { timeout: 10000 })
       .toBe(tripTabs.length - 2);
-    // ws-gamma takes the first slot; the overview can use the second after the switch.
+    // Neither target may already own a mounted tab: each must take one free slot.
     const gammaTabsBefore = await convTabIds(page);
+    assert.ok(!tripSidecar.some((entry) => gammaTabsBefore.includes(entry.id) &&
+      (entry.sessionId === 'ws-gamma' || (!entry.sessionId && !entry.viewRunId && entry.projectCwd === cwdB))));
     await page.locator('#session-list .session-select').filter({ hasText: 'migration du volant' }).click();
     await expect
       .poll(() => convTabIds(page).then((tabs) => tabs.length), { timeout: 10000 })
@@ -4457,6 +4459,15 @@ try {
     // Open Vtrott's overview from its header, not the sidebar disclosure.
     await expect(page.locator('#header-project')).toHaveText('Vtrott');
     await page.locator('#header-project').click();
+    await expect.poll(async () => (await convTabIds(page)).length).toBe(tripTabs.length);
+    const overviewId = await focusedViewId(page);
+    assert.notEqual(overviewId, roundTripView);
+    const mounted = await convTabIds(page);
+    assert.ok(mounted.includes(roundTripView) && !gammaTabsBefore.includes(overviewId));
+    const entries = (await storageEnvelope(page, CONV_KEY)).parsed.entries;
+    assert.equal(entries.find((entry) => entry.id === roundTripView)?.sessionId, 'ws-gamma');
+    const overview = entries.find((entry) => entry.id === overviewId);
+    assert.ok(overview && !overview.sessionId && !overview.viewRunId && overview.projectCwd === cwdB);
     await page.locator('#session-list .session-select').filter({ hasText: 'Calibrer la sortie' }).click();
     const roundTripA2 = await readDetailId(page, 'roundtrip-alpha-again');
     assert.equal(roundTripA2.trim(), roundTripA.trim(), 'Prior session reopens with identical context');
@@ -4504,7 +4515,7 @@ try {
     await seedSelection(
       layoutDefault,
       roContext,
-      { cwd: cwdA, sessionId: 'ws-alpha', projectOverview: false },
+      { cwd: cwdB, sessionId: null, projectOverview: true },
       { docked: false },
     );
     const roPage = await roContext.newPage();
@@ -4519,7 +4530,12 @@ try {
     else await roPage.getByRole('button', { name: /ouvrir/i }).click();
     await expect(roPage.locator('#connection-label')).toContainText('connecté', { timeout: 20000 });
     await expect(roPage.locator('#composer')).toBeDisabled({ timeout: 10000 });
+    await expect(roPage.locator('#header-project')).toHaveText('Vtrott');
+    await expect(roPage.locator('#project-overview')).toBeVisible();
+    await roPage.locator('.session-row[data-session-id="ws-alpha"] .session-select').click();
+    await expect(roPage.locator('#messages')).toContainText('Synthèse disponible');
     const roDraftsBefore = (await storageEnvelope(roPage, DRAFTS_KEY))?.parsed;
+    assert.equal(roDraftsBefore['conv:pinned'], 'NE-PAS-EFFACER');
     await roPage
       .locator('#session-list .session-select')
       .filter({ hasText: 'Préparer la distribution' })
@@ -4528,7 +4544,13 @@ try {
     // offscreen. Wheel the head into view with normal scroller navigation, keep
     // the SAME expected head text, then restore the tail for later read-only steps.
     await expectHistoryHeadThenRestoreTail(roPage, 'conversation', 'Préparer la distribution');
-    // Keep ws-gamma unowned for the drop. Both pinned projects are expanded already.
+    // Restore Vtrott without opening ws-gamma: the drop below must create a tab.
+    await roPage.locator('#nav-back').click();
+    await expect(roPage.locator('#messages')).toContainText('Synthèse disponible');
+    await roPage.locator('#nav-back').click();
+    await expect(roPage.locator('#header-project')).toHaveText('Vtrott');
+    await expect(roPage.locator('#project-overview')).toBeVisible();
+    await expect(roPage.locator('.session-row.active')).toHaveCount(0);
     await expect(roPage.locator('.session-row[data-session-id="ws-gamma"]')).toBeVisible();
     await expect(roPage.locator('#project-list .project-row').filter({ hasText: 'Vtrott' })).toBeVisible({
       timeout: 10000,

@@ -113,32 +113,33 @@ async function waitMarker(page, marker, boundMs) {
     await sleep(120);
   }
 }
-async function clickSession(page, sessionId, timeoutMs = 8000) {
+async function clickSession(page, sessionId, timeoutMs = 8000, project = 'SoundsPerfect') {
+  const entry = page.locator('#project-list .project-entry', {
+    has: page.locator('.project-row', { hasText: project }),
+  });
   const t0 = Date.now();
   for (;;) {
-    const done = await page.evaluate((sid) => {
-      const direct = document.querySelector(`button[data-navigation-key="session:${sid}"]`);
-      if (direct) {
-        direct.click();
-        return true;
-      }
-      return false;
-    }, sessionId);
+    const done = await entry.evaluate(
+      (root, sid) => {
+        const direct = root.querySelector(`button[data-navigation-key="session:${sid}"]`);
+        if (direct) {
+          direct.click();
+          return true;
+        }
+        root.querySelector('.project-show-more')?.click();
+        return false;
+      },
+      sessionId,
+      { timeout: timeoutMs },
+    );
     if (done) return true;
-    // Expand pagination ("Afficher plus" / "Show more") then retry.
-    await page.evaluate(() => {
-      const els = [...document.querySelectorAll('#session-list button, #project-list button')];
-      const more = els.find((el) => /afficher plus|show more/i.test(el.textContent || ''));
-      if (more) more.click();
-    });
     if (Date.now() - t0 > timeoutMs) return false;
     await sleep(200);
   }
 }
 // Pinned project rows are expanded already; clicking the row would hide its sessions.
 async function selectProjectSession(page, project, sessionId) {
-  await page.locator('#project-list .project-row', { hasText: project }).waitFor({ timeout: 5000 });
-  assert.ok(await clickSession(page, sessionId, 5000), `must find ${project} session ${sessionId}`);
+  assert.ok(await clickSession(page, sessionId, 5000, project), `must find ${project} session ${sessionId}`);
 }
 
 let browser;

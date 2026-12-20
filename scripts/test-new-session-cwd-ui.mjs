@@ -93,6 +93,7 @@ try {
   await expect(project).toContainText('_TESTS');
   await project.click();
   await expect(page.locator('#project-overview')).toBeVisible();
+  await expect(project).toContainText('_TESTS');
   await page.locator('#project-new-session').click();
   await expect(page.locator('#header-session')).toHaveText('Nouvelle session');
   await expect(page.locator('#composer')).toBeFocused();

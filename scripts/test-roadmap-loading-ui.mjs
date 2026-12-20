@@ -59,9 +59,10 @@ const LAYOUT = {
     },
   },
 };
-const instrument = (page, sessionId) =>
+const instrument = (page, sessionId, active = 'session') =>
   page.addInitScript(
-    ({ cwd, sessionId, layout }) => {
+    ({ cwd, sessionId, layout, active }) => {
+      layout.root.second.active = active;
       localStorage.setItem('prime-studio.selection', JSON.stringify({ cwd, sessionId }));
       localStorage.setItem('prime-studio.docking.layout', JSON.stringify(layout));
       window.__rmReqs = [];
@@ -85,7 +86,7 @@ const instrument = (page, sessionId) =>
         }
       };
     },
-    { cwd: fixture.cwd, sessionId, layout: LAYOUT },
+    { cwd: fixture.cwd, sessionId, layout: LAYOUT, active },
   );
 const rmReqs = (page) => page.evaluate(() => window.__rmReqs || []);
 const panelHas = (page, marker) =>
@@ -151,7 +152,7 @@ try {
     const page = await browser.newPage({ locale: 'fr-FR', viewport: { width: 1600, height: 1000 } });
     const errs = [];
     page.on('pageerror', (e) => errs.push(String(e?.message || e)));
-    await instrument(page, 'calibration-demo');
+    await instrument(page, 'calibration-demo', 'roadmap');
     let n = 0;
     await page.route('**/api/roadmap?*', async (route) => {
       if (++n === 1) await sleep(600);
@@ -161,14 +162,22 @@ try {
     });
     try {
       await page.goto(fixture.url);
-      await page.waitForSelector('[data-dock-tab="roadmap"]', { timeout: 30000 });
-      await page.click('[data-dock-tab="roadmap"]');
-      await sleep(150); // GET #1 (cwd A) in flight
+      await page.waitForSelector('#roadmap-panel', { timeout: 30000 });
+      await page.waitForFunction(() => window.__rmReqs.length > 0, null, { timeout: 600 });
       // Project rows only toggle disclosure. Select the session under the pinned project.
       await page
         .locator('#project-list .project-entry', { has: page.locator('.project-row', { hasText: 'Vtrott' }) })
         .locator('button[data-navigation-key="session:other-project"]')
-        .click();
+        .evaluate((button, cwd) => {
+          const first = window.__rmReqs[0];
+          if (
+            first?.method !== 'GET' ||
+            first.t1 !== null ||
+            new URL(first.url, location.href).searchParams.get('cwd') !== cwd
+          )
+            throw new Error('First roadmap GET for project A must be in flight at the switch');
+          button.click();
+        }, fixture.cwd);
       const t0 = Date.now();
       // Keep the roadmap tab visible after the switch when the layout hides it.
       const tabVisible = await page.evaluate(() => {
