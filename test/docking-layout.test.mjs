@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PANEL_IDS,
   TOOL_KINDS,
   MAX_CONVERSATIONS,
   MAX_TOOL_PANELS,
@@ -110,8 +109,8 @@ function assertInvariants(doc, label) {
   }
 }
 
-test('PANEL_IDS is the fixed V4 set and ratios bound splits', () => {
-  assert.deepEqual([...PANEL_IDS], ['conversation', 'roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
+test('fixed panel ids match the V4 set and ratios bound splits', () => {
+  assert.deepEqual(['conversation', ...TOOL_KINDS], ['conversation', 'roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
   assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
   assert.equal(MAX_CONVERSATIONS, 16);
   assert.equal(MAX_TOOL_PANELS, 16);

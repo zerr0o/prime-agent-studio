@@ -12,7 +12,7 @@
  *   PanelId   = 'conversation' | 'roadmap' | 'session' | 'agents' | 'files' | 'preferences' | `conv:${InstanceId}` | `tool:${Kind}:${Nonce}`
  *
  * Conventions (part of the API contract):
- * - Tabs are panel ids: the fixed PANEL_IDS plus dynamic conversation refs
+ * - Tabs are panel ids: the fixed ids plus dynamic conversation refs
  *   `conv:<id>` (see isConversationPanel) plus dynamic tool instances
  *   `tool:<kind>:<nonce>` (see isToolPanel). A panel absent from the tree is
  *   CLOSED (closable/reopenable). At most MAX_CONVERSATIONS conversation tabs
@@ -52,27 +52,15 @@
  *   `active` to the moved panel.
  */
 
-// Fixed panel ids (geometry V4): the legacy primary conversation plus the five
-// singleton tool primaries. Extra conversation instances are dynamic refs
+// Fixed panel ids (geometry V4): the legacy primary conversation plus the
+// TOOL_KINDS primaries. Extra conversation instances are dynamic refs
 // `conv:<id>` (see isConversationPanel) and extra tool instances are dynamic
 // refs `tool:<kind>:<nonce>` (see isToolPanel): valid panel ids without being
-// listed here. The old whole `inspector` panel is no longer mountable (V3 and
+// fixed ids. The old whole `inspector` panel is no longer mountable (V3 and
 // V4 reject it); its former Session/Agents/Files tabs are now three separate
 // panels. The sidebar stays a fixed global nav outside the layout tree.
 // Preferences, Performance, Explorer and Media stay closed by default until
 // explicitly added as a tab.
-export const PANEL_IDS = Object.freeze([
-  'conversation',
-  'roadmap',
-  'session',
-  'agents',
-  'files',
-  'preferences',
-  'performance',
-  'explorer',
-  'browser',
-  'media',
-]);
 
 /** Maximum conversation instances mounted at once, legacy primary included. */
 export const MAX_CONVERSATIONS = 16;

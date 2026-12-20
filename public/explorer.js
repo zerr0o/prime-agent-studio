@@ -1,4 +1,4 @@
-import { t, bindText, bindAttribute } from './i18n.js';
+import { t, bindAttribute } from './i18n.js';
 
 import { explorerFilters } from './tool-views.js';
 

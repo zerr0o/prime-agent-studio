@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
   stopKindOf,
-  shouldShowStopNotice,
   noticeKeyFor,
   findLatestResumableId,
   resolveContinueTarget,
@@ -42,7 +41,7 @@ function stubDeps(calls = []) {
 test('length variants classify, case-insensitive; success/tool-use/streaming stay silent', () => {
   for (const stopReason of ['length', 'truncated', 'TRUNCATED', ' Length ', 'output_limit', 'max_tokens']) {
     assert.equal(stopKindOf({ role: 'assistant', stopReason }), 'length', stopReason);
-    assert.equal(shouldShowStopNotice({ role: 'assistant', stopReason }), true);
+    assert.equal(stopKindOf({ role: 'assistant', stopReason }) !== null, true);
   }
   // Thinking-only length (reasoning hidden/collapsed in the UI) is still a stop.
   assert.equal(stopKindOf({ role: 'assistant', stopReason: 'length', thinking: 'deep thought' }), 'length');

@@ -107,11 +107,6 @@ export function stopKindOf(message) {
   return null;
 }
 
-/** Notice-worthy stop (excludes streaming / tool-use / success). */
-export function shouldShowStopNotice(message) {
-  return stopKindOf(message) !== null;
-}
-
 /** i18n key for the notice line. Aborted reuses the existing key. */
 export function noticeKeyFor(kind) {
   switch (kind) {

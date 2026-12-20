@@ -105,10 +105,7 @@ export function createLiveMessages({
   modes.setAttribute('role', 'group');
   bindAttribute(modes, 'aria-label', () => tr('ui.envoyer_pendant_l_execution'));
   const modeButtons = new Map();
-  for (const [value, label] of [
-    ['steer', tr('ui.reorienter')],
-    ['follow_up', tr('ui.a_la_suite')],
-  ]) {
+  for (const value of ['steer', 'follow_up']) {
     const button = node('button', 'live-mode-option', () =>
       laneLabel(value === 'steer' ? 'steering' : 'followUp'),
     );

@@ -151,7 +151,6 @@ function createMirror(textarea) {
     inner.replaceChildren(...parts);
   }
   return {
-    root: layer,
     sync() {
       const text = String(textarea.value || '');
       const ranges = capsuleRanges(text);
@@ -527,7 +526,6 @@ function createComposerScope(getTextarea) {
     composerText,
     setComposerText,
     selectComposerCommand,
-    insertText,
     insertReference,
     createChip,
   };

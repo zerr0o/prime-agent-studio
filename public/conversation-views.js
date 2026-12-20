@@ -1368,7 +1368,6 @@ export function createConversationViews(deps) {
   restore();
 
   return {
-    ready: () => true,
     views,
     focusedId: () => focusedId,
     focused,
@@ -1384,12 +1383,9 @@ export function createConversationViews(deps) {
       for (const view of views.values()) if (view.viewRunId === runId) return view;
       return null;
     },
-    count: () => views.size,
     titleOf,
     draftKeyFor,
-    writableDraftKey,
     imageKeyOf,
-    legacyBackupKey,
     focusedDraftKey: () => draftKeyFor(focused()),
     focusedImageKey: () => imageKeyOf(focused()),
     saveFocusedDraft,
@@ -1405,12 +1401,7 @@ export function createConversationViews(deps) {
     bindHost,
     renderViewNow,
     mountComposer,
-    readFocusedText,
-    writeFocusedText,
     composerLive: () => composerLive,
-    setComposerLive: () => {
-      composerLive = true;
-    },
     hostNode: () => host,
     bindFocused,
     createView,

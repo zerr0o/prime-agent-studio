@@ -279,7 +279,6 @@ export function createContextDetails({ getSnapshot, getState, onCompact, doc } =
     return dialog;
   }
   const api = {
-    dialog: null,
     open(openerElement) {
       const root = ensure();
       if (!root.isConnected) {
@@ -369,9 +368,6 @@ export function createContextDetails({ getSnapshot, getState, onCompact, doc } =
     getLastSummary() {
       return summary;
     },
-    getTarget() {
-      return target ? { ...target } : null;
-    },
     get dialogNode() {
       return dialog;
     },
@@ -386,6 +382,5 @@ export function createContextDetails({ getSnapshot, getState, onCompact, doc } =
       dialog = null;
     },
   };
-  Object.defineProperty(api, 'dialog', { get: () => ensure() });
   return api;
 }

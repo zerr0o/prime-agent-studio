@@ -46,7 +46,6 @@ export function createNavigationHistory(opts = {}) {
   let index = -1;
   let seq = 0;
   let browserWired = false;
-  const listeners = new Set();
 
   const getHist = () => {
     try {
@@ -64,15 +63,6 @@ export function createNavigationHistory(opts = {}) {
       return null;
     }
   };
-
-  function notify() {
-    const snap = snapshot();
-    for (const fn of listeners) {
-      try {
-        fn(snap);
-      } catch {}
-    }
-  }
 
   function snapshot() {
     return {
@@ -131,7 +121,6 @@ export function createNavigationHistory(opts = {}) {
     entries = [clean];
     index = 0;
     tryReplace(clean);
-    notify();
     return cloneEntry(clean);
   }
 
@@ -160,7 +149,6 @@ export function createNavigationHistory(opts = {}) {
         nonce: clean.nonce || entries[index].nonce,
       };
       tryReplace(entries[index]);
-      notify();
       return { pushed: false, entry: cloneEntry(entries[index]) };
     }
     // New navigation truncates forward (browser pushState does the same).
@@ -173,15 +161,11 @@ export function createNavigationHistory(opts = {}) {
     }
     seq += 1;
     tryPush(clean);
-    notify();
     return { pushed: true, entry: cloneEntry(clean) };
   }
 
   function peekBack() {
     return index > 0 ? cloneEntry(entries[index - 1]) : null;
-  }
-  function peekForward() {
-    return index >= 0 && index < entries.length - 1 ? cloneEntry(entries[index + 1]) : null;
   }
 
   // Move pointer WITHOUT pushing. Caller performs the async navigate, then
@@ -191,14 +175,12 @@ export function createNavigationHistory(opts = {}) {
     if (index <= 0) return null;
     seq += 1;
     index -= 1;
-    notify();
     return { entry: cloneEntry(entries[index]), seq };
   }
   function beginForward() {
     if (index < 0 || index >= entries.length - 1) return null;
     seq += 1;
     index += 1;
-    notify();
     return { entry: cloneEntry(entries[index]), seq };
   }
   function isCurrent(s) {
@@ -236,14 +218,12 @@ export function createNavigationHistory(opts = {}) {
         index -= 1;
       }
       seq += 1;
-      notify();
       return { handled: true, reason: 'reload', entry: cloneEntry(rebuilt), seq };
     }
     if (at === index) return { handled: true, reason: 'same', entry: cloneEntry(entries[at]), seq };
     const from = index;
     seq += 1;
     index = at;
-    notify();
     return { handled: true, reason: at < from ? 'back' : 'forward', entry: cloneEntry(entries[at]), seq };
   }
 
@@ -265,32 +245,23 @@ export function createNavigationHistory(opts = {}) {
         runId: runId || entry.runId || null,
       };
     }
-    notify();
   }
 
   function invalidate() {
     seq += 1;
-    notify();
     return seq;
-  }
-
-  function onChange(fn) {
-    listeners.add(fn);
-    return () => listeners.delete(fn);
   }
 
   return {
     replaceInitial,
     push,
     peekBack,
-    peekForward,
     beginBack,
     beginForward,
     currentScrollPatch,
     resolveDraft,
     invalidate,
     handlePopState,
-    onChange,
     snapshot,
     canBack: () => index > 0,
     canForward: () => index >= 0 && index < entries.length - 1,
