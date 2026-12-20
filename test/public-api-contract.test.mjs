@@ -195,6 +195,13 @@ test('mutation schemas are fully typed and match the contract allowlists', () =>
     walk(schema, `mutation ${schema.properties.action.enum[0]}`);
   }
   assert.deepEqual(empty, []);
+
+  const check = mutations.find(({ properties }) => properties.action.enum[0] === 'step.check');
+  const base = { action: 'step.check', expectedRevision: 0, planId: 'plan-abc', stepId: 'step-1', done: true };
+  const comment = 'x'.repeat(8000);
+  assert.equal(validatePublicApiBody('mutateRoadmap', { ...base, comment }).ok, true);
+  assert.equal(validatePublicApiBody('mutateRoadmap', { ...base, comment: comment + 'x' }).ok, false);
+  assert.equal(check.properties.comment.maxLength, comment.length);
 });
 
 test('step.check needs exactly one of stepId/stepIds; unknown mutation fields reject', () => {

@@ -221,14 +221,15 @@ if (isDirectInvocation(import.meta.url)) {
       }).catch(() => {});
     output({ type: 'result', result });
   } catch (error) {
-    await recordComponentFailure(options.dataRoot, {
-      component: error.component,
-      error: safeCode(error),
-    }).catch(() => {});
+    const message = error?.message;
+    const failure = {
+      component: error?.component,
+      error: typeof message === 'string' && /^[a-z_]+$/.test(message) ? message : 'preparation_failed',
+    };
+    await recordComponentFailure(options.dataRoot, failure).catch(() => {});
     output({
       type: 'failure',
-      component: error.component,
-      error: /^[a-z_]+$/.test(error.message) ? error.message : 'preparation_failed',
+      ...failure,
       logPath: join(options.dataRoot, 'engine/logs/components.log'),
     });
   } finally {

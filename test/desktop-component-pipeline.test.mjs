@@ -595,6 +595,24 @@ test('recordComponentFailure persists only allowlisted fields and never leaks st
   assert.ok(!/Error:|secret|token|Bearer|PATH=/i.test(raw));
 });
 
+test('component helper preserves long codes and falls back when the error has no message', async (t) => {
+  const f = await fixture(t);
+  for (const message of [undefined, 'a'.repeat(81)]) {
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        `data:text/javascript,globalThis.Error = class extends Error { message = ${JSON.stringify(message)}; }`,
+        resolve('scripts/desktop-components.mjs'),
+        JSON.stringify({ action: 'invalid', dataRoot: f.dataRoot }),
+      ],
+      { encoding: 'utf8' },
+    );
+    assert.equal(child.status, 0, child.stderr);
+    assert.equal(JSON.parse(child.stdout).error, message ?? 'preparation_failed');
+  }
+});
+
 test('component helper returns the absolute log path on failure', async (t) => {
   const f = await fixture(t);
   const helper = resolve('scripts/desktop-components.mjs');
