@@ -299,8 +299,7 @@ export function filterCompactionPreparation(preparation, shared) {
 // still reach it. Drop those typed entries when off; messages, digests,
 // compaction records and local refinements pass through untouched.
 export function filterBranchSummaryEntries(entries, shared) {
-  if (shared === true) return { entries, changed: false };
-  if (!Array.isArray(entries)) return { entries, changed: false };
+  if (shared === true || !Array.isArray(entries)) return { entries, changed: false };
   let changed = false;
   const out = [];
   for (const entry of entries) {
@@ -345,8 +344,7 @@ export function stripGlobalHarnessState(globalState) {
 // skill and subagent kinds pass through untouched. `true` returns the state
 // untouched (current native behavior).
 export function filterHarnessStateForSharedMemories(state, shared) {
-  if (shared === true) return state;
-  if (!state || typeof state !== 'object') return state;
+  if (shared === true || !state || typeof state !== 'object') return state;
   const entries = state.entries && typeof state.entries === 'object' ? state.entries : {};
   const keepLocalEntries = (group) => {
     if (!group || typeof group !== 'object') return {};
@@ -376,8 +374,7 @@ export function filterHarnessStateForSharedMemories(state, shared) {
 // `true` returns the messages untouched. User/assistant/toolResult and every
 // other message pass through identical.
 export function filterContextMessagesForSharedMemories(messages, shared) {
-  if (shared === true) return { messages, changed: false };
-  if (!Array.isArray(messages)) return { messages, changed: false };
+  if (shared === true || !Array.isArray(messages)) return { messages, changed: false };
   let changed = false;
   const out = [];
   for (const message of messages) {
@@ -411,7 +408,8 @@ export function filterContextMessagesForSharedMemories(messages, shared) {
   return { messages: changed ? out : messages, changed };
 }
 
-function studioFlagError(detail) {
+function studioFlagError(detail, url) {
+  if (typeof url === 'string' && url) detail += ` (${url.slice(-120)})`;
   return new Error(`Studio shared-memories adapter: native layout changed; update the adapter. ${detail}`);
 }
 
@@ -433,10 +431,8 @@ function runEdits(source, edits, { required, url, set }) {
     if (out.includes(edit.skip)) continue;
     edit.pattern.lastIndex = 0;
     if (!edit.pattern.test(out)) {
-      if (required) {
-        const where = typeof url === 'string' && url ? ` (${url.slice(-120)})` : '';
-        throw studioFlagError(`${set}/${edit.name}: anchor missing${where}`);
-      }
+      if (required)
+        throw studioFlagError(`${set}/${edit.name}: anchor missing`, url);
       return { source, changed: false, skipped: true };
     }
     edit.pattern.lastIndex = 0;
@@ -583,10 +579,8 @@ export function transformAgentSession(source, { required = false, url = null } =
   }
   if (source.includes(AGENT_MARKER)) {
     for (const edit of agentSessionEdits()) {
-      if (!source.includes(edit.skip)) {
-        const where = typeof url === 'string' && url ? ` (${url.slice(-120)})` : '';
-        throw studioFlagError(`agent-session/${edit.name}: marker present but snippet missing${where}`);
-      }
+      if (!source.includes(edit.skip))
+        throw studioFlagError(`agent-session/${edit.name}: marker present but snippet missing`, url);
     }
     return { source, changed: false };
   }
@@ -625,10 +619,8 @@ export function transformHarnessDigestMessage(source, { required = false, url = 
   }
   if (source.includes(MESSAGES_MARKER)) {
     for (const edit of harnessDigestMessageEdits()) {
-      if (!source.includes(edit.skip)) {
-        const where = typeof url === 'string' && url ? ` (${url.slice(-120)})` : '';
-        throw studioFlagError(`messages/${edit.name}: marker present but snippet missing${where}`);
-      }
+      if (!source.includes(edit.skip))
+        throw studioFlagError(`messages/${edit.name}: marker present but snippet missing`, url);
     }
     return { source, changed: false };
   }
@@ -651,8 +643,7 @@ export function transformAgentSessionRuntime(source, { required = false, url = n
         'StudioSharedMemories.withSharedMemoriesConfig(this.sessionConfig, options.parentSession)',
       )
     ) {
-      const where = typeof url === 'string' && url ? ` (${url.slice(-120)})` : '';
-      throw studioFlagError(`agent-session-runtime/spawn merge: marker present but snippet missing${where}`);
+      throw studioFlagError(`agent-session-runtime/spawn merge: marker present but snippet missing`, url);
     }
     return { source, changed: false };
   }
@@ -692,12 +683,11 @@ export function transformDaemonMode(source, { required = false, url = null } = {
       'StudioSharedMemories.withSharedMemoriesConfig(parentState.runtime.runtimeConfig, parentState.runtime.session)',
       'this.refreshStudioSharedMemoriesForDelivery(targetState, options);',
     ]) {
-      if (!source.includes(snippet)) {
-        const where = typeof url === 'string' && url ? ` (${url.slice(-120)})` : '';
+      if (!source.includes(snippet))
         throw studioFlagError(
-          `daemon-mode: marker present but snippet missing (${snippet.slice(0, 60)})${where}`,
+          `daemon-mode: marker present but snippet missing (${snippet.slice(0, 60)})`,
+          url,
         );
-      }
     }
     return { source, changed: false };
   }

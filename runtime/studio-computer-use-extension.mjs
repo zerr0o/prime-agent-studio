@@ -357,14 +357,10 @@ export default function studioComputerUse(pi) {
     return requestIpc(action, params, state.identity, signal);
   }
 
-  function sendRaw(action, params, ide, signal) {
-    return requestIpc(action, params, ide, signal);
-  }
-
   async function bestEffortRelease(ide) {
     if (!ide || typeof ide.sessionId !== 'string' || !ide.sessionId) return;
     try {
-      await sendRaw('release', {}, ide, undefined).catch(() => {});
+      await requestIpc('release', {}, ide, undefined).catch(() => {});
     } catch {
       /* Best-effort: failed release never masks the task result. */
     }
@@ -448,7 +444,7 @@ export default function studioComputerUse(pi) {
       try {
         const probe = identity(ctx);
         if (!probe || typeof probe.sessionId !== 'string' || !probe.sessionId) return undefined;
-        status = await sendRaw('status', {}, probe, ctx?.signal).catch(() => null);
+        status = await requestIpc('status', {}, probe, ctx?.signal).catch(() => null);
       } catch {
         return undefined;
       }
@@ -482,24 +478,18 @@ export default function studioComputerUse(pi) {
       states.set(value.sessionId, { identity: value, ended: false });
     } catch {}
   });
-  pi.on('agent_end', async (_event, ctx) => {
-    try {
-      const sid = ctx?.sessionManager?.getSessionId?.();
-      const state = typeof sid === 'string' ? states.get(sid) : undefined;
-      if (state) state.ended = true;
-    } catch {}
-    // Lifecycle release is best-effort via raw send after state ended (idempotent).
-    // Only the actual holder affects the manager; recoverable refusals stay owned until here.
-    await bestEffortRelease(identity(ctx));
-  });
-  pi.on('session_shutdown', async (_event, ctx) => {
-    try {
-      const sid = ctx?.sessionManager?.getSessionId?.();
-      const state = typeof sid === 'string' ? states.get(sid) : undefined;
-      if (state) state.ended = true;
-    } catch {}
-    await bestEffortRelease(identity(ctx));
-  });
+  for (const event of ['agent_end', 'session_shutdown']) {
+    pi.on(event, async (_event, ctx) => {
+      try {
+        const sid = ctx?.sessionManager?.getSessionId?.();
+        const state = typeof sid === 'string' ? states.get(sid) : undefined;
+        if (state) state.ended = true;
+      } catch {}
+      // Lifecycle release is best-effort via raw send after state ended (idempotent).
+      // Only the actual holder affects the manager; recoverable refusals stay owned until here.
+      await bestEffortRelease(identity(ctx));
+    });
+  }
 
   register(
     'computer_status',
@@ -546,18 +536,7 @@ export default function studioComputerUse(pi) {
     'computer_observe',
     'Computer observe',
     'Capture a screenshot of the real Windows desktop. Returns an image plus frame metadata with frameId, width, height and bounds. Coordinates in later actions use screenshot pixels of that exact frame. The image is point-in-time and can show loading or unsettled UI, so after launching an app wait for its window and observe that window before claiming an outcome. Observe again after every action batch. If off, the error explains how to enable in Studio. Images are capped at 2000 pixels on both axes, even when maxWidth is larger, for provider compatibility. maxWidth limits the long edge of window captures; primary-desktop captures stay at native resolution and are refused above 2000 pixels on either axis, so select a windowId instead. The native backend supports regions and the full multi-monitor desktop. Main never holds desktop and returns computer_use_delegate_required; only a delegated child matching routing.model may observe. Recoverable refusals keep the lock until task end; lock releases at task end.',
-    object({
-      windowId: optional(Type.String({ minLength: 1, maxLength: 500 })),
-      region: optional(
-        object({
-          x: Type.Number(),
-          y: Type.Number(),
-          width: Type.Number({ minimum: 1, maximum: 8192 }),
-          height: Type.Number({ minimum: 1, maximum: 8192 }),
-        }),
-      ),
-      maxWidth: optional(Type.Integer({ minimum: 16, maximum: 4096 })),
-    }),
+    observeScopeSchema(),
     async (params, state, signal) => {
       const response = await send('observe', params, state, signal);
       if (!response?.image || typeof response.image.data !== 'string') {

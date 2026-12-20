@@ -93,6 +93,12 @@ function decodeHeaderBytes(data) {
   }
 }
 
+function measured(width, height, format) {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) return null;
+  if (width < 1 || height < 1 || width > 100000 || height > 100000) return null;
+  return { width, height, format };
+}
+
 function pngDimensions(bytes) {
   if (bytes.length < 24) return null;
   if (
@@ -111,11 +117,7 @@ function pngDimensions(bytes) {
   if (bytes[12] !== 0x49 || bytes[13] !== 0x48 || bytes[14] !== 0x44 || bytes[15] !== 0x52) {
     return null;
   }
-  const width = bytes.readUInt32BE(16);
-  const height = bytes.readUInt32BE(20);
-  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) return null;
-  if (width < 1 || height < 1 || width > 100000 || height > 100000) return null;
-  return { width, height, format: 'png' };
+  return measured(bytes.readUInt32BE(16), bytes.readUInt32BE(20), 'png');
 }
 
 function jpegDimensions(bytes) {
@@ -146,10 +148,7 @@ function jpegDimensions(bytes) {
     if (isSOF) {
       if (pos + 7 >= end) return null;
       const height = bytes.readUInt16BE(pos + 3);
-      const width = bytes.readUInt16BE(pos + 5);
-      if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) return null;
-      if (width < 1 || height < 1 || width > 100000 || height > 100000) return null;
-      return { width, height, format: 'jpeg' };
+      return measured(bytes.readUInt16BE(pos + 5), height, 'jpeg');
     }
     pos += length;
   }
@@ -160,11 +159,7 @@ function gifDimensions(bytes) {
   if (bytes.length < 10) return null;
   const signature = bytes.toString('ascii', 0, 6);
   if (signature !== 'GIF87a' && signature !== 'GIF89a') return null;
-  const width = bytes.readUInt16LE(6);
-  const height = bytes.readUInt16LE(8);
-  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) return null;
-  if (width < 1 || height < 1 || width > 100000 || height > 100000) return null;
-  return { width, height, format: 'gif' };
+  return measured(bytes.readUInt16LE(6), bytes.readUInt16LE(8), 'gif');
 }
 
 function webpDimensions(bytes) {
@@ -177,30 +172,20 @@ function webpDimensions(bytes) {
   if (chunk === 'VP8X') {
     if (bytes.length < 30) return null;
     // Extended: 24-bit little-endian canvas size minus one.
-    const width = bytes.readUIntLE(24, 3) + 1;
-    const height = bytes.readUIntLE(27, 3) + 1;
-    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height)) return null;
-    if (width < 1 || height < 1 || width > 100000 || height > 100000) return null;
-    return { width, height, format: 'webp' };
+    return measured(bytes.readUIntLE(24, 3) + 1, bytes.readUIntLE(27, 3) + 1, 'webp');
   }
   if (chunk === 'VP8L') {
     // Lossless: 0x2F signature then packed 14-bit (width - 1), 14-bit (height - 1).
     if (bytes.length < 25) return null;
     if (bytes[20] !== 0x2f) return null;
     const bits = bytes.readUInt32LE(21);
-    const width = (bits & 0x3fff) + 1;
-    const height = ((bits >> 14) & 0x3fff) + 1;
-    if (width < 1 || height < 1 || width > 100000 || height > 100000) return null;
-    return { width, height, format: 'webp' };
+    return measured((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1, 'webp');
   }
   if (chunk === 'VP8 ') {
     // Lossy: 3-byte frame tag, start code 9D 01 2A, then 14-bit LE width/height.
     if (bytes.length < 30) return null;
     if (bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) return null;
-    const width = bytes.readUInt16LE(26) & 0x3fff;
-    const height = bytes.readUInt16LE(28) & 0x3fff;
-    if (width < 1 || height < 1 || width > 100000 || height > 100000) return null;
-    return { width, height, format: 'webp' };
+    return measured(bytes.readUInt16LE(26) & 0x3fff, bytes.readUInt16LE(28) & 0x3fff, 'webp');
   }
   return null;
 }
