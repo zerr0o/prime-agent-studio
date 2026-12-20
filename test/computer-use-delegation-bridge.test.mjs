@@ -8,7 +8,6 @@ import { fakeDriver } from './helpers.mjs';
 // Delegation bridge: permission only via enable/noteRunStarted, exact native
 // child holds the desktop. No real desktop, no paid API, fake driver only.
 
-const IMAGE = Buffer.from('fake-screenshot-bytes').toString('base64');
 const CONFIGURED_MODEL = 'test-provider/test-cu-model';
 const CONFIGURED_THINKING = 'high';
 const ROOT_SESSION = 'root-sess-1';

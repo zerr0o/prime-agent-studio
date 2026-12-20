@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createApp } from '../server.mjs';
-import { createFakeChild, deferredGate, fakeRuntime, gateMethod } from './helpers.mjs';
+import { createComputerApi, createFakeChild, deferredGate, fakeRuntime, gateMethod } from './helpers.mjs';
 
 const IMAGE = Buffer.from('route-screenshot').toString('base64');
 const CONFIGURED_MODEL = 'openai/gpt-5.6-luna';
@@ -85,43 +84,7 @@ async function fixture(t, extraOptions = {}) {
     }
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
-  function api(path, { method = 'GET', body, headers = {} } = {}) {
-    return new Promise((done, reject) => {
-      const payload = body !== undefined ? JSON.stringify(body) : undefined;
-      const req = request(
-        {
-          hostname: '127.0.0.1',
-          port,
-          path,
-          method,
-          headers: {
-            ...(payload !== undefined
-              ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
-              : {}),
-            ...headers,
-          },
-        },
-        (response) => {
-          let text = '';
-          response.setEncoding('utf8');
-          response.on('data', (chunk) => (text += chunk));
-          response.on('error', reject);
-          response.on('end', () => {
-            let json;
-            try {
-              json = JSON.parse(text);
-            } catch {
-              /* Non-JSON response. */
-            }
-            done({ status: response.statusCode, text, json });
-          });
-        },
-      );
-      req.on('error', reject);
-      req.setTimeout(5000, () => req.destroy(new Error('Fixture HTTP request timed out.')));
-      req.end(payload);
-    });
-  }
+  const api = createComputerApi(port);
   return { app, api, cwd, runtime, root };
 }
 

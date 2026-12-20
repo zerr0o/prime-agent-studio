@@ -2,15 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createContext, runInContext } from 'node:vm';
+import { part } from './helpers.mjs';
 
 const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 const views = await readFile(new URL('../public/conversation-views.js', import.meta.url), 'utf8');
-function part(source, start, end) {
-  const a = source.indexOf(start),
-    b = source.indexOf(end, a);
-  assert.ok(a >= 0 && b > a, `production function ${start}`);
-  return source.slice(a, b);
-}
 const routing = [
   part(app, 'function applyRunEvent(', 'function subscribe('),
   part(app, 'function scheduleMessages(', 'function renderMessages('),

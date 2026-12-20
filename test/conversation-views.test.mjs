@@ -10,18 +10,7 @@ import {
   legacyBackupKey,
   validateSidecar,
 } from '../public/conversation-views.js';
-
-const entry = (over = {}) => ({
-  id: 'conversation',
-  kind: 'new',
-  sessionId: null,
-  projectCwd: null,
-  execCwd: null,
-  viewRunId: null,
-  nonce: 'n1',
-  gen: null,
-  ...over,
-});
+import { conversationEntry as entry } from './helpers.mjs';
 
 test('draft keys isolate bindings: session shared, new per-nonce', () => {
   assert.equal(draftKeyFor({ sessionId: 'S1', nonce: 'a' }), 'session:S1');

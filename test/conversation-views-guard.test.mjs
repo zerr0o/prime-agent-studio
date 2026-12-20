@@ -7,18 +7,7 @@ import {
   validateSidecar,
   REGISTRY_HARD_CAP,
 } from '../public/conversation-views.js';
-
-const entry = (over = {}) => ({
-  id: 'conversation',
-  kind: 'new',
-  sessionId: null,
-  projectCwd: null,
-  execCwd: null,
-  viewRunId: null,
-  nonce: 'n1',
-  gen: null,
-  ...over,
-});
+import { conversationEntry as entry } from './helpers.mjs';
 
 test('readonly yields no writable draft key (save/delete prohibited, nothing shown)', () => {
   assert.equal(writableDraftKey({ sessionId: 'S1', nonce: 'a' }, true), null);
@@ -84,26 +73,8 @@ test('duplicate session bindings rejected even with distinct nonces/ids', () => 
   const dup = validateSidecar({
     version: 1,
     entries: [
-      {
-        id: 'conversation',
-        kind: 'session',
-        sessionId: 'S1',
-        projectCwd: null,
-        execCwd: null,
-        viewRunId: null,
-        nonce: 'a',
-        gen: null,
-      },
-      {
-        id: 'conv:v2',
-        kind: 'new',
-        sessionId: null,
-        projectCwd: 'C:/p',
-        execCwd: 'C:/p',
-        viewRunId: null,
-        nonce: 'S1',
-        gen: null,
-      },
+      entry({ kind: 'session', sessionId: 'S1', nonce: 'a' }),
+      entry({ id: 'conv:v2', projectCwd: 'C:/p', execCwd: 'C:/p', nonce: 'S1' }),
     ],
   });
   // Nonce 'S1' is a well-formed unique nonce: only view-id/session duplicates

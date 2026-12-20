@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
+import { historyRuntime, createHistoryRaw } from './helpers.mjs';
 import { gunzipSync } from 'node:zlib';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -71,15 +71,7 @@ async function fixture(t) {
   await writeSession('large-session', big);
   // Bytes > 2048 but chars < 2048: nails the byte (not char) gzip threshold.
   await writeSession('unicode-session', [message('u1', null, 'user', '€'.repeat(1000))]);
-  const runtime = {
-    async getStatus() {
-      return { available: false, version: null };
-    },
-    async getModels() {
-      return { models: [], default: null };
-    },
-    async close() {},
-  };
+  const runtime = historyRuntime();
   const app = createApp({ agentHome, sessionDir, dataDir, initialCwd: cwd, runtime });
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
   const port = app.server.address().port;
@@ -88,20 +80,7 @@ async function fixture(t) {
     assert.equal(dirname(resolve(root)), resolve(tmpdir()));
     await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
-  function raw(path, { headers = {} } = {}) {
-    return new Promise((done, reject) => {
-      const req = request({ hostname: '127.0.0.1', port, path, method: 'GET', headers }, (response) => {
-        const chunks = [];
-        response.on('data', (chunk) => chunks.push(chunk));
-        response.on('error', reject);
-        response.on('end', () =>
-          done({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }),
-        );
-      });
-      req.on('error', reject);
-      req.end();
-    });
-  }
+  const raw = createHistoryRaw(port);
   return { raw };
 }
 

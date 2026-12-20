@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve, basename } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createApp } from '../server.mjs';
 import { createProjectFiles } from '../lib/project-files.mjs';
 import { createFilePreviewSettings } from '../lib/file-preview-settings.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
+import { mediaRuntime } from './helpers.mjs';
 
 const ACCESS_CODE = '49283175';
 const PIXEL_PNG_BASE64 =
@@ -44,19 +45,7 @@ function http(port, path, { method = 'GET', headers = {}, body } = {}) {
 }
 
 function fakeRuntime() {
-  return {
-    controls: [],
-    async getStatus() {
-      return { available: true, version: 'fixture', nodeVersion: process.versions.node };
-    },
-    async getModels() {
-      return { models: [], default: { model: 'fixture/no-provider' } };
-    },
-    async start() {
-      throw new Error('no agents in fixture');
-    },
-    async close() {},
-  };
+  return { controls: [], ...mediaRuntime() };
 }
 
 async function tempProject(t) {

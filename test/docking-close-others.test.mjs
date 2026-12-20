@@ -9,28 +9,14 @@ import {
   isConversationPanel,
   validateLayout,
 } from '../public/docking-layout.js';
+import { closeTabsLayout } from './helpers.mjs';
 
 const source = await readFile(new URL('../public/docking.js', import.meta.url), 'utf8');
 const start = source.indexOf('  function removeOtherPanels(');
 const end = source.indexOf('  function removePanel(', start);
 assert.ok(start >= 0 && end > start, 'Production close-others handler must exist');
 const handler = source.slice(start, end);
-const layout = validateLayout({
-  version: 3,
-  root: {
-    kind: 'split',
-    id: 'root',
-    dir: 'row',
-    ratio: 0.6,
-    first: {
-      kind: 'group',
-      id: 'left',
-      panels: ['conversation', 'conv:b', 'roadmap'],
-      active: 'conversation',
-    },
-    second: { kind: 'group', id: 'right', panels: ['conv:c', 'session', 'files'], active: 'conv:c' },
-  },
-});
+const layout = validateLayout(closeTabsLayout());
 assert.ok(layout);
 
 function invoke(group, keep, current = layout, active = true, focused = 'conversation') {

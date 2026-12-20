@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -320,4 +321,146 @@ export function stubNative(authData = new Map(), catalog = []) {
       }),
     },
   });
+}
+
+// Binary-safe request helper: media responses are not text.
+export function mediaHttp(port, path, { method = 'GET', headers = {} } = {}) {
+  return new Promise((done, reject) => {
+    const req = request({ hostname: '127.0.0.1', port, path, method, headers }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('error', reject);
+      response.on('end', () => {
+        const body = Buffer.concat(chunks);
+        let json;
+        try {
+          json = JSON.parse(body.toString('utf8'));
+        } catch {
+          /* binary body */
+        }
+        done({ status: response.statusCode, headers: response.headers, body, json });
+      });
+    });
+    req.setTimeout(10000, () => req.destroy(new Error('fixture request timed out')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+export function mediaRuntime() {
+  return {
+    async getStatus() {
+      return { available: true, version: 'fixture', nodeVersion: process.versions.node };
+    },
+    async getModels() {
+      return { models: [], default: { model: 'fixture/no-provider' } };
+    },
+    async start() {
+      throw new Error('no agents in fixture');
+    },
+    async close() {},
+  };
+}
+
+export function createComputerApi(port) {
+  return function api(path, { method = 'GET', body, headers = {} } = {}) {
+    return new Promise((done, reject) => {
+      const payload = body !== undefined ? JSON.stringify(body) : undefined;
+      const req = request(
+        {
+          hostname: '127.0.0.1',
+          port,
+          path,
+          method,
+          headers: {
+            ...(payload !== undefined
+              ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }
+              : {}),
+            ...headers,
+          },
+        },
+        (response) => {
+          let text = '';
+          response.setEncoding('utf8');
+          response.on('data', (chunk) => (text += chunk));
+          response.on('error', reject);
+          response.on('end', () => {
+            let json;
+            try {
+              json = JSON.parse(text);
+            } catch {
+              /* Non-JSON response. */
+            }
+            done({ status: response.statusCode, text, json });
+          });
+        },
+      );
+      req.on('error', reject);
+      req.setTimeout(5000, () => req.destroy(new Error('Fixture HTTP request timed out.')));
+      req.end(payload);
+    });
+  };
+}
+
+export const conversationEntry = (over = {}) => ({
+  id: 'conversation',
+  kind: 'new',
+  sessionId: null,
+  projectCwd: null,
+  execCwd: null,
+  viewRunId: null,
+  nonce: 'n1',
+  gen: null,
+  ...over,
+});
+
+export const historyRuntime = () => ({
+  async getStatus() {
+    return { available: false, version: null };
+  },
+  async getModels() {
+    return { models: [], default: null };
+  },
+  async close() {},
+});
+
+export function createHistoryRaw(port) {
+  return function raw(path, { headers = {} } = {}) {
+    return new Promise((done, reject) => {
+      const req = request({ hostname: '127.0.0.1', port, path, method: 'GET', headers }, (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.on('error', reject);
+        response.on('end', () =>
+          done({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }),
+        );
+      });
+      req.on('error', reject);
+      req.end();
+    });
+  };
+}
+
+export const closeTabsLayout = () => ({
+  version: 3,
+  root: {
+    kind: 'split',
+    id: 'root',
+    dir: 'row',
+    ratio: 0.6,
+    first: {
+      kind: 'group',
+      id: 'left',
+      panels: ['conversation', 'conv:b', 'roadmap'],
+      active: 'conversation',
+    },
+    second: { kind: 'group', id: 'right', panels: ['conv:c', 'session', 'files'], active: 'conv:c' },
+  },
+});
+
+export function part(source, start, end) {
+  const a = source.indexOf(start),
+    b = source.indexOf(end, a);
+  assert.ok(a >= 0 && b > a, `production function ${start}`);
+  return source.slice(a, b);
 }

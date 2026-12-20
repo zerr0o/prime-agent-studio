@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createContext, runInContext } from 'node:vm';
+import { part } from './helpers.mjs';
 
 // F1 owner-routing: production slices only. A background run's burst must keep
 // exactly one coalesced global frame + one owner repaint, while unrelated
@@ -9,13 +10,6 @@ import { createContext, runInContext } from 'node:vm';
 // (renderDetails/updateComposer) still runs every frame.
 const app = await readFile(new URL('../public/app.js', import.meta.url), 'utf8');
 const views = await readFile(new URL('../public/conversation-views.js', import.meta.url), 'utf8');
-const CHAR10 = String.fromCharCode(10);
-function part(source, start, end) {
-  const a = source.indexOf(start),
-    b = source.indexOf(end, a);
-  assert.ok(a >= 0 && b > a, `production function ${start}`);
-  return source.slice(a, b);
-}
 const prog = [
   part(app, 'const isRunning', 'const activeRun'),
   part(app, 'function runningForSession(', 'function runForView('),
@@ -26,7 +20,7 @@ const prog = [
   part(app, 'function applyRunEvent(', 'function subscribe('),
   part(views, 'function scheduleBg(', 'function persist('),
   part(views, 'function notifyRunEvent(', 'function markDirty('),
-].join(CHAR10);
+].join('\n');
 
 function elements() {
   const store = {
@@ -154,7 +148,6 @@ function build() {
     },
   });
   runInContext(prog, context);
-  const focusedRoot = { tag: 'focused' };
   return {
     context,
     frames,

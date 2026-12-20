@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { createKnowledgeFixture } from '../scripts/fixtures/knowledge.mjs';

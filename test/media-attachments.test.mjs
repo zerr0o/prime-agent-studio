@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
+import { mediaHttp as http, mediaRuntime as fakeRuntime } from './helpers.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -20,45 +20,6 @@ const PIXEL_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const PIXEL = Buffer.from(PIXEL_PNG_BASE64, 'base64');
 const SESSION = 'media-attachments-session';
-
-// Binary-safe request helper: attachment responses are not text.
-function http(port, path, { method = 'GET', headers = {} } = {}) {
-  return new Promise((done, reject) => {
-    const req = request({ hostname: '127.0.0.1', port, path, method, headers }, (response) => {
-      const chunks = [];
-      response.on('data', (chunk) => chunks.push(chunk));
-      response.on('error', reject);
-      response.on('end', () => {
-        const body = Buffer.concat(chunks);
-        let json;
-        try {
-          json = JSON.parse(body.toString('utf8'));
-        } catch {
-          /* binary body */
-        }
-        done({ status: response.statusCode, headers: response.headers, body, json });
-      });
-    });
-    req.setTimeout(10000, () => req.destroy(new Error('fixture request timed out')));
-    req.on('error', reject);
-    req.end();
-  });
-}
-
-function fakeRuntime() {
-  return {
-    async getStatus() {
-      return { available: true, version: 'fixture', nodeVersion: process.versions.node };
-    },
-    async getModels() {
-      return { models: [], default: { model: 'fixture/no-provider' } };
-    },
-    async start() {
-      throw new Error('no agents in fixture');
-    },
-    async close() {},
-  };
-}
 
 // Isolated Studio: one project, one saved conversation whose user messages
 // carry a native inline image and an uploaded file. Never reads real sessions.

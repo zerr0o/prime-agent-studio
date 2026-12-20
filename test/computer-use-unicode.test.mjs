@@ -146,33 +146,6 @@ test('worker pins the stdin/stdout console encoding to UTF-8', () => {
   assert.match(workerSource, /\[Console\]::OutputEncoding\s*=.*UTF8/s);
 });
 
-function fakeNativeGuardian() {
-  return {
-    async request(command) {
-      if (command?.method === 'status') {
-        return {
-          supported: true,
-          platform: 'win32',
-          hotkey: 'Ctrl+Alt+Shift+F10',
-          hotkeyRegistered: true,
-          mutex: true,
-          externalInputGuard: { supported: true, armed: false },
-        };
-      }
-      if (command?.method === 'stop') return { stopped: true };
-      if (command?.method === 'cleanup_external_input') return { cleaned: true };
-      if (command?.method === 'disarm_external_input') return { disarmed: true };
-      const error = new Error(`Unknown computer-use method: ${command?.method}.`);
-      error.code = 'UNKNOWN_METHOD';
-      throw error;
-    },
-    async stop(reason) {
-      return { stopped: true, reason };
-    },
-    async close() {},
-  };
-}
-
 test('native driver act round-trip keeps non-ASCII code points intact', async () => {
   const fake = createFakeProcess();
   const driver = createComputerUseDriver({

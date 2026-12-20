@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
 import { closePanel, groupsOf, isConversationPanel, validateLayout } from '../public/docking-layout.js';
+import { closeTabsLayout } from './helpers.mjs';
 
 const source = await readFile(new URL('../public/docking.js', import.meta.url), 'utf8');
 
@@ -63,22 +64,7 @@ const rmEnd = source.indexOf('  function updateViewport()', rmStart);
 assert.ok(rmStart >= 0 && rmEnd > rmStart, 'Production removePanel must exist');
 const rmHandler = source.slice(rmStart, rmEnd);
 
-const layout = validateLayout({
-  version: 3,
-  root: {
-    kind: 'split',
-    id: 'root',
-    dir: 'row',
-    ratio: 0.6,
-    first: {
-      kind: 'group',
-      id: 'left',
-      panels: ['conversation', 'conv:b', 'roadmap'],
-      active: 'conversation',
-    },
-    second: { kind: 'group', id: 'right', panels: ['conv:c', 'session', 'files'], active: 'conv:c' },
-  },
-});
+const layout = validateLayout(closeTabsLayout());
 assert.ok(layout);
 
 function invokeRemove(id, current = layout, active = true) {
