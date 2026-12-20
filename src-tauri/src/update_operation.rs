@@ -66,12 +66,7 @@ pub fn now_ms() -> u64 {
 
 /// Bound detail to 500 chars (server slices to 500 too).
 pub fn clamp_detail(raw: &str) -> String {
-    let s = raw.trim();
-    if s.chars().count() <= MAX_DETAIL_CHARS {
-        s.to_string()
-    } else {
-        s.chars().take(MAX_DETAIL_CHARS).collect()
-    }
+    raw.trim().chars().take(MAX_DETAIL_CHARS).collect()
 }
 
 /// Sanitize error/code: single line, bounded 200, redacted query, never raw token blob.

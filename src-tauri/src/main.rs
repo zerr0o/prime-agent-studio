@@ -993,30 +993,17 @@ async fn desktop_quit(
             let reason = v.get("reason").and_then(|r| r.as_str());
             if is_quit_terminated(stopped, reason) {
                 updates::track_operation_finish(&app, &track_id, "done", None);
+                app.exit(0);
             } else {
                 let code = reason.unwrap_or("quit_failed");
                 updates::track_operation_finish(&app, &track_id, "error", Some(code));
             }
+            Ok(v.clone())
         }
         Err(e) => {
             updates::track_operation_finish(&app, &track_id, "error", Some(e));
-        }
-    }
-    // Control delivered: absent server returns {stopped:false, reason:already-stopped}.
-    // Treat already-stopped as terminated for Quit (nothing to stop, safe to exit).
-    match &result {
-        Ok(value) => {
-            let stopped = value.get("stopped").and_then(|s| s.as_bool()).unwrap_or(false);
-            let reason = value.get("reason").and_then(|r| r.as_str());
-            if is_quit_terminated(stopped, reason) {
-                app.exit(0);
-                return Ok(value.clone());
-            }
-            Ok(value.clone())
-        }
-        Err(error) => {
-            let _ = fs::write(state.root.join("desktop-server-error.log"), error);
-            Err(error.clone())
+            let _ = fs::write(state.root.join("desktop-server-error.log"), e);
+            Err(e.clone())
         }
     }
 }

@@ -52,6 +52,7 @@ struct PendingUpdate {
     include_prereleases: bool,
 }
 
+#[derive(Default)]
 pub struct Updates {
     busy: AtomicBool,
     pending: Mutex<Option<PendingUpdate>>,
@@ -63,20 +64,6 @@ pub struct Updates {
     last_persist_ms: AtomicU64,
 }
 
-impl Default for Updates {
-    fn default() -> Self {
-        Self {
-            busy: AtomicBool::new(false),
-            pending: Mutex::new(None),
-            current: Mutex::new(None),
-            log: Mutex::new(VecDeque::new()),
-            cancel: Mutex::new(None),
-            cancel_flag: AtomicBool::new(false),
-            id_counter: AtomicU64::new(0),
-            last_persist_ms: AtomicU64::new(0),
-        }
-    }
-}
 
 fn is_cancel_requested<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> bool {
     app.try_state::<Updates>()
@@ -330,9 +317,7 @@ pub fn track_operation_progress<R: tauri::Runtime>(
         Some(s) => s,
         None => return current_value(app),
     };
-    #[allow(unused_assignments)]
-    let mut finished: Option<OperationSnapshot> = None;
-    {
+    let snap = {
         let Ok(mut g) = state.current.lock() else {
             return current_value(app);
         };
@@ -369,7 +354,7 @@ pub fn track_operation_progress<R: tauri::Runtime>(
                 cur.error = Some("download_cancelled".to_string());
                 cur.code = Some("download_cancelled".to_string());
             }
-            finished = Some(cur.clone());
+            cur.clone()
         } else {
             let snap = cur.clone();
             let now = snap.updated_at;
@@ -382,17 +367,14 @@ pub fn track_operation_progress<R: tauri::Runtime>(
             }
             return snap.to_value();
         }
-    }
-    if let Some(snap) = finished {
-        push_log_entry(app, &snap);
-        persist_current(app, Some(&snap));
-        state
-            .last_persist_ms
-            .store(snap.updated_at, Ordering::SeqCst);
-        clear_cancel_slot(app);
-        return snap.to_value();
-    }
-    current_value(app)
+    };
+    push_log_entry(app, &snap);
+    persist_current(app, Some(&snap));
+    state
+        .last_persist_ms
+        .store(snap.updated_at, Ordering::SeqCst);
+    clear_cancel_slot(app);
+    snap.to_value()
 }
 
 /// Terminal report. Ignores stale id. Stage must be done|error|cancelled (else coerced to error).
@@ -728,11 +710,7 @@ pub async fn desktop_update_check(
     let state = app.state::<Updates>();
     let _operation = begin(&state)?;
     *state.pending.lock().map_err(|_| "update_failed")? = None;
-    let op_id = track_operation_start(&app, "check", "checking", true)
-        .map_err(|e| {
-            // _operation drops here, freeing guard only after no work started (no leak).
-            e
-        })?;
+    let op_id = track_operation_start(&app, "check", "checking", true)?;
     if !include_prereleases {
         let updater = app
             .updater_builder()
@@ -950,16 +928,8 @@ pub async fn desktop_update_install(
                             "receivedBytes": cur,
                             "totalBytes": total,
                         }));
-                        let _ = track_operation_progress(
-                            &app_prog,
-                            &op_prog,
-                            "downloading",
-                            cur,
-                            total,
-                            "",
-                            true,
-                        );
-                    } else if !known {
+                    }
+                    if should_emit || !known {
                         // Memory still tracks every chunk (cheap); file throttled inside progress.
                         let _ = track_operation_progress(
                             &app_prog,
@@ -1152,12 +1122,9 @@ fn parse_iso8601(raw: &str) -> Option<SystemTime> {
         return None;
     }
     let after = &text[tpos + 1..];
-    let mut split = None;
-    for (index, ch) in after.char_indices() {
-        if ch == '+' || ch == '-' {
-            split = Some(tpos + 1 + index);
-        }
-    }
+    let split = after
+        .rfind(|ch| ch == '+' || ch == '-')
+        .map(|index| tpos + 1 + index);
     match split {
         Some(at) => {
             let zone = &text[at..];
@@ -1334,11 +1301,7 @@ async fn acquire_update_lock(root: &Path) -> Option<UpdateLockGuard> {
 
 /// Server displays `detail` sliced to 500 chars; bound it at the source too.
 fn clamp_detail(detail: &str) -> String {
-    if detail.chars().count() <= 500 {
-        detail.to_string()
-    } else {
-        detail.chars().take(500).collect()
-    }
+    detail.chars().take(500).collect()
 }
 
 fn read_intent_file(root: &Path) -> Option<serde_json::Value> {

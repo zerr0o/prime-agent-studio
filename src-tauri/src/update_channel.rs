@@ -187,13 +187,7 @@ pub fn collect_eligible(json: &serde_json::Value) -> Vec<ChannelVersion> {
     let Some(arr) = json.as_array() else {
         return Vec::new();
     };
-    let mut out = Vec::new();
-    for entry in arr {
-        if let Some(v) = eligible_from_api(entry) {
-            out.push(v);
-        }
-    }
-    out
+    arr.iter().filter_map(eligible_from_api).collect()
 }
 
 /// Newest eligible strictly greater than current, or None (no downgrade/equal).
