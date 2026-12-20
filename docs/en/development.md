@@ -113,15 +113,13 @@ The `/api/bootstrap` and `/api/overview` responses add `metricsId` to each proje
 
 `test:reasoning` checks the three display modes, sanitized Markdown, tracking of the last two lines on every delta and rotation, Agents panel values, and global/project configuration. The old boolean preference migrates to Hidden or Expanded; new installations use Preview.
 
-The live delegation, tool-resume and interruption scenario is explicitly launched with `node scripts/smoke-worker-recovery.mjs --run-luna`. It uses only Luna and keeps sessions and reports in `.local/recovery-smoke-workspace/`.
-
 ## Session, Agents and Files panel
 
 `lib/session-inspector.mjs` reconstructs delegations from native registry links, without creating or repairing them. During an active run, `get_state` and `get_rlm_children` enrich the history; the client verifies ownership, project and session header before any read. No `attach`, `detach` or stop is sent. Snapshots are shared for two seconds, and the browser pauses refreshes when the panel is hidden.
 
 `lib/project-files.mjs` restricts paths to registered projects, verifies real link targets and hides technical and private folders. Git runs without a shell or window, with time and size limits, without optional locks, external diffs or textconv. `GET /api/inspector*` and `GET /api/project-files*` use existing origin protections and authentication, including downloads.
 
-Document references go through `GET /api/project-files/resolve` and the same project checks. `GET /api/project-files/check` checks the references of a rendered message in one request (up to 50); file names and path endings are looked up in `git ls-files --cached --others --exclude-standard`, with a bounded walk outside Git. `public/file-links.js` connects Markdown links and code-formatted paths to the viewer, without browser navigation. Native opening uses only `POST /api/project-files/open`, allowed for remote full-control connections. `lib/open-file.mjs` and the Windows helper pass the path as data to `ShellExecuteW`, requesting a visible application window from a hidden PowerShell helper. Scripts that would execute on open (`.js`, `.ps1`, `.bat`, `.py`, …) go to Notepad, web pages and non-executable code open with the associated application, and executables are rejected. Explicit execution uses only `POST /api/project-files/run`, allowed for remote full-control connections: after confirmation in a Studio dialog, `lib/run-file.mjs` and the Windows helper open a new visible console, kept open, in the script folder (`.bat` via `cmd`, `.ps1` via Windows PowerShell with process-scoped `-ExecutionPolicy Bypass`, `.py` via `py`/`python`, `.js` via `node`, `.sh` via Git Bash, `.vbs`/`.wsf` via `cscript`, `.rb`/`.pl`/`.php`/`.lua` via their interpreter); a missing interpreter is reported with a translated error. The console is `cmd /d /s /v:off /k "…"`: `cmd` strips exactly the outer pair of quotes, so spaces, `&`, `^` and parentheses in paths stay literal. Because `cmd` replaces `%VAR%` even inside quotes, a path containing `%` is refused. `npm run test:open-run` covers the classification, command construction, their real parsing by `cmd` on Windows (a hidden probe that only prints its arguments) and the confirmation dialog.
+Document references go through `GET /api/project-files/resolve` and the same project checks. `GET /api/project-files/check` checks the references of a rendered message in one request (up to 50); file names and path endings are looked up in `git ls-files --cached --others --exclude-standard`, with a bounded walk outside Git. `public/file-links.js` connects Markdown links and code-formatted paths to the viewer, without browser navigation. Native opening uses only `POST /api/project-files/open`, allowed for remote full-control connections. `lib/open-file.mjs` and the Windows helper pass the path as data to `ShellExecuteW`, requesting a visible application window from a hidden PowerShell helper. Scripts that would execute on open (`.js`, `.ps1`, `.bat`, `.py`, …) go to Notepad, web pages and non-executable code open with the associated application, and executables are rejected. The server accepts `POST /api/project-files/run` only from local clients and rejects remote requests even with full control. After confirmation in a Studio dialog, `lib/run-file.mjs` and the Windows helper open a new visible console, kept open, in the script folder (`.bat` via `cmd`, `.ps1` via Windows PowerShell with process-scoped `-ExecutionPolicy Bypass`, `.py` via `py`/`python`, `.js` via `node`, `.sh` via Git Bash, `.vbs`/`.wsf` via `cscript`, `.rb`/`.pl`/`.php`/`.lua` via their interpreter); a missing interpreter is reported with a translated error. The console is `cmd /d /s /v:off /k "…"`: `cmd` strips exactly the outer pair of quotes, so spaces, `&`, `^` and parentheses in paths stay literal. Because `cmd` replaces `%VAR%` even inside quotes, a path containing `%` is refused. `npm run test:open-run` covers the classification, command construction, their real parsing by `cmd` on Windows (a hidden probe that only prints its arguments) and the confirmation dialog.
 
 `npm run test:inspector` covers a nested hierarchy, activity of a reused agent, files and diffs, exact downloads, remote read-only mode, keyboard navigation, themes and widths of 1440, 390 and 320 pixels. It checks that native files, the Git index and the draft remain intact. `npm run test:commands:native` also checks reading the new snapshot from the real 0.9.8 engine during a Python tool call, without a paid provider call.
 
@@ -131,8 +129,6 @@ During a run, the input offers **Steer**—after the current step’s tools—or
 
 `lib/live-session-client.mjs` uses existing daemon commands without creating or restarting a session. `/api/live/sessions/:id` routes retain normal mobile authentication and permissions.
 
-The targeted check is `node scripts/test-live-integration.mjs`. `node scripts/smoke-live-messages.mjs --run-native` uses the installed Prime Agent with a real Python tool and a simulated localhost provider, without calling a model account.
-
 ## Attachments
 
 `lib/images.mjs` validates PNG/JPEG/GIF/WebP images. At launch, Studio uses native CLI `@path` arguments with images stored in `.studio-images/`; `steer` and `follow_up` RPC commands receive `ImageContent` blocks directly. Both paths record pixels in native messages. Queue edits deliberately omit the `images` field, preserving attached images according to Prime Agent 0.9.1’s native contract.
@@ -141,12 +137,7 @@ The targeted check is `node scripts/test-live-integration.mjs`. `node scripts/sm
 
 The browser provides two pickers, conversation drop support and pasting of clipboard `File` objects. A path copied as plain text is not imported automatically. Draft attachments use IndexedDB and are removed only after acceptance. The server announces this capability in bootstrap to prevent silently ignored submissions to an older server still running.
 
-```powershell
-npm run test:attachments
-node scripts/smoke-live-messages.mjs --run-native --attachments
-```
-
-The first scenario checks real pickers, pasting, dropping, drafts, downloads, both delivery modes and mobile/desktop layout through the authenticated gateway. The second uses the real engine, a Python tool and a simulated local provider: it checks received pixels, file reads and preservation after queue editing, without using a model account or touching user sessions.
+`npm run test:attachments` checks real pickers, pasting, dropping, drafts, downloads, both delivery modes and mobile/desktop layout through the authenticated gateway.
 
 ## PWA and private HTTPS
 

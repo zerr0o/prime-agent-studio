@@ -1,4 +1,4 @@
-// Browser UI contracts. The real Windows pane is tested by test-native-shell --pane.
+// Browser UI contracts.
 import { checkDirectory } from './fixtures/browser-directory-ui.mjs';
 import assert from 'node:assert/strict';
 import {writeFile} from 'node:fs/promises';
