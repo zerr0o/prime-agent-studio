@@ -459,7 +459,10 @@ fn request_cancel_inner<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<
         let cur = state.current.lock().map_err(|_| "update_failed".to_string())?;
         match cur.as_ref() {
             Some(s) => (s.id.clone(), s.kind.clone(), s.stage.clone()),
-            None => return Ok(envelope(app)),
+            None => {
+                drop(cur);
+                return Ok(envelope(app));
+            }
         }
     };
     // Load current again for terminal check (avoid holding two locks).
@@ -1128,6 +1131,9 @@ fn parse_iso8601(raw: &str) -> Option<SystemTime> {
     match split {
         Some(at) => {
             let zone = &text[at..];
+            if !zone.is_ascii() {
+                return None;
+            }
             let digits: String = zone[1..].chars().filter(|ch| *ch != ':').collect();
             if digits.len() < 4 || !digits[..4].bytes().all(|b| b.is_ascii_digit()) {
                 return None;

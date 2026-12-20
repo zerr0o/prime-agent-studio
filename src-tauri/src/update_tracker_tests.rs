@@ -165,6 +165,16 @@ fn manual_finish_freezes_late_callbacks_before_guard_release() {
 }
 
 #[test]
+fn cancel_without_current_operation_returns_empty_envelope() {
+    let handle = mock_handle();
+    // Bound the wait in case cancellation tries to lock current twice.
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(request_cancel_inner(&handle)).unwrap());
+    let result = rx.recv_timeout(Duration::from_secs(5)).expect("cancel blocked").unwrap();
+    assert_eq!(result, serde_json::json!({"operation": null, "log": []}));
+}
+
+#[test]
 fn cancel_and_wait_respects_noncancellable_handoff_without_real_app() {
     let handle = mock_handle();
     let id = {
@@ -326,6 +336,11 @@ fn persisted_nonterminal_getter_normalizes_to_interrupted_with_desktop() {
     assert!(!id.is_empty());
     let _ = track_operation_finish(&handle, &id, "done", None);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn iso8601_reader_rejects_non_ascii_offset() {
+    assert_eq!(parse_iso8601("2026-11-30T10:00:00+123é"), None);
 }
 
 #[test]
