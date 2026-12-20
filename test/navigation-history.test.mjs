@@ -137,7 +137,7 @@ test('new-chat restoration passes the original nonce to the binding, not options
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0].nonce, 'saved-draft');
   assert.equal(calls[0][0].keepNonce, true);
-  assert.equal(calls[0][1].inheritLegacy, false);
+  assert.equal(calls[0].length, 1);
 });
 
 test('dock tab select records meaningful history', async () => {

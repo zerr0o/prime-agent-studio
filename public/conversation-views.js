@@ -10,8 +10,7 @@
  * - view registry (bounded, sidecar-persisted, content-free),
  * - per-view shells (dock panels), host home marker + classic park container,
  * - per-view scroll/follow state, background render scheduling,
- * - canonical per-binding draft keys (`session:<id>`, `conv:<nonce>`, one-time
- *   legacy `project:` adoption), new-chat generation triples.
+ * - canonical per-binding draft keys (`session:<id>`, `conv:<nonce>`), new-chat generation triples.
  *
  * Everything global (runs Map, SSE, backends, host render, draft textarea,
  * image composer, Roadmap/Inspector) stays in app.js and always reflects the
@@ -26,20 +25,13 @@ export const SIDECAR_VERSION = 1;
 export const REGISTRY_HARD_CAP = 24;
 
 const CONV_ID_PATTERN = /^(conversation|conv:[A-Za-z0-9_-]{1,64})$/;
-const normalizeCwd = (value) =>
-  String(value || '')
-    .replaceAll('\\', '/')
-    .replace(/\/$/, '')
-    .toLowerCase();
 
 // Canonical per-binding draft keys. Session bindings share the long-standing
 // `session:<id>` key (view dedupe guarantees a single writer per session).
 // Unsent new chats own `conv:<nonce>` keys unique per creation (the nonce is
 // sidecar-persisted, so unsent slots survive reload). Rebinding a panel never
 // copies text: the old binding's draft stays under its own key, the new
-// binding reads its own key. Legacy `project:<cwd>` migration happens once at
-// adoption (the legacy key is deleted); no per-input write-through touches a
-// shared project key ever again.
+// binding reads its own key.
 export function draftKeyFor(view) {
   if (!view) return null;
   if (view.sessionId) return `session:${view.sessionId}`;
@@ -76,12 +68,6 @@ export function shouldRotateNonceOnBind(prev, binding) {
 export function writableDraftKey(view, isReadOnly) {
   if (isReadOnly === true) return null;
   return draftKeyFor(view);
-}
-
-export function legacyBackupKey(binding) {
-  if (binding.sessionId) return `session:${binding.sessionId}`;
-  if (binding.projectCwd) return `project:${normalizeCwd(binding.projectCwd)}`;
-  return null;
 }
 
 let nonceCounter = 0;
@@ -1068,7 +1054,7 @@ export function createConversationViews(deps) {
     return true;
   }
 
-  function bindFocused(binding, opts = {}) {
+  function bindFocused(binding) {
     const view = focused() || views.get(PRIMARY_VIEW_ID);
     saveFocusedDraft();
     captureHostScroll(view);
@@ -1099,9 +1085,6 @@ export function createConversationViews(deps) {
     view.scrollTop = 0;
     view.token += 1;
     deps.mirrorToGlobal(view);
-    const inherit =
-      opts.inheritLegacy !== false && binding.kind === 'new' && !readDraftKey(draftKeyFor(view));
-    if (inherit) adoptLegacyBackup(view);
     restoreFocusedDraft();
     if (view.id === PRIMARY_VIEW_ID) {
       try {
@@ -1122,24 +1105,6 @@ export function createConversationViews(deps) {
       afterFocus?.(view);
     } catch {}
     return view;
-  }
-
-  function adoptLegacyBackup(view) {
-    // One-time adoption for session-less views (session rows already use the
-    // canonical key). Moves surviving `project:<cwd>` text into the view's
-    // canonical key, then deletes the legacy key so repeats are no-ops.
-    // Readonly (including pre-bootstrap unknown access mode) adopts nothing.
-    if (readonly()) return;
-    if (!view || view.sessionId) return;
-    const backup = legacyBackupKey(view);
-    const target = draftKeyFor(view);
-    if (!backup || !target || backup === target) return;
-    const drafts = draftsObject();
-    const text = drafts[backup];
-    if (typeof text !== 'string' || !text) return;
-    if (!readDraftKey(target)) drafts[target] = text;
-    delete drafts[backup];
-    write('drafts', drafts);
   }
 
   function mountedConversationCount() {
@@ -1378,14 +1343,12 @@ export function createConversationViews(deps) {
     draftKeyFor,
     imageKeyOf,
     focusedDraftKey: () => draftKeyFor(focused()),
-    focusedImageKey: () => imageKeyOf(focused()),
     saveFocusedDraft,
     restoreDraftFor,
     restoreFocusedDraft,
     acceptFocusedDraft,
     acceptDraftFor,
     refreshView,
-    adoptLegacyBackup,
     focusView,
     liveUnits,
     captureFocusedScroll,

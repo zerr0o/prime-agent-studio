@@ -289,7 +289,7 @@ async function doHistoryNavigate(entry, seq) {
         ok = true;
       } else {
         saveDraft();
-        convViews.bindFocused({ kind: 'new', sessionId: null, viewRunId: null, projectCwd: entry.projectCwd || state.projectCwd, execCwd: entry.projectCwd || state.projectCwd, nonce: entry.nonce || undefined, keepNonce: true }, { inheritLegacy: false });
+        convViews.bindFocused({ kind: 'new', sessionId: null, viewRunId: null, projectCwd: entry.projectCwd || state.projectCwd, execCwd: entry.projectCwd || state.projectCwd, nonce: entry.nonce || undefined, keepNonce: true });
         afterViewFocused();
         ok = true;
       }
@@ -3270,7 +3270,7 @@ function newSession(execCwd, projectCwd = state.projectCwd, opts = {}) {
     const groupId = convViews.focused()?.shell?.root?.closest('[data-dock-group]')?.dataset.dockGroup;
     view = dockingUI?.active
       ? convViews.createView(binding)
-      : convViews.bindFocused(binding, { inheritLegacy: true, keepNonce: true });
+      : convViews.bindFocused(binding, { keepNonce: true });
     if (!view) return; // At the tab limit, leave the previous selection intact.
     if (dockingUI?.active) {
       dockingUI.openPanel(view.id, groupId);
@@ -3324,7 +3324,6 @@ function selectProject(cwd, opts = {}) {
     // session dedupe can never return this panel for its old session.
     convViews.bindFocused(
       { kind: 'new', sessionId: null, viewRunId: null, projectCwd: cwd, execCwd: cwd },
-      { inheritLegacy: false },
     );
     afterViewFocused();
   } else {
@@ -4078,7 +4077,7 @@ async function viewsSelectSession(id, cwd, opts = {}) {
       view.loading = true;
       showDocked(view, anchor);
     } else {
-      view = convViews.bindFocused(binding(), { inheritLegacy: false });
+      view = convViews.bindFocused(binding());
     }
     afterViewFocused({ deferLoad: true });
     projectNavigation?.reveal(state.projectCwd);
@@ -4120,7 +4119,7 @@ async function viewsSelectRun(run, opts = {}) {
     showDocked(view, anchor);
   } else {
     saveDraft();
-    convViews.bindFocused(binding, { inheritLegacy: false });
+    convViews.bindFocused(binding);
   }
   afterViewFocused();
   projectNavigation?.reveal(run.cwd);
@@ -5326,34 +5325,13 @@ async function finishBootstrap() {
     renderEngineState();
     renderNavigation();
     if (convViews) {
-      // One-time legacy adoption: pre-multiview drafts/attachments stored under
-      // `session:`/`project:` keys move into the restored focused view's slots.
       const primary = convViews.focused();
       if (primary) {
         if (!primary.sessionId && !primary.viewRunId && selection.cwd && !primary.projectCwd) {
           primary.projectCwd = selection.cwd;
           primary.execCwd = selection.cwd;
         }
-        convViews.adoptLegacyBackup(primary);
         restoreGenerationForView(primary);
-        // One-time legacy attachment adoption with caller-captured keys.
-        // Canonical `session:<id>` rows never move (already home — migration
-        // is a no-op by construction). `project:<cwd>` rows move only into a
-        // session-less focused view of the SAME project, never into another
-        // session's key. No timers, no late key lookups.
-        const bootFocused = convViews.focused();
-        const projectLegacy =
-          !selection.sessionId && selection.cwd ? `project:${normalizedPath(selection.cwd)}` : null;
-        const imageTarget =
-          projectLegacy &&
-          bootFocused &&
-          !bootFocused.sessionId &&
-          normalizedPath(bootFocused.projectCwd) === normalizedPath(selection.cwd)
-            ? convViews.focusedImageKey()
-            : null;
-        if (imageTarget && projectLegacy !== imageTarget && imageComposer?.migrateItems) {
-          void imageComposer.migrateItems(projectLegacy, imageTarget).catch(() => {});
-        }
       }
     }
     const lastRun = state.runs.get(selection.runId);
@@ -5800,7 +5778,7 @@ async function removeProject(event) {
       if (convViews) {
         convViews.bindFocused(
           { kind: 'new', sessionId: null, projectCwd: state.projectCwd, execCwd: state.projectCwd },
-          { inheritLegacy: false, keepNonce: true },
+          { keepNonce: true },
         );
         afterViewFocused();
       } else {

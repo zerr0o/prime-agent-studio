@@ -7,7 +7,6 @@ import {
   createConversationViews,
   draftKeyFor,
   imageKeyOf,
-  legacyBackupKey,
   validateSidecar,
 } from '../public/conversation-views.js';
 import { conversationEntry as entry } from './helpers.mjs';
@@ -25,10 +24,14 @@ test('draft keys isolate bindings: session shared, new per-nonce', () => {
   assert.equal(imageKeyOf({ sessionId: 'S1', nonce: 'a' }), 'session:S1', 'images ride the same key');
 });
 
-test('legacy backup keys are one-shot and never equal the canonical key', () => {
-  assert.equal(legacyBackupKey({ sessionId: 'S1', projectCwd: 'C:/p' }), 'session:S1');
-  assert.equal(legacyBackupKey({ sessionId: null, projectCwd: 'C:\\P\\' }), 'project:c:/p');
-  assert.equal(legacyBackupKey({ sessionId: null, projectCwd: null }), null);
+test('a new conversation ignores an old project draft without moving or deleting it', (t) => {
+  const store = new Map([['drafts', { 'project:c:/p': 'old text' }]]);
+  let text = '';
+  const views = draftViews(t, store, (value) => { text = value; })();
+  const view = views.bindFocused({ kind: 'new', projectCwd: 'C:\\P\\' });
+  assert.equal(text, '');
+  assert.equal(imageKeyOf(view), `conv:${view.nonce}`);
+  assert.deepEqual(store.get('drafts'), { 'project:c:/p': 'old text' });
 });
 
 test('validateSidecar accepts a minimal registry and falls back activeId', () => {
@@ -89,7 +92,7 @@ test('validateSidecar enforces the registry cap', () => {
 });
 
 // Exercise the registry without mounting a composer. Only shell creation needs DOM nodes.
-function draftViews(t) {
+function draftViews(t, store = new Map(), setHostText) {
   const noop = () => {};
   const node = () => ({ dataset: {}, childNodes: [], before: noop, append: noop, replaceChildren: noop,
     getAttribute: () => null, setAttribute: noop, removeAttribute: noop, querySelector: () => null,
@@ -98,10 +101,9 @@ function draftViews(t) {
   globalThis.ResizeObserver = class { observe() {} };
   globalThis.document = { querySelector: node, getElementById: node, body: node(), createElement: node,
     createTextNode: node, createComment: node };
-  const store = new Map();
   return () => createConversationViews({
     read: (k, fallback) => store.get(k) ?? fallback, write: (k, v) => store.set(k, structuredClone(v)),
-    renderer: { icon: node, reasoningMode: () => 'hidden' }, getDocking: () => null, getHostText: () => '', afterTextRestore: noop,
+    renderer: { icon: node, reasoningMode: () => 'hidden' }, getDocking: () => null, getHostText: () => '', setHostText, afterTextRestore: noop,
     mirrorToGlobal: noop, hostRender: noop, renderNavigation: noop, saveSelection: noop,
     getControls: () => ({ model: 'configured', thinking: 'low', allowQuestions: true }),
   });

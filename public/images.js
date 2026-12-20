@@ -173,12 +173,9 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
     if (!value) {
       value = { items: [], revision: 0, pending: 0, loading: true };
       sharedDrafts.set(key, value);
-      // The IndexedDB load promise is exposed for one-time key migrations.
-      // Uploads always target the live composer key, so migration (a boot-only
-      // call) can never overlap a pending addition into the source key.
       // Load failure reports once, to the creating instance.
       const creatorError = onError;
-      value.ready = (async () => {
+      void (async () => {
         try {
           const db = await sharedDatabase();
           if (db) {
@@ -197,12 +194,9 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
           value.loading = false;
           notifySharedKey(key);
         }
-        return value;
       })();
     }
-    const existing = sharedDrafts.get(key);
-    if (!existing.ready) existing.ready = Promise.resolve(existing);
-    return existing;
+    return value;
   }
   async function write(key, entryValue) {
     const db = await sharedDatabase();
@@ -503,31 +497,6 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
     if (!value) return { count: 0, pending: 0, loading: false };
     return { count: value.items.length, pending: value.pending, loading: value.loading };
   }
-  /**
-   * One-time key migration (e.g. legacy `session:`/`project:` rows into a
-   * canonical view key). Both keys are captured by the caller up front and
-   * never re-resolved, so a late focus switch cannot redirect the merge. The
-   * existing IndexedDB loads are awaited directly (works in hidden tabs, no
-   * frame or timer budget), then rows merge once with id dedupe.
-   */
-  async function migrateItems(fromKey, toKey) {
-    if (!fromKey || !toKey || fromKey === toKey) return false;
-    const [from, to] = await Promise.all([entry(fromKey).ready, entry(toKey).ready]);
-    if (!from.items.length) return false;
-    const known = new Set(to.items.map((item) => item.id));
-    const moving = from.items.filter((item) => !known.has(item.id));
-    from.items = [];
-    from.revision++;
-    if (moving.length) {
-      to.items.push(...moving);
-      to.revision++;
-      void write(toKey, to);
-    }
-    void write(fromKey, from);
-    update();
-    notify();
-    return moving.length > 0;
-  }
   // Shared-store unsubscribe. Views are registry-bounded so units are normally
   // never discarded, but replacement flows must not leave ghost notifiers.
   // Returns the number of subscriptions removed (assertable in tests).
@@ -544,7 +513,6 @@ export function createImageComposer({ getContext, onChange, onError, roots }) {
   return {
     update,
     peek,
-    migrateItems,
     addElementCard,
     destroy,
     destroySubscriptions,
