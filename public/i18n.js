@@ -13,7 +13,6 @@ const bound = new WeakMap();
 const references = new WeakMap();
 const collected = new FinalizationRegistry((reference) => bindings.delete(reference));
 export const getLanguage = () => language;
-export const getLanguagePreference = () => preference;
 export const t = (key, params) => formatMessage(key, params, language);
 export const translateKnown = (text) =>
   knownMessage(typeof text === 'function' ? evaluate(text) : text, language);
