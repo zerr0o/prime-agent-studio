@@ -6987,6 +6987,7 @@ export const messages = {
   },
   'files.history_retry': { fr: 'Réessayer', en: 'Retry' },
   'files.changed_files': { fr: 'Fichiers modifiés', en: 'Changed files' },
+  'files.binary_stat': { fr: 'binaire', en: 'binary' },
   'files.history_binary': {
     fr: 'Fichier binaire — aperçu indisponible.',
     en: 'Binary file — preview unavailable.',

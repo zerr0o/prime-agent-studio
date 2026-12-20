@@ -403,7 +403,7 @@ export function createPublicApiSettings({
     }
   }
 
-  function readForm() {
+  function readForm({ firstStep = false } = {}) {
     const name = String($('public-api-name')?.value || '').trim();
     const scopes = ['read', ...OPTIONAL_SCOPES.filter((scope) => $(SCOPE_INPUT[scope])?.checked)];
     const allProjects = $('public-api-all-projects')?.checked === true;
@@ -423,6 +423,7 @@ export function createPublicApiSettings({
       if (Date.parse(expiresAt) <= Date.now()) return { error: tr('api.form_expiry_invalid') };
     }
     if (!name || name.length > 60) return { error: tr('api.form_name_required') };
+    if (firstStep) return {};
     if (!projectIds.length) return { error: tr('api.form_projects_required') };
     if (!(projectIds.length === 1 && projectIds[0] === '*')) {
       for (const id of projectIds)
@@ -694,8 +695,8 @@ export function createPublicApiSettings({
     }
     back.onclick = () => step(false);
     next.onclick = () => {
-      const {error} = readForm();
-      if (!nameInput.value.trim() || (expiryInput.value && new Date(expiryInput.value).getTime() <= Date.now())) {
+      const { error } = readForm({ firstStep: true });
+      if (error) {
         formError.textContent = error;
         formError.hidden = false;
         return;

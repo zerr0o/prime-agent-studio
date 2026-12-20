@@ -1415,7 +1415,10 @@ export function createRoadmap({
   async function exportDocument() {
     try {
       const response = await fetch(`/api/roadmap/export?${query(cwd)}`);
-      if (!response.ok) throw new Error((await response.json()).error);
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || i18nT('common.httpError', { value1: response.status }));
+      }
       const url = URL.createObjectURL(await response.blob()),
         a = node('a');
       a.href = url;

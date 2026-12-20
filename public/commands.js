@@ -451,12 +451,12 @@ export function createCommands({
   };
   folderScope.onchange = () => bindText(folderStatus, '');
   for (const [value, label] of [
-    ['all', tr('common.all')],
-    ['skill', tr('commands.skills')],
-    ['prompt', tr('commands.prompts')],
-    ['terminal', tr('commands.terminal')],
+    ['all', 'common.all'],
+    ['skill', 'commands.skills'],
+    ['prompt', 'commands.prompts'],
+    ['terminal', 'commands.terminal'],
   ]) {
-    const b = node('button', '', () => (value === 'all' ? tr('common.all') : label));
+    const b = node('button', '', () => tr(label));
     b.type = 'button';
     b.onclick = () => {
       filter = value;

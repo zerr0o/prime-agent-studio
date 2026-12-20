@@ -155,7 +155,6 @@ export function createSyncSettings({
   initSyncMonitor({ api, getContext });
   let data = sharedData;
   let busy = false;
-  let running = false;
   let generation = 0;
 
   // Full control may configure sync; consultation stays locked.
@@ -669,7 +668,6 @@ export function createSyncSettings({
     // overwrite its busy state, only refresh the displayed status.
     if (busy) {
       data = next;
-      setSyncSnapshot(next);
       renderStatus();
       return;
     }
@@ -683,7 +681,7 @@ export function createSyncSettings({
   const offShared = subscribeSync(onShared);
 
   async function refresh() {
-    if (!allowed()) return;
+    if (busy || !allowed()) return;
     const turn = ++generation;
     setBusy(true);
     showError();
@@ -696,10 +694,6 @@ export function createSyncSettings({
       form.hidden = false;
       render();
       showError();
-      if (data.running) {
-        running = true;
-        setBusy(false, 'run');
-      }
     } catch (error) {
       if (turn !== generation) return;
       content.hidden = false;
@@ -707,7 +701,7 @@ export function createSyncSettings({
       bindText(content.querySelector('.settings-footnote'), () => translateKnown(error.message));
       showError(error.message);
     } finally {
-      if (turn === generation && !data?.running) setBusy(false);
+      if (turn === generation) setBusy(false);
     }
   }
 
@@ -775,10 +769,9 @@ export function createSyncSettings({
     if (conflict) toast(() => tr('sync.roadmap_conflict', { value1: conflict }), true);
   }
   async function runNow() {
-    if (busy || running || !allowed() || !data?.configured) return;
+    if (busy || data?.running || !allowed() || !data?.configured) return;
     awaitingRun = data?.lastSync?.at || '';
     const turn = ++generation;
-    running = true;
     setBusy(true, 'run');
     showError();
     try {
@@ -795,7 +788,6 @@ export function createSyncSettings({
       if (turn !== generation) return;
       showError(error.message);
     } finally {
-      running = false;
       if (turn === generation && !data?.running) setBusy(false);
       else if (turn === generation && data?.running) setBusy(false, 'run');
     }

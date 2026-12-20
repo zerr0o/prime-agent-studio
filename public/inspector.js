@@ -17,7 +17,6 @@ import {
   isSupportedFilesWorktree,
   filterCommits,
   formatCommitDate,
-  formatFileStat,
 } from './files-workspace.js';
 import { placeViewportMenu } from './file-links.js';
 import { thinkingLabel } from './reasoning.js';
@@ -2232,7 +2231,7 @@ export function createInspector({
         node('span', 'files-path', () => entry.oldPath ? `${entry.oldPath} → ${entry.path}` : entry.path),
       );
       const stats = node('span', 'files-line-stats');
-      if (entry.binary) stats.textContent = formatFileStat(entry);
+      if (entry.binary) bindText(stats, () => tr('files.binary_stat'));
       else if (typeof entry.additions === 'number' && typeof entry.deletions === 'number') {
         stats.append(node('span', 'git-additions', () => `+${entry.additions}`),
           node('span', 'git-deletions', () => `−${entry.deletions}`));
