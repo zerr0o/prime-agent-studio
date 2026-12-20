@@ -67,16 +67,6 @@ export function readComponentsStatus() {
     });
   return statusFlight;
 }
-export async function cancelComponentsInstall() {
-  const c = core();
-  if (!c || typeof c.invoke !== 'function') return false;
-  try {
-    await c.invoke('desktop_components_cancel');
-    return true;
-  } catch {
-    return false;
-  }
-}
 const COMPONENT_NAMES = {
   engine: 'components.name_engine',
   uv: 'components.name_uv',
@@ -239,9 +229,6 @@ export function createDesktopComponentsPanel({
   onLanguageChange(render);
   return {
     refresh: () => run('status'),
-    diagnose: () => run('diagnose'),
     prepare: () => run('prepare'),
-    cancel: cancelComponentsInstall,
-    getLast: () => lastResult,
   };
 }

@@ -10,7 +10,6 @@ import {
   mediaKindFor,
   normalizeMediaItems,
   openMediaViewer,
-  setMediaCollectionSource,
   stepIndex,
   stepScale,
   viewerAction,
@@ -440,34 +439,22 @@ test('unknown kinds explain the download path and a second open replaces the fir
   assert.equal(openMediaViewer([]), null);
 });
 
-test('a registered collection source widens a local collection once', (t) => {
+test('successive local collections keep their own items and index', (t) => {
   t.after(installDOM());
-  const calls = [];
-  const release = setMediaCollectionSource((items, index, options) => {
-    calls.push([items.length, index, options.origin]);
-    return { items: [...pictures(2), ...items, ...pictures(2)], index: index + 2 };
+  const handle = openMediaViewer([...pictures(2), ...pictures(1), ...pictures(2)], 2, {
+    origin: 'attachment',
   });
-  t.after(release);
-  const handle = openMediaViewer(pictures(1), 0, { origin: 'attachment' });
-  assert.deepEqual(calls, [[1, 0, 'attachment']]);
   assert.equal(handle.items.length, 5);
   assert.equal(handle.index, 2);
   assert.equal(parts(handle.element).count.textContent, '3 / 5');
   handle.close();
-  // An explicit opt-out keeps the caller's own list.
-  const exact = openMediaViewer(pictures(1), 0, { collection: false });
+  const exact = openMediaViewer(pictures(1));
   assert.equal(exact.items.length, 1);
   exact.close();
-  // A failing source never blocks the preview.
-  release();
-  setMediaCollectionSource(() => {
-    throw new Error('gallery offline');
-  });
   const fallback = openMediaViewer(pictures(3), 1);
   assert.equal(fallback.items.length, 3);
   assert.equal(fallback.index, 1);
   fallback.close();
-  setMediaCollectionSource(null);
   assert.equal(openMediaViewer(pictures(1)).items.length, 1);
   activeMediaViewer()?.close();
 });

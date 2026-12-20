@@ -191,21 +191,6 @@ const afterPaint = (run) =>
     : setTimeout(run, 0);
 
 let current = null;
-let collectionSource = null;
-
-/**
- * Let one owner widen every collection opened from the page. The chat gallery
- * registers here: each caller keeps passing its own local items (the pictures
- * of one message), and the source answers with the whole conversation plus the
- * index of that same item inside it. Returns a function that unregisters.
- * Pass `collection: false` in the options to opt one call out.
- */
-export function setMediaCollectionSource(source) {
-  collectionSource = typeof source === 'function' ? source : null;
-  return () => {
-    if (collectionSource === source) collectionSource = null;
-  };
-}
 
 /**
  * Open the shared viewer on an ordered collection.
@@ -229,18 +214,6 @@ export function openMediaViewer(list, start = 0, options = {}) {
   let items = normalizeMediaItems(list);
   if (!items.length || typeof document === 'undefined') return null;
   let index = stepIndex(start, 0, items.length);
-  if (collectionSource && options.collection !== false) {
-    try {
-      const wider = collectionSource(items, index, options);
-      const widened = normalizeMediaItems(wider?.items);
-      if (widened.length) {
-        items = widened;
-        index = stepIndex(wider.index, 0, widened.length);
-      }
-    } catch {
-      /* A broken gallery never costs the user the preview it asked for. */
-    }
-  }
   current?.close();
   const opener =
     options.returnFocus || (document.activeElement !== document.body ? document.activeElement : null);

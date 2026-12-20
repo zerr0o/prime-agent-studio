@@ -766,7 +766,6 @@ export function createDesktopUpdates({
     refresh: () => {
       void refresh().catch(failure);
     },
-    components: componentsPanel,
     get root() {
       return ownedDialog();
     },

@@ -50,13 +50,7 @@ function notifyPasskeyInstances(except) {
 export function createPasskeySettings({
   getContext,
   getElement = null,
-  domId = null,
-  instanceId = '',
-  isPrimary = true,
 } = {}) {
-  void domId;
-  void instanceId;
-  void isPrimary;
   const scoped = typeof getElement === 'function';
   const $ = (id) => (scoped ? getElement('passkey-' + id) : document.getElementById('passkey-' + id));
   const byId = (logical) => (scoped ? getElement(logical) : document.getElementById(logical));

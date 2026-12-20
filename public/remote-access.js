@@ -7,7 +7,6 @@ export function createRemoteAccessSettings({ api, isRemote, toast }) {
   // .settings-modal is released — never the global primary. Return ownership
   // stays with the launching instance via its settings.js manager-close
   // capture. The global read-only gate is unchanged.
-  let lastOpener = null;
   const $ = (id) => document.getElementById(id);
   const dialog = $('remote-access-dialog'),
     form = $('remote-code-form');
@@ -35,7 +34,6 @@ export function createRemoteAccessSettings({ api, isRemote, toast }) {
   }
   dialog.addEventListener('close', () => {
     generation++;
-    lastOpener = null;
     clear();
   });
   $('show-remote-code').onchange = (event) => {
@@ -48,7 +46,6 @@ export function createRemoteAccessSettings({ api, isRemote, toast }) {
     };
   async function open(opener) {
     const element = normalizeOpener(opener);
-    if (element) lastOpener = element;
     if (isRemote()) return;
     // Docked: the shared settings node stays open underneath (non-modal); the
     // remote-access dialog stacks as a real modal and returns via managers.

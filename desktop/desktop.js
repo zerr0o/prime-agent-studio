@@ -1283,7 +1283,6 @@ async function applyPort() {
   $('port-note').textContent = t.portApplying;
   let restarted = false;
   let sameNotice = false;
-  let cancelled = false;
   // Requested-port failures stay prominent with the requested value kept
   // for correction; a stale startup fallback notice must never replace them.
   let problem = '';
@@ -1295,10 +1294,7 @@ async function applyPort() {
   try {
     // Always an explicit initial confirmation before any stop/restart,
     // even with no known active runs.
-    if (!(await confirmPortApply(port, null))) {
-      cancelled = true;
-      return;
-    }
+    if (!(await confirmPortApply(port, null))) return;
     const attempt = (force) => invoke('desktop_port_set', { port, force });
     const isNoop = (result) => Boolean(result && result.changed === false && !result.reason);
     const first = await attempt(false);
@@ -1315,10 +1311,7 @@ async function applyPort() {
     if (first?.reason === 'agents_running') {
       const activeRuns = Number(first?.activeRuns) || 0;
       // Second, explicit confirmation to force past active agents.
-      if (!(await confirmPortApply(port, activeRuns))) {
-        cancelled = true;
-        return;
-      }
+      if (!(await confirmPortApply(port, activeRuns))) return;
       const retry = await attempt(true);
       if (retry?.changed === true) {
         restarted = true;
@@ -1358,7 +1351,7 @@ async function applyPort() {
             typeof retryError === 'string' ? retryError : String(retryError?.message || retryError);
           fail(portErrorText(retryMessage) || retryMessage);
         }
-      } else cancelled = true;
+      }
     } else fail(portErrorText(message) || message);
   } finally {
     applyingPort = false;
@@ -1496,7 +1489,6 @@ $('server-restart').onclick = async () => {
       }
     }
     $('server-state').textContent = t.restarting;
-    restartedOk = false;
     try {
       const result = await invoke('desktop_server_restart', { force, cancelCurrent });
       if (result.restarted) {

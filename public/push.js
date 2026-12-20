@@ -91,14 +91,9 @@ function publishPush(patch) {
   }
 }
 export function createPushSettings({
-  getContext,
   getElement = null,
-  domId = null,
-  instanceId = '',
   isPrimary = true,
 } = {}) {
-  void domId;
-  void instanceId;
   const primary = isPrimary !== false;
   const scoped = typeof getElement === 'function';
   const $ = (id) => (scoped ? getElement(id) : document.getElementById(id));

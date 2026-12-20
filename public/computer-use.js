@@ -390,8 +390,7 @@ export function createComputerUse({ api, getContext, toast, getDetailTargets = n
         toast(translateKnown(error?.message || String(error)), true);
       return false;
     } finally {
-      if (turn === generation) busyAction = false;
-      else busyAction = false;
+      busyAction = false;
       update();
       if (turn === generation) void refresh({ silent: true });
     }
@@ -515,12 +514,6 @@ export function createComputerUse({ api, getContext, toast, getDetailTargets = n
     },
     get status() {
       return lastStatus;
-    },
-    get busy() {
-      return busyAction;
-    },
-    get stopping() {
-      return stopBusy;
     },
   };
 }
