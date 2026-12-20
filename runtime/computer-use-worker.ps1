@@ -67,25 +67,8 @@ public static class StudioComputerUseInput
 {
     public const int INPUT_MOUSE = 0;
     public const int INPUT_KEYBOARD = 1;
-    public const int MOUSEEVENTF_MOVE = 0x0001;
-    public const int MOUSEEVENTF_LEFTDOWN = 0x0002;
-    public const int MOUSEEVENTF_LEFTUP = 0x0004;
-    public const int MOUSEEVENTF_RIGHTDOWN = 0x0008;
-    public const int MOUSEEVENTF_RIGHTUP = 0x0010;
-    public const int MOUSEEVENTF_MIDDLEDOWN = 0x0020;
-    public const int MOUSEEVENTF_MIDDLEUP = 0x0040;
-    public const int MOUSEEVENTF_XDOWN = 0x0080;
-    public const int MOUSEEVENTF_XUP = 0x0100;
-    public const int MOUSEEVENTF_WHEEL = 0x0800;
-    public const int MOUSEEVENTF_HWHEEL = 0x1000;
     public const int KEYEVENTF_KEYUP = 0x0002;
     public const int KEYEVENTF_UNICODE = 0x0004;
-    public const int XBUTTON1 = 0x0001;
-    public const int XBUTTON2 = 0x0002;
-    public const int SM_XVIRTUALSCREEN = 76;
-    public const int SM_YVIRTUALSCREEN = 77;
-    public const int SM_CXVIRTUALSCREEN = 78;
-    public const int SM_CYVIRTUALSCREEN = 79;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct MOUSEINPUT
@@ -135,8 +118,6 @@ public static class StudioComputerUseInput
     public static extern int SetProcessDpiAwareness(int value);
     [DllImport("user32.dll")]
     public static extern int GetSystemMetrics(int nIndex);
-    [DllImport("user32.dll")]
-    public static extern bool GetCursorPos(out POINT lpPoint);
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int X, int Y);
     [DllImport("user32.dll")]

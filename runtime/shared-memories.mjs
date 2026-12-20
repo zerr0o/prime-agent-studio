@@ -187,13 +187,6 @@ function plainFlags(flagValues) {
   return { ...flagValues };
 }
 
-// Resolve the authoritative CURRENT parent state for an agent-message
-// delivery target. The target's own metadata record comes first: it covers
-// parent-, sibling- and client-originated delivery without trusting the
-// sender's unrelated policy. Sender fallback applies only when the sender is
-// the target's parent. Returns undefined when no resident authoritative
-// parent exists (deliver unchanged; never invent a policy). Root targets
-// resolve to undefined: roots keep their independent policy.
 export function digestMatchesPolicy(latest, shared) {
   if (!latest || typeof latest !== 'object') return false;
   return latest.sharedMemories === shared;
