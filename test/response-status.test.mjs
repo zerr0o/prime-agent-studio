@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { messages } from '../public/translations.js';
 import {
   stopKindOf,
   noticeKeyFor,
@@ -225,20 +225,15 @@ test('stop notice node: visible line always, button only when eligible, click re
   assert.ok(old.children.some((child) => child.className === 'stop-notice-text'));
 });
 
-test('stop strings file ships FR/EN for root merge', async () => {
-  const raw = await readFile(
-    new URL('../.local/study/v448-usability/strings-stops.json', import.meta.url),
-    'utf8',
-  );
-  const strings = JSON.parse(raw);
+test('stop strings ship in FR and EN', () => {
   for (const key of [
     'ui.stop_reponse_tronquee',
     'ui.stop_erreur_fournisseur',
     'ui.stop_erreur_reseau',
     'ui.continuer',
   ]) {
-    assert.ok(strings.keys[key], key);
-    assert.match(strings.keys[key].fr, /\S/, `${key} fr`);
-    assert.match(strings.keys[key].en, /\S/, `${key} en`);
+    assert.ok(messages[key], key);
+    assert.match(messages[key].fr, /\S/, `${key} fr`);
+    assert.match(messages[key].en, /\S/, `${key} en`);
   }
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   NO_SHARED_MEMORIES_FLAG,
   SHARED_MEMORIES_ENTRY,
@@ -617,22 +617,23 @@ test('digestMatchesPolicy is mode-sensitive (behavioral freshness table)', async
 });
 
 // --- live native sources (when the installed engine is present) ---
-function findEngineRoots() {
-  const candidates = [
-    process.env.PRIME_AGENT_ENGINE_DIR,
-    'C:/Users/zerr0o/AppData/Local/com.primeagent.studio/engine/prime-agent/0.9.8-438660c3-42fa-4614-9934-9472d84dfb38/dist',
-  ].filter(Boolean);
-  return candidates.filter((dir) => {
-    try {
-      return existsSync(join(dir, 'core', 'agent-session.js'));
-    } catch {
-      return false;
-    }
-  });
+async function findEngineRoot() {
+  const fromCli = (cli) => cli && dirname(dirname(cli)); // dist/bundle/cli.js
+  const valid = (dir) => dir && existsSync(join(dir, 'core', 'agent-session.js'));
+  const explicit = [process.env.PRIME_AGENT_ENGINE_DIR, fromCli(process.env.PRIME_AGENT_CLI)].find(valid);
+  if (explicit || !process.env.LOCALAPPDATA) return explicit;
+
+  const { selectedEnvironment } = await import('../lib/desktop-components.mjs');
+  const env = await selectedEnvironment(join(process.env.LOCALAPPDATA, 'com.primeagent.studio'), {});
+  const installed = fromCli(env.PRIME_AGENT_CLI);
+  return valid(installed) ? installed : undefined;
 }
 
-for (const engineDir of findEngineRoots()) {
-  test(`native sources patch cleanly and idempotently (${engineDir})`, async () => {
+const engineDir = await findEngineRoot();
+test(
+  'native sources patch cleanly and idempotently',
+  { skip: engineDir ? false : 'Prime Agent engine not found' },
+  async () => {
     const { readFile } = await import('node:fs/promises');
     const agent = await readFile(join(engineDir, 'core', 'agent-session.js'), 'utf8');
     const messages = await readFile(join(engineDir, 'core', 'messages.js'), 'utf8');
@@ -675,8 +676,8 @@ for (const engineDir of findEngineRoots()) {
       }
       assert.equal(changedAny, true, `${chunk} should patch at least one set`);
     }
-  });
-}
+  },
+);
 
 test('studio-context-extension registers both flags and filters stale snapshots when off', async () => {
   const { default: studioContext } = await import('../runtime/studio-context-extension.mjs');

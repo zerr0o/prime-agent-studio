@@ -32,17 +32,9 @@ test('push dedupes, truncates forward, bounds', () => {
   assert.equal(h.canForward(), true);
   h.push({ kind: 'session', sessionId: 'd' });
   assert.equal(h.canForward(), false);
-  assert.equal(
-    h
-      .snapshot()
-      .entries.map((e) => e.sessionId)
-      .join(','),
-    'a,b,d'.replace('a,', 'a,').includes('a')
-      ? h
-          .snapshot()
-          .entries.map((e) => e.sessionId)
-          .join(',')
-      : '',
+  assert.deepEqual(
+    h.snapshot().entries.map((e) => e.sessionId),
+    ['a', 'b', 'd'],
   );
   // bounds
   h.push({ kind: 'session', sessionId: 'e' });

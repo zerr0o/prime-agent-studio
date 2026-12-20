@@ -3,11 +3,12 @@
 // Serves this repo statically on 127.0.0.1 and drives test/fixtures/conversation-window.html with Playwright.
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 
-const ROOT = resolve(new URL('../', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const MIME = {
   '.html': 'text/html',
   '.js': 'text/javascript',

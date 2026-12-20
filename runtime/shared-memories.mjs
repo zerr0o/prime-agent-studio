@@ -133,7 +133,8 @@ export function resolveSharedMemories({ sessionManager, seed, explicit } = {}) {
 }
 
 // Context/extension helper: authoritative live session field first, then
-// stale persisted entry on resumed/restarted roots), then the entry, then
+// explicit launch flags (which override a stale persisted entry on resumed
+// or restarted roots), then the persisted entry, then
 // default false. This runs per provider request, strictly after the daemon
 // session_start refresh, so no stale entry can reach outbound context.
 // Never model-supplied: only native pipeline values.
