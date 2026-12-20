@@ -1156,7 +1156,7 @@ function Run-SelfTest {
         }
         Check 'window-geometry' $winOk
         $winBad = $false
-        try { Assert-ExpectedFrame @{ windowId = $fg; bounds = @{ x = $rect.Left + 100; y = $rect.Top; width = $bw; height = $bh } } } catch { if ([string]$_ -match 'STALE_FRAME') { $winBad = $true } }
+        try { Assert-ExpectedFrame @{ windowId = $fg; bounds = @{ x = $rect.Left + 100; y = $rect.Top; width = ($rect.Right - $rect.Left); height = ($rect.Bottom - $rect.Top) } } } catch { if ([string]$_ -match 'STALE_FRAME') { $winBad = $true } }
         Check 'window-moved' $winBad
     } else {
         Check 'window-geometry' $true
