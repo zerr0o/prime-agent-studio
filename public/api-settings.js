@@ -169,6 +169,7 @@ export function createPublicApiSettings({
     if (enableInput) enableInput.disabled = busy || loading || !allowed() || !loaded;
     if ($('public-mcp-enabled')) $('public-mcp-enabled').disabled = off;
     for (const id of [
+      'public-api-new',
       'public-api-name',
       'public-api-expiry',
       'public-api-all-projects',
@@ -284,9 +285,10 @@ export function createPublicApiSettings({
       revoke.type = 'button';
       revoke.dataset.tokenId = token.id || '';
       revoke.onclick = () => void revokeToken(token.id);
+      head.append(revoke);
       card.append(head);
       if (token.createdAt) card.append(created);
-      card.append(scopes, scopeProjects, revoke);
+      card.append(scopeProjects, scopes);
       list.append(card);
     }
     setControlsDisabled();
@@ -476,6 +478,8 @@ export function createPublicApiSettings({
       if (formError) formError.hidden = true;
       const form = $('public-api-create-form');
       form?.reset();
+      if (form) form.hidden = true;
+      $('public-api-new').hidden = false;
       const all = $('public-api-all-projects');
       if (all) all.checked = false;
       renderProjects();
@@ -606,7 +610,7 @@ export function createPublicApiSettings({
     const form = document.createElement('form');
     id(form, 'public-api-create-form');
     form.noValidate = true;
-    form.onsubmit = (event) => void createToken(event);
+
     const nameWrap = document.createElement('div');
     nameWrap.className = 'public-api-field';
     const nameLabel = node('label', '', 'api.name_label');
@@ -671,7 +675,71 @@ export function createPublicApiSettings({
     const createButton = node('button', 'primary-button', 'api.create');
     id(createButton, 'public-api-create');
     createButton.type = 'submit';
-    form.append(nameWrap, scopeSet, projectSet, expiryWrap, formError, createButton);
+    const tokenBar = document.createElement('div');
+    tokenBar.className = 'api-token-bar';
+    const add = node('button', 'primary-button', 'api.create_title');
+    id(add, 'public-api-new');
+    add.type = 'button';
+    tokenBar.append(tokensHeading, add);
+    const cancel = node('button', 'secondary-button', 'api.cancel_token');
+    cancel.type = 'button';
+    const actions = document.createElement('div');
+    actions.className = 'api-token-actions';
+    const back = node('button','secondary-button','api.back_token');
+    back.type = 'button';
+    const next = node('button','primary-button','api.next_token');
+    next.type = 'button';
+    actions.append(cancel,back,next,createButton);
+    function step(second) {
+      nameWrap.hidden = expiryWrap.hidden = scopeSet.hidden = next.hidden = second;
+      projectSet.hidden = back.hidden = createButton.hidden = !second;
+      formError.hidden = true;
+      form.scrollIntoView({block:'start'});
+      (second ? search : nameInput).focus({preventScroll:true});
+    }
+    back.onclick = () => step(false);
+    next.onclick = () => {
+      const {error} = readForm();
+      if (!nameInput.value.trim() || (expiryInput.value && new Date(expiryInput.value).getTime() <= Date.now())) {
+        formError.textContent = error;
+        formError.hidden = false;
+        return;
+      }
+      step(true);
+    };
+    form.onsubmit = event => {
+      if (!projectSet.hidden) return void createToken(event);
+      event.preventDefault();
+      next.click();
+    };
+    const search = document.createElement('input');
+    search.type = 'search';
+    bindAttribute(search, 'placeholder', () => tr('api.find_project'));
+    bindAttribute(search, 'aria-label', () => tr('api.find_project'));
+    search.oninput = () => {
+      const query = search.value.toLowerCase().trim();
+      for (const row of options.children) row.hidden = !row.textContent.toLowerCase().includes(query);
+    };
+    projectSet.insertBefore(search, options);
+    form.hidden = true;
+    form.className = 'api-token-form';
+    form.append(createHeading, nameWrap, expiryWrap, scopeSet, projectSet, formError, actions);
+    add.onclick = () => {
+      form.hidden = false;
+      add.hidden = true;
+      step(false);
+    };
+    cancel.onclick = () => {
+      form.reset();
+      readInput.checked = true;
+      formError.hidden = true;
+      renderProjects();
+      form.hidden = true;
+      add.hidden = false;
+      add.focus();
+    };
+    readInput.defaultChecked = true;
+    allInput.onchange = () => { renderProjects(); search.oninput(); };
     const secret = document.createElement('div');
     id(secret, 'public-api-secret');
     secret.className = 'public-api-secret';
@@ -704,13 +772,12 @@ export function createPublicApiSettings({
       networkNote,
       status,
       endpointCard,
-      warnings,
-      tokensHeading,
-      tokenList,
-      tokensEmpty,
-      createHeading,
+      tokenBar,
       form,
       secret,
+      tokenList,
+      tokensEmpty,
+      warnings,
     );
   }
 
@@ -748,7 +815,7 @@ export function createPublicApiSettings({
     }
     const label = document.createElement('span');
     label.dataset.i18n = 'api.title';
-    label.textContent = 'API';
+    label.textContent = tr('api.title');
     tab.append(glyph, label);
     if (remoteTab && remoteTab.nextSibling) nav.insertBefore(tab, remoteTab.nextSibling);
     else nav.append(tab);
@@ -763,7 +830,7 @@ export function createPublicApiSettings({
     heading.className = 'settings-section-heading';
     const title = document.createElement('h3');
     title.dataset.i18n = 'api.title';
-    title.textContent = 'API';
+    title.textContent = tr('api.title');
     const scope = document.createElement('p');
     scope.className = 'settings-scope';
     scope.dataset.i18n = 'api.scope';

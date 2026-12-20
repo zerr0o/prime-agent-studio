@@ -7280,7 +7280,11 @@ export const messages = {
   'machines.photo_reading': { fr: 'Lecture de la photo…', en: 'Reading the photo…' },
   'machines.open_other': { fr: 'Ouvrir une autre machine', en: 'Open another machine' },
   'machines.other': { fr: 'Autres machines', en: 'Other machines' },
-  'api.title': { fr: 'API', en: 'API' },
+  'api.title': { fr: 'API/MCP', en: 'API/MCP' },
+  'api.cancel_token': { fr: 'Annuler', en: 'Cancel' },
+  'api.back_token': { fr: 'Retour', en: 'Back' },
+  'api.next_token': { fr: 'Choisir les projets →', en: 'Choose projects →' },
+  'api.find_project': { fr: 'Rechercher un projet', en: 'Find a project' },
   'api.scope': {
     fr: 'Ce PC · Intégrations et automatisations',
     en: 'This PC · Integrations and automations',

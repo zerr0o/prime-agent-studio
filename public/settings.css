@@ -774,6 +774,31 @@
 .public-api-warnings p:last-child {
   margin-bottom: 0;
 }
+
+.api-token-bar,.api-token-actions {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.api-token-bar {border-top:1px solid var(--line);padding-top:16px;margin-top:16px;}
+.api-token-bar .public-api-heading {margin:0;}
+.api-token-actions {justify-content:flex-end;}
+.api-token-form:not([hidden]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:18px;border:1px solid var(--line);border-radius:10px;background:var(--surface);container-type:inline-size;}
+.api-token-form > * {grid-column:1/-1;min-width:0;margin:0;}
+.api-token-form > div.public-api-field {grid-column:auto;}
+.api-token-form fieldset:first-of-type,.api-token-form .public-api-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+.api-token-form .public-api-option:not([hidden]) {padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;line-height:1.45;overflow-wrap:anywhere;}
+.api-token-form .public-api-option:has(input:checked) {background:var(--accent-bg);color:var(--accent-text);}
+.api-token-form input[type=search],.api-token-form input[type=text],.api-token-form input[type=date] {width:100%;min-width:0;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--text);min-height:36px;font-size:12px;}
+.api-token-form input[type=search] {margin:8px 0;}
+.api-token-form .public-api-options {max-height:142px;overflow:auto;}
+.public-api-token-head .public-api-revoke {margin:0 0 0 auto;}
+@container (max-width:460px){.api-token-form > div.public-api-field {grid-column:1/-1;}.api-token-form fieldset:first-of-type,.api-token-form .public-api-options {grid-template-columns:1fr;}}
+
+.api-token-form [hidden] {display:none!important;}
+.api-token-form .public-api-option span {font-size:11px;color:var(--text);}
+.api-token-form .public-api-field .public-api-option {margin:0;display:flex;align-items:center;}
+.api-token-form .public-api-field .public-api-option input {margin:0;flex:none;}
+.api-token-form .public-api-heading {margin:0;}
+.api-token-form .settings-footnote {margin:4px 0 0;}
+.api-token-actions button:first-child {margin-right:auto;}
+.api-token-bar {margin-bottom:10px;}
 .public-api-token {
   border: 1px solid var(--line);
   border-radius: 9px;

@@ -353,12 +353,7 @@ export function createProjectNavigation({
       const count = el('span', 'project-count', () => (p.exists === false ? '!' : String(visible.length)));
       if (p.exists === false) bindAttribute(count, 'title', () => t('ui.dossier_introuvable'));
       row.append(count);
-      row.onclick = () => {
-        // On phones, the project name is a larger disclosure target in the drawer.
-        if (matchMedia('(max-width: 760px)').matches) return toggle.click();
-        setExpanded(p.cwd, true);
-        selectProject(p.cwd);
-      };
+      row.onclick = () => toggle.click();
       row.oncontextmenu = (event) => {
         event.preventDefault();
         openProjectMenu(p.cwd, row);

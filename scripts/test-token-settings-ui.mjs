@@ -1,0 +1,52 @@
+import { expect } from '@playwright/test';
+import { createIsolatedApp } from './fixtures/isolated-app.mjs';
+import { launchStudioBrowser } from './fixtures/browser.mjs';
+const f = await createIsolatedApp({ prefix: 'studio-mcp-ui-' });
+let browser;
+try {
+  browser = await launchStudioBrowser();
+  const page = await browser.newPage({ locale: 'fr-FR' });
+  page.setDefaultTimeout(5000);
+  await page.route('**/api/public-api',async route=>{
+    const response=await route.fetch();const json=await response.json();
+    json.projects=['Studio','Atelier','Documentation','Site web','Démonstration'].map((name,i)=>({name,id:`demo-${i}`}));
+    json.tokens=['Assistant de développement','Lecture des rapports'].map((name,i)=>({name,id:`demo-${i}`,projectIds:[`demo-${i}`],scopes:i?['read']:['read','runs:write'],createdAt:'2026-12-01T10:00:00Z'}));
+    json.endpoints.push({kind:'tailscale',url:'http://100.64.0.1:8020'},{kind:'https',url:'https://studio.example.ts.net'});
+    await route.fulfill({response,json});
+  });
+  await page.goto(f.url);
+  await page.locator('#open-settings').click();
+  await page.locator('[data-settings-tab="api"]:visible').first().click();
+  const api = page.locator('#public-api-enabled');
+  const toggle = page.locator('#public-mcp-enabled');
+  await expect(api).not.toBeChecked();
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await expect(toggle).toBeEnabled();
+  await expect(toggle).toBeChecked();
+  const card = toggle.locator('xpath=ancestor::div[contains(@class,"public-api-card")]');
+  await expect(card).toContainText(new URL('/api/v1/mcp', f.url).href);
+  await expect(card).toContainText('http://100.64.0.1:8020/api/v1/mcp');
+  await expect(card).toContainText('https://studio.example.ts.net/api/v1/mcp');
+  await page.setViewportSize({width:1400,height:1200});
+  const dialog=page.locator('#settings-dialog');
+  const stamp=Date.now();
+  const snap=async label=>dialog.screenshot({path:`test-results/beta4-${label}-${stamp}.png`});
+  await expect(page.locator('[data-settings-tab="api"]:visible').first()).toContainText('API/MCP');
+  const add=page.locator('#public-api-new');
+  await page.locator('#public-api-token-list').evaluate(e=>e.scrollIntoView({block:'end'}));
+  await snap('jetons');
+  await add.click();
+  await page.locator('#public-api-name').fill('Agent de production');
+
+  await page.locator('.api-token-form fieldset input:enabled').first().check();
+  await page.locator('#public-api-create-form').evaluate(e=>e.scrollIntoView({block:'center'}));
+  await snap('creation');
+  await page.locator('.api-token-actions .primary-button:visible').click();
+  await page.locator('#public-api-project-options input').first().check();
+  await page.locator('#public-api-create-form').evaluate(e=>e.scrollIntoView({block:'start'}));
+  await snap('projets');
+  await page.locator('.api-token-actions .secondary-button').first().click();
+  await expect(add).toBeVisible();
+  console.log(stamp);
+}finally{await browser?.close();await f.close();}
