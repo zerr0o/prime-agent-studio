@@ -57,10 +57,20 @@ const fixture = await createIsolatedApp({
           ? [{type:'text', text:title}, {type:'image', mimeType:'image/png', data:PNG_BASE64}]
           : title },
       },
+      ...(id === SESSION_A ? [
+        { type: 'message', id: `${id}-call`, parentId: `${id}-user`, timestamp: at(2),
+          message: { role: 'assistant', content: [
+            { type: 'thinking', thinking: 'Comparer les courbes Orion.' },
+            { type: 'toolCall', id: 'check', name: 'ipython', arguments: { code: 'print("Orion")' } },
+          ], stopReason: 'toolUse' } },
+        { type: 'message', id: `${id}-result`, parentId: `${id}-call`, timestamp: at(2),
+          message: { role: 'toolResult', toolCallId: 'check', toolName: 'ipython',
+            content: [{ type: 'text', text: 'Orion' }], isError: false } },
+      ] : []),
       {
         type: 'message',
         id: `${id}-answer`,
-        parentId: `${id}-user`,
+        parentId: id === SESSION_A ? `${id}-result` : `${id}-user`,
         timestamp: at(2),
         message: { role: 'assistant', content: answer, stopReason: 'stop' },
       },
@@ -242,10 +252,68 @@ try {
   await page.keyboard.press('Escape');
   await expect(localFind).toHaveCount(0);
   await panel.locator('.media-search').focus();
-  await page.evaluate(() => window.dispatchEvent(new CustomEvent('studio-find-conversation')));
+  await page.keyboard.press('Control+f');
   await expect(localFind.locator('input')).toBeFocused();
+  const field = localFind.locator('input');
+  await expect(field).toBeVisible();
+  await expect(field).toBeInViewport({ ratio: 0.95 });
+  await field.click({ trial: true, timeout: 2000 });
+  await page.keyboard.type('M');
+  await expect(localFind.locator('output')).toHaveText(/^1\/\d+$/);
+  await expect(field).toBeFocused({ timeout: 1000 });
+  await page.keyboard.type('esures');
+  await expect(field).toHaveValue('Mesures');
+  await expect(localFind.locator('output')).toHaveText('1/1');
   await page.keyboard.press('Control+f');
   await expect(localFind).toHaveCount(1);
+  const scopes = localFind.locator('button[aria-pressed]');
+  const count = localFind.locator('output');
+  const highlightedIn = selector => page.evaluate(selector => {
+    const range = CSS.highlights.get('conversation-find')?.values().next().value;
+    return range?.toString() === 'Orion' && !!range.startContainer.parentElement.closest(selector);
+  }, selector);
+  await field.fill('Orion');
+  await expect(count).toHaveText('0/0');
+  await scopes.first().click();
+  await expect(count).toHaveText('1/1');
+  await expect.poll(() => highlightedIn('.thinking-content')).toBe(true);
+  await scopes.last().click();
+  await expect(count).toHaveText('1/3');
+  await expect(field).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(count).toHaveText('2/3');
+  await expect.poll(() => highlightedIn('.tool-content pre:first-of-type')).toBe(true);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveCSS('outline-style', 'none');
+  const fieldBox = await field.boundingBox();
+  expect((await count.boundingBox()).x - fieldBox.x - fieldBox.width).toBeGreaterThanOrEqual(8);
+  await localFind.screenshot({path:`test-results/recherche-compteur-sans-lisere-v3-${Date.now()}.png`});
+  await page.keyboard.press('Enter');
+  await expect.poll(() => highlightedIn('.tool-content pre:last-of-type')).toBe(true);
+  await scopes.first().click();
+  await expect(count).toHaveText('1/2');
+  await scopes.last().click();
+  await expect(count).toHaveText('0/0');
+  await expect(field).toBeFocused();
+  await scopes.first().click();
+  await scopes.last().click();
+  await expect(count).toHaveText('1/3');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+f');
+  await expect(localFind.locator('[aria-pressed="false"]:visible')).toHaveCount(2);
+  await field.fill('Orion');
+  await scopes.first().click();
+  await scopes.last().click();
+  await expect(count).toHaveText('1/3');
+  const setReasoning = mode => page.locator(`input[name="reasoning-mode"][value="${mode}"]`)
+    .first().evaluate(radio => radio.click());
+  await setReasoning('hidden');
+  await expect(localFind.locator('[aria-pressed]:visible')).toHaveCount(0);
+  await expect(count).toHaveText('0/0');
+  await field.fill('Mesures');
+  await expect(count).toHaveText('1/1');
+  await setReasoning('preview');
+  await expect(localFind.locator('[aria-pressed="false"]:visible')).toHaveCount(2);
   await page.keyboard.press('Escape');
   await expect(panel.locator('.media-search')).toBeFocused();
   const search = panel.locator('.media-search');

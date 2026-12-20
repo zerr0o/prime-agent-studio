@@ -1252,8 +1252,8 @@ fn main() {
             .build()?;
             #[cfg(windows)]
             {
-                let handle = app.handle().clone();
                 main_window.with_webview(move |webview| unsafe {
+                    use windows::core::Interface;
                     use webview2_com::{Microsoft::Web::WebView2::Win32::*, AcceleratorKeyPressedEventHandler};
                     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN};
                     let listener = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
@@ -1263,19 +1263,10 @@ fn main() {
                         let down = |v: u16| GetKeyState(v as i32) < 0;
                         if key != 0x46 || !down(VK_CONTROL.0) || down(VK_SHIFT.0) || down(VK_MENU.0)
                             || down(VK_LWIN.0) || down(VK_RWIN.0) { return Ok(()); }
-                        let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
-                        args.PhysicalKeyStatus(&mut status)?;
-                        args.SetHandled(true)?;
-                        if !status.WasKeyDown.as_bool() && !status.IsKeyReleased.as_bool() {
-                            // Leave the synchronous accelerator callback before calling WebView2.
-                            let app = handle.clone();
-                            tauri::async_runtime::spawn(async move {
-                                if let Some(window) = app.get_webview_window("main") {
-                                    let _ = window.eval("window.dispatchEvent(new CustomEvent('studio-find-conversation'))");
-                                }
-                            });
-                        }
-                        Ok(())
+                        // Suppress only WebView2's Find UI. Leave the key unhandled so
+                        // the page receives its normal Ctrl+F keydown, including repeats.
+                        args.cast::<ICoreWebView2AcceleratorKeyPressedEventArgs2>()?
+                            .SetIsBrowserAcceleratorKeyEnabled(false)
                     }));
                     if let Err(err) = webview.controller().add_AcceleratorKeyPressed(&listener, &mut 0) {
                         eprintln!("Conversation search shortcut unavailable: {err}");

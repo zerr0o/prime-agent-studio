@@ -1,7 +1,7 @@
 import { t as tr } from './i18n.js';
 
 // One transient search per workspace. Never inspect another pane's DOM.
-export function installConversationFind({ getTarget, older, messages, reveal }) {
+export function installConversationFind({ getTarget, older, messages, reveal, icon, stringify, showReasoning }) {
   let current;
   const clear = () => globalThis.CSS?.highlights?.delete('conversation-find');
   function sync() {
@@ -9,6 +9,7 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
     const next = getTarget();
     if (next?.view !== current.view || next?.id !== current.id || next?.root !== current.root)
       current.close();
+    else current.syncScopes();
   }
   window.addEventListener(
     'keydown',
@@ -30,7 +31,6 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
     },
     true,
   );
-  window.addEventListener('studio-find-conversation', openFind);
   function openFind(event) {
     if (document.querySelector('dialog[open]')) return;
     sync();
@@ -43,6 +43,7 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
       current.input.select();
       return;
     }
+    const include = { reasoning: false, python: false };
     const { view, root } = target;
     const bar = document.createElement('div');
     bar.className = 'conversation-find';
@@ -67,11 +68,24 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
     function button(symbol, label, fn) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.textContent = symbol;
+      b.append(symbol);
       b.title = label;
       b.setAttribute('aria-label', label);
-      b.onclick = fn;
+      b.onclick = (event) => {
+        fn();
+        if (event.detail && input.isConnected) input.focus({ preventScroll: true });
+      };
       bar.append(b);
+      return b;
+    }
+    function toggle(key, glyph, label) {
+      const b = button(icon(glyph), label, () => {
+        include[key] = !include[key];
+        b.setAttribute('aria-pressed', String(include[key]));
+        input.oninput();
+      });
+      b.setAttribute('aria-pressed', String(include[key]));
+      return b;
     }
     function quit() {
       close();
@@ -82,9 +96,21 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
       if (!hits.length) return;
       position = (position + delta + hits.length) % hits.length;
       status.textContent = `${position + 1}/${hits.length}`;
-      const { id, n } = hits[position];
-      const row = reveal(target, id);
-      if (!row) return;
+      const { id, n, section, toolIndex } = hits[position];
+      const message = reveal(target, id, !!section);
+      if (!message) return;
+      let row = message.querySelector('.message-body') || message;
+      if (section) {
+        const block = section === 'thinking'
+          ? message.querySelector('.thinking-block')
+          : message.querySelectorAll(':scope > .tool-block')[toolIndex];
+        if (!block) return;
+        block.open = true;
+        row = section === 'thinking'
+          ? block.querySelector('.thinking-content')
+          : block.querySelectorAll('.tool-content > pre')[section === 'output' ? 1 : 0];
+        if (!row) return;
+      }
       const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
       let text = '',
         nodes = [];
@@ -95,9 +121,10 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
         text += node.data;
       }
       const term = input.value.trim().toLowerCase();
+      text = text.toLowerCase();
       let start = -1;
       for (let i = 0; i <= n; i++) {
-        start = text.toLowerCase().indexOf(term, start < 0 ? 0 : start + term.length);
+        start = text.indexOf(term, start < 0 ? 0 : start + term.length);
         if (start < 0) return;
       }
       const end = start + term.length;
@@ -107,6 +134,8 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
       range.setStart(first, start - a);
       range.setEnd(last, end - b);
       if (globalThis.Highlight) CSS.highlights.set('conversation-find', new Highlight(range));
+      if (section && row.scrollHeight > row.clientHeight)
+        row.scrollTop += range.getBoundingClientRect().top - row.getBoundingClientRect().top - row.clientHeight / 2;
       const box = range.getBoundingClientRect(),
         bounds = root.getBoundingClientRect();
       if (box.height) root.scrollTop += box.top - bounds.top - bounds.height / 2;
@@ -119,12 +148,23 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
         if (seq !== revision) return;
       }
       if (seq !== revision) return;
-      for (const m of messages(view)) {
-        if (!m.id || typeof m.text !== 'string') continue;
-        const source = m.text.toLowerCase();
+      function collect(id, value, section, toolIndex) {
+        if (typeof value !== 'string' || !value) return;
+        const source = value.toLowerCase();
         let n = 0;
         for (let i = source.indexOf(term); i >= 0; i = source.indexOf(term, i + term.length))
-          hits.push({ id: m.id, n: n++ });
+          hits.push({ id, n: n++, section, toolIndex });
+      }
+      const allowScopes = showReasoning();
+      for (const m of messages(view)) {
+        if (!m.id) continue;
+        if (allowScopes && include.reasoning) collect(m.id, m.thinking, 'thinking');
+        if (allowScopes && include.python) m.tools?.forEach((tool, i) => {
+          if (tool.name !== 'ipython' && tool.name !== 'python') return;
+          collect(m.id, stringify(tool.args), 'input', i);
+          collect(m.id, stringify(tool.result), tool.args == null ? 'input' : 'output', i);
+        });
+        collect(m.id, m.text);
       }
       if (hits.length) jump(0);
       else status.textContent = '0/0';
@@ -150,8 +190,25 @@ export function installConversationFind({ getTarget, older, messages, reveal }) 
     };
     button('↑', tr('findChat.previous'), () => jump(-1));
     button('↓', tr('findChat.next'), () => jump(1));
+    const scopes = [
+      toggle('reasoning', 'brain', tr('findChat.reasoning')),
+      toggle('python', 'terminal', tr('findChat.python')),
+    ];
+    function syncScopes() {
+      const hidden = !showReasoning();
+      if (scopes[0].hidden === hidden) return;
+      for (const button of scopes) {
+        button.hidden = hidden;
+        button.setAttribute('aria-pressed', 'false');
+      }
+      if (include.reasoning || include.python) {
+        include.reasoning = include.python = false;
+        input.oninput();
+      }
+    }
+    syncScopes();
     button('×', tr('ui.fermer'), quit);
-    current = { ...target, input, close, quit };
+    current = { ...target, input, close, quit, syncScopes };
     root.after(bar);
     input.focus();
   }

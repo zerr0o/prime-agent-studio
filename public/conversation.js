@@ -1242,7 +1242,7 @@ export function createConversationRenderer({
       }
       return windowedRender(root, messages, opts || {});
     },
-    reveal(root, messageId) {
+    reveal(root, messageId, { focus = true, activity } = {}) {
       const state = rootStates.get(root);
       if (state) {
         const index = state.blocks.findIndex((b) => b.ids.includes(messageId));
@@ -1266,7 +1266,8 @@ export function createConversationRenderer({
         }
       }
       const node = [...root.querySelectorAll('[data-message-id]')].findLast(
-        (n) => n.dataset.messageId === messageId,
+        (n) => n.dataset.messageId === messageId &&
+          (activity === undefined || n.classList.contains('activity-step') === activity),
       );
       if (!node) return null;
       for (let n = node; n && n !== root; n = n.parentElement) if (n.tagName === 'DETAILS') n.open = true;
@@ -1275,8 +1276,10 @@ export function createConversationRenderer({
         recomputeSpacers(state);
       }
       node.scrollIntoView({ block: 'start', behavior: 'instant' });
-      node.setAttribute('tabindex', '-1');
-      node.focus({ preventScroll: true });
+      if (focus) {
+        node.setAttribute('tabindex', '-1');
+        node.focus({ preventScroll: true });
+      }
       if (state) state.prevScrollTop = state.scroller.scrollTop;
       return node;
     },

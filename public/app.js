@@ -756,6 +756,7 @@ function storedPreferences() {
 function savePreferences(patch) {
   Object.assign(prefs, storedPreferences(), patch);
   writeStorage('preferences', prefs);
+  if ('reasoningMode' in patch) syncFind();
 }
 const prefs = {
   theme: 'dark',
@@ -6267,11 +6268,14 @@ const syncFind = installConversationFind({
     await loadOlderViewHistory(view);
     return historyPageFor(view) !== page;
   },
-  reveal({view,pane},id) {
+  icon,
+  stringify,
+  showReasoning: () => reasoningMode(prefs) !== 'hidden',
+  reveal({view,pane},id,activity) {
     view.follow=false;
     if (!pane) detachConversation();
     const renderer=pane ? view.renderer : conversationRenderer;
-    return renderer.reveal(pane ? view.shell.messages : $('messages'),id);
+    return renderer.reveal(pane ? view.shell.messages : $('messages'), id, { focus: false, activity });
   },
 });
 function toolSnapshot() {

@@ -255,6 +255,8 @@ export const messages = {
   'mediaPanel.empty': { en: 'No linked files in this conversation.', fr: 'Aucun fichier lié à cette conversation.' },
   'findChat.search': {en:'Find in conversation',fr:'Rechercher dans la conversation'},
   'findChat.previous': {en:'Previous match',fr:'Résultat précédent'},
+  'findChat.reasoning': {en:'Include reasoning',fr:'Inclure les raisonnements'},
+  'findChat.python': {en:'Include Python code and output',fr:'Inclure le code et les résultats Python'},
   'findChat.next': {en:'Next match',fr:'Résultat suivant'},
   'mediaPanel.search': { en: 'Search by name, path or domain', fr: 'Rechercher par nom, chemin ou domaine' },
   'mediaPanel.noResults': { en: 'No matching results.', fr: 'Aucun résultat pour cette recherche.' },
