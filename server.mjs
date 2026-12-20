@@ -44,7 +44,7 @@ import {
 import { expandInlineSkillMessage, expandMultiSkillMessage } from './lib/skill-expansion.mjs';
 import { createLiveMessages, routeLiveMessages } from './lib/live-messages.mjs';
 import { createLiveSessionClient } from './lib/live-session-client.mjs';
-import { createConversationSettings } from './lib/conversation-settings.mjs';
+import { createConversationSettings, thinkingLevels } from './lib/conversation-settings.mjs';
 import { createDesktopNotifications } from './lib/desktop-notifications.mjs';
 import { createPushService } from './lib/push.mjs';
 import { validateImages, imageBodyLimit } from './lib/images.mjs';
@@ -191,6 +191,15 @@ async function readBody(req) {
 function json(res, status, value) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(value));
+}
+function sendImage(res, method, image) {
+  res.writeHead(200, {
+    'Content-Type': image.type,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+    'Content-Length': image.data.length,
+  });
+  return res.end(method === 'HEAD' ? undefined : image.data);
 }
 const attachmentName = (name) =>
   `filename="file"; filename*=UTF-8''${encodeURIComponent(name.toWellFormed()).replace(/['()*]/g, (value) => '%' + value.charCodeAt(0).toString(16))}`;
@@ -530,6 +539,8 @@ export function createApp(options = {}) {
       return false;
     }
   };
+  const missingWorktree = (message) =>
+    Object.assign(new HttpError(404, message), { code: 'worktree_missing' });
   async function resolveWorktreeFileRoot(cwd) {
     if (typeof cwd !== 'string' || !cwd) {
       const err = new HttpError(400, 'Worktree path must be an absolute path.');
@@ -541,27 +552,19 @@ export function createApp(options = {}) {
         ? await worktrees.findByPath({ path: cwd }).catch(() => null)
         : null;
     if (!found) {
-      const err = new HttpError(404, 'Task worktree not found.');
-      err.code = 'worktree_missing';
-      throw err;
+      throw missingWorktree('Task worktree not found.');
     }
     const detail = await worktrees.inspect({ id: found.id }).catch(() => null);
     if (!detail || detail.orphaned || !detail.worktree || !detail.task) {
-      const err = new HttpError(404, 'Task worktree is orphaned.');
-      err.code = 'worktree_missing';
-      throw err;
+      throw missingWorktree('Task worktree is orphaned.');
     }
     try {
       if (cwdKey(detail.worktree.path) !== cwdKey(cwd)) {
-        const err = new HttpError(404, 'Task worktree path mismatch.');
-        err.code = 'worktree_missing';
-        throw err;
+        throw missingWorktree('Task worktree path mismatch.');
       }
     } catch (error) {
       if (error?.status) throw error;
-      const err = new HttpError(404, 'Task worktree path mismatch.');
-      err.code = 'worktree_missing';
-      throw err;
+      throw missingWorktree('Task worktree path mismatch.');
     }
     await store.findProject(detail.worktree.projectCwd);
     return detail.worktree.path;
@@ -669,15 +672,16 @@ export function createApp(options = {}) {
         return liveClient(endpoint);
       },
     });
+  const getClient = () => {
+    if (options.liveClient) return options.liveClient;
+    const endpoint = runtime.getLiveEndpoint?.();
+    return liveClient(endpoint);
+  };
   const conversationSettings = createConversationSettings({
     store,
     getRuns: () => [...runs.values()],
     getModels: () => models(),
-    getClient: () => {
-      if (options.liveClient) return options.liveClient;
-      const endpoint = runtime.getLiveEndpoint?.();
-      return liveClient(endpoint);
-    },
+    getClient,
   });
   const liveMessages = createLiveMessages({
     fileStore,
@@ -689,11 +693,7 @@ export function createApp(options = {}) {
         });
     },
     getRuns: () => [...runs.values()],
-    getClient: () => {
-      if (options.liveClient) return options.liveClient;
-      const endpoint = runtime.getLiveEndpoint?.();
-      return liveClient(endpoint);
-    },
+    getClient,
   });
   const roadmapRoutes = createRoadmapRoutes({
     service: roadmap,
@@ -865,15 +865,10 @@ export function createApp(options = {}) {
     // The decision thinking level validates exactly like run thinking:
     // empty inherits the conversation level, otherwise one of the known
     // levels.
-    for (const field of ['computerThinking']) {
-      if (field in body) {
-        const level = body[field];
-        if (
-          typeof level !== 'string' ||
-          (level !== '' && !['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(level))
-        )
-          throw new HttpError(400, tr('server.niveau_de_reflexion_invalide'));
-      }
+    if ('computerThinking' in body) {
+      const level = body.computerThinking;
+      if (typeof level !== 'string' || (level !== '' && !thinkingLevels.has(level)))
+        throw new HttpError(400, tr('server.niveau_de_reflexion_invalide'));
     }
     // Catalog/backend preflight can yield while another conversation grants
     // permission. Do not persist a global engine that contradicts those grants.
@@ -1176,30 +1171,21 @@ export function createApp(options = {}) {
             ? await worktrees.findByPath({ path: cwd }).catch(() => null)
             : null;
         if (!found) {
-          const err = new HttpError(
-            404,
+          throw missingWorktree(
             'Task worktree was removed or is unknown, cannot start an agent there.',
           );
-          err.code = 'worktree_missing';
-          throw err;
         }
         const detail = await worktrees.inspect({ id: found.id }).catch(() => null);
         if (!detail || detail.orphaned || !detail.worktree || !detail.task) {
-          const err = new HttpError(404, 'Task worktree is orphaned, cannot start an agent there.');
-          err.code = 'worktree_missing';
-          throw err;
+          throw missingWorktree('Task worktree is orphaned, cannot start an agent there.');
         }
         try {
           if (cwdKey(detail.worktree.path) !== cwdKey(cwd)) {
-            const err = new HttpError(404, 'Task worktree path mismatch, cannot start an agent there.');
-            err.code = 'worktree_missing';
-            throw err;
+            throw missingWorktree('Task worktree path mismatch, cannot start an agent there.');
           }
         } catch (error) {
           if (error?.status) throw error;
-          const err = new HttpError(404, 'Task worktree path mismatch, cannot start an agent there.');
-          err.code = 'worktree_missing';
-          throw err;
+          throw missingWorktree('Task worktree path mismatch, cannot start an agent there.');
         }
         const project = await store.findProject(detail.worktree.projectCwd);
         worktreeAuth = { entry: detail.worktree, projectCwd: project.cwd };
@@ -1213,20 +1199,15 @@ export function createApp(options = {}) {
       throw new HttpError(400, tr('server.ecrivez_un_message_avant_de_l_envoyer'));
     if (body.message.length > 200000)
       throw new HttpError(400, tr('server.le_message_depasse_200_000_caracteres'));
-    if (parseMultiSkillCommand(body.message)) {
+    const multi = parseMultiSkillCommand(body.message);
+    if (multi || parseInlineSkills(body.message).length > 0) {
       const catalog = await commands.list({ cwd });
       validateCommand(body.message, catalog, {
         attachments: images.length + files.length > 0,
       });
-      body.message = await expandMultiSkillMessage(body.message, catalog);
-      if (body.message.length > 200000)
-        throw new HttpError(400, tr('server.le_message_depasse_200_000_caracteres'));
-    } else if (parseInlineSkills(body.message).length > 0) {
-      const catalog = await commands.list({ cwd });
-      validateCommand(body.message, catalog, {
-        attachments: images.length + files.length > 0,
-      });
-      body.message = (await expandInlineSkillMessage(body.message, catalog)) || body.message;
+      body.message = multi
+        ? await expandMultiSkillMessage(body.message, catalog)
+        : (await expandInlineSkillMessage(body.message, catalog)) || body.message;
       if (body.message.length > 200000)
         throw new HttpError(400, tr('server.le_message_depasse_200_000_caracteres'));
     } else if (parseCommand(body.message))
@@ -1249,11 +1230,7 @@ export function createApp(options = {}) {
     // Retired external-only model ids (gemini/...): reject before any gate,
     // fallback or write. Native google/... ids are unaffected.
     if (isRetiredProviderModel(body.model)) throw retiredProviderError();
-    if (
-      body.thinking != null &&
-      body.thinking !== '' &&
-      !['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(body.thinking)
-    )
+    if (body.thinking != null && body.thinking !== '' && !thinkingLevels.has(body.thinking))
       throw new HttpError(400, tr('server.niveau_de_reflexion_invalide'));
     if (body.sessionId != null && body.sessionId !== '' && !validId(body.sessionId))
       throw new HttpError(400, tr('server.identifiant_de_session_invalide'));
@@ -1606,12 +1583,9 @@ export function createApp(options = {}) {
         const timed = async (name, work) => {
           const stageStarted = Date.now();
           try {
-            const value = await work();
+            return await work();
+          } finally {
             bootStages[name] = Date.now() - stageStarted;
-            return value;
-          } catch (error) {
-            bootStages[name] = Date.now() - stageStarted;
-            throw error;
           }
         };
         const logBoot = (outcome) => {
@@ -1653,48 +1627,34 @@ export function createApp(options = {}) {
         // Light bootstrap for the app shell: conversation list without
         // waiting for runtime --version or the cold model catalog. The app
         // hydrates version/models separately. No arbitrary telemetry.
-        if (bootMode === 'light') {
-          try {
-            const [overview, subagentPolicy] = await Promise.all([
+        const light = bootMode === 'light';
+        try {
+          let overview, version, catalog, subagentPolicy;
+          if (light) {
+            [overview, subagentPolicy] = await Promise.all([
               timed('overview', () => overviewSingleFlight()),
               timed('subagent', () => subagentDefaults.get().catch(() => null)),
             ]);
-            const prefs = await timed('prefs', () => studioPreferences());
-            logBoot('ok');
-            return json(res, 200, {
-              ...withMetricsId(overview),
-              // Global subagent default for the first-message setup steps, known
-              // before the first render (null when the settings are unreadable).
-              subagentModel: subagentPolicy?.global?.model ?? null,
-              studioPreferences: prefs,
-              runs: activeRuns(),
-              preferences: basePreferences,
-              light: true,
-            });
-          } catch (error) {
-            logBoot('error');
-            throw error;
+          } else {
+            [overview, version, catalog, subagentPolicy] = await Promise.all([
+              timed('overview', () => overviewSingleFlight()),
+              timed('status', () => status()),
+              timed('models', () => models()),
+              timed('subagent', () => subagentDefaults.get().catch(() => null)),
+            ]);
           }
-        }
-        try {
-          const [overview, version, catalog, subagentPolicy] = await Promise.all([
-            timed('overview', () => overviewSingleFlight()),
-            timed('status', () => status()),
-            timed('models', () => models()),
-            timed('subagent', () => subagentDefaults.get().catch(() => null)),
-          ]);
           const prefs = await timed('prefs', () => studioPreferences());
           logBoot('ok');
           return json(res, 200, {
             ...withMetricsId(overview),
-            version,
-            models: catalog,
+            ...(light ? {} : { version, models: catalog }),
             // Global subagent default for the first-message setup steps, known
             // before the first render (null when the settings are unreadable).
             subagentModel: subagentPolicy?.global?.model ?? null,
             studioPreferences: prefs,
             runs: activeRuns(),
             preferences: basePreferences,
+            ...(light ? { light: true } : {}),
           });
         } catch (error) {
           logBoot('error');
@@ -1802,13 +1762,7 @@ export function createApp(options = {}) {
           url.searchParams.get('reference'),
           url.searchParams.get('basePath') || '',
         );
-        res.writeHead(200, {
-          'Content-Type': image.type,
-          'X-Content-Type-Options': 'nosniff',
-          'Cache-Control': 'no-store',
-          'Content-Length': image.data.length,
-        });
-        return res.end(method === 'HEAD' ? undefined : image.data);
+        return sendImage(res, method, image);
       }
       // Heavy preview (video, sound, large image, PDF) and the download
       // fallback: one seekable response built from the validated file handle.
@@ -2222,13 +2176,7 @@ export function createApp(options = {}) {
           index: url.searchParams.get('index'),
         });
         if (!image) throw new HttpError(404, tr('server.fichier_introuvable'));
-        res.writeHead(200, {
-          'Content-Type': image.type,
-          'X-Content-Type-Options': 'nosniff',
-          'Cache-Control': 'no-store',
-          'Content-Length': image.data.length,
-        });
-        return res.end(method === 'HEAD' ? undefined : image.data);
+        return sendImage(res, method, image);
       }
       if (method === 'POST' && (path === '/api/sessions/read' || path === '/api/sessions/unread')) {
         const body = await readBody(req);
