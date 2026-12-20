@@ -112,7 +112,8 @@ const patch = async (body) =>
   });
 // Legacy response-order cases exercise the single composer below the docking breakpoint.
 async function pageFor(width = 1024, locale = 'fr-FR') {
-  const context = await browser.newContext({ locale, viewport: { width, height: 960 } });
+  // The PWA service worker can make Playwright miss the routed PATCH requests below.
+  const context = await browser.newContext({ serviceWorkers: 'block', locale, viewport: { width, height: 960 } });
   await context.addInitScript(
     ({ cwd, language }) => {
       if (!localStorage.getItem('prime-studio.selection'))
