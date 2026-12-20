@@ -13,9 +13,8 @@
  * Conventions (part of the API contract):
  * - `validatePresets` returns a normalized deep-frozen doc or null. Names are
  *   trimmed for storage (display case preserved) and unique case-insensitively.
- * - Every stored layout is a canonical V4 doc (legacy inner V1/V2/V3
- *   accepted, migrated: `inspector` replaced in place with `session`,
- *   `agents`, `files`) with ANONYMOUS slots: `conversation` for the first
+ * - Every stored layout is a canonical V4 doc with ANONYMOUS slots:
+ *   `conversation` for the first
  *   conversation slot in position order, then `conv:slot-1`, `conv:slot-2`,
  *   ..., plus per-kind tool slots `tool:<kind>:slot-1`, ... in position
  *   order. validatePresets anonymizes each entry via createPresetLayout, so

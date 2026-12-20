@@ -20,14 +20,14 @@ test('validatePresets accepts an empty doc and freezes it', () => {
   assert.ok(Object.isFrozen(clean) && Object.isFrozen(clean.items), 'frozen');
 });
 
-test('validatePresets normalizes entries: trims names, canonicalizes v1 layouts', () => {
+test('validatePresets normalizes entries: trims names, canonicalizes v4 layouts', () => {
   const clean = validatePresets({
     version: 1,
     items: [
       {
         name: '  Review  ',
         layout: {
-          version: 1,
+          version: 4,
           title: 'strip me',
           root: { kind: 'group', id: 'r', panels: ['conversation'], active: 'conversation' },
         },
@@ -37,7 +37,7 @@ test('validatePresets normalizes entries: trims names, canonicalizes v1 layouts'
   assert.equal(clean.version, 1);
   assert.equal(clean.items.length, 1);
   assert.equal(clean.items[0].name, 'Review', 'trimmed, display case preserved');
-  assert.equal(clean.items[0].layout.version, 4, 'layout normalized to v4');
+  assert.equal(clean.items[0].layout.version, 4, 'layout remains v4');
   assert.ok(!('title' in clean.items[0].layout), 'layout extras stripped');
   assert.deepEqual(validatePresets(clean), clean, 'revalidates identically');
 });
@@ -122,7 +122,7 @@ test('validatePresets rejects smuggled session/draft/run payload and dangerous k
 
 test('stored presets carry no session/draft/run metadata', () => {
   const live = validateLayout({
-    version: 2,
+    version: 4,
     root: {
       kind: 'split',
       id: 'main',
@@ -142,7 +142,7 @@ test('stored presets carry no session/draft/run metadata', () => {
 
 test('validatePresets anonymizes live conv refs and strips layout extras', () => {
   const live = {
-    version: 2,
+    version: 4,
     title: 'strip me',
     root: {
       kind: 'split',
@@ -178,7 +178,7 @@ test('createPresetLayout anonymizes in position order', () => {
   const anon = createPresetLayout(createDefaultLayout());
   assert.deepEqual(openPanels(anon).sort(), ['agents', 'browser', 'conversation', 'files', 'roadmap', 'session']);
   const live = validateLayout({
-    version: 3,
+    version: 4,
     root: {
       kind: 'split',
       id: 'main',
@@ -201,7 +201,7 @@ test('presetConversationCount counts slots, 0 when none or invalid', () => {
   assert.equal(presetConversationCount(createDefaultLayout()), 1);
   const preset = createPresetLayout(
     validateLayout({
-      version: 2,
+      version: 4,
       root: {
         kind: 'split',
         id: 'main',
@@ -214,7 +214,7 @@ test('presetConversationCount counts slots, 0 when none or invalid', () => {
   );
   assert.equal(presetConversationCount(preset), 2);
   const bare = validateLayout({
-    version: 2,
+    version: 4,
     root: { kind: 'group', id: 'r', panels: ['roadmap'], active: 'roadmap' },
   });
   assert.equal(presetConversationCount(bare), 0);
@@ -225,7 +225,7 @@ test('presetConversationCount counts slots, 0 when none or invalid', () => {
 test('applyPresetLayout binds matching ids in position order', () => {
   const preset = createPresetLayout(
     validateLayout({
-      version: 3,
+      version: 4,
       root: {
         kind: 'split',
         id: 'main',
@@ -254,7 +254,7 @@ test('applyPresetLayout ignores spare ids and rejects deficits or bad ids', () =
   assert.equal(applyPresetLayout(preset, 'conv:a'), null, 'non-array rejected');
   const two = createPresetLayout(
     validateLayout({
-      version: 3,
+      version: 4,
       root: { kind: 'group', id: 'r', panels: ['conversation', 'conv:slot-1'], active: 'conversation' },
     }),
   );
@@ -262,79 +262,25 @@ test('applyPresetLayout ignores spare ids and rejects deficits or bad ids', () =
   assert.equal(applyPresetLayout(two, ['conv:a']), null, 'deficit of one rejected');
   assert.equal(applyPresetLayout(null, ['conv:a']), null, 'invalid layout');
   const slotless = validateLayout({
-    version: 3,
+    version: 4,
     root: { kind: 'group', id: 'r', panels: ['roadmap'], active: 'roadmap' },
   });
   assert.deepEqual(applyPresetLayout(slotless, []), slotless, 'slot-free layout passes through');
 });
 
-test('validatePresets migrates legacy inner layouts to canonical v4', () => {
-  const v1 = validatePresets({
-    version: 1,
-    items: [
-      {
-        name: 'Legacy tabs',
-        layout: {
-          version: 1,
-          root: {
-            kind: 'split',
-            id: 'main',
-            dir: 'row',
-            ratio: 0.68,
-            first: { kind: 'group', id: 'a', panels: ['conversation'], active: 'conversation' },
-            second: { kind: 'group', id: 'b', panels: ['roadmap', 'inspector'], active: 'inspector' },
-          },
-        },
-      },
-    ],
-  });
-  assert.ok(v1, 'legacy inner v1 accepted');
-  assert.equal(v1.items[0].layout.version, 4, 'stored as canonical v4');
-  assert.deepEqual(openPanels(v1.items[0].layout), ['conversation', 'roadmap', 'session', 'agents', 'files']);
-  assert.deepEqual(validatePresets(v1), v1, 'stored form is a fixed point');
-
-  const v2 = validatePresets({
-    version: 1,
-    items: [
-      {
-        name: 'Legacy prefs',
-        layout: {
-          version: 2,
-          root: {
-            kind: 'group',
-            id: 'r',
-            panels: ['conv:live-7', 'roadmap', 'inspector', 'preferences'],
-            active: 'inspector',
-          },
-        },
-      },
-    ],
-  });
-  assert.ok(v2, 'legacy inner v2 accepted');
-  const stored = v2.items[0].layout;
-  assert.equal(stored.version, 4, 'stored as canonical v4');
-  // Anonymized in position order, inspector expanded in place, active follows.
-  assert.deepEqual(openPanels(stored), [
-    'conversation',
-    'roadmap',
-    'session',
-    'agents',
-    'files',
-    'preferences',
-  ]);
-  assert.ok(!payloadOf(v2).includes('live-7'), 'live ref anonymized away');
-  assert.ok(!payloadOf(v2).includes('inspector'), 'no inspector leaks into storage');
-  const bound = applyPresetLayout(stored, ['conv:live-7']);
-  assert.ok(bound, 'stored preset binds');
-  assert.deepEqual(openPanels(bound), [
-    'conv:live-7',
-    'roadmap',
-    'session',
-    'agents',
-    'files',
-    'preferences',
-  ]);
-  assert.equal(bound.version, 4);
+test('validatePresets rejects inner v1, v2 and v3 layouts, even in a mixed collection', () => {
+  const current = { name: 'Current', layout: createDefaultLayout() };
+  for (const version of [1, 2, 3]) {
+    const active = version === 3 ? 'session' : 'inspector';
+    const layout = { version, root: { kind: 'group', id: 'a', panels: ['conversation', active], active } };
+    const old = { name: 'Old', layout };
+    assert.equal(validatePresets({ version: 1, items: [old] }), null);
+    assert.equal(validatePresets({ version: 1, items: [current, old] }), null);
+    assert.equal(createPresetLayout(layout), null);
+    assert.equal(presetConversationCount(layout), 0);
+    assert.deepEqual(presetToolNeeds(layout), []);
+    assert.equal(applyPresetLayout(layout, ['conversation']), null);
+  }
 });
 
 test('fixed primaries persist while dynamic tool refs anonymize per kind', () => {

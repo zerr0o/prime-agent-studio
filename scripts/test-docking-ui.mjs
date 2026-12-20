@@ -523,7 +523,7 @@ try {
         '#dock-workspace (active only >1080px) with .dock-group[data-dock-group] + ' +
         'buttons[data-dock-tab] (role=tab, draggable) + context menu close, ' +
         '.dock-splitter[data-dock-split] (role=separator, tabindex=0), .dock-drop-preview during ' +
-        'internal drag, storage prime-studio.docking.layout {version:4,root,enabled:true} (V1-V3 migrated).',
+        'internal drag, storage prime-studio.docking.layout {version:4,root,enabled:true}.',
     );
   }
   step(
@@ -547,8 +547,6 @@ try {
   await page.locator(DOCK.reset).click();
   const envelope = await storageEnvelope(page);
   assert.ok(envelope?.parsed, 'Docking layout envelope must be stored');
-  // Geometry V4: V1/V2/V3 docs are accepted and normalized to frozen V4 on
-  // output, so the saved envelope is version 4. Exact pin, not a weakening.
   assert.equal(envelope.parsed.version, 4, 'Envelope version must be 4');
   assert.equal(envelope.parsed.enabled, true, 'Envelope must record enabled:true');
   assert.ok(envelope.parsed.root, 'Envelope must carry the layout root');

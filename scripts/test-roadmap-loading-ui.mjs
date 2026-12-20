@@ -43,7 +43,7 @@ const fixture = await createRoadmapFixture();
 }
 
 const LAYOUT = {
-  version: 3,
+  version: 4,
   enabled: true,
   root: {
     kind: 'split',

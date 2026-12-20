@@ -30,8 +30,7 @@
 // menu item docking.title afterwards. Preset overwrite/delete use the INLINE
 // confirm (#docking-preset-confirm/cancel), never window.confirm: any native
 // dialog during this test is recorded as an error. Saved envelopes are
-// geometry only: layout doc version 3 (V1/V2 accepted, inspector expanded in
-// place to session/agents/files, active inspector -> session), presets
+// geometry only: layout doc version 4, presets
 // version 1 with anonymous conversation slots, sidecar docking.conversations
 // version 1 with {activeId, entries[]} and no content.
 // ORDER: targeted smoke first (tools split, chooser, tab insertion, sidebar
@@ -577,7 +576,7 @@ async function writeProof(extra = {}) {
 const storageSnapshots = {};
 async function dumpOwnedStorage(page, label) {
   // Fixture-owned artifact: raw storage envelopes at each milestone (truncated
-  // values). Doubles as a failure diagnostic for reload/migration phases.
+  // values). Doubles as a failure diagnostic for reload/recovery phases.
   const snapshot = await page.evaluate(
     (keys) => {
       const out = {};
@@ -1437,7 +1436,7 @@ try {
   step('Parent contract present: dialog, toggle, tab menus, presets controls, storage keys.');
 
   // ------------------------------------------------ Phase 2: opt-in + V4 default envelope.
-  proofPhase = 'optin-v3';
+  proofPhase = 'optin-v4';
   await openLayoutDialog(page);
   await page.locator(DOCK.toggle).check();
   await expect(page.locator(DOCK.workspace)).toBeVisible();
@@ -1525,90 +1524,45 @@ try {
   assert.equal(starts.length, 0, 'Menu navigation must never start a model run');
   assert.equal(cancellations, 0, 'Menu navigation must never cancel a run');
 
-  // ------------------------------------------------ Phase 4: legacy envelopes migrate to V3.
-  proofPhase = 'legacy-migration';
-  const v1Envelope = {
-    version: 1,
-    enabled: true,
-    root: {
-      kind: 'split',
-      id: 'main',
-      dir: 'row',
-      ratio: 0.68,
-      first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
-      second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'inspector'], active: 'roadmap' },
-    },
-  };
-  await page.evaluate(({ key, doc }) => localStorage.setItem(key, JSON.stringify(doc)), {
-    key: LAYOUT_KEY,
-    doc: v1Envelope,
-  });
-  await page.reload();
-  await expect(page.locator('#connection-label')).toContainText('connecté', { timeout: 20000 });
-  await dumpOwnedStorage(page, 'post-v1-reload');
-  await expect(page.locator(DOCK.workspace)).toBeVisible({ timeout: 10000 });
-  signature = await layoutSignature(page);
-  assert.deepEqual(
-    signature.groups.map((group) => [group.id, group.tabs]),
-    [
-      ['conversation-group', ['conversation']],
-      ['tools-group', ['roadmap', 'session', 'agents', 'files']],
-    ],
-    'Migrated V1 expands inspector in place to the 3 independent tool tabs',
-  );
-  assert.equal(
-    signature.groups.find((group) => group.id === 'tools-group').active,
-    'roadmap',
-    'V1 migration keeps the tools active tab',
-  );
-  assert.equal(starts.length, 0, 'Migration/reload must not start a model run');
-  step('Valid V1 envelope migrates to V4 (inspector expanded in place) with zero model runs.');
-  // V2 with an ACTIVE inspector: active inspector becomes session.
-  const v2Envelope = {
-    version: 2,
-    enabled: true,
-    root: {
-      kind: 'split',
-      id: 'main',
-      dir: 'row',
-      ratio: 0.68,
-      first: { kind: 'group', id: 'conversation-group', panels: ['conversation'], active: 'conversation' },
-      second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'inspector'], active: 'inspector' },
-    },
-  };
-  await page.evaluate(({ key, doc }) => localStorage.setItem(key, JSON.stringify(doc)), {
-    key: LAYOUT_KEY,
-    doc: v2Envelope,
-  });
-  await page.reload();
-  await expect(page.locator('#connection-label')).toContainText('connecté', { timeout: 20000 });
-  await expect(page.locator(DOCK.workspace)).toBeVisible({ timeout: 10000 });
-  signature = await layoutSignature(page);
-  assert.deepEqual(
-    signature.groups.find((group) => group.id === 'tools-group').tabs,
-    ['roadmap', 'session', 'agents', 'files'],
-    'Migrated V2 expands inspector in place',
-  );
-  assert.equal(
-    signature.groups.find((group) => group.id === 'tools-group').active,
-    'session',
-    'Active inspector becomes session after migration',
-  );
-  step('Valid V2 envelope migrates to V4 with active inspector -> session.');
-  // Saved layout is V4 after the migrated doc is next persisted (toggle off/on
-  // is a real save trigger; the envelope on disk is lazy until then).
+  // ------------------------------------------------ Phase 4: retired layouts fall back to the default.
+  proofPhase = 'legacy-fallback';
+  for (const version of [1, 2, 3]) {
+    const active = version === 3 ? 'session' : 'inspector';
+    const doc = {
+      version,
+      enabled: true,
+      root: { kind: 'group', id: 'old', panels: ['conversation', active], active },
+    };
+    await page.evaluate(({ key, doc }) => localStorage.setItem(key, JSON.stringify(doc)), {
+      key: LAYOUT_KEY,
+      doc,
+    });
+    await page.reload();
+    await expect(page.locator('#connection-label')).toContainText('connecté', { timeout: 20000 });
+    await expect(page.locator(DOCK.workspace)).toBeVisible({ timeout: 10000 });
+    signature = await layoutSignature(page);
+    assert.deepEqual(
+      signature.groups.map(({ id, tabs, active }) => [id, tabs, active]),
+      [
+        ['conversation-group', ['conversation'], 'conversation'],
+        ['tools-group', ['roadmap', 'session', 'agents', 'files', 'browser'], 'roadmap'],
+      ],
+      `V${version} falls back to the default tabs and selection`,
+    );
+    assert.deepEqual((await storageEnvelope(page, LAYOUT_KEY)).parsed, doc, 'Startup leaves storage intact');
+    assert.equal(starts.length, 0, 'Recovery must not start a model run');
+    step(`V${version} falls back to the default layout without rewriting storage or starting a model run.`);
+  }
   await openLayoutDialog(page);
   await page.locator(DOCK.toggle).uncheck();
   await expect(page.locator(DOCK.workspace)).toHaveCount(0, { timeout: 10000 });
+  assert.deepEqual((await storageEnvelope(page, LAYOUT_KEY)).parsed, { ...layoutDefault, enabled: false });
   await page.locator(DOCK.toggle).check();
   await expect(page.locator(DOCK.workspace)).toBeVisible({ timeout: 10000 });
   await page.locator(DOCK.closeSettings).click();
-  const migrated = await storageEnvelope(page, LAYOUT_KEY);
-  assert.equal(migrated?.parsed?.version, 4, 'Saved layout after legacy migration must be version 4');
-  assert.equal(migrated?.parsed?.enabled, true, 'Re-enabled envelope records enabled:true');
+  assert.deepEqual((await storageEnvelope(page, LAYOUT_KEY)).parsed, { ...layoutDefault, enabled: true });
   await dumpOwnedStorage(page, 'post-legacy-resave');
-  step('Re-save after migration writes the V4 envelope (version 4, enabled).');
-  const refStateMigrated = await snapshotRefs(page);
+  step('The first mode change saves the default V4 layout.');
 
   // ------------------------------------------------ Phase 5: presets (geometry only, inline confirm).
   proofPhase = 'presets';
@@ -1650,7 +1604,7 @@ try {
     !storedLayoutRaw.includes('"inspector"'),
     'Preset layout carries the split tool tabs, never the monolithic inspector',
   );
-  step('Preset save stores V3 geometry only (no session/draft/content/history keys).');
+  step('Preset save stores V4 geometry only (no session/draft/content/history keys).');
   // The manual-move form and red-section openers are removed: the dialog
   // exposes no panel/target/zone/move controls and no data-dock-open
   // buttons. Opening and moving live in the tab context menu (T1/T2 pin the
@@ -1705,7 +1659,7 @@ try {
     signature.groups.map((group) => [group.id, group.tabs]).sort(),
     [
       ['conversation-group', ['conversation']],
-      ['tools-group', ['roadmap', 'session', 'agents', 'files']],
+      ['tools-group', ['roadmap', 'session', 'agents', 'files', 'browser']],
     ].sort(),
     'Preset load restores the saved geometry',
   );

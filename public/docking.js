@@ -114,6 +114,8 @@ const button = (text, action, cls = '') => {
   return node;
 };
 
+const isRetiredLayout = (layout) => [1, 2, 3].includes(layout?.version);
+
 /** Owns layout chrome only. Live panel nodes are moved, never rebuilt. */
 export function createDocking({
   panels,
@@ -194,7 +196,7 @@ export function createDocking({
     homes.set(id, { marker, hidden: node.hidden });
   }
   for (const id of panelIds()) rememberHome(id, panels[id]);
-  if (stored !== null && !restored) toast?.(() => tr('docking.recovered'), true);
+  if (stored !== null && !restored && !isRetiredLayout(stored)) toast?.(() => tr('docking.recovered'), true);
 
   const dialog = el('dialog', 'modal docking-settings');
   dialog.id = 'docking-settings';
@@ -242,7 +244,13 @@ export function createDocking({
   );
   fields.append(footer);
   // Named layouts contain geometry and anonymous conversation slots, never session data.
-  let presets = validatePresets(read('docking.presets', null)) || { version: 1, items: [] };
+  let savedPresets = read('docking.presets', null);
+  // Ignore retired layouts without losing current presets in the same list.
+  if (Array.isArray(savedPresets?.items) && savedPresets.items.length <= MAX_PRESETS) {
+    const items = savedPresets.items.filter((item) => !isRetiredLayout(item?.layout));
+    savedPresets = { ...savedPresets, items };
+  }
+  let presets = validatePresets(savedPresets) || { version: 1, items: [] };
   let pendingPreset = null;
   const presetBox = el('section', 'docking-presets');
   presetBox.append(

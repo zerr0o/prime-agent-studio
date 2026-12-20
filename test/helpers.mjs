@@ -442,7 +442,7 @@ export function createHistoryRaw(port) {
 }
 
 export const closeTabsLayout = () => ({
-  version: 3,
+  version: 4,
   root: {
     kind: 'split',
     id: 'root',

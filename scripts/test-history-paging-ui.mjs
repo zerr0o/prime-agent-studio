@@ -82,7 +82,7 @@ try {
       localStorage.setItem(
         'prime-studio.docking.layout',
         JSON.stringify({
-          version: 3,
+          version: 4,
           enabled: true,
           root: {
             kind: 'split',

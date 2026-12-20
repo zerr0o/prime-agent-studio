@@ -40,7 +40,7 @@ const fixture = await createRoadmapFixture();
 }
 
 const LAYOUT_ROADMAP_VISIBLE = {
-  version: 3,
+  version: 4,
   enabled: true,
   root: {
     kind: 'split',
@@ -57,7 +57,7 @@ const LAYOUT_ROADMAP_VISIBLE = {
   },
 };
 const LAYOUT_ROADMAP_HIDDEN = {
-  version: 3,
+  version: 4,
   enabled: true,
   root: {
     kind: 'split',
@@ -217,7 +217,7 @@ try {
     assert.ok(!sameFn(fixture.cwd, fixture.otherCwd), 'different projects stay distinct');
 
     const SIDECAR_LAYOUT = {
-      version: 3,
+      version: 4,
       enabled: true,
       root: {
         kind: 'split',

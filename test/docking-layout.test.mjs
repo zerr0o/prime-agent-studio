@@ -203,7 +203,7 @@ test('validateLayout accepts canonical docs and strips extras', () => {
   assert.ok(Object.isFrozen(clean) && Object.isFrozen(clean.root));
 
   const dirty = {
-    version: 1,
+    version: 4,
     title: 'drop me',
     root: {
       kind: 'split',
@@ -218,7 +218,7 @@ test('validateLayout accepts canonical docs and strips extras', () => {
         active: 'conversation',
         x: 1,
       },
-      second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'inspector'], active: 'roadmap' },
+      second: { kind: 'group', id: 'tools-group', panels: ['roadmap', 'session', 'agents', 'files'], active: 'roadmap' },
     },
   };
   const canon = validateLayout(dirty);
@@ -243,8 +243,8 @@ test('validateLayout rejects invalid docs with null', () => {
     array: [],
     'wrong version': { ...structuredClone(base), version: 5 },
     'missing version': { root: base.root },
-    'missing root': { version: 3 },
-    'removed whole-inspector panel in v3': (() => {
+    'missing root': { version: 4 },
+    'removed whole-inspector panel in v4': (() => {
       const d = structuredClone(base);
       d.root.second.panels.push('inspector');
       return d;
@@ -275,10 +275,10 @@ test('validateLayout rejects invalid docs with null', () => {
       return d;
     })(),
     'nested empty group': (() => ({
-      version: 1,
+      version: 4,
       root: split('main', 'row', 0.5, group('a', ['conversation'], 'conversation'), group('b', [], null)),
     }))(),
-    'empty root with non-null active': (() => ({ version: 1, root: group('root', [], 'roadmap') }))(),
+    'empty root with non-null active': (() => ({ version: 4, root: group('root', [], 'roadmap') }))(),
     'unknown kind': (() => {
       const d = structuredClone(base);
       d.root.kind = 'tabset';
@@ -325,7 +325,7 @@ test('validateLayout rejects invalid docs with null', () => {
       return d;
     })(),
     'too many panels in one group': (() => ({
-      version: 3,
+      version: 4,
       root: group('root', new Array(14).fill('roadmap'), 'roadmap'),
     }))(),
     'new session id rejected in v1': (() => ({
@@ -347,25 +347,25 @@ test('validateLayout rejects invalid docs with null', () => {
 });
 
 test('validateLayout accepts the empty root (all panels closed)', () => {
-  const empty = { version: 1, root: { kind: 'group', id: 'root', panels: [], active: null } };
+  const empty = { version: 4, root: { kind: 'group', id: 'root', panels: [], active: null } };
   const clean = validateLayout(empty);
   assert.deepEqual(clean, { version: 4, root: { kind: 'group', id: 'root', panels: [], active: null } });
 });
 
 test('validateLayout accepts valid nested topologies (no arbitrary nesting ban)', () => {
   const nested = {
-    version: 1,
+    version: 4,
     root: split(
       'main',
       'row',
       0.6,
       group('a', ['conversation'], 'conversation'),
-      split('s2', 'column', 0.5, group('b', ['roadmap'], 'roadmap'), group('c', ['inspector'], 'inspector')),
+      split('s2', 'column', 0.5, group('b', ['roadmap'], 'roadmap'), group('c', ['session', 'agents', 'files'], 'session')),
     ),
   };
   const clean = validateLayout(nested);
   assert.ok(clean, '3-group nested tree is valid');
-  assert.equal(clean.version, 4, 'legacy normalized to v4');
+  assert.equal(clean.version, 4);
   assert.equal(nodeCount(clean), 5);
   assert.equal(groupsOf(clean).length, 3);
   assert.deepEqual(openPanels(clean).sort(), ['agents', 'conversation', 'files', 'roadmap', 'session']);
@@ -373,7 +373,7 @@ test('validateLayout accepts valid nested topologies (no arbitrary nesting ban)'
 
 test('validateLayout is bounded on cyclic and huge inputs', () => {
   const cyclicExtra = {
-    version: 1,
+    version: 4,
     root: { kind: 'group', id: 'a', panels: ['conversation'], active: 'conversation' },
   };
   cyclicExtra.root.self = cyclicExtra.root;
@@ -390,7 +390,7 @@ test('validateLayout is bounded on cyclic and huge inputs', () => {
   a.first = b;
   a.second = { kind: 'group', id: 'g', panels: ['conversation'], active: 'conversation' };
   b.second = { kind: 'group', id: 'h', panels: ['roadmap'], active: 'roadmap' };
-  assert.equal(validateLayout({ version: 1, root: a }), null, 'mutual cycle rejected');
+  assert.equal(validateLayout({ version: 4, root: a }), null, 'mutual cycle rejected');
 
   let deep = { kind: 'group', id: 'leaf', panels: ['conversation'], active: 'conversation' };
   for (let i = 0; i < 10000; i += 1) {
@@ -404,17 +404,17 @@ test('validateLayout is bounded on cyclic and huge inputs', () => {
     };
   }
   const started = Date.now();
-  assert.equal(validateLayout({ version: 1, root: deep }), null, '10k-deep chain rejected');
+  assert.equal(validateLayout({ version: 4, root: deep }), null, '10k-deep chain rejected');
   assert.ok(Date.now() - started < 2000, 'deep chain rejected quickly');
 
   const wide = {
-    version: 1,
+    version: 4,
     root: { kind: 'group', id: 'root', panels: new Array(200000).fill('x'), active: null },
   };
   assert.equal(validateLayout(wide), null, 'huge panels array rejected');
 
   const bigId = {
-    version: 1,
+    version: 4,
     root: { kind: 'group', id: `g${'x'.repeat(100000)}`, panels: ['conversation'], active: 'conversation' },
   };
   assert.equal(validateLayout(bigId), null, 'giant id rejected');
@@ -548,7 +548,7 @@ test('movePanel edge onto the empty (all-closed) root inserts instead of splitti
 
 test('movePanel self-edge splits a multi-tab root group in place', () => {
   const single = validateLayout({
-    version: 1,
+    version: 4,
     root: { kind: 'group', id: 'root', panels: ['conversation', 'roadmap'], active: 'conversation' },
   });
   const out = movePanel(single, { panel: 'roadmap', targetGroupId: 'root', zone: 'bottom' });
@@ -586,7 +586,7 @@ test('movePanel self-edge on a multi-tab group splits that panel out', () => {
 
 test('movePanel collapses the emptied source group', () => {
   const nested = validateLayout({
-    version: 3,
+    version: 4,
     root: split(
       'main',
       'row',
@@ -778,7 +778,7 @@ function parentOf(doc, id) {
   throw new Error(`missing node ${id}`);
 }
 
-test('validateLayout normalizes v1 to frozen v4 with inspector migrated in place', () => {
+test('validateLayout rejects a nested v1 layout with inspector', () => {
   const v1 = {
     version: 1,
     root: split(
@@ -789,20 +789,10 @@ test('validateLayout normalizes v1 to frozen v4 with inspector migrated in place
       split('s2', 'column', 0.5, group('b', ['roadmap'], 'roadmap'), group('c', ['inspector'], 'inspector')),
     ),
   };
-  const clean = validateLayout(v1);
-  assert.ok(clean, 'v1 accepted');
-  assert.equal(clean.version, 4, 'normalized to v4');
-  assert.deepEqual(
-    findById(clean, 'c').panels,
-    ['session', 'agents', 'files'],
-    'inspector replaced in place',
-  );
-  assert.equal(findById(clean, 'c').active, 'session', 'active inspector becomes session');
-  assert.ok(Object.isFrozen(clean) && Object.isFrozen(clean.root), 'frozen');
-  assert.deepEqual(validateLayout(clean), clean, 'v4 output revalidates identically');
+  assert.equal(validateLayout(v1), null);
 });
 
-test('legacy migration replaces inspector in place (v1 default becomes v4 default)', () => {
+test('validateLayout rejects the v1 default', () => {
   const v1Default = {
     version: 1,
     root: split(
@@ -813,23 +803,18 @@ test('legacy migration replaces inspector in place (v1 default becomes v4 defaul
       group('tools-group', ['roadmap', 'inspector'], 'roadmap'),
     ),
   };
-  assert.deepEqual(validateLayout(v1Default), closePanel(createDefaultLayout(), 'browser'), 'v1 default keeps its original tabs');
+  assert.equal(validateLayout(v1Default), null);
 });
 
-test('legacy migration keeps position when inspector sits mid-group (active follows)', () => {
+test('validateLayout rejects a v1 layout with the active inspector mid-group', () => {
   const v1 = {
     version: 1,
     root: group('root', ['roadmap', 'inspector', 'conversation'], 'inspector'),
   };
-  const clean = validateLayout(v1);
-  assert.ok(clean, 'v1 accepted');
-  assert.equal(clean.version, 4);
-  assert.deepEqual(clean.root.panels, ['roadmap', 'session', 'agents', 'files', 'conversation']);
-  assert.equal(clean.root.active, 'session');
-  assertInvariants(clean, 'migrated mid-group inspector');
+  assert.equal(validateLayout(v1), null);
 });
 
-test('legacy v2 migration preserves prefs and dynamic conv refs around inspector', () => {
+test('validateLayout rejects v2 prefs and dynamic conversation refs around inspector', () => {
   const v2 = {
     version: 2,
     root: split(
@@ -840,21 +825,7 @@ test('legacy v2 migration preserves prefs and dynamic conv refs around inspector
       group('b', ['roadmap', 'inspector', 'preferences', 'conv:live-2'], 'inspector'),
     ),
   };
-  const clean = validateLayout(v2);
-  assert.ok(clean, 'v2 accepted');
-  assert.equal(clean.version, 4);
-  assert.deepEqual(findById(clean, 'a').panels, ['conversation', 'conv:live-1']);
-  assert.equal(findById(clean, 'a').active, 'conv:live-1');
-  assert.deepEqual(findById(clean, 'b').panels, [
-    'roadmap',
-    'session',
-    'agents',
-    'files',
-    'preferences',
-    'conv:live-2',
-  ]);
-  assert.equal(findById(clean, 'b').active, 'session', 'active inspector becomes session');
-  assertInvariants(clean, 'migrated v2 with prefs and conv refs');
+  assert.equal(validateLayout(v2), null);
 });
 
 test('v3 and v4 reject inspector but mutators treat it as an unknown no-op panel', () => {
@@ -874,7 +845,7 @@ test('v3 and v4 reject inspector but mutators treat it as an unknown no-op panel
   assert.strictEqual(activatePanel(doc, 'inspector'), doc, 'activate no-op');
 });
 
-test('validateLayout rejects conv: refs and preferences in v1 only', () => {
+test('validateLayout accepts conv: refs and preferences only in v4', () => {
   const withConv = {
     version: 1,
     root: group('root', ['conversation', 'conv:tab-1'], 'conversation'),
@@ -885,14 +856,10 @@ test('validateLayout rejects conv: refs and preferences in v1 only', () => {
     root: group('root', ['conversation', 'preferences'], 'conversation'),
   };
   assert.equal(validateLayout(withPrefs), null, 'preferences rejected in v1');
-  const v2Conv = { ...structuredClone(withConv), version: 2 };
-  assert.ok(validateLayout(v2Conv), 'conv: ref accepted in v2');
-  const v2Prefs = { ...structuredClone(withPrefs), version: 2 };
-  assert.ok(validateLayout(v2Prefs), 'preferences accepted in v2');
-  const v3Conv = { ...structuredClone(withConv), version: 3 };
-  assert.ok(validateLayout(v3Conv), 'conv: ref accepted in v3');
-  const v3Prefs = { ...structuredClone(withPrefs), version: 3 };
-  assert.ok(validateLayout(v3Prefs), 'preferences accepted in v3');
+  for (const version of [2, 3]) {
+    assert.equal(validateLayout({ ...withConv, version }), null, `conv: ref rejected in v${version}`);
+    assert.equal(validateLayout({ ...withPrefs, version }), null, `preferences rejected in v${version}`);
+  }
   const v4Conv = { ...structuredClone(withConv), version: 4 };
   assert.ok(validateLayout(v4Conv), 'conv: ref accepted in v4');
   const v4Prefs = { ...structuredClone(withPrefs), version: 4 };
@@ -925,10 +892,8 @@ test('validateLayout rejects conv: refs and preferences in v1 only', () => {
       null,
       `${fresh} rejected in v2`,
     );
-    assert.ok(
-      validateLayout({ version: 3, root: group('root', ['conversation', fresh], 'conversation') }),
-      `${fresh} accepted in v3`,
-    );
+    assert.equal(toolDoc(3, ['conversation', fresh]), null, `${fresh} rejected in v3`);
+    assert.ok(toolDoc(4, ['conversation', fresh]), `${fresh} accepted in v4`);
   }
 });
 
@@ -991,7 +956,7 @@ function convIds(n) {
   return ids;
 }
 
-test('v3 docs migrate to frozen v4 unchanged (no tool refs yet)', () => {
+test('validateLayout rejects v3 even when all panel ids still exist', () => {
   const v3 = {
     version: 3,
     root: split(
@@ -1002,11 +967,7 @@ test('v3 docs migrate to frozen v4 unchanged (no tool refs yet)', () => {
       group('tools-group', ['roadmap', 'session', 'agents', 'files'], 'roadmap'),
     ),
   };
-  const clean = validateLayout(v3);
-  assert.ok(clean, 'v3 accepted');
-  assert.equal(clean.version, 4, 'normalized to v4');
-  assert.deepEqual(clean, closePanel(createDefaultLayout(), 'browser'), 'v3 default keeps its original tabs');
-  assert.deepEqual(validateLayout(clean), clean, 'v4 output revalidates identically');
+  assert.equal(validateLayout(v3), null);
 });
 
 test('fixed primaries stay addressable while dynamic tool instances open beside them', () => {
@@ -1081,20 +1042,20 @@ test('tool bound: 16 tool tabs validate, the 17th is rejected', () => {
 
 test('conversation bound: 16 instances validate, the 17th is rejected', () => {
   const sixteen = {
-    version: 3,
+    version: 4,
     root: group('root', convIds(16), 'conversation'),
   };
   const clean = validateLayout(sixteen);
   assert.ok(clean, '16 conversations validate');
   assertInvariants(clean, '16 conversations');
   const seventeen = {
-    version: 3,
+    version: 4,
     root: group('root', convIds(17), 'conversation'),
   };
   assert.equal(validateLayout(seventeen), null, '17 conversations rejected');
   // Full house: 16 conversations + 5 singletons = 21 tabs validate.
   const full = {
-    version: 3,
+    version: 4,
     root: split(
       'main',
       'row',
@@ -1110,7 +1071,7 @@ test('conversation bound: 16 instances validate, the 17th is rejected', () => {
 
 test('duplicate conversation refs are rejected', () => {
   const doubled = {
-    version: 3,
+    version: 4,
     root: split(
       'main',
       'row',
@@ -1121,7 +1082,7 @@ test('duplicate conversation refs are rejected', () => {
   };
   assert.equal(validateLayout(doubled), null, 'duplicate conv: ref across groups');
   const same = {
-    version: 3,
+    version: 4,
     root: group('root', ['conv:t1', 'conv:t1'], 'conv:t1'),
   };
   assert.equal(validateLayout(same), null, 'duplicate conv: ref in one group');
@@ -1129,7 +1090,7 @@ test('duplicate conversation refs are rejected', () => {
 
 test('mutators support dynamic conv refs alongside the fixed set', () => {
   let doc = validateLayout({
-    version: 3,
+    version: 4,
     root: split(
       'main',
       'row',
@@ -1153,41 +1114,14 @@ test('mutators support dynamic conv refs alongside the fixed set', () => {
   assertInvariants(doc, 'dynamic edge open');
 });
 
-test('mutators normalize legacy input to v4 (migrating inspector)', () => {
-  const v1 = {
-    version: 1,
-    root: split(
-      'main',
-      'row',
-      0.68,
-      group('conversation-group', ['conversation'], 'conversation'),
-      group('tools-group', ['roadmap', 'inspector'], 'roadmap'),
-    ),
-  };
-  const moved = movePanel(v1, { panel: 'session', targetGroupId: 'conversation-group' });
-  assert.equal(moved.version, 4, 'move normalizes to v4');
-  assert.deepEqual(findById(moved, 'conversation-group').panels, ['conversation', 'session']);
-  assertInvariants(moved, 'v1 move');
-  const closed = closePanel(v1, 'roadmap');
-  assert.equal(closed.version, 4, 'close normalizes to v4');
-  assert.deepEqual(findById(closed, 'tools-group').panels, ['session', 'agents', 'files']);
-  const active = activatePanel(v1, 'session');
-  assert.equal(active.version, 4, 'activate normalizes to v4');
-  assert.equal(findById(active, 'tools-group').active, 'session');
-  const v2 = {
-    version: 2,
-    root: split(
-      'main',
-      'row',
-      0.68,
-      group('conversation-group', ['conversation'], 'conversation'),
-      group('tools-group', ['roadmap', 'inspector', 'preferences'], 'roadmap'),
-    ),
-  };
-  const moved2 = movePanel(v2, { panel: 'preferences', targetGroupId: 'conversation-group' });
-  assert.equal(moved2.version, 4, 'v2 move normalizes to v4');
-  assert.deepEqual(findById(moved2, 'tools-group').panels, ['roadmap', 'session', 'agents', 'files']);
-  assertInvariants(moved2, 'v2 move');
+test('readers and mutators leave unsupported layouts alone', () => {
+  for (const version of [1, 2, 3]) {
+    const doc = { version, root: group('root', ['conversation', 'roadmap'], 'roadmap') };
+    assert.deepEqual(groupsOf(doc), []);
+    assert.strictEqual(movePanel(doc, { panel: 'conversation', targetGroupId: 'root', zone: 'right' }), doc);
+    assert.strictEqual(closePanel(doc, 'roadmap'), doc);
+    assert.strictEqual(activatePanel(doc, 'conversation'), doc);
+  }
 });
 
 test('random operations over v4 ids preserve invariants', () => {

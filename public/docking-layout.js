@@ -19,13 +19,7 @@
  *   (legacy primary included) and at most MAX_TOOL_PANELS tool tabs (the five
  *   singleton primaries included). No session, draft, run, or registry state
  *   is stored here: geometry only.
- * - V1 docs (fixed conversation/roadmap/inspector, no preferences, no
- *   conv: refs), V2 docs (plus preferences and conv: refs) and V3 docs (plus
- *   session/agents/files, no tool: refs) are accepted as legacy: validated
- *   against their original allowed ids, then `inspector` is replaced IN PLACE
- *   with `session`, `agents`, `files` in the same group (active `inspector`
- *   becomes `session`) and normalized to frozen V4 on output. V3 and V4
- *   reject `inspector`. Unknown versions are rejected.
+ * - Only V4 documents are accepted.
  * - The root may be an empty group `{ panels: [], active: null }` when every
  *   panel is closed. Nested (non-root) empty groups are invalid and are
  *   collapsed away by mutators.
@@ -56,9 +50,8 @@
 // TOOL_KINDS primaries. Extra conversation instances are dynamic refs
 // `conv:<id>` (see isConversationPanel) and extra tool instances are dynamic
 // refs `tool:<kind>:<nonce>` (see isToolPanel): valid panel ids without being
-// fixed ids. The old whole `inspector` panel is no longer mountable (V3 and
-// V4 reject it); its former Session/Agents/Files tabs are now three separate
-// panels. The sidebar stays a fixed global nav outside the layout tree.
+// fixed ids. Session, Agents and Files dock separately. The sidebar stays
+// a fixed global nav outside the layout tree.
 // Preferences, Performance, Explorer and Media stay closed by default until
 // explicitly added as a tab.
 
@@ -118,9 +111,6 @@ export const MIN_RATIO = 0.15;
 export const MAX_RATIO = 0.85;
 
 const VERSION = 4;
-const V1_VERSION = 1;
-const V2_VERSION = 2;
-const V3_VERSION = 3;
 // Tree budgets derived from the maximum mounted tab count
 // (MAX_TOOL_PANELS tools + MAX_CONVERSATIONS conversations = 32). Binary
 // tree: at most 32 groups, at most 63 nodes, split nesting well under 63.
@@ -136,32 +126,6 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 // explicit stack, never recursion; cycles are cut via a visited set).
 const MAX_VISITED_NODES = 64;
 
-// V1 accepted exactly these fixed ids (no preferences, no conv: refs);
-// V2 accepted these fixed ids (plus conv: refs); V3 accepted the V4 fixed ids
-// plus conv: refs (no tool: refs). Legacy docs are validated against their
-// original allowed ids, then migrated to frozen V4 on output: `inspector`
-// is replaced in place with `session`, `agents`, `files` (active follows).
-const V1_PANEL_SET = new Set(['conversation', 'roadmap', 'inspector']);
-const V2_SINGLETON_SET = new Set(['roadmap', 'inspector', 'preferences']);
-const V3_SINGLETON_SET = new Set(['roadmap', 'session', 'agents', 'files', 'preferences']);
-const INSPECTOR_REPLACEMENT = ['session', 'agents', 'files'];
-
-function isV2PanelId(id) {
-  return typeof id === 'string' && (V2_SINGLETON_SET.has(id) || isConversationPanel(id));
-}
-
-function isV3PanelId(id) {
-  return typeof id === 'string' && (V3_SINGLETON_SET.has(id) || isConversationPanel(id));
-}
-
-function migratePanels(panels) {
-  const out = [];
-  for (const panel of panels) {
-    if (panel === 'inspector') out.push(...INSPECTOR_REPLACEMENT);
-    else out.push(panel);
-  }
-  return out;
-}
 const EDGE_ZONES = new Set(['left', 'right', 'top', 'bottom']);
 
 export function isPlainObject(value) {
@@ -241,15 +205,10 @@ export function createDefaultLayout() {
  * Strictly validate an unknown value as a layout doc.
  *
  * Returns a safe canonical deep-frozen V4 doc, or null when the input is
- * rejected. V1, V2 and V3 docs are accepted as legacy: validated against
- * their original allowed ids, then `inspector` is replaced in place with
- * `session`, `agents`, `files` (active `inspector` becomes `session`) and
- * normalized to V4. Rejected (=> null): non-object input, missing/unknown
- * version (only 1, 2, 3 and 4 accepted), missing/unknown `kind` or `dir`,
+ * rejected. Rejected (=> null): non-object input, missing or unsupported
+ * version (only 4 accepted), missing/unknown `kind` or `dir`,
  * missing/wrongly-typed fields, unsafe node ids (not matching
- * /^[A-Za-z0-9_-]{1,64}$/), unknown panel ids (V3/V4 reject `inspector`; V1
- * additionally rejects preferences and conv: refs; V2 rejects the new
- * session/agents/files ids; V3 rejects tool: refs), more than
+ * /^[A-Za-z0-9_-]{1,64}$/), unknown panel ids, more than
  * MAX_CONVERSATIONS conversation tabs, more than MAX_TOOL_PANELS tool tabs
  * (singletons plus tool: refs), duplicate panels (globally) or duplicate
  * node ids, `active` not in `panels` (non-empty groups) or non-null `active`
@@ -260,19 +219,7 @@ export function createDefaultLayout() {
  * schema fields). Finite out-of-range ratios are CLAMPED (see header).
  */
 export function validateLayout(input) {
-  if (
-    !isPlainObject(input) ||
-    (input.version !== VERSION &&
-      input.version !== V1_VERSION &&
-      input.version !== V2_VERSION &&
-      input.version !== V3_VERSION)
-  )
-    return null;
-  const v1Only = input.version === V1_VERSION;
-  const v2Only = input.version === V2_VERSION;
-  const v3Only = input.version === V3_VERSION;
-  const isLegacy = v1Only || v2Only || v3Only;
-  if (input.root === null || typeof input.root !== 'object') return null;
+  if (!checkDoc(input)) return null;
 
   // Iterative walk: tolerates hostile depth without call-stack overflow.
   // Records a canonical plan per node id-free (keyed by node reference).
@@ -297,16 +244,7 @@ export function validateLayout(input) {
       if (!Array.isArray(node.panels) || node.panels.length > MAX_PANELS_PER_GROUP) return null;
       for (const panel of node.panels) {
         if (typeof panel !== 'string' || panel.length > 128) return null;
-        if (
-          v1Only
-            ? !V1_PANEL_SET.has(panel)
-            : v2Only
-              ? !isV2PanelId(panel)
-              : v3Only
-                ? !isV3PanelId(panel)
-                : !isPanelId(panel)
-        )
-          return null;
+        if (!isPanelId(panel)) return null;
       }
       if (node.panels.length === 0) {
         if (!isRoot) return null; // nested empty groups are invalid
@@ -354,19 +292,16 @@ export function validateLayout(input) {
   if (conversations > MAX_CONVERSATIONS) return null;
   if (tools > MAX_TOOL_PANELS) return null;
 
-  // Rebuild canonical nodes (extras stripped, ratios clamped, legacy
-  // `inspector` replaced in place), then freeze.
+  // Rebuild canonical nodes (extras stripped, ratios clamped), then freeze.
   const canonical = new Map();
   for (let i = order.length - 1; i >= 0; i -= 1) {
     const node = order[i];
     if (node.kind === 'group') {
-      const panels = isLegacy ? migratePanels(node.panels) : [...node.panels];
-      const active = isLegacy && node.active === 'inspector' ? 'session' : node.active;
       canonical.set(node, {
         kind: 'group',
         id: node.id,
-        panels,
-        active,
+        panels: [...node.panels],
+        active: node.active,
       });
     } else {
       canonical.set(node, {
@@ -387,10 +322,7 @@ export function validateLayout(input) {
 function checkDoc(doc) {
   return (
     isPlainObject(doc) &&
-    (doc.version === VERSION ||
-      doc.version === V1_VERSION ||
-      doc.version === V2_VERSION ||
-      doc.version === V3_VERSION) &&
+    doc.version === VERSION &&
     doc.root !== null &&
     typeof doc.root === 'object'
   );
