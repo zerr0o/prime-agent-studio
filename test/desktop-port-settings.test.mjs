@@ -245,6 +245,24 @@ test('applyPort treats changed:false without reason as a benign no-op', async ()
   assert.match($('settings-port-status').textContent, /settings\.port_same/);
 });
 
+test('applyPort reports no change after a thrown agents_running and a forced retry', async () => {
+  const { context, $, errors } = behaviorContext({
+    invoke: async (command, args) => {
+      if (command === 'desktop_port_state') return { port: 4002 };
+      if (!args.force) throw new Error('agents_running');
+      return { changed: false, port: 4002 };
+    },
+  });
+  const flight = vm.runInContext(`$('settings-port').value = '4002'; applyPort()`, context);
+  $('studio-update-proceed').onclick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  $('studio-update-proceed').onclick();
+  await flight;
+  assert.equal($('settings-port-status').textContent, 'settings.port_same');
+  assert.equal(errors.at(-1)[1], undefined);
+  assert.equal($('settings-port-apply').disabled, false);
+});
+
 test('applyPort confirms agents, then forces only after explicit approval', async () => {
   const runCase = async (accept) => {
     const seen = [];

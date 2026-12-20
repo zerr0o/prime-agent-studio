@@ -1250,6 +1250,7 @@ async function refreshPortState() {
 }
 function confirmPortApply(port, activeRuns) {
   const dialog = $('restart-confirm');
+  if (dialog.open) return Promise.resolve(false);
   // Reuse the restart confirm flow: explicit user approval, never silent.
   $('restart-confirm-title').textContent = t.restartTitle;
   $('restart-confirm-note').textContent =
@@ -1260,7 +1261,7 @@ function confirmPortApply(port, activeRuns) {
     $('restart-proceed').onclick = () => dialog.close('proceed');
     dialog.addEventListener('close', () => done(dialog.returnValue === 'proceed'), { once: true });
   });
-  if (!dialog.open) dialog.showModal();
+  dialog.showModal();
   $('restart-cancel').focus();
   return accepted;
 }
@@ -1288,12 +1289,12 @@ async function applyPort() {
     setPortError(text);
     $('port-note').textContent = text;
   };
+  const isNoop = (result) => Boolean(result && result.changed === false && !result.reason);
   try {
     // Always an explicit initial confirmation before any stop/restart,
     // even with no known active runs.
     if (!(await confirmPortApply(port, null))) return;
     const attempt = (force) => invoke('desktop_port_set', { port, force });
-    const isNoop = (result) => Boolean(result && result.changed === false && !result.reason);
     const first = await attempt(false);
     if (first?.changed === true) {
       restarted = true;
@@ -1362,10 +1363,14 @@ async function applyPort() {
       }
       return;
     }
+    let state;
     try {
-      renderPortState(await invoke('desktop_port_state'));
+      state = await invoke('desktop_port_state');
     } catch {}
-    if (sameNotice) $('port-note').textContent = t.portSame;
+    $('port-input').disabled = false;
+    $('port-note').textContent = t.portNote;
+    renderPortState(state);
+    if (sameNotice && !$('port-input').disabled) $('port-note').textContent = t.portSame;
     $('port-apply').disabled = $('port-input').disabled;
   }
 }
@@ -1446,6 +1451,8 @@ if ($('back-studio'))
   };
 function confirmRestart() {
   const dialog = $('restart-confirm');
+  if (dialog.open) return Promise.resolve(false);
+  $('restart-confirm-note').textContent = t.restartNote;
   const accepted = new Promise((done) => {
     dialog.returnValue = '';
     $('restart-cancel').onclick = () => dialog.close('cancel');

@@ -27,6 +27,7 @@ const T = {
   portUrl: 'URL {url}',
   portRestartNote: 'APPLY {port}',
   restartTitle: 'RT',
+  restartNote: 'RESTART WARNING',
   serverBusy: 'BUSYAGENTS',
 };
 
@@ -245,6 +246,119 @@ test('applyPort treats changed:false without reason as a benign no-op', async ()
   await flight;
   assert.equal($('port-note').textContent, 'SAME');
 });
+
+test('applyPort reports no change after a thrown agents_running and a forced retry', async () => {
+  const { context, $ } = behaviorContext({
+    invoke: async (command, args) => {
+      if (command === 'desktop_port_state') return { port: 4002 };
+      if (!args.force) throw new Error('agents_running');
+      return { changed: false, port: 4002 };
+    },
+  });
+  const flight = vm.runInContext(`$('port-input').value = '4002'; applyPort()`, context);
+  $('restart-proceed').onclick();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  $('restart-proceed').onclick();
+  await flight;
+  assert.equal($('port-note').textContent, T.portSame);
+  assert.equal($('port-error').hidden, true);
+  assert.equal($('port-apply').disabled, false);
+});
+
+test('confirmRestart restores its warning after a cancelled port change', async () => {
+  const { context, $ } = behaviorContext();
+  const port = vm.runInContext('confirmPortApply(4002, null)', context);
+  assert.match($('restart-confirm-note').textContent, /4002/);
+  $('restart-cancel').onclick();
+  assert.equal(await port, false);
+
+  const restart = source.slice(
+    source.indexOf('function confirmRestart()'),
+    source.indexOf("$('server-restart').onclick"),
+  );
+  const confirmation = vm.runInContext(`${restart}confirmRestart()`, context);
+  assert.equal($('restart-confirm-note').textContent, T.restartNote);
+  $('restart-cancel').onclick();
+  assert.equal(await confirmation, false);
+});
+
+for (const portFirst of [true, false]) {
+  test(`only the first open confirmation can force an action (${portFirst ? 'port' : 'restart'} first)`, async () => {
+    const forced = [];
+    let release;
+    const { context, $ } = behaviorContext({
+      invoke: async (command, args) => {
+        if (command === 'desktop_update_status') return { canRestart: true, activeRuns: 1 };
+        if (command === 'desktop_port_state') return { port: 3088 };
+        if (!args.force) {
+          await new Promise((resolve) => { release = resolve; });
+          return { changed: false, reason: 'agents_running', activeRuns: 1 };
+        }
+        forced.push(command);
+        return { changed: true, restarted: false };
+      },
+    });
+    context.restarting = context.updateBusy = false;
+    context.pollOperationOnce = async () => null;
+    vm.runInContext(
+      source.slice(source.indexOf('async function refreshServer()'), source.indexOf('let currentOperation =')),
+      context,
+    );
+    vm.runInContext(
+      source.slice(source.indexOf('function confirmRestart()'), source.indexOf('let busy = false;')),
+      context,
+    );
+
+    const port = vm.runInContext(`$('port-input').value = '4002'; applyPort()`, context);
+    $('restart-proceed').onclick();
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
+    await tick();
+    let restart;
+    if (portFirst) release();
+    else restart = $('server-restart').onclick();
+    await tick();
+    if (portFirst) restart = $('server-restart').onclick();
+    else release();
+    await tick();
+    assert.equal($('restart-confirm-note').textContent, portFirst ? 'APPLY 4002 BUSYAGENTS' : T.restartNote);
+    $('restart-proceed').onclick();
+    await Promise.all([port, restart]);
+    assert.deepEqual(forced, [portFirst ? 'desktop_port_set' : 'desktop_server_restart']);
+    assert.equal($('server-restart').disabled, false);
+    assert.equal($('port-apply').disabled, portFirst);
+    assert.equal($('port-input').disabled, portFirst);
+    assert.equal($('port-error').hidden, true);
+  });
+}
+
+for (const read of ['rejected', 'empty', 'env']) {
+  test(`applyPort waits for the port state after a forced no-op (${read})`, async () => {
+    let release;
+    const { context, $ } = behaviorContext({
+      invoke: async (command, args) => {
+        if (command === 'desktop_port_state') {
+          await new Promise((resolve) => { release = resolve; });
+          if (read === 'rejected') throw new Error('read failed');
+          return read === 'env' ? { port: 4002, envOverride: true } : null;
+        }
+        if (!args.force) throw new Error('agents_running');
+        return { changed: false, port: 4002 };
+      },
+    });
+    const flight = vm.runInContext(`$('port-input').value = '4002'; applyPort()`, context);
+    $('restart-proceed').onclick();
+    await new Promise((resolve) => setImmediate(resolve));
+    $('restart-proceed').onclick();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal($('port-input').disabled, true);
+    assert.equal($('port-apply').disabled, true);
+    release();
+    await flight;
+    assert.equal($('port-input').disabled, read === 'env');
+    assert.equal($('port-apply').disabled, read === 'env');
+    assert.equal($('port-note').textContent, read === 'env' ? T.portEnvOverride : T.portSame);
+  });
+}
 
 test('applyPort reuses the restart confirm and forces only after approval', async () => {
   const runCase = async (accept) => {

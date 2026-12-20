@@ -988,6 +988,9 @@ export function createSettings({
       error('settings-system-error', key || String(raw));
       portStatus(() => problem);
     };
+    const settleNoop = (result) =>
+      // No-op without a reason: already on this port, nothing restarts.
+      Boolean(result && result.changed === false && !result.reason);
     try {
       // Always an explicit initial confirmation before any stop/restart,
       // even with no known active runs.
@@ -997,9 +1000,6 @@ export function createSettings({
       }
       const attempt = async (force) =>
         window.__TAURI__.core.invoke('desktop_port_set', { port, force });
-      const settleNoop = (result) =>
-        // No-op without a reason: already on this port, nothing restarts.
-        Boolean(result && result.changed === false && !result.reason);
       const first = await attempt(false);
       if (first?.changed === true) {
         restarted = true;
