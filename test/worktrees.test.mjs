@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
 import { createWorktrees } from '../lib/worktrees.mjs';
-import { commitAll, createInitRepo, git, gitEnv } from './helpers.mjs';
+import { commitAll, createInitRepo, git } from './helpers.mjs';
 
-const exec = promisify(execFile);
 
 const initRepo = createInitRepo({ userName: 'wt-test', userEmail: 'wt@test' });
 

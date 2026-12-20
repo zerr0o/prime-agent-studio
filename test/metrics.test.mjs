@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, readdir, writeFile, appendFile, rm, utimes } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile, readdir, writeFile, appendFile, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import studioMetrics, { rateLimitHeaders } from '../runtime/studio-metrics-extension.mjs';
 import { createMetrics, metricsProjectId } from '../lib/metrics.mjs';

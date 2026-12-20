@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, appendFile, readFile, rm } from 'node:fs/promises';
-import { join, dirname, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createStore } from '../lib/store.mjs';
 import { normalizeMessage } from '../lib/agent.mjs';
 import { createSessionActivity } from '../public/session-activity.js';
 import { nativeAgentMessage, parseAgentEnvelope, queuedAgentMessage } from '../public/agent-messages.js';
 import { createLiveMessages } from '../lib/live-messages.mjs';
 import { isEmptyCompletedAssistant } from '../public/conversation.js';
+import { sessionFixture } from './session-read-fixture.mjs';
 
 test('only successfully completed assistant turns without visible content are hidden', () => {
   const empty = {
@@ -35,37 +35,7 @@ test('only successfully completed assistant turns without visible content are hi
     assert.equal(isEmptyCompletedAssistant({ ...empty, ...change }), false);
 });
 
-async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'studio-stability-'));
-  t.after(async () => {
-    assert.equal(dirname(root), resolve(tmpdir()));
-    await rm(root, { recursive: true, force: true, maxRetries: 5 });
-  });
-  const options = {
-    sessionDir: join(root, 'sessions'),
-    dataDir: join(root, 'data'),
-    initialCwd: join(root, 'Alpha'),
-  };
-  await Promise.all([options.sessionDir, options.initialCwd].map((p) => mkdir(p)));
-  const file = join(options.sessionDir, 'session.jsonl');
-  await writeFile(file, JSON.stringify({ type: 'session', id: 'session', cwd: options.initialCwd }) + '\n');
-  let previous = null;
-  async function append(id, role = 'assistant', extra = {}) {
-    await appendFile(
-      file,
-      JSON.stringify({
-        type: 'message',
-        id,
-        parentId: previous,
-        message: { role, content: id, stopReason: 'stop', ...extra },
-      }) + '\n',
-    );
-    previous = id;
-  }
-  await append('initial');
-  const store = createStore(options);
-  return { root, options, file, append, store };
-}
+const fixture = (t) => sessionFixture(t, 'studio-stability-');
 
 test('read receipts survive reload and do not acknowledge newer or invalid answers', async (t) => {
   const f = await fixture(t);

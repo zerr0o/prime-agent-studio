@@ -1,4 +1,4 @@
-import test, { after } from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // Isolated dual-instance Preferences proof: no Studio, no browser, no network.
@@ -15,15 +15,6 @@ import assert from 'node:assert/strict';
 // ---------- Minimal DOM stub ----------
 const createdElements = [];
 const documentGetElementByIdCalls = [];
-const GLOBAL_DIALOG_ALLOWLIST = new Set([
-  'model-config-dialog',
-  'model-dialog',
-  'mcp-dialog',
-  'providers-dialog',
-  'remote-access-dialog',
-  'commands-dialog',
-  'sync-forget-dialog',
-]);
 
 function makeTextNode(text) {
   return { nodeType: 3, data: String(text), parentNode: null };
@@ -207,10 +198,10 @@ globalThis.NodeFilter = { SHOW_ALL: 4294967295 };
 globalThis.matchMedia = () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} });
 
 const { createInteractionSettings } = await import('../public/interaction-settings.js');
-const { createComputerPreferences, __resetSharedComputerForTests } =
+const { createComputerPreferences } =
   await import('../public/computer-preferences.js');
-const { createSyncSettings } = await import('../public/sync-settings.js');
-const { createPublicApiSettings } = await import('../public/api-settings.js');
+await import('../public/sync-settings.js');
+await import('../public/api-settings.js');
 
 // Parent-like clone scope: scoped physical ids + data-panel-id logical tags.
 // Mirrors parent clonePanelScope getElement fallback: template nodes first,

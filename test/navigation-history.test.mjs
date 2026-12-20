@@ -1,11 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  entryKey,
-  sameEntry,
-  createNavigationHistory,
-  NAV_HISTORY_LIMIT,
-} from '../public/navigation-history.js';
+import { entryKey, sameEntry, createNavigationHistory } from '../public/navigation-history.js';
 import {
   historyDirectionForKey,
   historyDirectionForMouse,

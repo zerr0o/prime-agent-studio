@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { createServer } from 'node:https';
-import { createMcpConfigStore, builtinCatalog, mcpOAuthIdentity, mcpRevision } from '../lib/mcp-config.mjs';
+import { createMcpConfigStore, builtinCatalog, mcpOAuthIdentity } from '../lib/mcp-config.mjs';
 import { discoverCli } from '../lib/agent.mjs';
 import { stubNative, wait } from './helpers.mjs';
 import { localKernelPython } from '../lib/kernel.mjs';

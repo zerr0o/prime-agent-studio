@@ -1,13 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { EventEmitter } from 'node:events';
-import { createMcpConfigStore, mcpRevision } from '../lib/mcp-config.mjs';
+import { createMcpConfigStore } from '../lib/mcp-config.mjs';
 import { createMcpService } from '../lib/mcp-service.mjs';
 import {
   isCancelError,

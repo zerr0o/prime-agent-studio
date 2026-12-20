@@ -1,18 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { promisify } from 'node:util';
 import { createApp } from '../server.mjs';
 import { createWorktrees } from '../lib/worktrees.mjs';
 import { createWorktreeRoutes } from '../lib/worktree-routes.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 import { commitAll, createInitRepo, fetchJson, git } from './helpers.mjs';
 
-const exec = promisify(execFile);
 
 const initRepo = createInitRepo({ userName: 'wt-routes-test', userEmail: 'wt-routes@test' });
 

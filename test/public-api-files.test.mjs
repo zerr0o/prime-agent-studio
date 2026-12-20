@@ -5,7 +5,6 @@ import { PassThrough, Readable } from 'node:stream';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import {
   buildFileId,
   buildEtag,

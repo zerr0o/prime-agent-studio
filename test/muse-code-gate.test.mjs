@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createServer } from 'node:http';
+import { captureParams, mockResponsesServer } from './fixtures/http-responses.mjs';
 import {
   MUSE_CODE_PROVIDER_ID,
   MUSE_CODE_GUIDANCE_KEY,
@@ -411,37 +411,6 @@ function museStreamModel(config, baseUrl, id = 'muse-spark-1.3') {
   };
 }
 
-async function captureMuseParams(streamer, model, context, options) {
-  let captured;
-  const stream = streamer.streamOpenAIResponses(model, context, {
-    ...options,
-    onPayload: (params) => {
-      captured = params;
-      return undefined;
-    },
-  });
-  for await (const _event of stream) {
-    // Drain until the mocked transport settles; payload is captured first.
-  }
-  return captured;
-}
-
-function mockMuseServer(onBody) {
-  const server = createServer((req, res) => {
-    let body = '';
-    req.on('data', (chunk) => {
-      body += chunk;
-    });
-    req.on('end', () => {
-      onBody?.({ url: req.url, body });
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: { message: 'mock transport' } }));
-    });
-  });
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => resolve(server));
-  });
-}
 
 test('composed muse config keeps off:null so native off clamps to minimal', async (t) => {
   const parts = await loadNativeMuseParts(t);
@@ -461,12 +430,12 @@ test('composed muse default payload never sends reasoning none', async (t) => {
   const parts = await loadNativeMuseParts(t);
   if (!parts) return;
   let seen = null;
-  const server = await mockMuseServer((request) => {
+  const server = await mockResponsesServer((request) => {
     seen = request;
   });
   t.after(() => server.close());
   const model = museStreamModel(parts.config, `http://127.0.0.1:${server.address().port}/v1`);
-  const params = await captureMuseParams(
+  const params = await captureParams(
     parts.streamer,
     model,
     { messages: [{ role: 'user', content: 'Hello', timestamp: Date.now() }] },
@@ -480,10 +449,10 @@ test('composed muse default payload never sends reasoning none', async (t) => {
 test('composed muse medium payload sends effort plus encrypted include', async (t) => {
   const parts = await loadNativeMuseParts(t);
   if (!parts) return;
-  const server = await mockMuseServer();
+  const server = await mockResponsesServer();
   t.after(() => server.close());
   const model = museStreamModel(parts.config, `http://127.0.0.1:${server.address().port}/v1`);
-  const params = await captureMuseParams(
+  const params = await captureParams(
     parts.streamer,
     model,
     { messages: [{ role: 'user', content: 'Hello', timestamp: Date.now() }] },

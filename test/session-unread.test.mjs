@@ -1,43 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises';
-import { join, dirname, resolve } from 'node:path';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createStore } from '../lib/store.mjs';
 import { createSessionActivity } from '../public/session-activity.js';
 import { conversationActivity } from '../public/project-navigation.js';
 import { messages } from '../public/translations.js';
+import { sessionFixture } from './session-read-fixture.mjs';
 
-async function fixture(t) {
-  const root = await mkdtemp(join(tmpdir(), 'studio-unread-'));
-  t.after(async () => {
-    assert.equal(dirname(root), resolve(tmpdir()));
-    await rm(root, { recursive: true, force: true, maxRetries: 5 });
-  });
-  const options = {
-    sessionDir: join(root, 'sessions'),
-    dataDir: join(root, 'data'),
-    initialCwd: join(root, 'Alpha'),
-  };
-  await Promise.all([options.sessionDir, options.initialCwd].map((p) => mkdir(p)));
-  const file = join(options.sessionDir, 'session.jsonl');
-  await writeFile(file, JSON.stringify({ type: 'session', id: 'session', cwd: options.initialCwd }) + '\n');
-  let previous = null;
-  async function append(id, role = 'assistant', extra = {}) {
-    await appendFile(
-      file,
-      JSON.stringify({
-        type: 'message',
-        id,
-        parentId: previous,
-        message: { role, content: id, stopReason: 'stop', ...extra },
-      }) + '\n',
-    );
-    previous = id;
-  }
-  await append('initial');
-  return { root, options, file, append, store: createStore(options) };
-}
+const fixture = (t) => sessionFixture(t, 'studio-unread-');
 
 test('mark unread persists, stays idempotent and re-reads forward', async (t) => {
   const f = await fixture(t);

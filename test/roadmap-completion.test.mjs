@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, dirname, resolve } from 'node:path';
+import { join } from 'node:path';
 import { request } from 'node:http';
 import { createRoadmapService } from '../lib/roadmap.mjs';
 import { createRoadmapBridge } from '../lib/roadmap-bridge.mjs';
