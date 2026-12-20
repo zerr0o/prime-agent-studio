@@ -107,7 +107,7 @@ export async function checkDirectory(browser,{url,cwd},a,b,secondDir) {
       await page.keyboard.press('Enter');await expect.poll(()=>writes.at(-1)).toEqual({action:'live-mute',targetSessionId:b,muted:true,ticket:'directory-ticket'});
       await publish([rows[0],{...rows[1],muted:true}]);await expect(trigger.locator('.browser-audio-bars')).toBeHidden();
       await expect(item(b,'muteSession')).toBeFocused();await expect(item(b,'muteSession')).toHaveAccessibleName(/Unmute/);
-      await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
+      await page.keyboard.press('ArrowRight');await expect(item(b,'closeSession')).toBeFocused();await page.keyboard.press('Enter');
       const confirm=page.locator('.browser-session-confirm');await expect(confirm.locator('[data-action=cancelClose]')).toBeFocused();
       await page.keyboard.press('Escape');await expect(confirm).toHaveCount(0);await expect(trigger).toBeFocused();
       assert.deepEqual(writes.filter(w=>w.action==='live-close'),[{action:'live-close',targetSessionId:b,ticket:'directory-ticket'}]);
