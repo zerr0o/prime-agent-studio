@@ -22,7 +22,7 @@ timer.unref();
 const seen = [];
 let requests = 0;
 let registration;
-const challenges = new Map();
+const codes = new Set();
 const server = createServer({ key: readFileSync(keyPem), cert: readFileSync(certPem) }, async (req, res) => {
   requests++;
   let raw = '';
@@ -60,11 +60,7 @@ const server = createServer({ key: readFileSync(keyPem), cert: readFileSync(cert
   }
   if (url.pathname === '/authorize') {
     const code = `code-${Math.random().toString(36).slice(2)}`;
-    challenges.set(code, {
-      challenge: url.searchParams.get('code_challenge'),
-      redirect: url.searchParams.get('redirect_uri'),
-      resource: url.searchParams.get('resource'),
-    });
+    codes.add(code);
     res.writeHead(302, {
       Location: `${url.searchParams.get('redirect_uri')}?code=${code}&state=${url.searchParams.get('state')}`,
     });
@@ -90,8 +86,7 @@ const server = createServer({ key: readFileSync(keyPem), cert: readFileSync(cert
       return res.end(JSON.stringify({ error: 'invalid_client' }));
     }
     if (form.get('grant_type') === 'authorization_code') {
-      const record = challenges.get(form.get('code'));
-      if (!record) return json(400, { error: 'invalid_grant' });
+      if (!codes.has(form.get('code'))) return json(400, { error: 'invalid_grant' });
       return json(200, {
         access_token: 'proof-access-1',
         refresh_token: 'proof-refresh-1',
