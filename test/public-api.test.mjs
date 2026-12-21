@@ -1841,4 +1841,36 @@ test('MCP can start a Studio run and inspect it with an authorized token', async
   });
   assert.ok(run.id);
   assert.equal((await call('studio_run', { runId: run.id })).id, run.id);
+  const projectId = projects[0].id;
+  const first = (await call('studio_roadmap', { projectId })).roadmap;
+  const empty = (
+    await call('studio_mutateRoadmap', { projectId, action: 'init', expectedRevision: first.revision })
+  ).roadmap;
+  const changed = await call('studio_mutateRoadmap', {
+    projectId,
+    action: 'plan.create',
+    expectedRevision: empty.revision,
+    title: 'Plan MCP',
+    steps: [{ text: 'Step MCP' }],
+  });
+  const plan = changed.roadmap.plans[0];
+  assert.equal(plan.steps[0].text, 'Step MCP');
+  const work = await call('studio_roadmapWork', {
+    projectId,
+    requestId: 'studio_mcp_fixture_02',
+    expectedRevision: changed.roadmap.revision,
+    targets: [{ kind: 'plan', planId: plan.id }],
+  });
+  assert.ok(work.run?.id || work.runId || work.id, JSON.stringify(work).slice(0, 300));
+  const bad = await f.api('/api/v1/mcp', {
+    method: 'POST',
+    headers: bearer(credential),
+    body: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'studio_mutateRoadmap', arguments: { projectId, action: 'step.add', expectedRevision: 0 } },
+    },
+  });
+  assert.equal(bad.json.result.isError, true);
 });
