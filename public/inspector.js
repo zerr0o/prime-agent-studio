@@ -650,6 +650,7 @@ export function createInspector({
     loading: false,
     error: '',
     selected: '',
+    expanded: false,
     search,
     tagsOnly,
   });
@@ -2081,7 +2082,8 @@ export function createInspector({
     const list = $('files-history-list');
     if (!list) return;
     const scrollTop = list.scrollTop;
-    const focusedHash = list.contains(document.activeElement) ? document.activeElement.dataset.commitHash : null;
+    const focused = document.activeElement;
+    const focusedHash = list.contains(focused) ? focused.closest('[data-commit-hash]')?.dataset.commitHash : null;
     list.setAttribute('aria-busy', String(historyState.loading));
     const errorBox = $('files-history-error');
     if (errorBox) {
@@ -2122,10 +2124,11 @@ export function createInspector({
         list.append(item);
       }
       for (const commit of visible) {
+        const item = document.createElement('div');
+        item.className = 'files-commit';
+        item.dataset.commitHash = commit.hash;
         const row = document.createElement('button');
         row.type = 'button';
-        row.setAttribute('role', 'option');
-        row.dataset.commitHash = commit.hash;
         if (commit.hash === historyState.selected) row.setAttribute('aria-current', 'true');
         const subject = document.createElement('span');
         subject.className = 'files-row-subject';
@@ -2142,28 +2145,36 @@ export function createInspector({
           chip.textContent = tag;
           row.append(chip);
         }
-        row.onclick = () => selectCommit(commit.hash);
-        list.append(row);
+        const expanded = historyState.expanded && commit.hash === historyState.selected;
+        const inline = document.createElement('div');
+        inline.className = 'files-inline';
+        inline.id = `${instance}-files-${commit.hash}`;
+        inline.hidden = !expanded;
+        const fold = document.createElement('button');
+        fold.type = 'button';
+        fold.className = 'files-fold';
+        fold.setAttribute('aria-controls', inline.id);
+        fold.setAttribute('aria-expanded', String(expanded));
+        fold.setAttribute('aria-label', tr(expanded ? 'files.hide_changed_files' : 'files.show_changed_files'));
+        fold.append(icon('chevron'));
+        row.onclick = fold.onclick = () => {
+          historyState.expanded = !expanded || !fold.getClientRects().length;
+          historyState.selected = commit.hash;
+          renderHistory();
+          void loadCommitDetail();
+        };
+        item.append(row, fold, inline);
+        list.append(item);
+        if (expanded) renderCommitFiles(inline);
       }
     }
     if (historyState.loading && historyState.commits.length)
       list.append(node('p', 'inspector-note', () => tr('files.history_loading')));
     list.scrollTop = scrollTop;
-    if (focusedHash) list.querySelector(`[data-commit-hash="${CSS.escape(focusedHash)}"]`)?.focus({ preventScroll: true });
-  }
-  function selectCommit(hash) {
-    if (!owns('files') || !hash || historyState.selected === hash) {
-      if (historyState.selected === hash && !historyDetail.commit && !historyDetail.loading)
-        void loadCommitDetail();
-      return;
+    if (focusedHash) {
+      const selector = focused.classList.contains('files-fold') ? '.files-fold' : 'button';
+      list.querySelector(`[data-commit-hash="${CSS.escape(focusedHash)}"] ${selector}`)?.focus({ preventScroll: true });
     }
-    historyState.selected = hash;
-    historyDetail = { hash, commit: null, loading: false, error: '' };
-    for (const row of $('files-history-list')?.querySelectorAll('[data-commit-hash]') || []) {
-      if (row.dataset.commitHash === hash) row.setAttribute('aria-current', 'true');
-      else row.removeAttribute('aria-current');
-    }
-    void loadCommitDetail();
   }
   async function loadCommitDetail() {
     if (!owns('files')) return;
@@ -2197,6 +2208,11 @@ export function createInspector({
     const panel = $('files-history-detail');
     if (!panel) return;
     panel.hidden = !historyState.selected;
+    renderCommitFiles(panel);
+    const inline = $('files-history-list')?.querySelector('.files-inline:not([hidden])');
+    if (inline) renderCommitFiles(inline);
+  }
+  function renderCommitFiles(panel) {
     panel.replaceChildren();
     if (!historyState.selected) return;
     const detail = historyDetail;
@@ -2213,7 +2229,7 @@ export function createInspector({
       return;
     }
     if (!detail.commit) return;
-    panel.append(node('h3', '', () => tr('files.changed_files')));
+    if (panel.classList.contains('files-detail')) panel.append(node('h3', '', () => tr('files.changed_files')));
     if (!detail.commit.files.length) {
       empty(panel, () => tr('files.history_no_files'));
       return;

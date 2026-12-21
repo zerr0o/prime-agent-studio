@@ -6986,6 +6986,8 @@ export const messages = {
     en: 'History could not be loaded.',
   },
   'files.history_retry': { fr: 'Réessayer', en: 'Retry' },
+  'files.show_changed_files': { fr: 'Afficher les fichiers modifiés', en: 'Show changed files' },
+  'files.hide_changed_files': { fr: 'Masquer les fichiers modifiés', en: 'Hide changed files' },
   'files.changed_files': { fr: 'Fichiers modifiés', en: 'Changed files' },
   'files.binary_stat': { fr: 'binaire', en: 'binary' },
   'files.history_binary': {
