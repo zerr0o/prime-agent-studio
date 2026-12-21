@@ -152,6 +152,66 @@ try {
       await expect(details).toBeHidden();
       assert.equal(actionPosts,0,'opening/closing details sends no provider request');
 
+      // Measure the real badges, not fixed text widths: FR and EN have different wrap points.
+      await gauge.evaluate(async (button, mode) => {
+        const { refreshFooterQuotas, renderFooterQuotas } = await import('/public/quota.js');
+        const row = button.parentElement;
+        const pane = row.closest('.dock-panel-frame') || row.closest('.conversation-column');
+        const initialStyle = pane.style.cssText;
+        const hint = row.lastElementChild;
+        const week = (usedPercent, label) => ({
+          usedPercent, remainingPercent: 100 - usedPercent, windowSeconds: 604800, label,
+        });
+        // Reduced motion still animates implicit changes for 0.01ms. Measure the final layout.
+        pane.style.transition = 'none';
+        await document.fonts.ready;
+        for (const windows of [3, 1, 2, 4, 0]) {
+          await refreshFooterQuotas(async (path) => {
+            const url = new URL(path, location.href);
+            const provider = url.searchParams.get('provider');
+            const claude = provider === 'anthropic';
+            if (url.pathname.endsWith('-link')) {
+              return { linked: windows >= (claude ? 2 : 1), revision: 'a'.repeat(64) };
+            }
+            return {
+              provider, available: true, weekly: week(claude ? 53 : 89),
+              scoped: claude && windows >= 3 ? [week(54, 'Fable')] : [],
+              short: windows === 4 && !claude ? week(98, '5h') : null,
+            };
+          }, true);
+          renderFooterQuotas(button);
+          for (const effect of row.getAnimations({ subtree: true })) effect.finish();
+          const slot = button.nextElementSibling;
+          for (const width of mode === 'phone' ? [320, 390] : [650, 420, 560, 700, 775, 900, 1200, 240]) {
+            pane.style.flex = 'none';
+            pane.style.width = `${width}px`;
+            const check = (ok, message) => {
+              if (!ok) throw Error(`${mode} ${width}px, ${windows} windows: ${message}`);
+            };
+            check(pane.offsetWidth === width && slot.hidden === !windows, `pane ${pane.offsetWidth}, hidden ${slot.hidden}`);
+            if (!windows) continue;
+            const badges = [...slot.children].map((badge) => badge.getBoundingClientRect());
+            const rect = slot.getBoundingClientRect();
+            const gauge = button.getBoundingClientRect();
+            const help = hint.getBoundingClientRect();
+            check(badges.length === Math.min(windows, 2), 'missing badge');
+            if (width >= 320) {
+              check(badges.every((b) => b.top === rect.top && b.height === rect.height), 'quotas wrapped');
+            } else if (badges.at(-1).top > rect.top) {
+              check(slot.lastChild.firstChild.getBoundingClientRect().left === rect.left, 'indented provider');
+            }
+            check(gauge.right <= rect.left || gauge.bottom <= rect.top, 'gauge overlaps quotas');
+            check(row.scrollWidth <= row.clientWidth && slot.scrollWidth <= slot.clientWidth, 'overflow');
+            if (help.height) {
+              check(hint.scrollWidth <= hint.clientWidth && rect.right <= help.left, 'hint clipped or overlaps');
+            } else {
+              check(mode === 'phone' || width < 900, 'missing hint');
+            }
+          }
+        }
+        pane.style.cssText = initialStyle;
+      }, mode);
+
       if (mode === 'classic') {
         await expect(page.locator('#inspector-usage')).toContainText(
           locale === 'fr-FR' ? 'Cache lu' : 'Cache read',

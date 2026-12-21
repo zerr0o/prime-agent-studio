@@ -1582,15 +1582,29 @@ a.sidebar-settings {
   margin-top: 12px;
   padding: 0 3px;
 }
+.composer-footnote:has(> .composer-quotas:not([hidden])) {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  row-gap: 0;
+}
+/* The hint borrows the height of its flex line. Alone on a new line it collapses. */
+.composer-quotas:not([hidden]) + span {
+  align-self: stretch;
+  align-content: center;
+  line-height: 0;
+}
 .composer-quotas:not([hidden]) {
   display: inline-flex;
   flex-wrap: wrap;
   min-width: 0;
-  gap: 2px 12px;
+  gap: 2px 25px;
+  overflow: clip;
   margin-right: auto;
 }
 .composer-quotas strong { color: var(--text); font-weight: 600; }
 .composer-quotas .composer-context-gauge + .composer-context-gauge {
+  /* Keep the divider in the gap so it is clipped at the start of a line. */
+  margin-left: -13px;
   border-left: 1px solid var(--line);
   padding-left: 12px;
 }
