@@ -644,6 +644,7 @@ export function createInspector({
   // History tab state (bounded pagination, client-side search over pages).
   const emptyHistory = ({ search, tagsOnly } = { search: '', tagsOnly: false }) => ({
     commits: [],
+    requested: false,
     hasMore: false,
     offset: 0,
     loading: false,
@@ -2039,21 +2040,18 @@ export function createInspector({
   async function loadHistory(reset = false) {
     if (!owns('files') || filesView !== 'history') return;
     if (!filesCwd()) return;
-    if (gitData && !gitData.git) {
-      historyState.loading = false;
-      historyState.error = '';
-      renderHistory();
-      return;
-    }
     if (historyState.loading) return;
     if (reset) {
       cancel('history');
       historyState = emptyHistory(historyState);
       historyDetail = { hash: '', commit: null, loading: false, error: '' };
     }
-    historyState.loading = true;
+    historyState.requested = true;
+    historyState.loading = gitData?.git !== false;
     historyState.error = '';
     renderHistory();
+    if (reset) renderHistoryDetail();
+    if (!historyState.loading) return;
     const token = generation,
       offset = reset ? 0 : historyState.offset;
     try {
@@ -2087,7 +2085,7 @@ export function createInspector({
     list.setAttribute('aria-busy', String(historyState.loading));
     const errorBox = $('files-history-error');
     if (errorBox) {
-      errorBox.hidden = !historyState.error;
+      errorBox.hidden = !historyState.error || gitData?.git === false;
       if (historyState.error) {
         errorBox.replaceChildren();
         const text = document.createElement('span');
@@ -2604,6 +2602,8 @@ export function createInspector({
     syncGitBar();
     syncCommitBox();
     if (gitData?.git) void loadWorktrees(true);
+    // The history request may have finished before we knew this was not a repository.
+    else if (gitData && filesView === 'history') renderHistory();
   }
   // POST responses carry the bare status shape (no git flag); normalize it.
   function applyGitStatus(result) {
@@ -3694,6 +3694,9 @@ export function createInspector({
         if (usage) usage.hidden = true;
       }
       if (owns('files')) {
+        // History is cleared like the lists below: never leave the previous conversation's commits on screen.
+        renderHistory();
+        renderHistoryDetail();
         const fileNote = $('inspector-file-note');
         if (fileNote) bindText(fileNote, () => '');
         const crumb = $('inspector-file-breadcrumb');
@@ -3750,6 +3753,8 @@ export function createInspector({
       syncGitBar();
       syncCommitBox();
       void loadGit();
+      // Only fetch once per context, even for an empty repository or a failed request.
+      if (filesView === 'history' && !historyState.requested) void loadHistory(true);
       // Keep the Files-context row fresh without polling history pages.
       if (gitData?.git && worktreeState.loadedFor !== filesCwd() && !worktreeState.loading)
         void loadWorktrees();
