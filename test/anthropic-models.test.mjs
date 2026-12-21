@@ -11,6 +11,8 @@ import { promisify } from 'node:util';
 import {
   ANTHROPIC_OPUS_55,
   ANTHROPIC_FABLE_52,
+  ANTHROPIC_OPUS_56,
+  ANTHROPIC_SONNET_56,
   ANTHROPIC_CLAUDE_CODE_CLIENT_VERSION,
   registerStudioModelSupport,
 } from '../lib/studio-models.mjs';
@@ -29,6 +31,19 @@ test('Fable 5.2 declares documented API limits, pricing, vision and adaptive eff
   assert.deepEqual(ANTHROPIC_FABLE_52.input, ['text', 'image']);
   assert.deepEqual(ANTHROPIC_FABLE_52.thinkingLevelMap, { off: null, xhigh: 'xhigh', max: 'max' });
   assert.deepEqual(ANTHROPIC_FABLE_52.cost, { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 });
+});
+
+test('Opus 5.6 and Sonnet 5.6 declare documented API limits and pricing', () => {
+  for (const [model, id, cost] of [
+    [ANTHROPIC_OPUS_56, 'claude-opus-5-6', { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 }],
+    [ANTHROPIC_SONNET_56, 'claude-sonnet-5-6', { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }],
+  ]) {
+    assert.deepEqual(
+      { ...model, name: undefined },
+      { ...ANTHROPIC_OPUS_55, id, name: undefined, cost },
+      'Same API, limits and effort levels as Opus 5.5',
+    );
+  }
 });
 
 const loop = 'for (const [provider, models] of Object.entries(MODELS)) {';
@@ -52,8 +67,10 @@ test('Anthropic additions are idempotent and do not replace newer native metadat
     'claude-opus-5': legacy,
     'claude-opus-5-5': ANTHROPIC_OPUS_55,
     'claude-fable-5-2': ANTHROPIC_FABLE_52,
+    'claude-opus-5-6': ANTHROPIC_OPUS_56,
+    'claude-sonnet-5-6': ANTHROPIC_SONNET_56,
   });
-  for (const definition of [ANTHROPIC_OPUS_55, ANTHROPIC_FABLE_52]) {
+  for (const definition of [ANTHROPIC_OPUS_55, ANTHROPIC_FABLE_52, ANTHROPIC_OPUS_56, ANTHROPIC_SONNET_56]) {
     const upstream = { ...definition, name: 'Upstream definition', maxTokens: 64000 };
     const updated = {};
     runInNewContext(
@@ -197,7 +214,7 @@ async function tempHome(t) {
   return dir;
 }
 
-for (const definition of [ANTHROPIC_OPUS_55, ANTHROPIC_FABLE_52]) {
+for (const definition of [ANTHROPIC_OPUS_55, ANTHROPIC_FABLE_52, ANTHROPIC_OPUS_56, ANTHROPIC_SONNET_56]) {
   test(`${definition.name}: native registry honors auth and model overrides`, async (t) => {
     const native = await nativeParts(t);
     if (!native) return;
@@ -292,7 +309,7 @@ for (const definition of [ANTHROPIC_OPUS_55, ANTHROPIC_FABLE_52]) {
       assert.deepEqual(request.thinking, {
         type: 'adaptive',
         display: 'summarized',
-        ...(definition === ANTHROPIC_FABLE_52
+        ...(definition !== ANTHROPIC_OPUS_55
           ? { block_binding: { prefix_mismatch_behavior: 'drop_block' } }
           : {}),
       });
@@ -306,7 +323,7 @@ for (const definition of [ANTHROPIC_OPUS_55, ANTHROPIC_FABLE_52]) {
     }
     for (const level of [undefined, 'off']) {
       const request = await payload(level);
-      if (definition === ANTHROPIC_FABLE_52) {
+      if (definition !== ANTHROPIC_OPUS_55) {
         assert.deepEqual(request.thinking, {
           type: 'adaptive',
           block_binding: { prefix_mismatch_behavior: 'drop_block' },
@@ -391,12 +408,12 @@ for (const definition of [ANTHROPIC_OPUS_55, ANTHROPIC_FABLE_52]) {
       assert.match(captured.at(-1).url, /^\/v1\/messages(?:\?|$)/);
       assert.equal(
         (captured.at(-1).headers['anthropic-beta'] || '').includes('thinking-binding-controls-2026-08-01'),
-        definition === ANTHROPIC_FABLE_52,
+        definition !== ANTHROPIC_OPUS_55,
       );
       assert.equal(captured.at(-1).body.model, definition.id);
       assert.deepEqual(
         captured.at(-1).body.thinking.block_binding,
-        definition === ANTHROPIC_FABLE_52 ? { prefix_mismatch_behavior: 'drop_block' } : undefined,
+        definition !== ANTHROPIC_OPUS_55 ? { prefix_mismatch_behavior: 'drop_block' } : undefined,
       );
       assert.deepEqual(captured.at(-1).body.messages[1].content[0], {
         type: 'thinking',
@@ -501,7 +518,7 @@ test('installed bundled catalog and Anthropic adapter accept the same transforma
       adapters++;
       assert.match(
         transformed,
-        /if \(modelId === "claude-opus-5-5" \|\| modelId === "claude-fable-5-2"\) return true;/,
+        /\["claude-opus-5-5","claude-fable-5-2","claude-opus-5-6","claude-sonnet-5-6"\]\.includes\(modelId\)\) return true;/,
       );
     }
   }
@@ -540,6 +557,8 @@ test('bundled CLI inherits new Anthropic and OpenAI models through the runtime t
   const output = stdout + stderr;
   assert.match(output, /anthropic\s+claude-opus-5-5\s+1M\s+128K/);
   assert.match(output, /anthropic\s+claude-fable-5-2\s+1M\s+128K/);
+  assert.match(output, /anthropic\s+claude-opus-5-6\s+1M\s+128K/);
+  assert.match(output, /anthropic\s+claude-sonnet-5-6\s+1M\s+128K/);
   for (const model of ['gpt-6-sol', 'gpt-6-luna']) {
     assert.match(output, new RegExp(`openai\\s+${model}\\s+1.1M\\s+128K`));
     assert.match(output, new RegExp(`openai-codex\\s+${model}\\s+272K\\s+128K`));

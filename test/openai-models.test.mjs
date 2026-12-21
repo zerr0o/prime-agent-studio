@@ -117,10 +117,12 @@ test('Codex GPT-6 metadata uses subscription transport with per-model context', 
 });
 
 test('STUDIO_MODELS bundles all supported models and pins the Codex client identity', () => {
-  assert.equal(STUDIO_MODELS.length, 19);
+  assert.equal(STUDIO_MODELS.length, 21);
   assert.deepEqual(STUDIO_MODELS.map((model) => `${model.provider}/${model.id}`).sort(), [
     'anthropic/claude-fable-5-2',
     'anthropic/claude-opus-5-5',
+    'anthropic/claude-opus-5-6',
+    'anthropic/claude-sonnet-5-6',
     'google/gemini-4-carbon',
     'google/gemini-4-hydrogen',
     'google/gemini-4-neon',
@@ -423,7 +425,9 @@ test('GPT-6.2 and GPT-6.3 native payloads preserve images, reasoning and tool or
     [OPENAI_GPT6_MODELS, providers.responses.streamSimpleOpenAIResponses, 'fixture-key'],
     [OPENAI_CODEX_GPT6_MODELS, providers.codex.streamSimpleOpenAICodexResponses, fixtureJwt],
   ]) {
-    for (const model of models.filter(({ id }) => ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra'].includes(id))) {
+    for (const model of models.filter(({ id }) =>
+      ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.3-astra'].includes(id),
+    )) {
       for (const signature of [
         {
           type: 'reasoning',

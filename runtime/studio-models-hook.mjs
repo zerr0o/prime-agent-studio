@@ -11,6 +11,10 @@ const alwaysOn = 'function isAlwaysOnAdaptiveThinkingModel(modelId) {';
 const catalogMarker = '/* Studio: additive model catalog compatibility. */';
 const registryMerge = 'return mergePrimeInferenceModels(bundledModels, livePrimeInferenceModels).map(';
 const registryMarker = '/* Studio: additive native registry model compatibility. */';
+// Thinking cannot be turned off for these models. All but Opus 5.5 also check
+// that earlier turns are unchanged (preserved thinking).
+const boundThinking = '["claude-fable-5-2","claude-opus-5-6","claude-sonnet-5-6"]';
+const alwaysOnThinking = '["claude-opus-5-5","claude-fable-5-2","claude-opus-5-6","claude-sonnet-5-6"]';
 const thinkingMarker = '/* Studio: Claude Opus 5.5 and Fable 5.2 always-on thinking. */';
 
 function bumpVersion(source, pattern, target, required, message) {
@@ -140,10 +144,10 @@ ${googleHelperFn}`,
         alwaysOn,
         `${alwaysOn}
   ${thinkingMarker}
-  if (modelId === "claude-opus-5-5" || modelId === "claude-fable-5-2") return true;`,
+  if (${alwaysOnThinking}.includes(modelId)) return true;`,
       );
-      // Studio trims old tool results and rebuilds prompts on resume. Fable 5.2
-      // checks every account's thinking prefix; let the API drop only invalid
+      // Studio trims old tool results and rebuilds prompts on resume. Fable 5.2,
+      // Opus 5.6 and Sonnet 5.6 check the thinking prefix; let the API drop only invalid
       // blocks instead of failing a long conversation. No local history edits
       // or automatic retries. Explicit user header overrides still win.
       // https://platform.claude.com/docs/en/build-with-claude/preserved-thinking
@@ -154,11 +158,11 @@ ${googleHelperFn}`,
       source = source.replace(
         betaFeatures,
         `${betaFeatures}
-    if (model.id === "claude-fable-5-2") betaFeatures.push("thinking-binding-controls-2026-08-01");`,
+    if (${boundThinking}.includes(model.id)) betaFeatures.push("thinking-binding-controls-2026-08-01");`,
       );
       source = source.replace(
         toolChoice,
-        `if (model.id === "claude-fable-5-2") {
+        `if (${boundThinking}.includes(model.id)) {
         params.thinking = { ...params.thinking, type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } };
     }
     ${toolChoice}`,
@@ -170,7 +174,7 @@ ${googleHelperFn}`,
         throw new Error('Studio Anthropic signed-thinking adapter requires an update.');
       source = source.replace(
         emptyThinking,
-        'if (block.thinking.trim().length === 0 && !((model.id === "claude-opus-5-5" || model.id === "claude-fable-5-2") && block.thinkingSignature))',
+        `if (block.thinking.trim().length === 0 && !(${alwaysOnThinking}.includes(model.id) && block.thinkingSignature))`,
       );
     } else if (adapter && !isGoogleShape) {
       throw new Error('Studio Anthropic thinking adapter requires an update.');
