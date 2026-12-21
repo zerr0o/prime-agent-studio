@@ -560,9 +560,6 @@ function refreshComposerGauges() {
 let settingsDockApi = null;
 let conversationPicker = null;
 const getDocking = () => dockingUI;
-// Split inspector tabs when the inspector owner API has landed; legacy single
-// #details-panel mapping otherwise. Evaluated per use (either order safe).
-const hasInspectorSplit = () => typeof inspectorUI?.roots === 'function';
 // Shared entry for picker + sidebar drop: resolves a session/project to a view
 // panel id. Returns an existing view that already owns the session, or creates
 // a NEW inactive view (never rebinds the focused one). No model/run/history
@@ -1627,9 +1624,9 @@ function applyPreferences() {
       : tr('ui.ctrl_entree_pour_envoyer'),
   );
   if (dockingUI?.active) {
-    const inspectorVisible = hasInspectorSplit()
-      ? ['session', 'agents', 'files'].some((id) => dockingUI.visiblePanels().includes(id))
-      : dockingUI.visiblePanels().includes('inspector');
+    const inspectorVisible = ['session', 'agents', 'files'].some((id) =>
+      dockingUI.visiblePanels().includes(id),
+    );
     $('toggle-details').setAttribute('aria-pressed', String(inspectorVisible));
   } else if (innerWidth > 1080) {
     $('details-panel').hidden = !prefs.details;
@@ -6739,7 +6736,7 @@ dockingUI = createDocking({
       : { conversation: document.querySelector('.conversation-column') }),
     roadmap: $('roadmap-panel'),
     browser: toolViews.ensure('browser').root,
-    ...(hasInspectorSplit() ? inspectorUI.roots() : { inspector: $('details-panel') }),
+    ...inspectorUI.roots(),
     preferences: $('settings-dialog'),
     ...(toolViews.ensure('explorer') ? { explorer: toolViews.entries.get('explorer').root } : {}),
     media: toolViews.ensure('media').root,
@@ -6860,7 +6857,7 @@ dockingUI = createDocking({
     if (modeChanged && state.initialized) restoreGenerationSettings();
     // Split inspector tabs live outside #details-panel while docked; the empty
     // classic home stays hidden until undock restores it via prefs.details.
-    if (active && hasInspectorSplit()) $('details-panel').hidden = true;
+    if (active) $('details-panel').hidden = true;
     applyPreferences();
     if (active && state.initialized) {
       hydrateVisibleSessionViews();
@@ -6978,7 +6975,7 @@ async function commandsAction(name, args) {
       break;
     case 'session':
       inspectorUI.setTab('session');
-      if (dockingUI?.active) dockingUI.openPanel(hasInspectorSplit() ? 'session' : 'inspector');
+      if (dockingUI?.active) dockingUI.openPanel('session');
       else if (innerWidth <= 1080) $('details-panel').classList.add('mobile-open');
       else {
         prefs.details = true;
@@ -7189,12 +7186,9 @@ $('toggle-sidebar').onclick = openSidebar;
 $('mobile-backdrop').onclick = closeSidebar;
 $('toggle-details').onclick = () => {
   if (dockingUI?.active) {
-    if (hasInspectorSplit()) {
-      const open = ['session', 'agents', 'files'].filter((id) => dockingUI.visiblePanels().includes(id));
-      if (open.length) open.forEach((id) => dockingUI.closePanel(id));
-      else dockingUI.openPanel('session');
-    } else if (dockingUI.visiblePanels().includes('inspector')) dockingUI.closePanel('inspector');
-    else dockingUI.openPanel('inspector');
+    const open = ['session', 'agents', 'files'].filter((id) => dockingUI.visiblePanels().includes(id));
+    if (open.length) open.forEach((id) => dockingUI.closePanel(id));
+    else dockingUI.openPanel('session');
     return;
   }
   if (innerWidth <= 1080) $('details-panel').classList.toggle('mobile-open');
