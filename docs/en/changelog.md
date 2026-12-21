@@ -4,6 +4,21 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.2
+
+- **Studio MCP**: three Roadmap tools are added. `studio_roadmap` reads the project Roadmap, `studio_mutateRoadmap` changes it, and `studio_roadmapWork` starts an agent on Roadmap items. They follow the token permissions, like the REST API.
+- **Files history**: the History view now follows the conversation. Before, it kept the commits of the previous conversation. In narrow panels it shows only the commits, and a button on each row unfolds the changed files. Wider panels keep commits and files side by side. Tags are shown on a purple background.
+- **Composer quotas**: the Codex and Claude quotas stay on one line. The “Enter to send” hint is hidden when there is not enough room.
+- **Code cleanup**: about 4,400 lines of unused or duplicated code are removed. Studio is expected to behave as before. If something worked in 4.6.1 and no longer does, please report it.
+- **Port change**: when a forced retry changes nothing, the launcher and Preferences now show “This port is already in use. No change.” instead of an internal error. A cancelled port change no longer leaves its text in the restart confirmation, and one click can no longer confirm two actions.
+- **Fixes**: an API token can now expire today. A failed Roadmap export reports the server error. “Sync now” works again after a refresh during a sync. Command palette filters follow the language. “binary” is translated in the Git history. An update date with an unusual time zone no longer stops the updater.
+- **Removed**: layouts and layout presets saved by versions before 4.3.0 are no longer converted, and Studio opens with the default layout instead. Unsent drafts and images stored per project by versions before 4.3.0 are no longer recovered. The repair for a 2.8.0 server that is still running during an update is removed. For contributors: four manual verification scripts and 19 unused npm aliases are removed.
+- Ctrl+F on Windows opens Studio’s conversation search instead of WebView2’s page search, with optional filters for agent reasoning and Python code and output.
+- Touch-friendly close buttons and a … menu on each tab bar to add tabs on tablets. Clicking a project in the sidebar or Explorer expands or collapses it without creating a conversation.
+- Filter Media by name, path or domain. Previews and thumbnails refresh when a file is replaced at the same path.
+- Enable Streamable HTTP MCP independently of REST in API/MCP settings. Copy local or available Tailscale endpoints, review tokens and select permissions and projects in two steps.
+- Remote full-control sessions no longer show a banner. The read-only indicator remains.
+
 ## 4.6.1
 
 - **Media tab**: right-click a tab and choose **Add tab → Media**. Browse photos, videos, files and links from the active conversation or lock the panel to one conversation.

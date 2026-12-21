@@ -4,6 +4,21 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 4.6.2
+
+- **MCP du Studio** : trois outils Roadmap sont ajoutés. `studio_roadmap` lit la Roadmap du projet, `studio_mutateRoadmap` la modifie et `studio_roadmapWork` lance un agent sur des éléments de la Roadmap. Ils suivent les permissions du jeton, comme l’API REST.
+- **Historique des fichiers** : la vue Historique suit maintenant la conversation. Avant, elle gardait les commits de la conversation précédente. Dans un panneau étroit, elle montre seulement les commits, et un bouton sur chaque ligne déplie les fichiers modifiés. Un panneau plus large garde les commits et les fichiers côte à côte. Les tags sont affichés sur fond violet.
+- **Quotas du composeur** : les quotas Codex et Claude restent sur une ligne. L’aide « Entrée pour envoyer » est masquée quand la place manque.
+- **Nettoyage du code** : environ 4 400 lignes de code inutilisé ou en double sont retirées. Studio doit se comporter comme avant. Si une fonction qui marchait en 4.6.1 ne marche plus, merci de le signaler.
+- **Changement de port** : quand une nouvelle tentative forcée ne change rien, le lanceur et les Préférences affichent « Ce port est déjà utilisé. Aucun changement. » au lieu d’une erreur interne. Un changement de port annulé ne laisse plus son texte dans la confirmation de redémarrage, et un clic ne peut plus confirmer deux actions.
+- **Corrections** : un jeton d’API peut expirer aujourd’hui. Un export de Roadmap en échec affiche l’erreur du serveur. « Synchroniser maintenant » fonctionne de nouveau après une actualisation pendant une synchronisation. Les filtres de la palette de commandes suivent la langue. « binaire » est traduit dans l’historique Git. Une date de mise à jour avec un fuseau horaire inhabituel ne bloque plus les mises à jour.
+- **Retraits** : les dispositions et préréglages de disposition enregistrés par les versions antérieures à la 4.3.0 ne sont plus convertis : Studio s’ouvre avec la disposition par défaut. Les brouillons et images non envoyés, rangés par projet par les versions antérieures à la 4.3.0, ne sont plus repris. La réparation d’un serveur 2.8.0 encore actif pendant une mise à jour est retirée. Pour les contributeurs : quatre scripts de vérification manuels et 19 alias npm inutilisés sont retirés.
+- Sous Windows, Ctrl+F ouvre la recherche de Studio dans la conversation au lieu de celle de WebView2, avec des filtres facultatifs pour les raisonnements de l’agent et pour le code et les résultats Python.
+- Boutons de fermeture adaptés au tactile et menu … sur chaque barre pour ajouter des onglets sur tablette. Dans la barre latérale et l’Explorateur, un clic sur un projet le déplie ou le replie sans créer de conversation.
+- Filtrez les médias par nom, chemin ou domaine. Les aperçus et miniatures s’actualisent lorsqu’un fichier est remplacé au même emplacement.
+- Dans API/MCP, activez le serveur MCP Streamable HTTP indépendamment de REST, copiez les adresses locales ou Tailscale disponibles et gérez les jetons. Choisissez les permissions et les projets en deux étapes.
+- En accès distant, le bandeau de contrôle complet disparaît. L’indication de lecture seule reste visible.
+
 ## 4.6.1
 
 - **Onglet Média** : faites un clic droit sur un onglet puis choisissez **Ajouter un onglet → Média**. Parcourez les photos, vidéos, fichiers et liens de la conversation active ou verrouillez le panneau sur une conversation.
