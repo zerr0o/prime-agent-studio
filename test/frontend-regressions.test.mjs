@@ -79,10 +79,11 @@ test('roadmap export preserves JSON errors and reports status for a non-JSON bod
   }
 });
 
-function syncPanel(t) {
+function syncPanel(t, conflicts = null) {
   const controls = new Map();
   const getElement = (id) => {
-    if (['sync-roadmap-conflicts', 'sync-projects', 'sync-devices-list'].includes(id)) return null;
+    if (id === 'sync-roadmap-conflicts') return conflicts;
+    if (['sync-projects', 'sync-devices-list'].includes(id)) return null;
     if (!controls.has(id))
       controls.set(id, {
         nodeType: 3,
@@ -103,6 +104,50 @@ function syncPanel(t) {
   const pending = panel.refresh();
   return { panel, api, getElement, pending, request };
 }
+
+test('sync shows only recorded Roadmap counts and conflict files', (t) => {
+  const rows = [];
+  const { getElement } = syncPanel(t, {
+    replaceChildren: () => (rows.length = 0),
+    append: (row) => rows.push(row.line.title),
+  });
+  globalThis.document = {
+    createElement: () => ({
+      nodeType: 3,
+      style: {},
+      setAttribute() {},
+      append(line) {
+        this.line = line;
+      },
+    }),
+  };
+  t.after(() => delete globalThis.document);
+  t.after(() => setSyncSnapshot(null));
+  const show = (fields) => {
+    const lastSync = { at: '2026-10-04T12:00:00Z', ok: true, sent: 128, pushed: 3, received: 4, ...fields };
+    setSyncSnapshot({ configured: true, running: false, lastSync });
+    return getElement('sync-status').data;
+  };
+  const base = show({});
+  assert.match(base, /3 messages envoyés, 4 reçus \(128 o\)\.$/);
+  const roadmapConflicts = [{ project: 'demo', file: '/conflicts/demo.json' }];
+  assert.equal(
+    show({ roadmapsSent: 2, roadmapsReceived: 1, roadmapConflicts }),
+    base + ' Roadmaps : 2 envoyée(s), 1 reçue(s).',
+  );
+  assert.deepEqual(rows, ['/conflicts/demo.json']);
+  assert.match(show({ ok: false, roadmapConflicts }), /Conflit de roadmap .*demo\.json/);
+  assert.deepEqual(rows, ['/conflicts/demo.json']);
+  assert.equal(
+    show({ roadmapsSent: 0, roadmapsReceived: 0 }),
+    base + ' Roadmaps : 0 envoyée(s), 0 reçue(s).',
+  );
+  const aliases = { roadmapSent: 7, roadmapReceived: 8, roadmapConflicts: ['text.json'] };
+  assert.equal(show(aliases), base);
+  assert.deepEqual(rows, []);
+  assert.equal(show({ roadmaps: { sent: 7 }, roadmapsPushed: 9 }), base);
+  assert.match(show({ ...aliases, ok: false, roadmapConflict: 'file.json', error: 'offline' }), /offline/);
+});
 
 test('sync ignores a second refresh while a request is pending', (t) => {
   const { panel, api } = syncPanel(t);

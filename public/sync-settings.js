@@ -183,16 +183,8 @@ export function createSyncSettings({
 
   function roadmapCounts(last) {
     if (!last || typeof last !== 'object') return null;
-    if (last.roadmaps && typeof last.roadmaps === 'object') {
-      const sent = Number(last.roadmaps.sent ?? last.roadmaps.pushed ?? 0);
-      const received = Number(last.roadmaps.received ?? 0);
-      if (!Number.isFinite(sent) || !Number.isFinite(received)) return null;
-      if (sent === 0 && received === 0 && last.roadmapsSent === undefined && last.roadmapsReceived === undefined)
-        return null;
-      return { sent, received };
-    }
-    const sentRaw = last.roadmapsSent ?? last.roadmapsPushed ?? last.roadmapSent ?? null;
-    const receivedRaw = last.roadmapsReceived ?? last.roadmapReceived ?? null;
+    const sentRaw = last.roadmapsSent ?? null;
+    const receivedRaw = last.roadmapsReceived ?? null;
     if (sentRaw === null && receivedRaw === null) return null;
     const sent = Number(sentRaw ?? 0);
     const received = Number(receivedRaw ?? 0);
@@ -202,9 +194,7 @@ export function createSyncSettings({
 
   function roadmapConflictOf(last) {
     if (!last || typeof last !== 'object') return null;
-    const value =
-      last.roadmapConflict ?? (Array.isArray(last.roadmapConflicts) ? last.roadmapConflicts[0] : null);
-    if (typeof value === 'string' && value) return value;
+    const value = Array.isArray(last.roadmapConflicts) ? last.roadmapConflicts[0] : null;
     if (value && typeof value === 'object' && typeof value.file === 'string' && value.file)
       return value.file;
     return null;
@@ -215,8 +205,7 @@ export function createSyncSettings({
     const raw = Array.isArray(last.roadmapConflicts) ? last.roadmapConflicts : [];
     const out = [];
     for (const entry of raw) {
-      if (typeof entry === 'string' && entry) out.push({ project: '', file: entry });
-      else if (entry && typeof entry === 'object' && typeof entry.file === 'string' && entry.file)
+      if (entry && typeof entry === 'object' && typeof entry.file === 'string' && entry.file)
         out.push({ project: typeof entry.project === 'string' ? entry.project : '', file: entry.file });
     }
     return out;
