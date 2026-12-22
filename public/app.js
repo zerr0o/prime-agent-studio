@@ -34,7 +34,7 @@ import { createCommands } from './commands.js';
 import {
   composerText,
   setComposerText,
-  composerCommand,
+  leadingMentions,
   selectComposerCommand,
   insertComposerReference,
   createComposer,
@@ -1720,10 +1720,7 @@ function restoreDraft() {
     resizeComposer();
     return;
   }
-  setComposerText(state.readOnly ? '' : readStorage('drafts', {})[draftKey()] || '', {
-    retainCommand: false,
-  });
-  commandsUI?.restoreDraft();
+  setComposerText(state.readOnly ? '' : readStorage('drafts', {})[draftKey()] || '');
   resizeComposer();
 }
 function saveSelection() {
@@ -1823,7 +1820,6 @@ function updateComposer(view = null) {
   const LIVE = units?.live || liveMessagesUI;
   const Q = units?.questions || questionsUI;
   const textNow = units ? units.text.get() : composerText();
-  const cmdNow = units ? units.text.command() : composerCommand();
   const viewSessionId = target?.sessionId ?? state.sessionId;
   const run = target ? runForView(target) : activeRun();
   const running = isRunning(run);
@@ -1904,15 +1900,13 @@ function updateComposer(view = null) {
   }
   if (composerInput) {
     bindAttribute(composerInput, 'placeholder', () =>
-      cmdNow
-        ? tr('ui.ajoutez_vos_consignes')
-        : state.projectCwd
-          ? running
-            ? tr('ui.preparez_votre_prochain_message')
-            : setupBlocked
-              ? tr('setup.placeholder')
-              : tr('ui.que_souhaitez_vous_construire')
-          : tr('ui.ajoutez_un_projet_pour_commencer'),
+      state.projectCwd
+        ? running
+          ? tr('ui.preparez_votre_prochain_message')
+          : setupBlocked
+            ? tr('setup.placeholder')
+            : tr('ui.que_souhaitez_vous_construire')
+        : tr('ui.ajoutez_un_projet_pour_commencer'),
     );
   }
   LIVE?.update();
@@ -2946,10 +2940,9 @@ convViews = createConversationViews({
   isRunActive: (run) => isRunning(run),
   getSessionTitle: (id) => session(id)?.title || '',
   getHostText: () => composerText(),
-  setHostText: (text, opts) => setComposerText(text, opts),
+  setHostText: (text) => setComposerText(text),
   afterTextRestore: (view) => {
     const units = view && convViews?.isFocused(view.id) ? convViews.liveUnits(view) : view?.units;
-    (units?.commands || commandsUI)?.restoreDraft();
     resizeComposer(units?.nodes.textarea, view);
   },
   hostRender: (force) => renderMessages(force),
@@ -3466,9 +3459,8 @@ function ensureViewUnits(view) {
   const images = makeImageComposer(view, { form: nodes.form, textarea: nodes.textarea });
   const text = {
     get: () => scope.composerText(),
-    set: (value, opts) => scope.setComposerText(value, opts),
-    command: () => scope.composerCommand(),
-    select: (value, args) => scope.selectComposerCommand(value, args),
+    set: (value) => scope.setComposerText(value),
+    select: (value, word) => scope.selectComposerCommand(value, word),
     insert: (item, opts) => scope.insertReference(item, opts),
   };
   const live = makeLiveMessages(view, images, text, {
@@ -3660,9 +3652,8 @@ function enableLiveComposers() {
     scope: null,
     text: {
       get: () => composerText(),
-      set: (value, opts) => setComposerText(value, opts),
-      command: () => composerCommand(),
-      select: (value, args) => selectComposerCommand(value, args),
+      set: (value) => setComposerText(value),
+      select: (value, word) => selectComposerCommand(value, word),
       insert: (item, opts) => insertComposerReference(item, opts),
     },
     images: imageComposer,
@@ -6496,8 +6487,7 @@ function openToolResources(entry, source, opener) {
       afterViewFocused();
       convViews.ensureFocusedVisible();
       const units = ensureViewUnits(view);
-      if (units) units.text.select(command, units.text.get());
-      else selectComposerCommand(command, composerText());
+      (units?.text.select || selectComposerCommand)(command);
       saveDraft();
       resizeComposer(units?.nodes.textarea, view);
       return true;
@@ -7564,7 +7554,6 @@ function voiceSnapshot(view) {
   if (!view || convViews?.byId(view.id) !== view || !convViews.isFocused(view.id)) return null;
   const units = voiceUnits(view);
   const images = units?.images || imageComposer;
-  const text = units?.text || { get: composerText, command: composerCommand };
   const imageDraft = images?.snapshot();
   return {
     id: view.id,
@@ -7578,8 +7567,7 @@ function voiceSnapshot(view) {
     sharedMemories: tripleForView(view).sharedMemories,
     runId: runForView(view)?.id || null,
     runStatus: runForView(view)?.status || null,
-    draft: text.get(),
-    command: JSON.stringify(text.command()),
+    draft: units ? units.text.get() : composerText(),
     images: JSON.stringify(imageDraft?.ids || []),
     imageKey: imageDraft?.key || '',
     computerUse: !!(units?.nodes?.allowCU || $('allow-computer-use')).checked,
@@ -7625,8 +7613,10 @@ voiceUI = createVoiceUI({
     if (!convViews.isFocused(view.id)) convViews.focusView(view.id, { reveal: true });
     if (!convViews.isFocused(view.id)) return false;
     const textarea = voiceUnits(view)?.nodes?.textarea || $('composer');
-    const existing = textarea.value;
-    textarea.value = existing ? `${existing.trimEnd()}\n\n${text}` : text;
+    const existing = textarea.value.trimEnd();
+    // A command or skill still waiting for its request takes the words on its line.
+    const gap = leadingMentions(existing) === existing ? ' ' : '\n\n';
+    textarea.value = existing ? `${existing}${gap}${text}` : text;
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
     textarea.focus({ preventScroll: true });
     return true;

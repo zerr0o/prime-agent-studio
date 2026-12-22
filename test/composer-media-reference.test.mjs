@@ -131,6 +131,97 @@ test('the composer paints a capsule exactly where a reference token stands', () 
   assert.deepEqual(ranges('rien à signaler'), []);
 });
 
+const COMMANDS = [
+  { name: 'model', source: 'studio', supported: true },
+  { name: 'goal', source: 'native', supported: true },
+  { name: 'compact', source: 'native', supported: true },
+  { name: 'share', source: 'native', supported: false },
+  { name: 'review', source: 'prompt', supported: true },
+  { name: 'skill:alpha', source: 'skill', supported: true },
+  { name: 'skill:archify', source: 'skill', supported: true },
+];
+
+test('a slash mention is painted only where it names something usable', () => {
+  const kinds = (text, commands = COMMANDS) =>
+    capsuleRanges(text, commands).map(({ start, end, kind }) => [text.slice(start, end), kind]);
+  const alpha = ['/skill:alpha', 'skill'];
+  // Any position, several lines, several skills, beside references.
+  assert.deepEqual(kinds('/skill:alpha lis `a/b.md`\npuis (/skill:archify), /skill:alpha.'), [
+    alpha,
+    ['`a/b.md`', undefined],
+    ['/skill:archify', 'skill'],
+    alpha,
+  ]);
+  // A name being typed, an unknown name, code, an URL, a path, an escape.
+  for (const text of ['/skill:arch', '/skill:gone x', '`/skill:alpha`', 'docs/skill:alpha', '\\/skill:alpha'])
+    assert.deepEqual(kinds(text), [], text);
+  assert.deepEqual(kinds('https://a.b/skill:alpha'), [['https://a.b/skill:alpha', undefined]]);
+  // A mention wins over the brackets around it: ranges never overlap.
+  assert.deepEqual(kinds('[/skill:alpha]'), [alpha]);
+  // Before the catalog, the grammar is enough for skills and Studio shortcuts.
+  assert.deepEqual(kinds('/model x', null), [['/model', 'studio']]);
+  assert.deepEqual(kinds('/skill:alpha /skill:gone', null), [alpha, ['/skill:gone', 'skill']]);
+  assert.deepEqual(kinds('/review x', null), []);
+  // One command, only first; skills follow where the agent reads them.
+  assert.deepEqual(kinds('/review /skill:alpha /goal'), [['/review', 'prompt'], alpha]);
+  assert.deepEqual(kinds('/goal finir avec /skill:alpha'), [['/goal', 'native'], alpha]);
+  assert.deepEqual(kinds('/compact /skill:alpha'), [['/compact', 'native']]);
+  assert.deepEqual(kinds('/clear'), []); // Alias of /new, absent from this catalog.
+  assert.deepEqual(kinds('/share /skill:alpha'), []);
+  assert.deepEqual(kinds('/review/a'), []);
+});
+
+test('the leading command is set, replaced and removed around the same text', () => {
+  const area = field('finir la page');
+  area.setSelectionRange(6, 8);
+  const scope = createComposer(() => area);
+  const state = () => [area.value, area.selectionStart, area.selectionEnd, area.inputs, scope.leadingCommand()];
+  assert.equal(scope.setLeadingCommand('goal'), true);
+  assert.deepEqual(state(), ['/goal finir la page', 12, 14, 1, 'goal']);
+  assert.equal(globalThis.document.activeElement, area);
+  scope.setLeadingCommand('review');
+  assert.deepEqual(state(), ['/review finir la page', 14, 16, 2, 'review']);
+  scope.setLeadingCommand('');
+  assert.deepEqual(state(), ['finir la page', 6, 8, 3, '']);
+  // A leading skill is text: never replaced, never reported as the command.
+  scope.setComposerText('/skill:alpha page');
+  assert.equal(scope.leadingCommand(), '');
+  scope.setLeadingCommand('goal');
+  assert.equal(area.value, '/goal /skill:alpha page');
+  scope.setLeadingCommand('');
+  assert.equal(area.value, '/skill:alpha page');
+  area.readOnly = true;
+  assert.equal(scope.setLeadingCommand('goal'), false);
+  assert.equal(area.value, '/skill:alpha page');
+});
+
+test('picking a command or a skill keeps the text already written', () => {
+  const pick = (value, caret, command, word) => {
+    const area = field(value);
+    area.setSelectionRange(caret, caret);
+    createComposer(() => area).selectComposerCommand(command, word);
+    return `${area.value.slice(0, area.selectionStart)}|${area.value.slice(area.selectionStart)}`;
+  };
+  const alpha = { name: 'skill:alpha', source: 'skill' },
+    review = { name: 'review', source: 'prompt' };
+  // From a dialog: a skill at the caret, a command first.
+  assert.equal(pick('avec puis', 5, alpha), 'avec /skill:alpha |puis');
+  assert.equal(pick('avec puis', 4, alpha), 'avec /skill:alpha |puis');
+  assert.equal(pick('avec ()', 6, alpha), 'avec (/skill:alpha|)');
+  assert.equal(pick('/goal finir', 11, review), '/review finir|');
+  assert.equal(pick('/goal finir', 0, alpha), '/goal /skill:alpha |finir');
+  // The same skill beside the caret is not doubled; elsewhere it is a new mention.
+  assert.equal(pick('/skill:alpha ', 13, alpha), '/skill:alpha |');
+  assert.equal(pick('/skill:alpha puis ', 18, alpha), '/skill:alpha puis /skill:alpha |');
+  // An unfinished word gives way, a finished mention does not.
+  assert.equal(pick('/', 1, review), '/review |');
+  assert.equal(pick('voir /al', 8, alpha), 'voir /skill:alpha |');
+  assert.equal(pick('/skill:archify', 14, alpha), '/skill:archify /skill:alpha |');
+  // The menu completes the word it was opened on.
+  assert.equal(pick('/re page', 3, review, { start: 0, end: 3 }), '/review |page');
+  assert.equal(pick('/skill:arch', 11, alpha, { start: 0, end: 11 }), '/skill:alpha |');
+});
+
 test('an inserted capsule lands at the retained caret and loses no text', () => {
   const textarea = field('regarde ce rendu');
   const scope = createComposer(() => textarea);
@@ -179,14 +270,16 @@ test('insertion never replaces a selection, a command prefix or another pane', (
   restoredScope.insertReference({ path: 'a/b.png' }, { focus: false });
   assert.equal(restored.value, 'brouillon restauré `a/b.png` ');
 
-  // The command chip keeps its own serialization: the capsule belongs to the
-  // argument text, and the sent message carries both, once.
-  const withCommand = field('corrige');
-  const commandScope = createComposer(() => withCommand);
-  commandScope.selectComposerCommand({ name: 'skill:review', source: 'skill' }, 'corrige');
-  commandScope.insertReference({ path: 'media/capture.png' }, { focus: false });
-  assert.equal(commandScope.composerText(), '/skill:review corrige `media/capture.png` ');
-  assert.equal(withCommand.value, 'corrige `media/capture.png` ');
+  // A command must stay first and a skill stays whole: the reference lands
+  // after them, whatever the retained caret says.
+  const withCommand = field('/review corrige');
+  withCommand.setSelectionRange(3, 3);
+  createComposer(() => withCommand).insertReference({ path: 'media/capture.png' }, { focus: false });
+  assert.equal(withCommand.value, '/review `media/capture.png` corrige');
+  const withSkill = field('avec /skill:review corrige');
+  withSkill.setSelectionRange(9, 9);
+  createComposer(() => withSkill).insertReference({ path: 'media/capture.png' }, { focus: false });
+  assert.equal(withSkill.value, 'avec /skill:review `media/capture.png` corrige');
 
   // Pane ownership: each scope writes to its own field only.
   const a = field('pane A'),

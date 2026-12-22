@@ -506,16 +506,16 @@ export function createConversationViews(deps) {
       return '';
     }
   }
-  function writeFocusedText(text, opts) {
+  function writeFocusedText(text) {
     try {
       const units = liveUnits(focused());
       if (units?.text) {
-        units.text.set(text, opts);
+        units.text.set(text);
         return;
       }
     } catch {}
     try {
-      setHostText?.(text, opts);
+      setHostText?.(text);
     } catch {}
   }
   function saveFocusedDraft() {
@@ -540,8 +540,8 @@ export function createConversationViews(deps) {
     const text = readonly() ? '' : readDraftKey(draftKeyFor(view));
     const current = pane ? pane.text.get() : readFocusedText();
     if (current !== text) {
-      if (pane) pane.text.set(text, { retainCommand: false });
-      else writeFocusedText(text, { retainCommand: false });
+      if (pane) pane.text.set(text);
+      else writeFocusedText(text);
     }
     afterTextRestore(view);
   }
@@ -569,7 +569,7 @@ export function createConversationViews(deps) {
       saveFocusedDraft();
     } else if (dockedActive && current !== view && views.get(view.id) === view &&
                draftKeyFor(view) === key && view.units?.text.get() === text) {
-      view.units.text.set('', { retainCommand: false });
+      view.units.text.set('');
       afterTextRestore(view);
     }
   }

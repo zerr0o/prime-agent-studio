@@ -1,4 +1,4 @@
-// Skills UI: collapsed/expanded skill blocks in user bubbles + composer with 2 skill chips.
+// Skills UI: collapsed/expanded skill blocks in user bubbles + composer with 2 skill capsules.
 // FR screenshots to test-results/skills-ui/. Real Studio UI with isolated fixtures.
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
@@ -114,7 +114,7 @@ try {
   await expect(bubble).toContainText('Instructions Alpha');
   await page.locator('#messages').screenshot({ path: join(outDir, 'skill-expanded-fr.png') });
   checks.push('Collapsed skill blocks with user text, then expanded content');
-  // Composer with 2 skill chips.
+  // Composer with 2 skill capsules.
   await page.locator('#new-session').click();
   await expect(page.locator('#composer')).toBeVisible();
   async function choose(name) {
@@ -122,32 +122,32 @@ try {
     await page.locator('.command-search').fill(`/${name}`);
     await page.locator('.command-item').first().click();
   }
+  const composer = page.locator('#composer'),
+    capsules = page.locator('#composer-form .composer-capsule');
   await choose('skill:alpha');
-  await expect(page.locator('#composer-command')).toBeVisible();
+  await expect(capsules).toHaveText(['/skill:alpha']);
+  // Picking the skill beside the caret again does not double it.
+  await choose('skill:alpha');
+  await expect(composer).toHaveValue('/skill:alpha ');
   await choose('skill:beta');
-  await expect(page.locator('.composer-command-extra')).toBeVisible();
-  await expect(page.locator('.composer-command-extra')).toHaveCount(1);
-  // Duplicate selection does not stack the same skill twice.
-  await choose('skill:alpha');
-  await expect(page.locator('.composer-command-extra')).toHaveCount(1);
-  await expect(page.locator('#composer-command-label')).toHaveText('/skill:alpha');
-  await page.locator('#composer').fill('Combine les deux skills.');
-  // Draft restore keeps both chips and the typed text after reload.
+  await expect(capsules).toHaveText(['/skill:alpha', '/skill:beta']);
+  await composer.pressSequentially('Combine les deux skills.');
+  // Draft restore keeps both capsules and the typed text after reload.
+  const draft = '/skill:alpha /skill:beta Combine les deux skills.';
   await page.reload();
-  await expect(page.locator('#composer-command')).toBeVisible();
-  await expect(page.locator('.composer-command-extra')).toHaveCount(1);
-  await expect(page.locator('#composer')).toHaveValue('Combine les deux skills.');
-  // Removing one chip keeps the other and its text.
-  await page.locator('.composer-command-extra button').click();
-  await expect(page.locator('.composer-command-extra')).toHaveCount(0);
-  await expect(page.locator('#composer-command')).toBeVisible();
-  await expect(page.locator('#composer')).toHaveValue('Combine les deux skills.');
+  await expect(composer).toHaveValue(draft);
+  await expect(capsules).toHaveText(['/skill:alpha', '/skill:beta']);
+  // Removing one capsule keeps the other and its text.
+  await composer.evaluate((el) => el.setSelectionRange(24, 24));
+  await composer.press('Backspace');
+  await expect(composer).toHaveValue('/skill:alpha  Combine les deux skills.');
+  await expect(capsules).toHaveText(['/skill:alpha']);
   await choose('skill:beta');
-  await expect(page.locator('.composer-command-extra')).toHaveCount(1);
-  await expect(page.locator('#composer')).toHaveValue('Combine les deux skills.');
+  await expect(composer).toHaveValue(draft);
+  await expect(capsules).toHaveCount(2);
   await expect(page.locator('#send-button')).toBeEnabled();
   await page.locator('#composer-form').screenshot({ path: join(outDir, 'composer-two-skills-fr.png') });
-  checks.push('Duplicate skill selection dedupes, reload restores two chips, removing one keeps text');
+  checks.push('A skill picked twice is not doubled, reload restores two capsules, removing one keeps text');
   // Send multi-skill: Studio expands both the same way as the engine, no duplicate leading command.
   const prior = controls.length;
   await page.locator('#send-button').click();
@@ -157,7 +157,7 @@ try {
   expect(sent).toContain('<skill name="beta"');
   expect(sent).toContain('Combine les deux skills.');
   expect(sent.startsWith('/skill:')).toBe(false);
-  checks.push('Composer stacks 2 skill chips and sends both expanded blocks');
+  checks.push('Composer holds 2 skill capsules and sends both expanded blocks');
   await context.close();
   expect(errors).toEqual([]);
   console.log(JSON.stringify({ passed: true, checks }));

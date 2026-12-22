@@ -1,12 +1,13 @@
 import { t as tr, bindText, bindAttribute, textNode, translateKnown } from './i18n.js';
 import {
+  acceptsSkills,
   composerText,
+  findCommand,
   setComposerText,
-  composerCommand,
   selectComposerCommand,
   createCommandChip,
 } from './composer.js';
-import { COMMAND_ALIASES as aliases, immediateCommands } from './command-definitions.js';
+import { immediateCommands } from './command-definitions.js';
 import { commandAtCaret } from './skill-tokens.js';
 const node = (tag, className = '', text = '') => {
   const element = document.createElement(tag);
@@ -96,16 +97,15 @@ export function createCommands({
   const dialogId = scoped ? `${ns}-dialog` : 'commands-dialog';
   const titleId = scoped ? `${ns}-title` : 'commands-title';
   const chip = resourceOnly ? null : chipFactory ? chipFactory() : createCommandChip();
-  // Resource mode binds text fns to the detached textarea so restoreDraft /
-  // intercept (and any future core path) can never read or write the global
-  // composer. insert() in resource mode returns before any text/chip mutation.
+  // Resource mode binds text fns to the detached textarea so intercept (and any
+  // future core path) can never read or write the global composer. insert() in
+  // resource mode returns before any text mutation.
   const getText = resourceOnly ? () => detachedInput.value : text?.get || composerText;
   const setText = resourceOnly
     ? (value) => {
         detachedInput.value = value;
       }
     : text?.set || setComposerText;
-  const getCommand = resourceOnly ? () => null : text?.command || composerCommand;
   const selectCommand = resourceOnly ? () => {} : text?.select || selectComposerCommand;
   // Resource mode exposes only the dialog as public UI: no launcher button in
   // any toolbar and no inline suggestion popup (the parent wires its own owner
@@ -192,6 +192,7 @@ export function createCommands({
   else document.body.append(dialog);
   let catalog = null,
     catalogKey = '',
+    known = {},
     loadedAt = 0,
     pending,
     generation = 0,
@@ -217,9 +218,9 @@ export function createCommands({
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
   }
+  const loadedCommands = () => catalog?.commands || sharedCatalogCache.get(key())?.data.commands;
   function update() {
     const context = getContext();
-    chip?.update();
     if (button) button.disabled = context.readOnly || !context.cwd || context.loading;
     if (catalogKey && catalogKey !== key()) {
       generation++;
@@ -230,6 +231,11 @@ export function createCommands({
       hide();
       if (dialog.open) dialog.close();
     }
+    // Another session of the project keeps the known names until its own load,
+    // so the capsules never blink.
+    const commands = loadedCommands();
+    if (commands || known.cwd !== context.cwd) known = { cwd: context.cwd, commands };
+    chip?.update(known.commands);
     // No inline prefetch in resource mode: the catalog loads on open() (or the
     // refresh button), never from composer typing or background polling.
     if (!resourceOnly && context.cwd && !context.readOnly && !context.loading && prefetchKey !== key()) {
@@ -274,6 +280,7 @@ export function createCommands({
       .finally(() => {
         if (token === generation) {
           pending = null;
+          update();
           if (dialog.open) renderList();
           if (popup && !popup.hidden) renderSuggestions();
         }
@@ -307,32 +314,16 @@ export function createCommands({
       }
       return;
     }
-    const range = commandAtCaret(input.value, input.selectionStart, input.selectionEnd);
-    const inline = range && (range.start > 0 || getCommand());
-    if (inline && command.source !== 'skill') return;
-    hide();
+    // The menu completes the word at the caret; the dialog only adds to the text.
+    const word = dialog.open ? null : queryRange();
     dialog.close();
-    input.focus({ preventScroll: true });
-    if (inline) {
-      // Keep ordinary text and earlier skills exactly where the user put them.
-      const after = input.value.slice(range.end);
-      const space = !after || !/^[\s),.;!?\]}]/.test(after) ? ' ' : '';
-      input.setRangeText(`/${command.name}${space}`, range.start, range.end, 'end');
-      if (/^[ \t]/.test(after)) input.setSelectionRange(input.selectionEnd + 1, input.selectionEnd + 1);
-    } else {
-      // The launcher keeps its existing removable prefix chips. Typing a
-      // slash inside the message inserts an ordinary editable skill token.
-      const suffix = range?.start === 0 ? input.value.slice(range.end).replace(/^[ \t]/, '') : input.value;
-      selectCommand(command, suffix);
-      const caret = range ? 0 : input.value.length;
-      input.setSelectionRange(caret, caret);
-    }
+    selectCommand(command, word);
     dismissed = true;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
+    hide();
     onChange();
   }
   function available() {
-    return catalog?.commands || sharedCatalogCache.get(key())?.data.commands || immediateCommands;
+    return loadedCommands() || immediateCommands;
   }
   function filtered(items, query) {
     const q = normalize(query).replace(/^\//, '');
@@ -492,8 +483,11 @@ export function createCommands({
   function queryRange() {
     const context = getContext();
     if (input.disabled || context.readOnly || context.loading || !context.cwd) return null;
-    if (getCommand() && getCommand().source !== 'skill') return null;
-    return commandAtCaret(input.value, input.selectionStart, input.selectionEnd);
+    const range = commandAtCaret(input.value, input.selectionStart, input.selectionEnd);
+    if (!range) return null;
+    // Past the opening word, only skills are offered, where the agent reads them.
+    const inline = !!input.value.slice(0, range.start).trim();
+    return inline && !acceptsSkills(input.value, available()) ? null : { ...range, inline };
   }
   function suggest() {
     const range = queryRange();
@@ -512,9 +506,8 @@ export function createCommands({
       return;
     }
     const selected = matches[index]?.name;
-    const inline = range.start > 0 || getCommand();
     matches = filtered(
-      available().filter((c) => c.supported && (!inline || c.source === 'skill')),
+      available().filter((c) => c.supported && (!range.inline || c.source === 'skill')),
       suggestionQuery,
     ).slice(0, 12);
     index = Math.max(
@@ -678,51 +671,6 @@ export function createCommands({
     update,
     destroy,
     dialog,
-    restoreDraft() {
-      if (getCommand()) return;
-      const text = getText(),
-        requestedKey = key();
-      const tokens = text.match(/^(\/skill:[A-Za-z0-9-]+(?:\s+\/skill:[A-Za-z0-9-]+)*)\s+([\s\S]*)$/);
-      const single = !tokens && text.match(/^\/([^\s/]+) ([\s\S]*)$/);
-      if (!tokens && !single) return;
-      void load()
-        .then((data) => {
-          if (key() !== requestedKey || getText() !== text) return;
-          if (tokens) {
-            const names = tokens[1]
-              .trim()
-              .split(/\s+/)
-              .map((token) => token.slice(1));
-            const entries = [];
-            for (const raw of names) {
-              const name = Object.hasOwn(aliases, raw) ? aliases[raw] : raw;
-              const command = data.commands.find((c) => c.name === name && c.supported);
-              if (!command || command.source !== 'skill') return;
-              entries.push({ ...command, name: raw });
-            }
-            if (input.selectionStart < tokens[1].length + 1) return;
-            const offset = tokens[1].length + 1,
-              start = input.selectionStart - offset,
-              end = input.selectionEnd - offset;
-            setText('');
-            for (const entry of entries) selectCommand(entry, tokens[2]);
-            input.setSelectionRange(start, end);
-            onChange();
-            return;
-          }
-          if (input.selectionStart < single[1].length + 2) return;
-          const name = Object.hasOwn(aliases, single[1]) ? aliases[single[1]] : single[1];
-          const command = data.commands.find((c) => c.name === name && c.supported);
-          if (!command) return;
-          const offset = single[1].length + 2,
-            start = input.selectionStart - offset,
-            end = input.selectionEnd - offset;
-          selectCommand({ ...command, name: single[1] }, single[2]);
-          input.setSelectionRange(start, end);
-          onChange();
-        })
-        .catch(() => {});
-    },
     async intercept() {
       const draft = getText();
       if (draft.trim() === '/') {
@@ -735,12 +683,9 @@ export function createCommands({
       sending = true;
       const contextKey = key();
       try {
-        const name = Object.hasOwn(aliases, parsed[1]) ? aliases[parsed[1]] : parsed[1],
-          args = (parsed[2] || '').trim();
-        const studio = immediateCommands.find((c) => c.name === name);
-        const data = studio ? { commands: [studio] } : await load();
+        const [, name, args = ''] = parsed;
+        const command = findCommand(name) || findCommand(name, (await load()).commands);
         if (getText() !== draft || contextKey !== key()) return true;
-        const command = data.commands.find((c) => c.name === name);
         if (!command)
           throw new Error(
             tr('ui.commande_inconnue_ouvrez_le_menu_pour_voir_les_commandes_du_proje', { value1: name }),
@@ -750,15 +695,13 @@ export function createCommands({
         if (command.source !== 'studio') return false;
         if (hasAttachments())
           throw new Error(tr('ui.retirez_les_pieces_jointes_avant_d_utiliser_ce_raccourci_du_studi'));
-        const token = getCommand();
         setText('');
         onChange();
         try {
-          await action(command.action, args);
+          await action(command.action, args.trim());
         } catch (error) {
           if (contextKey === key() && !getText()) {
-            if (token) selectCommand(token, draft.slice(token.name.length + 2));
-            else setText(draft);
+            setText(draft);
             onChange();
           }
           throw error;

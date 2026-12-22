@@ -1400,15 +1400,17 @@ a.sidebar-settings {
   outline: none;
   padding: 1px 2px;
   scrollbar-width: thin;
+  position: relative; /* The text stays above its painted capsules. */
 }
 .composer-form textarea:focus-visible {
   outline: none;
 }
-/* Reference capsules (public/composer.js createMirror). A transparent copy of
-   the composer text, measured onto the textarea box, paints a pill behind the
-   exact characters of a reference token. It takes no space, never receives a
-   pointer or the focus, and only exists while the text holds a reference, so
-   the composer layout, caret, selection and undo stay strictly native. */
+/* Capsules (public/composer.js createMirror). A transparent copy of the
+   composer text, measured onto the textarea box, paints a pill behind the exact
+   characters of a reference, a skill or a command (colors in commands.css). It
+   takes no space, never receives a pointer or the focus, and only exists while
+   the text holds one, so the composer layout, caret, selection and undo stay
+   strictly native. */
 .composer-mirror {
   position: absolute;
   overflow: hidden;
@@ -1426,7 +1428,7 @@ a.sidebar-settings {
 /* The padding is cancelled by an equal negative margin: the pill grows around
    the token without moving a single character of the real text. */
 .composer-capsule {
-  padding: 2px 1px;
+  padding: 1px;
   margin: 0 -1px;
   border-radius: 5px;
   background: color-mix(in srgb, var(--accent) 15%, transparent);

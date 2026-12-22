@@ -8,7 +8,9 @@ test('reference chips serialize once, with existing draft text and no command se
   const ref = browserReference({ref:'e12',role:'button',name:'Créer mon compte'},'http://localhost/inscription');
   scope.selectComposerCommand(ref); scope.selectComposerCommand(ref);
   assert.equal(scope.composerText(),'[élément e12 · button « Créer mon compte » · http://localhost/inscription] corrige le CSS');
-  assert.equal(scope.composerCommand(),null);
+  assert.equal(scope.leadingCommand(),'');
+  textarea.value='/review /skill:css corrige';
+  assert.equal(scope.composerText(),'/review /skill:css [élément e12 · button « Créer mon compte » · http://localhost/inscription] corrige','a command still opens the message');
   scope.setComposerText(''); assert.equal(scope.composerText(),'');
 });
 
