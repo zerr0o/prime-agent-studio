@@ -105,8 +105,8 @@ try {
     await page.locator('#composer').fill('/mod');
     await expect(page.locator('#command-suggestions')).toBeVisible();
     await page.locator('#composer').press('Enter');
-    await expect(page.locator('#composer-command-label')).toHaveText('/model');
-    await expect(page.locator('#composer')).toHaveValue('');
+    await expect(page.locator('.composer-capsule')).toHaveText('/model');
+    await expect(page.locator('#composer')).toHaveValue('/model ');
     expect(controls).toHaveLength(0);
     await page.locator('#send-button').click();
     await expect(page.locator('#model-dialog')).toBeVisible();
@@ -131,9 +131,8 @@ try {
     await expect(designSkill).toContainText('<script>untrusted()</script>');
     expect(await page.locator('#commands-dialog script').count()).toBe(0);
     await designSkill.click();
-    await expect(page.locator('#composer-command-label')).toHaveText('/skill:design');
-    await expect(page.locator('#composer')).toHaveValue('');
-    await page.locator('#remove-command').click();
+    await expect(page.locator('.composer-capsule')).toHaveText('/skill:design');
+    await expect(page.locator('#composer')).toHaveValue('/skill:design ');
     await page.locator('#composer').fill('/share');
     await page.locator('#send-button').click();
     await expect(page.locator('#composer')).toHaveValue('/share');

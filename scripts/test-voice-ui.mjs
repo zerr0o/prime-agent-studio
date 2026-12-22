@@ -409,13 +409,13 @@ try {
       await input.fill('/model');
       await expect(page.locator('.command-suggestion').first()).toBeVisible();
       await input.press('Tab');
-      await expect(form.locator('.composer-command').first()).toBeVisible();
-      await input.fill('command context');
+      await expect(form.locator('.composer-capsule')).toHaveText('/model');
+      await input.pressSequentially('command context');
       await button.click();
-      await form
-        .locator('.composer-command')
-        .first()
-        .evaluate((node) => node.querySelector('button').click());
+      await input.evaluate((node) => {
+        node.value = node.value.replace('/model ', '');
+        node.dispatchEvent(new Event('input', { bubbles: true }));
+      });
       await page.locator('.voice-send').click();
       await expect(page.locator('.voice-insert')).toBeVisible();
       expect(starts.length).toBe(prior);
@@ -468,6 +468,11 @@ try {
     await expect(page.locator('.voice-dialog')).toBeHidden();
     await expect(draftInput).toHaveValue('to complete\n\nspoken prompt');
     await expect(draftInput).toBeFocused();
+    // A command stays on one line with the request spoken for it.
+    await draftInput.fill('/goal ');
+    await draftForm.locator('.voice-open').click();
+    await page.locator('.voice-send').click();
+    await expect(draftInput).toHaveValue('/goal spoken prompt');
     expect(starts.length).toBe(beforeDraft);
     expect(queued.length).toBe(queuedBeforeDraft);
     autoSend = true;

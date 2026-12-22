@@ -2,11 +2,11 @@
 
 [English](en/commands.md) · **Français** · [← Retour au README](../README.fr.md)
 
-Tapez **`/` au début du message**, ou appuyez sur le bouton **/** à côté des pièces jointes. Le catalogue du projet propose une recherche, les skills et les prompts installés. Sur PC, utilisez les flèches puis **Entrée** ou **Tab** pour compléter ; une seconde validation envoie le message. Sur mobile, touchez une suggestion. **Échap** ferme les suggestions.
+Tapez **`/`** dans le message, ou appuyez sur le bouton **/** à côté des pièces jointes. Le catalogue du projet propose une recherche, les skills et les prompts installés. Sur PC, utilisez les flèches puis **Entrée** ou **Tab** pour compléter ; une seconde validation envoie le message. Sur mobile, touchez une suggestion. **Échap** ferme les suggestions.
 
-La sélection prépare le message et vous laisse ajouter des arguments. Elle ne lance aucune commande à elle seule.
+La sélection prépare le message et vous laisse ajouter des arguments. Elle ne lance aucune commande à elle seule. Au début du message, le menu propose tout le catalogue ; plus loin, il propose les skills. Le bouton **/** insère un skill à l’endroit du curseur, et place une commande ou un prompt en tête du message, à la place de la commande de tête éventuelle.
 
-Une commande validée devient un **chip coloré** dans le champ : violet pour un skill, bleu pour une commande et vert pour un prompt. Écrivez vos arguments à côté, ou en dessous sur mobile. **×** retire le chip et conserve les arguments ; **Retour arrière** au début du texte fait la même chose. Sur PC, **Ctrl/Cmd+A**, puis copier ou couper, inclut la commande. Le brouillon est conservé en texte classique et son chip est restauré après rechargement si la commande est toujours disponible. Les images, documents et envois en cours de tour restent compatibles.
+Une commande ou un skill reconnu s’affiche en **capsule colorée** dans le texte, comme les références de fichiers : violet pour un skill, bleu pour une commande et vert pour un prompt. C’est du texte ordinaire : le champ garde toute sa largeur, et la sélection, la copie et l’annulation fonctionnent comme d’habitude. **Retour arrière** juste après une capsule la supprime en une fois. Un nom inconnu du projet n’a pas de capsule. Le brouillon est conservé en texte classique et ses capsules réapparaissent après rechargement si leurs noms sont toujours disponibles. Les images, documents et envois en cours de tour restent compatibles.
 
 Le menu `/` s’ouvre immédiatement avec les raccourcis du Studio. Les skills et prompts sont chargés en arrière-plan, avec un indicateur de chargement et une possibilité de réessayer. Le catalogue est préchargé lorsque le projet est prêt, puis gardé en mémoire pendant 30 secondes par contexte de session. Les longues listes affichent 30 éléments à la fois, chargent la suite au défilement et restent entièrement recherchables. **Actualiser** relit le catalogue depuis le serveur.
 
@@ -51,7 +51,7 @@ Un skill contient des instructions, et éventuellement des scripts ou un module 
 /skill:nom-du-skill Votre demande et vos contraintes
 ```
 
-Vous pouvez sélectionner plusieurs skills depuis le bouton **/** : chaque sélection ajoute un chip. **×** retire uniquement le skill choisi. Vous pouvez aussi écrire `/skill:premier /skill:second Votre demande` en début de message.
+Vous pouvez placer plusieurs skills n’importe où dans le message, au clavier ou depuis le bouton **/** : `/skill:premier /skill:second Votre demande`, ou `Relis la page avec /skill:premier`. Les skills sont aussi reconnus après un prompt et après `/goal`. Les autres commandes, comme `/compact` ou `/model`, prennent leur texte tel quel.
 
 Pour un seul skill, Prime Agent développe le fichier `SKILL.md`. Pour plusieurs skills, le Studio utilise les fichiers du catalogue natif et le même format de bloc, avec leur dossier de référence. Les skills fonctionnent aussi dans les messages envoyés en cours d’exécution, avec des images ou des documents.
 

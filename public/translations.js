@@ -1953,10 +1953,6 @@ export const messages = {
     fr: 'L’agent travaille…',
     en: 'The agent is working…',
   },
-  'ui.ajoutez_vos_consignes': {
-    fr: 'Ajoutez vos consignes…',
-    en: 'Add your instructions…',
-  },
   'ui.preparez_votre_prochain_message': {
     fr: 'Préparez votre prochain message…',
     en: 'Prepare your next message…',
@@ -2733,10 +2729,6 @@ export const messages = {
   'ui.retirez_les_pieces_jointes_avant_d_utiliser_ce_raccourci_du_studi': {
     fr: 'Retirez les pièces jointes avant d’utiliser ce raccourci du Studio.',
     en: 'Remove attachments before using this Studio shortcut.',
-  },
-  'ui.retirer_la_commande': {
-    fr: 'Retirer la commande /{value1}',
-    en: 'Remove command /{value1}',
   },
   'ui.activite_de_l_agent': {
     fr: 'Activité de l’agent',

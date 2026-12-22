@@ -1,4 +1,4 @@
-// Classic composer UI and admission paths, with isolated resources and a local fake runtime.
+// Command and skill capsules of the classic composer and admission paths, with isolated resources and a local fake runtime.
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
@@ -97,6 +97,7 @@ try {
       viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 960 },
       isMobile: mobile,
       hasTouch: mobile,
+      permissions: ['clipboard-read', 'clipboard-write'],
     });
     // This suite exercises the host #composer; opening a docked session uses
     // a separate composer instance with data-cvw selectors instead.
@@ -122,7 +123,7 @@ try {
     if (mobile) await page.locator('#toggle-sidebar').click();
     await page.locator('.session-select').click();
     const input = page.locator('#composer'),
-      chip = page.locator('#composer-command');
+      chip = page.locator('#composer-form .composer-capsule');
     await input.fill('/');
     await expect(page.locator('#command-suggestions')).toBeVisible({ timeout: 500 });
     await expect(page.locator('.command-suggestion').filter({ hasText: '/model' })).toBeVisible();
@@ -133,17 +134,23 @@ try {
     await expect(page.locator('.command-suggestion')).toContainText(longName);
     await input.press('Tab');
     await expect(chip).toHaveAttribute('data-kind', 'skill');
-    await expect(input).toHaveValue('');
-    await input.fill('Crée une page\nGarde les accents : été.');
+    await expect(input).toHaveValue(`/${longName} `);
+    await input.fill(`/${longName} Crée une page\nGarde les accents : été.`);
     await expect(page.locator('#send-button')).toBeEnabled();
     expect(new Set(requestUrls).size).toBe(requests);
     await page.reload();
-    await expect(chip).toBeVisible();
-    await expect(input).toHaveValue('Crée une page\nGarde les accents : été.');
-    await input.press('Control+Home');
+    await expect(chip).toHaveText(`/${longName}`);
+    await expect(input).toHaveValue(`/${longName} Crée une page\nGarde les accents : été.`);
+    // One Backspace at the end of the capsule removes it whole; Ctrl+Z brings it back.
+    await input.evaluate((el, end) => el.setSelectionRange(end, end), longName.length + 1);
     await input.press('Backspace');
     await expect(chip).toBeHidden();
-    await expect(input).toHaveValue('Crée une page\nGarde les accents : été.');
+    await expect(input).toHaveValue(' Crée une page\nGarde les accents : été.');
+    await input.press('Control+z');
+    await expect(input).toHaveValue(`/${longName} Crée une page\nGarde les accents : été.`);
+    await expect(chip).toBeVisible();
+    await input.evaluate((el, end) => el.setSelectionRange(end, end), longName.length + 1);
+    await input.press('Backspace');
     async function choose(name) {
       await page.locator('#open-commands').click();
       await page.locator('.command-search').fill(`/${name}`);
@@ -153,35 +160,29 @@ try {
     await choose('review');
     await expect(chip).toHaveAttribute('data-kind', 'prompt');
     await input.press('Control+a');
-    const copied = await input.evaluate((el) => {
-      const clipboardData = new DataTransfer();
-      el.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData }));
-      return clipboardData.getData('text/plain');
-    });
-    expect(copied).toBe('/review Crée une page\nGarde les accents : été.');
-    await input.evaluate((el) =>
-      el.dispatchEvent(
-        new ClipboardEvent('cut', { bubbles: true, cancelable: true, clipboardData: new DataTransfer() }),
-      ),
+    await input.press('Control+x');
+    expect((await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n')).toBe(
+      '/review Crée une page\nGarde les accents : été.',
     );
     await expect(chip).toBeHidden();
     await expect(input).toHaveValue('');
     await choose('goal');
-    await expect(chip).toHaveAttribute('data-kind', 'command');
+    await expect(chip).toHaveAttribute('data-kind', 'native');
     for (const width of mobile ? [320, 390] : [780, 1024, 1081, 1920, 1440]) {
       await page.setViewportSize({ width, height: mobile ? 844 : 960 });
-      const labelSize = await page.locator('#composer-command-label').evaluate((el) => ({
-        visible: el.clientWidth,
-        text: el.scrollWidth,
-      }));
-      expect(labelSize.text, `/goal must be fully visible at ${width}px`).toBeLessThanOrEqual(
-        labelSize.visible + 1,
+      const fieldWidth = async (value) => {
+        await input.fill(value);
+        return (await input.boundingBox()).width;
+      };
+      expect(await fieldWidth('/goal '), `/goal must not narrow the field at ${width}px`).toBe(
+        await fieldWidth(''),
       );
     }
+    await input.fill('/goal ');
     await page.locator('#composer-form').screenshot({
       path: join(process.cwd(), '.local', `command-goal-${mobile ? 'mobile' : 'desktop'}.png`),
     });
-    await input.fill('status');
+    await input.fill('/goal status');
     await input.press('Control+a');
     await input.press('x');
     await expect(chip).toBeHidden();
@@ -198,9 +199,10 @@ try {
     await page.locator('.command-search').fill('fixture-799');
     await expect(page.locator('.command-item')).toHaveCount(1);
     await page.locator('.command-item').click();
-    await page.locator('#remove-command').click();
+    await expect(chip).toHaveText('/skill:fixture-799');
+    await input.fill('');
     await choose(longName);
-    await input.fill('Analyse ce document et cette image.');
+    await input.pressSequentially('Analyse ce document et cette image.');
     await page
       .locator('#attachment-files')
       .setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Document de test') });
@@ -248,7 +250,7 @@ try {
     expect(controls.at(-1).input.message).toContain('notes.txt');
     await expect(chip).toBeHidden();
     await choose('review');
-    await input.fill('"fichier avec espaces.js"');
+    await input.pressSequentially('"fichier avec espaces.js"');
     await expect(page.locator('#send-button')).toBeEnabled();
     await page.locator('#send-button').click();
     await expect.poll(() => sends.length).toBe(prior + 1);
@@ -257,7 +259,7 @@ try {
     await expect(input).toHaveValue('');
     controls.at(-1).finish();
     checks.push(
-      `${mobile ? 'Mobile' : 'PC'} : menu immédiat avant la réponse réseau, cache, pagination de 801 skills, chips, brouillons, copie/coupe, pièces jointes et envoi en cours de tour`,
+      `${mobile ? 'Mobile' : 'PC'} : menu immédiat avant la réponse réseau, cache, pagination de 801 skills, capsules, effacement et annulation, brouillons, copie/coupe, pièces jointes et envoi en cours de tour`,
     );
     await context.close();
   }

@@ -205,7 +205,6 @@
 }
 #composer-form .composer-input-row textarea {
   flex: 1;
-  width: 0;
   min-width: 0;
 }
 .attachment-controls {
