@@ -26,7 +26,7 @@ Each plan with tasks also shows its percentage. Completed checkboxes are green; 
 
 **Work on this** prepares a message from the selected items. Sending remains explicit and uses Studio conversations and their queue. The saved link returns to the conversation; it does not resume it. Native subagent references can open their history through the parent conversation, including after they have stopped.
 
-In the confirmation dialog, **Additional instructions (optional)** accepts up to 4,000 characters of last-minute details. These accompany the sent message without changing roadmap tasks.
+In the confirmation dialog, **Additional instructions (optional)** accepts up to 4,000 characters of last-minute details. These accompany the sent message without changing roadmap tasks. **Keep going until everything is done (goal)** gives the selection to the agent as a [goal](commands.md#goals), so it works through the tasks without waiting for a message.
 
 An agent can declare the items it is handling. Its activity link shows the exact agent identity and opens its conversation. It disappears when its agent loop ends, its run stops or its owner is lost. A continuation does not automatically inherit the old indicator. This signal is a declaration of work; it does not prove that a task is complete.
 

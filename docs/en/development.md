@@ -54,6 +54,8 @@ The local `runtime/headless-loader.mjs` loader enables native waiting for subage
 
 `runtime/session-quiescence.mjs` also retains a native completion notice for each child started with `rlm.spawn`, even after progress messages. This lets the parent continue pending work instead of waiting indefinitely. The notice signals that the run ended, not that the task succeeded. It can add one parent turn after an explicit reply was already received; it is emitted only once. Cancellation and deletion keep their native rules. `npm run test:child-completion:native` checks this handoff in JSON and RPC modes with a local simulated provider and no paid calls.
 
+`runtime/session-goal.mjs` applies the goal rules to the engine: an interrupted goal is reloaded paused, it can resume after an error, three continuations without action pause it, and its text keeps its line breaks. The adapter refuses an engine whose goal code has changed. `npm run test:goal` checks the interface and `npm run test:goal:native` the installed engine, with a simulated local provider.
+
 The same adapter waits for the initial child task to be admitted before delivering incoming agent messages. Incoming messages await that same native promise at the receiver, before taking any lock. This also covers broadcasts and sibling messages, which bypass the parent's wait. Startup failures, cancellation and deletion reject the wait; no timing delay hides the race. `npm run test:subagents:native` checks task/message order on creation and after resuming the parent.
 
 Closing a tab does not kill the agent. **Stop** closes the run and its descendants. Closing or restarting the server interrupts active runs; already-recorded messages remain readable and the conversation can be resumed.

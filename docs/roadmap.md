@@ -26,7 +26,7 @@ Chaque plan avec des tâches affiche aussi son pourcentage. Les cases terminées
 
 L’action **Travailler dessus** prépare un message à partir des éléments choisis. L’envoi reste explicite et utilise les conversations et la file du Studio. Le lien conservé permet de retrouver la conversation ; il ne la relance pas. Les références natives de sous-agents peuvent ouvrir leur historique via la conversation parente, y compris après leur arrêt.
 
-Dans la fenêtre de confirmation, **Instructions complémentaires (optionnel)** permet d’ajouter jusqu’à 4 000 caractères de précisions. Elles accompagnent le message envoyé sans modifier les tâches de la roadmap.
+Dans la fenêtre de confirmation, **Instructions complémentaires (optionnel)** permet d’ajouter jusqu’à 4 000 caractères de précisions. Elles accompagnent le message envoyé sans modifier les tâches de la roadmap. **Continuer jusqu’à ce que tout soit fait (objectif)** donne la sélection comme [objectif](commands.md#objectifs) à l’agent, qui enchaîne alors les tâches sans attendre de message.
 
 Un agent peut déclarer les éléments sur lesquels il travaille. Le lien d’activité indique son identité exacte et mène à sa conversation. Il disparaît à la fin de sa boucle de travail, à l’arrêt de son exécution ou à la perte du propriétaire. Une continuation ne récupère pas automatiquement l’ancien indicateur. Ce signal exprime une déclaration de travail ; il ne prouve pas qu’une tâche est terminée.
 

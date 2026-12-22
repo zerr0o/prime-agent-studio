@@ -177,16 +177,19 @@ export function createGoalUI({ el, icon, act }) {
 
   /** Composer switch: writes or removes the /goal command at the start of the message. */
   function updateComposer(form, { active, disabled, toggle }) {
-    const controls = form?.querySelector('.attachment-controls');
-    if (!controls) return;
-    let button = controls.querySelector('.goal-toggle');
+    const options = form?.querySelector('.composer-permissions');
+    if (!options) return;
+    let button = options.querySelector('.goal-toggle');
     if (!button) {
-      button = el('button', 'attach-image-button goal-toggle');
+      button = el('button', 'goal-toggle');
       button.type = 'button';
-      button.append(icon('target'));
+      button.append(
+        icon('target'),
+        el('span', 'goal-toggle-label', () => tr('goal.label')),
+      );
       bindAttribute(button, 'title', () => tr('goal.toggle'));
       bindAttribute(button, 'aria-label', () => tr('goal.toggle'));
-      controls.prepend(button);
+      options.prepend(button);
     }
     button.onclick = toggle;
     button.disabled = disabled;

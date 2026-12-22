@@ -44,7 +44,8 @@ const provider = createServer(async (req, res) => {
   const { code, status, delay = 30 } = script(messages.at(-1).role === 'tool');
   if (status) {
     res.writeHead(status, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ error: { message: 'Fixture refusal', type: 'invalid_request_error' } }));
+    const message = status === 429 ? 'You have hit your usage limit. Try again in 20 minutes' : 'Fixture refusal';
+    return res.end(JSON.stringify({ error: { message, type: 'fixture' } }));
   }
   await sleep(delay);
   res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -100,7 +101,8 @@ await writeFile(
     defaultThinkingLevel: 'off',
     autoRefine: { enabled: false },
     compaction: { enabled: false },
-    retry: { enabled: false },
+    // Quick failures, and a quota reset long enough to park the session.
+    retry: { enabled: true, maxRetries: 0, provider: { waitForUsage: { maxWaitMs: 500 } } },
     telemetry: { enabled: false, noticeShown: true },
   }),
 );
@@ -240,6 +242,18 @@ try {
   assert.equal(retried.goals[0].status, 'active');
   await bounded(retried.handle.done, 'retried goal end');
   check('A goal stopped by an error resumes');
+
+  // A spent quota parks the engine, which the closed run never wakes: the goal waits too.
+  calls = 0;
+  script = () => (++calls === 2 ? { status: 429 } : {});
+  const parked = await run('/goal Objectif sans quota');
+  assert.equal((await bounded(parked.handle.done, 'quota')).status, 'failed');
+  assert.equal((await store.history(parked.handle.sessionId)).goal.status, 'paused');
+  requests.length = 0;
+  const later = await run('Bonjour', { sessionId: parked.handle.sessionId });
+  assert.equal((await bounded(later.handle.done, 'message after quota')).status, 'completed');
+  assert.equal(requests.length, 1);
+  check('A goal stopped by a spent quota waits for the user');
 
   // 5. A goal created then completed by the agent itself.
   calls = 0;

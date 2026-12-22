@@ -29,7 +29,7 @@ Les alias `/clear`, `/rename`, `/thinking` et `/usage` sont reconnus. Le modèle
 
 ## Commandes natives de session
 
-`/compact [consignes]`, `/refine`, `/goal [objectif ou action]` et `/autonomous [status|on|off]` sont transmis au moteur natif installé. Ils suivent sa syntaxe et ses règles. Par exemple :
+`/compact [consignes]`, `/refine`, `/goal [objectif ou action]` (voir [Objectifs](#objectifs)) et `/autonomous [status|on|off]` sont transmis au moteur natif installé. Ils suivent sa syntaxe et ses règles. Par exemple :
 
 ```text
 /goal status
@@ -37,7 +37,24 @@ Les alias `/clear`, `/rename`, `/thinking` et `/usage` sont reconnus. Le modèle
 /autonomous status
 ```
 
-Ces commandes s’écrivent sur une seule ligne, sans pièces jointes. Pendant un tour, **Réorienter** et **À la suite** choisissent leur file native ; une commande attend la limite d’exécution prévue par Prime Agent et n’interrompt pas l’outil en cours. Ses résultats apparaissent dans la conversation et dans l’historique. `/compact` et `/refine` peuvent utiliser le modèle ; définir un objectif ou activer l’autonomie peut prolonger le travail conformément aux réglages natifs.
+Ces commandes s’écrivent sur une seule ligne, sauf le texte d’un objectif, et sans pièces jointes. Pendant un tour, **Réorienter** et **À la suite** choisissent leur file native ; une commande attend la limite d’exécution prévue par Prime Agent et n’interrompt pas l’outil en cours. Ses résultats apparaissent dans la conversation et dans l’historique. `/compact` et `/refine` peuvent utiliser le modèle ; définir un objectif ou activer l’autonomie peut prolonger le travail conformément aux réglages natifs.
+
+## Objectifs
+
+Avec un objectif, l’agent continue seul, tour après tour, jusqu’à ce que ce soit atteint. Cliquez sur **Objectif** sous le message, ou tapez `/goal` puis votre texte, sur une ou plusieurs lignes (4 000 caractères au plus). Dites à quoi l’agent reconnaît que c’est terminé, par exemple « la suite de tests passe en entier ». Un objectif ne prend pas de pièce jointe : envoyez-la d’abord dans un message.
+
+Une barre au-dessus du message indique ce que fait l’agent, le temps passé et le nombre de relances automatiques. Elle apparaît aussi quand l’agent se donne lui-même un objectif à votre demande.
+
+- **Pause** laisse finir l’action en cours. Le bouton d’arrêt coupe tout de suite et met aussi l’objectif en pause.
+- **Rien ne repart sans vous.** Après une pause, un arrêt, une erreur, un quota épuisé ou la fermeture du Studio, l’objectif attend **Reprendre**. Un message ordinaire reçoit une réponse, sans relancer l’objectif.
+- **Pause automatique.** Après trois relances de suite sans appel d’outil ni vrai texte, le Studio met l’objectif en pause et vous prévient.
+- Le menu **…** permet de modifier ou de retirer l’objectif. Donner un nouvel objectif alors qu’il en reste un demande une confirmation. Un nouveau texte remet le temps et les relances à zéro.
+
+Dans le fil, chaque relance tient sur une ligne ; cliquez dessus pour lire la consigne envoyée au modèle. Une cible dans la liste des conversations signale celles qui ont un objectif en cours ou en attente. `/goal pause`, `/goal resume`, `/goal clear` et `/goal --budget 200000 Votre objectif` restent disponibles. Le budget ne compte que les tokens de l’agent principal, pas ceux de ses sous-agents.
+
+Pour faire dérouler un plan, choisissez **Travailler dessus** dans la [Roadmap](roadmap.md) et cochez **Continuer jusqu’à ce que tout soit fait**. La barre montre alors l’avancement du plan.
+
+## Commandes du terminal
 
 Les commandes propres au terminal et les commandes d’extensions interactives sont visibles dans l’onglet **Terminal**, avec leur limitation. Elles ne sont jamais envoyées silencieusement au modèle. Le Studio n’ouvre pas de terminal pour les exécuter. `/logout` est notamment une commande d’authentification du fournisseur Prime Agent ; pour fermer l’accès au Studio distant, utilisez **Préférences → Se déconnecter**.
 

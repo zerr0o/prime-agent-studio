@@ -47,6 +47,8 @@
     "test:providers": "node scripts/test-providers-ui.mjs",
     "test:worktrees": "node --test test/worktrees.test.mjs test/worktree-routes.test.mjs && node scripts/test-worktrees-ui.mjs",
     "test:commands": "node scripts/test-commands-ui.mjs && node scripts/test-command-chips.mjs && node scripts/test-composer-slash-ui.mjs",
+    "test:goal": "node --test test/goal.test.mjs && node scripts/test-goal-ui.mjs",
+    "test:goal:native": "node scripts/test-goal-native.mjs",
     "test:commands:native": "node scripts/test-commands-native.mjs",
     "test:continuation:native": "node scripts/test-continuation-native.mjs",
     "test:subagents:native": "node scripts/test-subagents-native.mjs && node scripts/test-kernel-messaging-native.mjs",

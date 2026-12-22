@@ -36,7 +36,9 @@ import { createCommands } from './commands.js';
 import {
   composerText,
   setComposerText,
+  leadingCommand,
   leadingMentions,
+  setLeadingCommand,
   selectComposerCommand,
   insertComposerReference,
   createComposer,
@@ -1912,9 +1914,12 @@ function updateComposer(view = null) {
       (!running && !!conversationActionBlocked(captureConversationAction(target))),
   });
   goalUI.updateComposer(N?.form || $('composer-form'), {
-    active: goalCommand(textNow)?.action === 'start' || /^\/goal\s*$/.test(textNow),
+    active: composerScope(target).leadingCommand() === 'goal',
     disabled: settingsDisabled,
-    toggle: () => toggleGoalCommand(target),
+    toggle: () => {
+      const scope = composerScope(target);
+      scope.setLeadingCommand(scope.leadingCommand() === 'goal' ? '' : 'goal');
+    },
   });
   bindAttribute(stopButton, 'title', () =>
     tr(goal?.status === 'active' ? 'goal.stop' : 'ui.arreter_l_agent'),
@@ -3637,6 +3642,10 @@ function insertMediaReference(item) {
   resizeComposer(units?.nodes?.textarea, view);
   return true;
 }
+// The host composer is the module scope itself; a pane owns its own.
+function composerScope(view) {
+  return (view && convViews?.liveUnits(view)?.scope) || { leadingCommand, setLeadingCommand };
+}
 function hostComposerNodes() {
   const pick = (id) => document.getElementById(id);
   return {
@@ -4889,10 +4898,6 @@ async function sendGoalCommand(view, message) {
     toast(translateKnown(error.message), true);
   }
   updateComposer(view);
-}
-function toggleGoalCommand(view) {
-  const scope = convViews?.liveUnits(view)?.scope || { leadingCommand, setLeadingCommand };
-  scope.setLeadingCommand(scope.leadingCommand() === 'goal' ? '' : 'goal');
 }
 async function stopRun() {
   if (state.readOnly) return;
@@ -6700,6 +6705,9 @@ function makeToolRoadmap(entry) {
         const run = existing || result.run;
         if (!existing) state.runs.set(run.id, run);
         await selectRun(run);
+        // Already on screen, the conversation follows its new run at once.
+        adoptVisibleRuns();
+        updateComposer();
       } else if (result.sessionId) await selectSession(result.sessionId, context.cwd);
       convViews?.ensureFocusedVisible();
       if (result.linkWarning) toast(() => tr('roadmap.linkWarning'), true);

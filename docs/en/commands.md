@@ -29,7 +29,7 @@ Aliases `/clear`, `/rename`, `/thinking` and `/usage` are recognized. Models and
 
 ## Native session commands
 
-`/compact [instructions]`, `/refine`, `/goal [objective or action]` and `/autonomous [status|on|off]` are passed to the installed native engine. They follow its syntax and rules. For example:
+`/compact [instructions]`, `/refine`, `/goal [objective or action]` (see [Goals](#goals)) and `/autonomous [status|on|off]` are passed to the installed native engine. They follow its syntax and rules. For example:
 
 ```text
 /goal status
@@ -37,7 +37,24 @@ Aliases `/clear`, `/rename`, `/thinking` and `/usage` are recognized. Models and
 /autonomous status
 ```
 
-These commands must be on one line, without attachments. During a turn, **Steer** and **Follow up** select their native queue; a command waits for Prime Agent’s designated execution boundary and does not interrupt the current tool. Its results appear in the conversation and history. `/compact` and `/refine` may use the model; setting an objective or enabling autonomy may extend the work according to native settings.
+These commands must be on one line, except the text of a goal, and without attachments. During a turn, **Steer** and **Follow up** select their native queue; a command waits for Prime Agent’s designated execution boundary and does not interrupt the current tool. Its results appear in the conversation and history. `/compact` and `/refine` may use the model; setting an objective or enabling autonomy may extend the work according to native settings.
+
+## Goals
+
+With a goal, the agent keeps going on its own, turn after turn, until it is reached. Click **Goal** below the message, or type `/goal` followed by your text, on one or several lines (4,000 characters at most). Say how the agent can tell it is done, for example “the whole test suite passes”. A goal takes no attachment: send it in a message first.
+
+A bar above the message shows what the agent is doing, the elapsed time and the number of automatic continuations. It also appears when the agent sets itself a goal at your request.
+
+- **Pause** lets the current action finish. The stop button cuts it immediately and also pauses the goal.
+- **Nothing restarts without you.** After a pause, a stop, an error, a spent quota or closing Studio, the goal waits for **Resume**. An ordinary message gets an answer without restarting the goal.
+- **Automatic pause.** After three continuations in a row without a tool call or a real text, Studio pauses the goal and notifies you.
+- The **…** menu edits or removes the goal. Giving a new goal while one is pending asks for confirmation. A new text resets the time and the continuations.
+
+In the transcript, each continuation takes one line; click it to read the instruction sent to the model. A target in the conversation list marks those with a running or pending goal. `/goal pause`, `/goal resume`, `/goal clear` and `/goal --budget 200000 Your goal` remain available. The budget only counts the tokens of the main agent, not those of its subagents.
+
+To work through a plan, choose **Work on this** in the [Roadmap](roadmap.md) and check **Keep going until everything is done**. The bar then shows the progress of the plan.
+
+## Terminal commands
 
 Terminal-specific commands and interactive extension commands are visible in the **Terminal** tab with their limitations. They are never silently sent to the model. Studio does not open a terminal to run them. In particular, `/logout` is a Prime Agent provider authentication command; to close remote Studio access, use **Preferences → Sign out**.
 

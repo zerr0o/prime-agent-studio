@@ -2,6 +2,7 @@ import { t as tr, bindText, bindAttribute, translateKnown } from './i18n.js';
 import { composerText, setComposerText, setComposerSending } from './composer.js';
 import { attachmentMessage } from './images.js';
 import { queuedAgentMessage } from './agent-messages.js';
+import { goalNotice } from './goal-command.js';
 const icons = {
   edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z',
   delete: 'M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6',
@@ -216,7 +217,9 @@ export function createLiveMessages({
     value.sessionId && value.cwd ? `${value.sessionId}\n${value.cwd}\n${value.runId || 'idle'}` : '';
   const path = (value) => `/api/live/sessions/${encodeURIComponent(value.sessionId)}`;
   const items = (lane) => (lane === 'steering' ? snapshot?.steering || [] : snapshot?.followUps || []);
-  const count = () => items('steering').length + items('followUp').length;
+  // The goal bar shows its own pending pause or resume: no row here for it.
+  const shown = (lane) => items(lane).filter((text) => !goalNotice({ role: 'user', text }));
+  const count = () => shown('steering').length + shown('followUp').length;
   const editable = () =>
     snapshot?.available === true && !context().readOnly && context().online && !context().stopping;
   const matchesEdit = () => edit && items(edit.lane)[edit.index] === edit.expectedText;
@@ -236,7 +239,7 @@ export function createLiveMessages({
   function openEditor(item) {
     if (mutating) return;
     edit = item;
-    editorText.value = queuedText(item.expectedText);
+    editorText.value = queuedText(item.expectedText).replaceAll('\v', '\n');
     editorLane.value = item.lane;
     queue.open = true;
     queueError.hidden = true;
@@ -252,12 +255,13 @@ export function createLiveMessages({
       queueList.replaceChildren();
       for (const lane of ['steering', 'followUp']) {
         const messages = items(lane);
-        if (!messages.length) continue;
+        if (!shown(lane).length) continue;
         const section = node('section', 'live-queue-lane');
         section.dataset.lane = lane;
         section.append(node('h3', '', () => laneLabel(lane)));
         const list = node('ol');
         messages.forEach((text, index) => {
+          if (goalNotice({ role: 'user', text })) return;
           const item = { lane, index, expectedText: text };
           const row = node('li', 'live-queue-item');
           row.dataset.lane = lane;
@@ -277,7 +281,8 @@ export function createLiveMessages({
             list.append(row);
             return;
           }
-          row.append(node('p', 'live-queue-text', () => queuedText(text)));
+          // An objective travels to the engine on one line.
+          row.append(node('p', 'live-queue-text', () => queuedText(text).replaceAll('\v', '\n')));
           if (queuedText(text) !== text)
             row.append(node('small', 'live-queue-file-note', () => tr('ui.fichier_s_joint_s_conserve_s')));
           const buttons = node('div', 'live-queue-item-actions');

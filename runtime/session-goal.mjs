@@ -8,13 +8,11 @@ export function initialize(data) {
 
 const MARKER = '/* Studio: goals only restart when the user asks. */';
 const METHODS = `${MARKER}
-  // Stop, a crash or a closed app leaves an active goal on disk. Reload it paused, so
-  // an ordinary message never restarts it. A quota park keeps its own native wake.
+  // Stop, a crash, a spent quota or a closed app leaves an active goal on disk. Reload it
+  // paused, so an ordinary message never restarts it.
   _studioHoldInterruptedGoal() {
-    if (this._rlmDepth !== 0 || this._goalState.status !== "active") return;
-    const quota = this.sessionManager.getBranch().findLast((entry) => entry.type === "custom" && /^provider_quota_/.test(entry.customType));
-    if (quota?.customType === "provider_quota_park") return;
-    this._goalState = { ...this._goalState, active: false, status: "paused", lastReason: "studio:interrupted" };
+    if (this._rlmDepth === 0 && this._goalState.status === "active")
+      this._goalState = { ...this._goalState, active: false, status: "paused", lastReason: "studio:interrupted" };
   }
   // Three automatic continuations in a row with neither a tool call nor a real text.
   _studioGoalIdle(messages = []) {
