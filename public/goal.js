@@ -96,8 +96,13 @@ export function createGoalUI({ el, icon, act }) {
     menu.id = `goal-menu-${(menuId += 1)}`;
     menu.popover = 'auto';
     more.setAttribute('popovertarget', menu.id);
+    // The browser opens it one step before it can be measured: show it once placed.
+    menu.addEventListener('beforetoggle', () => (menu.style.opacity = '0'));
     menu.addEventListener('toggle', (event) => {
-      if (event.newState === 'open') positionMenu(menu, more);
+      if (event.newState !== 'open') return;
+      positionMenu(menu, more);
+      menu.style.opacity = '';
+      menu.querySelector('button:enabled')?.focus({ preventScroll: true });
     });
     const actions = el('div', 'goal-actions');
     actions.append(main, more, menu);

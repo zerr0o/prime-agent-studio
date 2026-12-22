@@ -226,8 +226,12 @@ try {
     // Edit and remove, from the menu.
     snapshot.steering = [];
     await bar.getByRole('button', { name: 'Options de l’objectif' }).click();
+    const edit = page.getByRole('button', { name: 'Modifier l’objectif' });
+    await expect(edit).toBeFocused();
+    const [menuBox, moreBox] = [await edit.boundingBox(), await bar.locator('.goal-more').boundingBox()];
+    assert.ok(Math.abs(menuBox.x + menuBox.width - moreBox.x - moreBox.width) < 12, 'the menu opens beside its button');
     await page.screenshot({ path: join(out, `menu-${mode}.png`) });
-    await page.getByRole('button', { name: 'Modifier l’objectif' }).click();
+    await edit.click();
     await dialog.locator('textarea').fill('Texte corrigé\nsur deux lignes');
     await dialog.getByRole('button', { name: 'Enregistrer' }).click();
     await expect.poll(() => sends.length).toBe(4);
