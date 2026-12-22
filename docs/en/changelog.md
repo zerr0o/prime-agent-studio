@@ -4,6 +4,10 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 4.6.3
+
+- **Claude Opus 5.6 and Claude Sonnet 5.6**: both models are added to the Anthropic catalogue (text and images, 1 million token context, 128,000 output tokens). Thinking is always on for these models, so the “off” level is not offered.
+
 ## 4.6.2
 
 - **Studio MCP**: three Roadmap tools are added. `studio_roadmap` reads the project Roadmap, `studio_mutateRoadmap` changes it, and `studio_roadmapWork` starts an agent on Roadmap items. They follow the token permissions, like the REST API.
