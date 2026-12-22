@@ -171,7 +171,7 @@ MCP routes are `/api/mcp` (GET/POST/PATCH/DELETE), `/api/mcp/test`, `/api/mcp/lo
 
 ## Code organization
 
-`public/composer.js` keeps the selected command separate from arguments in the textarea. `composerText()` serializes both for drafts and both delivery paths; `setComposerText()` synchronizes editing and the chip. Attachment paste events remain attached to the same textarea. Immediate shortcuts are shared between the interface and server in `public/command-definitions.js`.
+`public/composer.js` keeps the whole message as ordinary text in the textarea, commands and skills included. A mirror layer paints the capsules behind the exact characters: `capsuleRanges()` finds them with the grammar of `public/skill-tokens.js` and the project catalog. `leadingCommand()` and `setLeadingCommand()` read and change the command that opens the message. Only the elements of the built-in browser remain separate chips; `composerText()` adds them to the text for drafts and both delivery paths. Attachment paste events remain attached to the same textarea. Immediate shortcuts are shared between the interface and server in `public/command-definitions.js`.
 
 The browser prefetches the catalog, shares requests, caches each context for 30 seconds and invalidates late responses when switching sessions. Server validation remains native. The menu offers shortcuts without waiting for the network, and the detailed catalog shows batches of 30 results. `scripts/test-command-chips.mjs`, included in `npm run test:commands`, deliberately holds the HTTP response to verify immediate opening and uses 801 skills to test pagination and search, then drafts, clipboard, attachments and submissions during a turn on desktop and mobile.
 
