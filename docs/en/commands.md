@@ -2,11 +2,11 @@
 
 **English** · [Français](../commands.md) · [← Back to README](../../README.md)
 
-Type **`/` at the start of a message**, or press the **/** button beside attachments. The project catalog offers search, installed skills and prompts. On desktop, use the arrow keys followed by **Enter** or **Tab** to complete; confirming again sends the message. On mobile, tap a suggestion. **Escape** closes suggestions.
+Type **`/`** in the message, or press the **/** button beside attachments. The project catalog offers search, installed skills and prompts. On desktop, use the arrow keys followed by **Enter** or **Tab** to complete; confirming again sends the message. On mobile, tap a suggestion. **Escape** closes suggestions.
 
-Selecting an item prepares the message and leaves room for arguments. Selection alone does not run a command.
+Selecting an item prepares the message and leaves room for arguments. Selection alone does not run a command. At the start of the message, the menu offers the whole catalog; further on, it offers skills. The **/** button inserts a skill at the cursor, and puts a command or a prompt at the start of the message, in place of the current leading command if there is one.
 
-A confirmed command becomes a **colored chip** in the input: purple for a skill, blue for a command and green for a prompt. Write arguments beside it, or below it on mobile. **×** removes the chip and keeps the arguments; **Backspace** at the start of the text does the same. On desktop, **Ctrl/Cmd+A**, then copy or cut, includes the command. The draft is stored as plain text, and its chip is restored after reload if the command is still available. Images, documents and messages during a turn remain supported.
+A recognized command or skill appears as a **colored capsule** in the text, like file references: purple for a skill, blue for a command and green for a prompt. It is ordinary text: the input keeps its full width, and selection, copy and undo work as usual. **Backspace** right after a capsule deletes it in one go. A name unknown to the project gets no capsule. The draft is stored as plain text, and its capsules come back after reload if their names are still available. Images, documents and messages during a turn remain supported.
 
 The `/` menu opens immediately with Studio shortcuts. Skills and prompts load in the background, with a loading indicator and retry option. The catalog is prefetched when the project is ready, then kept in memory for 30 seconds per session context. Long lists show 30 items at a time, load more on scroll and remain fully searchable. **Refresh** reads the catalog again from the server.
 
@@ -51,7 +51,7 @@ A skill contains instructions and, optionally, scripts or a Python module. To in
 /skill:skill-name Your request and constraints
 ```
 
-Select several skills through the **/** button: each selection adds a chip. **×** removes only that skill. You can also start a message with `/skill:first /skill:second Your request`.
+You can place several skills anywhere in the message, with the keyboard or the **/** button: `/skill:first /skill:second Your request`, or `Review the page with /skill:first`. Skills are also recognized after a prompt and after `/goal`. The other commands, such as `/compact` or `/model`, take their text as is.
 
 For one skill, Prime Agent expands `SKILL.md`. For multiple skills, Studio uses the native catalog files and the same block format, including each resource reference folder. Skills also work in messages sent during a run, with images or documents.
 
