@@ -120,6 +120,25 @@ test('live goal events follow real changes, not every accounting update', () => 
   ]);
 });
 
+test('only automatic continuations are numbered, live and saved alike', () => {
+  const project = createEventProjection();
+  const send = (message) =>
+    project({ type: 'message_end', message: { role: 'custom', display: true, ...message } })[0].message;
+  const notice = (used) => ({
+    customType: 'goal_context',
+    content: 'go',
+    details: { kind: 'continuation', continuationsUsed: used },
+  });
+  const command = (content) => ({ customType: 'session_slash_command', content });
+  assert.equal(send(notice(3)).continuation, 3);
+  send(command('/goal pause'));
+  send(command('/goal resume'));
+  assert.equal('continuation' in send(notice(3)), false, 'the user resumed');
+  assert.equal(send(notice(4)).continuation, 4);
+  send(command('/compact'));
+  assert.equal(send(notice(5)).continuation, 5);
+});
+
 test('the transcript reduces goal traffic to one line per event', () => {
   const context = { role: 'system', customType: 'goal_context' };
   assert.deepEqual(goalNotice({ ...context, contextKind: 'continuation', continuation: 4 }), {
@@ -250,7 +269,14 @@ function checkIdleRule(idle) {
   assert.equal(idle([...act, say(), ...turns(3)]), true);
   assert.equal(idle([...turns(3), ...act, say()]), false, 'work resets the count');
   assert.equal(idle([...turns(2), { role: 'user', content: 'Go on' }, say(), ...turns(2)]), false);
-  assert.equal(idle(turns(3, say('x'.repeat(601)))), false, 'writing is the work');
+  assert.equal(
+    idle([...act, say(), ...turns(3, say('x'.repeat(5000)))]),
+    true,
+    'explaining at length is no action',
+  );
+  const edited = { ...notice, details: { kind: 'objective_updated' } };
+  assert.equal(idle([command, edited, say(), ...turns(2)]), false);
+  assert.equal(idle([command, edited, say(), ...turns(3)]), true, 'a new objective starts its own count');
   assert.equal(
     idle([
       ...turns(2),

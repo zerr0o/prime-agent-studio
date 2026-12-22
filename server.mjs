@@ -948,7 +948,11 @@ export function createApp(options = {}) {
           })
           .catch(console.error);
     }
-    if (event.kind === 'goal') run.goal = event.goal;
+    if (event.kind === 'goal') {
+      run.goal = event.goal;
+      // What a finished run means for its goal, never for one it left alone.
+      run.outcome = event.goal?.idle ? 'goalIdle' : { complete: 'goalComplete', error: 'goalError' }[event.goal?.status];
+    }
     if (event.kind === 'done') {
       if (run.finished) return;
       sessionGate.revoke(run);
@@ -962,10 +966,9 @@ export function createApp(options = {}) {
         void models({ refresh: true }).catch(() => {});
       run.endedAt = new Date().toISOString();
       if (['completed', 'failed'].includes(run.status)) {
-        const outcome = run.goal?.status === 'complete' ? 'goalComplete' : run.goal?.idle ? 'goalIdle' : undefined;
-        desktopNotifications.publish('turnComplete', run, undefined, outcome);
+        desktopNotifications.publish('turnComplete', run, undefined, run.outcome);
         void pushService
-          .notify('turnComplete', { sessionId: run.sessionId, runId: run.id, outcome })
+          .notify('turnComplete', { sessionId: run.sessionId, runId: run.id, outcome: run.outcome })
           .catch(() => {});
       }
       if (

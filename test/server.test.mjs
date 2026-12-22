@@ -502,16 +502,20 @@ test('a run shows its goal to every client and its end tells what became of the 
   await f.run({ message: `/goal ${objective}` });
   f.runtime.controls[1].emit({ kind: 'goal', goal: { ...goal, status: 'paused', idle: true } });
   f.runtime.controls[1].finish();
+  await f.run({ message: `/goal ${objective}` });
+  f.runtime.controls[2].emit({ kind: 'goal', goal: { ...goal, status: 'error', error: 'boom' } });
+  f.runtime.controls[2].finish({ status: 'failed', code: 1, error: 'boom' });
   const plain = (await f.run()).json;
   assert.equal('goal' in plain, false);
-  f.runtime.controls[2].finish();
+  f.runtime.controls[3].finish();
   assert.deepEqual(pushed, [
     ['turnComplete', 'goalComplete'],
     ['turnComplete', 'goalIdle'],
+    ['turnComplete', 'goalError'],
     ['turnComplete', undefined],
   ]);
   const { events } = (await f.api('/api/desktop-notifications?after=0')).json;
-  assert.deepEqual(events.map((event) => event.status), ['goalComplete', 'goalIdle', 'completed']);
+  assert.deepEqual(events.map((event) => event.status), ['goalComplete', 'goalIdle', 'goalError', 'completed']);
 });
 
 test('native folder opening accepts unregistered folders and removal never stops an active agent', async (t) => {

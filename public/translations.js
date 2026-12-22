@@ -79,6 +79,14 @@ export const messages = {
     fr: 'Cette conversation a déjà un objectif. Retirez-le, ou choisissez une nouvelle conversation.',
     en: 'This conversation already has a goal. Remove it, or choose a new conversation.',
   },
+  'goal.selection_too_long': {
+    fr: 'Cette sélection est trop longue pour un objectif. Choisissez moins de tâches ou raccourcissez les instructions.',
+    en: 'This selection is too long for a goal. Choose fewer tasks or shorten the instructions.',
+  },
+  'goal.reserved': {
+    fr: 'Décrivez le résultat attendu. Pour arrêter l’objectif, utilisez Pause ou Retirer l’objectif.',
+    en: 'Describe the expected result. To stop the goal, use Pause or Remove the goal.',
+  },
   'goal.too_long': {
     fr: 'L’objectif dépasse 4 000 caractères. Mettez les détails dans un fichier du projet et citez-le.',
     en: 'The goal is longer than 4,000 characters. Put the details in a project file and mention it.',

@@ -1862,7 +1862,7 @@ function updateComposer(view = null) {
   sendButton.disabled =
     state.readOnly ||
     viewOverview ||
-    (!textNow.trim() && !IMG?.hasImages()) ||
+    (!textNow.trim() && !IMG?.hasImages()) || textNow.trim() === '/goal' ||
     IMG?.blocked() ||
     setupBlocked || presetCards?.applying(target) ||
     !state.projectCwd ||
@@ -3217,6 +3217,8 @@ function renderHostPrimary(forceScroll = false, primary = null, onlyRuns = null)
   const messages =
     run && run.initialized ? [...(run.base || []), ...(run.messages || [])] : view.history || [];
   paintHostMessages(messages, stick, view);
+  // Panes repaint their own composer; the host one follows its run even unfocused.
+  if (!convViews.isFocused(view.id)) updateComposer(view);
 }
 function paintHostMessages(messages, stick, view) {
   const source = view || state;
@@ -4567,11 +4569,6 @@ function applyRunEvent(run, e) {
     // The frame is owner-routed: only panes bound to this run repaint.
     convViews.notifyRunEvent(run, e.kind);
     scheduleMessages(run);
-    // The host pane has no background paint: its goal bar follows its own run.
-    if (['goal', 'status'].includes(e.kind) && !convViews.isFocused(PRIMARY_VIEW_ID)) {
-      const host = convViews.byId(PRIMARY_VIEW_ID);
-      if (runForView(host) === run) updateComposer(host);
-    }
   } else if (convViews) {
     const origin = convViews.byRun(run.id);
     if (origin && convViews.isFocused(origin.id)) {
@@ -4714,7 +4711,10 @@ async function sendMessage(event, action = null) {
   const originCommands = originUnits?.commands || commandsUI;
   if (!action) {
     if (await originCommands?.intercept()) return;
-    const command = goalCommand(originUnits ? originUnits.text.get() : composerText());
+    const draft = originUnits ? originUnits.text.get() : composerText();
+    // The switch alone is not a goal yet.
+    if (draft.trim() === '/goal') return;
+    const command = goalCommand(draft);
     if (command?.action === 'start' && !(await goalUI.confirmReplace(goalOf(origin), command.objective))) return;
     if (convViews && convViews.focusedId() !== entryOriginId) return;
     if (isRunning(activeRun())) return (originUnits?.live || liveMessagesUI)?.submitDraft();
@@ -4873,13 +4873,17 @@ function goalProgress(goal, cwd) {
 async function goalAction(name, { view, goal, running }) {
   if (name === 'hide') {
     writeStorage('goal.hidden', [goal.id, ...readStorage('goal.hidden', [])].slice(0, 50));
-    return updateComposer(view);
+    updateComposer(view);
+    return (convViews?.liveUnits(view)?.nodes.textarea || $('composer')).focus({ preventScroll: true });
   }
   if (name === 'edit') {
-    const objective = await goalUI.edit(goal, running);
-    if (!objective || (running && objective === goal.objective)) return;
-    // An unchanged text only resumes: the elapsed time stays.
-    return sendGoalCommand(view, objective === goal.objective ? '/goal resume' : `/goal ${objective}`);
+    const pursued = running && goal.status === 'active';
+    const objective = await goalUI.edit(goal, pursued);
+    if (!objective) return;
+    // An unchanged text only resumes, with its elapsed time. A spent budget cannot.
+    if (objective === goal.objective && goal.status !== 'budget_limited')
+      return pursued ? undefined : sendGoalCommand(view, '/goal resume');
+    return sendGoalCommand(view, `/goal ${objective}`);
   }
   await sendGoalCommand(view, name === 'restart' ? `/goal ${goal.objective}` : `/goal ${name}`);
 }

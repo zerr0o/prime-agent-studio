@@ -1,6 +1,6 @@
 import { t as tr, bindText, bindAttribute } from './i18n.js';
 import { positionMenu } from './sidebar-menu.js';
-import { GOAL_LIMIT, goalNotice, isPendingGoal } from './goal-command.js';
+import { GOAL_LIMIT, goalCommand, goalNotice, isPendingGoal } from './goal-command.js';
 
 export function goalDuration(seconds) {
   const minutes = Math.floor(seconds / 60);
@@ -124,7 +124,8 @@ export function createGoalUI({ el, icon, act }) {
       };
       menu.append(item);
     }
-    main.onclick = () => act(bar.model.action, bar.context);
+    // Not `disabled`: the keyboard focus stays on the action while it is applied.
+    main.onclick = () => bar.context.disabled || act(bar.model.action, bar.context);
     bar.paint = () => {
       const { goal, disabled, ...options } = bar.context;
       const model = describeGoal(goal, options);
@@ -147,7 +148,7 @@ export function createGoalUI({ el, icon, act }) {
       mainLabel.textContent = model.label;
       main.title = main.ariaLabel = model.label;
       main.classList.toggle('is-primary', model.primary);
-      main.disabled = disabled;
+      main.setAttribute('aria-disabled', String(disabled));
       more.hidden = !model.menu;
       for (const item of menu.children) item.disabled = disabled;
     };
@@ -211,11 +212,9 @@ export function createGoalUI({ el, icon, act }) {
     const dialog = el('dialog', 'modal goal-dialog');
     const form = el('form');
     form.method = 'dialog';
-    const heading = el('h2', '', () => title);
-    heading.id = 'goal-dialog-title';
-    dialog.setAttribute('aria-labelledby', heading.id);
+    dialog.ariaLabel = title;
     form.append(
-      heading,
+      el('h2', '', () => title),
       el('p', '', () => note),
     );
     let field = null;
@@ -233,7 +232,12 @@ export function createGoalUI({ el, icon, act }) {
       field.maxLength = GOAL_LIMIT;
       field.rows = 7;
       field.required = true;
-      field.setAttribute('aria-labelledby', heading.id);
+      field.ariaLabel = title;
+      // `/goal stop` and the like are orders for the engine, not objectives.
+      field.oninput = () =>
+        field.setCustomValidity(
+          goalCommand(`/goal ${field.value}`).action === 'start' ? '' : tr('goal.reserved'),
+        );
       form.append(field);
     }
     const actions = el('div', 'modal-actions');
@@ -261,12 +265,12 @@ export function createGoalUI({ el, icon, act }) {
     update,
     updateComposer,
     /** Resolves to the new objective, or '' when nothing changes. */
-    async edit(goal, running) {
+    async edit(goal, pursued) {
       const objective = await ask({
         title: tr('goal.edit'),
         note: tr('goal.edit_note'),
         objective: goal.objective,
-        confirm: tr(running ? 'ui.enregistrer' : 'goal.save_resume'),
+        confirm: tr(pursued ? 'ui.enregistrer' : 'goal.save_resume'),
       });
       return objective || '';
     },

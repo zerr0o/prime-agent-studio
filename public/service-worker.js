@@ -108,6 +108,10 @@ const PUSH_TEXT = {
     fr: { title: 'Objectif atteint', body: 'Ouvrez le Studio pour voir le résultat.' },
     en: { title: 'Goal reached', body: 'Open Studio to see the result.' },
   },
+  goalError: {
+    fr: { title: 'Objectif interrompu par une erreur', body: 'Ouvrez le Studio pour le relancer.' },
+    en: { title: 'Goal stopped by an error', body: 'Open Studio to start it again.' },
+  },
   goalIdle: {
     fr: { title: 'Objectif mis en pause', body: 'L’agent ne faisait plus rien. Ouvrez le Studio pour décider de la suite.' },
     en: { title: 'Goal paused', body: 'The agent was no longer doing anything. Open Studio to decide what comes next.' },

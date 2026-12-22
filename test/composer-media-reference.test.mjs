@@ -183,6 +183,10 @@ test('the leading command is set, replaced and removed around the same text', ()
   assert.deepEqual(state(), ['/review finir la page', 14, 16, 2, 'review']);
   scope.setLeadingCommand('');
   assert.deepEqual(state(), ['finir la page', 6, 8, 3, '']);
+  // A path is text too: only a known command gives way.
+  scope.setComposerText('/tmp est plein');
+  scope.setLeadingCommand('goal');
+  assert.equal(area.value, '/goal /tmp est plein');
   // A leading skill is text: never replaced, never reported as the command.
   scope.setComposerText('/skill:alpha page');
   assert.equal(scope.leadingCommand(), '');

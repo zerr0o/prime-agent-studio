@@ -90,8 +90,12 @@
   background: var(--surface-raised);
   white-space: nowrap;
 }
-.goal-action:hover:not(:disabled) {
+.goal-action:hover:not([aria-disabled='true']) {
   background: var(--surface-hover);
+}
+.goal-action[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 .goal-action.is-primary {
   color: var(--accent-text);

@@ -34,7 +34,9 @@ async function seed(sessionDir, cwd, id, title, goal, minute) {
       id: `${id}-a`,
       message: { role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text: 'Réponse.' }] },
     },
-  ].map((row, index, all) => (index ? { ...row, timestamp: at, parentId: index > 1 ? all[index - 1].id : null } : row));
+  ].map((row, index, all) =>
+    index ? { ...row, timestamp: at, parentId: index > 1 ? all[index - 1].id : null } : row,
+  );
   await writeFile(join(sessionDir, `${id}.jsonl`), rows.map((row) => JSON.stringify(row)).join('\n') + '\n');
 }
 
@@ -83,8 +85,22 @@ const fixture = await createIsolatedApp({
   seed: async ({ cwd, sessionDir }) => {
     await seed(sessionDir, cwd, 'plain', 'Sans objectif', null, 0);
     await seed(sessionDir, cwd, 'interrupted', 'Objectif interrompu', goalState('i'), 1);
-    await seed(sessionDir, cwd, 'idle', 'Objectif à vide', goalState('v', { status: 'paused', lastReason: 'studio:idle' }), 2);
-    await seed(sessionDir, cwd, 'failed', 'Objectif en erreur', goalState('e', { status: 'error', lastError: 'Fixture refusal' }), 3);
+    await seed(
+      sessionDir,
+      cwd,
+      'idle',
+      'Objectif à vide',
+      goalState('v', { status: 'paused', lastReason: 'studio:idle' }),
+      2,
+    );
+    await seed(
+      sessionDir,
+      cwd,
+      'failed',
+      'Objectif en erreur',
+      goalState('e', { status: 'error', lastError: 'Fixture refusal' }),
+      3,
+    );
     await seed(sessionDir, cwd, 'reached', 'Objectif atteint', goalState('c', { status: 'complete' }), 4);
   },
 });
@@ -97,7 +113,13 @@ const check = (name) => {
   console.log('ok - ' + name);
 };
 let browser;
-async function open({ session = 'plain', docked = true, theme = 'dark', locale = 'fr-FR', width = 1440 } = {}) {
+async function open({
+  session = 'plain',
+  docked = true,
+  theme = 'dark',
+  locale = 'fr-FR',
+  width = 1440,
+} = {}) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     locale,
@@ -110,7 +132,10 @@ async function open({ session = 'plain', docked = true, theme = 'dark', locale =
     ({ cwd, session, layout, theme }) => {
       if (localStorage.getItem('prime-studio.selection')) return;
       localStorage.setItem('prime-studio.preferences', JSON.stringify({ theme }));
-      localStorage.setItem('prime-studio.selection', JSON.stringify({ cwd, sessionId: session, projectOverview: false }));
+      localStorage.setItem(
+        'prime-studio.selection',
+        JSON.stringify({ cwd, sessionId: session, projectOverview: false }),
+      );
       localStorage.setItem('prime-studio.docking.layout', JSON.stringify(layout));
     },
     { cwd, session, theme, layout: { ...createDefaultLayout(), enabled: docked && width >= 600 } },
@@ -132,7 +157,11 @@ async function open({ session = 'plain', docked = true, theme = 'dark', locale =
   };
 }
 const fits = async (page) =>
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'no horizontal overflow');
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+    'no horizontal overflow',
+  );
 
 try {
   browser = await launchStudioBrowser();
@@ -155,6 +184,11 @@ try {
     await toggle.click();
     await expect(input).toHaveValue('Un brouillon');
     await expect(ui.area.locator('.goal-hint')).toBeHidden();
+    // The switch alone starts nothing.
+    await input.fill('');
+    await toggle.click();
+    await expect(ui.area.locator('.send-button')).toBeDisabled();
+    await input.press('Enter');
     await input.fill(`/goal ${OBJECTIVE}`);
     await page.screenshot({ path: join(out, `compose-${mode}.png`) });
     await input.press('Enter');
@@ -163,22 +197,44 @@ try {
 
     // The bar follows the run and replaces its status line.
     const run = controls[0];
-    const goal = { id: 'live', objective: OBJECTIVE, status: 'active', seconds: 0, continuations: 0, at: Date.now() };
-    const emit = (patch) => run.emit({ kind: 'goal', goal: { ...Object.assign(goal, patch), at: Date.now() } });
-    const say = (message) => run.emit({ kind: 'message', message: { tools: [], attachments: [], ...message } });
+    const goal = {
+      id: 'live',
+      objective: OBJECTIVE,
+      status: 'active',
+      seconds: 0,
+      continuations: 0,
+      at: Date.now(),
+    };
+    const emit = (patch) =>
+      run.emit({ kind: 'goal', goal: { ...Object.assign(goal, patch), at: Date.now() } });
+    const say = (message) =>
+      run.emit({ kind: 'message', message: { tools: [], attachments: [], ...message } });
     await expect(bar).toContainText('Objectif en cours');
     say({ role: 'user', customType: 'session_slash_command', text: `/goal ${OBJECTIVE}` });
-    say({ role: 'system', customType: 'session_slash_command_result', echo: true, text: 'Goal active: ECHO' });
+    say({
+      role: 'system',
+      customType: 'session_slash_command_result',
+      echo: true,
+      text: 'Goal active: ECHO',
+    });
     say({ role: 'assistant', stopReason: 'stop', text: 'Première page.' });
     emit({ continuations: 1, seconds: 4320 });
-    say({ role: 'system', customType: 'goal_context', contextKind: 'continuation', continuation: 1, text: 'FULL_NOTICE' });
+    say({
+      role: 'system',
+      customType: 'goal_context',
+      contextKind: 'continuation',
+      continuation: 1,
+      text: 'FULL_NOTICE',
+    });
     say({ role: 'assistant', stopReason: 'stop', text: 'Deuxième page.' });
     await expect(bar.locator('.goal-facts')).toHaveText('L’agent travaille · 1 h 12 · 1 relance');
     await expect(ui.area.locator('.run-status')).toBeHidden();
     const transcript = page.locator('.messages:visible, [data-cvw="messages"]:visible').first();
     await expect(transcript).not.toContainText('ECHO');
     await expect(transcript.locator('.goal-label')).toHaveText('Objectif');
-    await expect(transcript.locator('.message.user .message-body').last()).toContainText('la suite de tests passe');
+    await expect(transcript.locator('.message.user .message-body').last()).toContainText(
+      'la suite de tests passe',
+    );
     const line = transcript.locator('.goal-notice');
     await expect(line.locator('summary')).toHaveText('Relance automatique 1, objectif pas encore atteint');
     await expect(line.getByText('FULL_NOTICE')).toBeHidden();
@@ -202,15 +258,28 @@ try {
     await expect(bar).toContainText('Objectif en pause');
     await expect(bar).toContainText('Rien ne repart sans vous');
     await expect(ui.area.locator('.run-status')).toBeVisible();
-    await bar.getByRole('button', { name: 'Reprendre' }).click();
+    // Editing a paused goal says that it resumes, even while the agent answers a message.
+    await bar.getByRole('button', { name: 'Options de l’objectif' }).click();
+    await page.getByRole('button', { name: 'Modifier l’objectif' }).click();
+    const editor = page.locator('.goal-dialog[open]');
+    await expect(editor.getByRole('button', { name: 'Enregistrer et reprendre' })).toBeVisible();
+    await editor.locator('textarea').fill('Stop');
+    await editor.getByRole('button', { name: 'Enregistrer et reprendre' }).click();
+    assert.equal(await editor.locator('textarea').evaluate((field) => field.validity.customError), true);
+    await editor.getByRole('button', { name: 'Annuler' }).click();
+    assert.equal(sends.length, 1, 'an order is not an objective');
+    const resume = bar.getByRole('button', { name: 'Reprendre' });
+    await resume.focus();
+    await page.keyboard.press('Enter');
     await expect.poll(() => sends.length).toBe(2);
+    await expect(bar.locator('.goal-action')).toBeFocused();
     assert.deepEqual([sends[1].message, sends[1].mode], ['/goal resume', 'follow_up']);
     emit({ status: 'active' });
 
     // `/goal stop it` is a new objective for the engine: ask first.
     await input.fill('/goal stop le goal');
     await input.press('Enter');
-    const dialog = page.locator('.goal-dialog');
+    const dialog = page.locator('.goal-dialog[open]');
     await expect(dialog).toContainText('Remplacer l’objectif ?');
     await expect(dialog.locator('dd').last()).toHaveText('stop le goal');
     await page.screenshot({ path: join(out, `replace-${mode}.png`) });
@@ -229,7 +298,10 @@ try {
     const edit = page.getByRole('button', { name: 'Modifier l’objectif' });
     await expect(edit).toBeFocused();
     const [menuBox, moreBox] = [await edit.boundingBox(), await bar.locator('.goal-more').boundingBox()];
-    assert.ok(Math.abs(menuBox.x + menuBox.width - moreBox.x - moreBox.width) < 12, 'the menu opens beside its button');
+    assert.ok(
+      Math.abs(menuBox.x + menuBox.width - moreBox.x - moreBox.width) < 12,
+      'the menu opens beside its button',
+    );
     await page.screenshot({ path: join(out, `menu-${mode}.png`) });
     await edit.click();
     await dialog.locator('textarea').fill('Texte corrigé\nsur deux lignes');
@@ -270,8 +342,14 @@ try {
     await ui.select('reached');
     await expect(bar.locator('.goal-facts')).toHaveText('En 1 h 12 · 3 relances');
     await expect(page.locator('.session-row[data-session-id="reached"] .session-goal')).toHaveCount(0);
-    await expect(page.locator('.session-row[data-session-id="idle"] .session-goal')).toHaveAttribute('data-status', 'paused');
-    await expect(page.locator('.session-row[data-session-id="failed"] .session-goal')).toHaveAttribute('data-status', 'error');
+    await expect(page.locator('.session-row[data-session-id="idle"] .session-goal')).toHaveAttribute(
+      'data-status',
+      'paused',
+    );
+    await expect(page.locator('.session-row[data-session-id="failed"] .session-goal')).toHaveAttribute(
+      'data-status',
+      'error',
+    );
     await bar.getByRole('button', { name: 'Masquer' }).click();
     await expect(bar).toHaveCount(0);
     await page.reload();
@@ -310,6 +388,65 @@ try {
   controls[0].finish('stopped');
   await launch.close();
   check('A Roadmap plan launched as a goal shows its progress in the bar');
+
+  // Two conversations side by side: the unfocused one keeps its own bar, also after a reload.
+  const pair = await open({ docked: true });
+  await pair.select('idle');
+  await pair.page.evaluate(() => {
+    const layout = JSON.parse(localStorage.getItem('prime-studio.docking.layout'));
+    const find = (node) =>
+      node.kind === 'group'
+        ? node.panels.includes('conversation')
+          ? node
+          : null
+        : find(node.first) || find(node.second);
+    const group = find(layout.root);
+    const other = group.panels.find((id) => id.startsWith('conv:'));
+    const first = { kind: 'group', id: 'pair-a', panels: ['conversation'], active: 'conversation' };
+    const second = { kind: 'group', id: 'pair-b', panels: [other], active: other };
+    layout.root = { kind: 'split', id: 'pair', dir: 'row', ratio: 0.5, first, second };
+    localStorage.setItem('prime-studio.docking.layout', JSON.stringify(layout));
+  });
+  await pair.page.reload();
+  await expect(pair.page.locator('.composer-area:visible')).toHaveCount(2);
+  await pair.page.locator('#session-list').getByText('Objectif à vide').click();
+  await pair.page.locator('#session-list').getByText('Sans objectif').click();
+  await expect(pair.page.locator('.goal-bar')).toHaveCount(1);
+  controls.length = 0;
+  const host = pair.page.locator('.composer-area:has(#composer)');
+  await host.locator('#composer').fill('/goal Panneau de gauche');
+  await host.locator('#composer').press('Enter');
+  await expect.poll(() => controls.length).toBe(1);
+  await pair.page.locator('.composer-area:not(:has(#composer)) .composer-input-row textarea').click();
+  const left = {
+    id: 'left',
+    objective: 'Panneau de gauche',
+    status: 'active',
+    seconds: 0,
+    continuations: 1,
+    at: Date.now(),
+  };
+  controls[0].emit({ kind: 'goal', goal: left });
+  await expect(host.locator('.goal-bar')).toContainText('1 relance');
+  await pair.page.reload();
+  await expect(host.locator('.goal-bar')).toContainText('Panneau de gauche');
+  await expect(pair.page.locator('.goal-bar')).toHaveCount(2);
+  const overlap = await pair.page.locator('.composer-permissions').evaluateAll((rows) =>
+    rows.some((row) => {
+      const boxes = [...row.children].map((node) => {
+        const label = [...node.querySelectorAll('span')]
+          .filter((span) => span.getClientRects().length)
+          .at(-1);
+        return [node.getBoundingClientRect().left, (label || node).getBoundingClientRect().right];
+      });
+      return boxes.some(([start], index) => index && boxes[index - 1][1] > start + 1);
+    }),
+  );
+  assert.equal(overlap, false, 'the options never overlap in a narrow pane');
+  await pair.page.screenshot({ path: join(out, 'pair.png') });
+  controls[0].finish('stopped');
+  await pair.close();
+  check('Side by side, each conversation keeps its own goal bar after a reload');
 
   for (const [theme, locale, width, title] of [
     ['light', 'en-US', 1440, 'Stopped by an error'],

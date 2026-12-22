@@ -495,7 +495,9 @@
   #composer-form .composer-input-row {
     gap: 6px;
   }
-  /* Tight composers: the options become icon toggles; the name shows in a tooltip. */
+}
+/* Tight composers: the options become icon toggles; the name shows in a tooltip. */
+@media (max-width: 430px) {
   :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions { gap: 4px; }
   :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:not([hidden]) { position: relative; display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; gap: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
   :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle::before { content: ''; width: 16px; height: 16px; background: currentColor; mask: var(--toggle-icon) center / contain no-repeat; -webkit-mask: var(--toggle-icon) center / contain no-repeat; }

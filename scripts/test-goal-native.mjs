@@ -44,7 +44,8 @@ const provider = createServer(async (req, res) => {
   const { code, status, delay = 30 } = script(messages.at(-1).role === 'tool');
   if (status) {
     res.writeHead(status, { 'Content-Type': 'application/json' });
-    const message = status === 429 ? 'You have hit your usage limit. Try again in 20 minutes' : 'Fixture refusal';
+    const message =
+      status === 429 ? 'You have hit your usage limit. Try again in 20 minutes' : 'Fixture refusal';
     return res.end(JSON.stringify({ error: { message, type: 'fixture' } }));
   }
   await sleep(delay);
@@ -178,6 +179,11 @@ try {
     assert.equal((await bounded(resumed.handle.done, 'resumed idle goal')).status, 'completed');
     assert.equal(resumed.goals.at(-1).continuations, 6);
     assert.equal(resumed.goals.at(-1).idle, true);
+    assert.deepEqual(
+      (await store.history(idle.handle.sessionId)).messages.flatMap((message) => message.continuation || []),
+      [1, 2, 3, 4, 5, 6],
+      'the line of a resume is not a continuation',
+    );
   }
   check('An idle goal pauses itself after three continuations, multi-line objective intact');
 

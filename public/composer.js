@@ -343,12 +343,15 @@ function createComposerScope(getTextarea) {
   // Name of the command that opens the text, or ''. A skill is not one.
   const leadingCommand = () => (input()?.value || '').match(LEADING_COMMAND)[1] || '';
   // Puts `/name ` first in place of the current command, or removes it ('').
-  // The rest of the text and the caret inside it do not move.
+  // The rest of the text and the caret inside it do not move. An unknown word
+  // (a path such as /tmp) is text, never a command to replace.
   function setLeadingCommand(name) {
     const textarea = input();
     if (!textarea || textarea.disabled || textarea.readOnly) return false;
     const { value, selectionStart, selectionEnd } = textarea;
-    const cut = value.match(LEADING_COMMAND)[0].length;
+    const [opening, current] = value.match(LEADING_COMMAND);
+    const replaced = !name || !current || current === 'goal' || findCommand(current, commands);
+    const cut = replaced ? opening.length : 0;
     const lead = name ? `/${name} ` : '';
     const moved = (at) => Math.max(0, at - cut) + lead.length;
     textarea.value = lead + value.slice(cut);

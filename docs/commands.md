@@ -47,7 +47,7 @@ Une barre au-dessus du message indique ce que fait l’agent, le temps passé et
 
 - **Pause** laisse finir l’action en cours. Le bouton d’arrêt coupe tout de suite et met aussi l’objectif en pause.
 - **Rien ne repart sans vous.** Après une pause, un arrêt, une erreur, un quota épuisé ou la fermeture du Studio, l’objectif attend **Reprendre**. Un message ordinaire reçoit une réponse, sans relancer l’objectif.
-- **Pause automatique.** Après trois relances de suite sans appel d’outil ni vrai texte, le Studio met l’objectif en pause et vous prévient.
+- **Pause automatique.** Après trois relances de suite sans aucun appel d’outil, le Studio met l’objectif en pause et vous prévient.
 - Le menu **…** permet de modifier ou de retirer l’objectif. Donner un nouvel objectif alors qu’il en reste un demande une confirmation. Un nouveau texte remet le temps et les relances à zéro.
 
 Dans le fil, chaque relance tient sur une ligne ; cliquez dessus pour lire la consigne envoyée au modèle. Une cible dans la liste des conversations signale celles qui ont un objectif en cours ou en attente. `/goal pause`, `/goal resume`, `/goal clear` et `/goal --budget 200000 Votre objectif` restent disponibles. Le budget ne compte que les tokens de l’agent principal, pas ceux de ses sous-agents.
@@ -68,7 +68,7 @@ Un skill contient des instructions, et éventuellement des scripts ou un module 
 /skill:nom-du-skill Votre demande et vos contraintes
 ```
 
-Vous pouvez placer plusieurs skills n’importe où dans le message, au clavier ou depuis le bouton **/** : `/skill:premier /skill:second Votre demande`, ou `Relis la page avec /skill:premier`. Les skills sont aussi reconnus après un prompt et après `/goal`. Les autres commandes, comme `/compact` ou `/model`, prennent leur texte tel quel.
+Vous pouvez placer plusieurs skills n’importe où dans le message, au clavier ou depuis le bouton **/** : `/skill:premier /skill:second Votre demande`, ou `Relis la page avec /skill:premier`. Les skills sont aussi reconnus après un prompt. Dans un objectif, le skill est seulement cité : l’agent lit lui-même ses instructions. Les autres commandes, comme `/compact` ou `/model`, prennent leur texte tel quel.
 
 Pour un seul skill, Prime Agent développe le fichier `SKILL.md`. Pour plusieurs skills, le Studio utilise les fichiers du catalogue natif et le même format de bloc, avec leur dossier de référence. Les skills fonctionnent aussi dans les messages envoyés en cours d’exécution, avec des images ou des documents.
 

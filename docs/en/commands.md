@@ -47,7 +47,7 @@ A bar above the message shows what the agent is doing, the elapsed time and the 
 
 - **Pause** lets the current action finish. The stop button cuts it immediately and also pauses the goal.
 - **Nothing restarts without you.** After a pause, a stop, an error, a spent quota or closing Studio, the goal waits for **Resume**. An ordinary message gets an answer without restarting the goal.
-- **Automatic pause.** After three continuations in a row without a tool call or a real text, Studio pauses the goal and notifies you.
+- **Automatic pause.** After three continuations in a row without a single tool call, Studio pauses the goal and notifies you.
 - The **…** menu edits or removes the goal. Giving a new goal while one is pending asks for confirmation. A new text resets the time and the continuations.
 
 In the transcript, each continuation takes one line; click it to read the instruction sent to the model. A target in the conversation list marks those with a running or pending goal. `/goal pause`, `/goal resume`, `/goal clear` and `/goal --budget 200000 Your goal` remain available. The budget only counts the tokens of the main agent, not those of its subagents.
@@ -68,7 +68,7 @@ A skill contains instructions and, optionally, scripts or a Python module. To in
 /skill:skill-name Your request and constraints
 ```
 
-You can place several skills anywhere in the message, with the keyboard or the **/** button: `/skill:first /skill:second Your request`, or `Review the page with /skill:first`. Skills are also recognized after a prompt and after `/goal`. The other commands, such as `/compact` or `/model`, take their text as is.
+You can place several skills anywhere in the message, with the keyboard or the **/** button: `/skill:first /skill:second Your request`, or `Review the page with /skill:first`. Skills are also recognized after a prompt. In a goal, the skill is only mentioned: the agent reads its instructions itself. The other commands, such as `/compact` or `/model`, take their text as is.
 
 For one skill, Prime Agent expands `SKILL.md`. For multiple skills, Studio uses the native catalog files and the same block format, including each resource reference folder. Skills also work in messages sent during a run, with images or documents.
 

@@ -254,6 +254,21 @@ test('work as a goal sends short references and never replaces a pending goal', 
   assert.ok(message.includes(`planId ${planId}`) && message.includes('Tester hors ligne.'));
   document = (await f.get()).json;
   assert.deepEqual(document.plans[0].sessions, [sessionId]);
+  // The largest selection fits; too long instructions get an answer about the selection.
+  const steps = Array.from({ length: 20 }, (_, index) => ({ text: `Étape ${index} ${'détaillée '.repeat(20)}` }));
+  document = (await f.change('plan.create', { title: 'Grand plan '.repeat(20), steps })).json;
+  const large = {
+    ...input,
+    requestId: randomUUID(),
+    expectedRevision: document.revision,
+    targets: document.plans[1].steps.map((step) => ({ kind: 'plan', planId: document.plans[1].id, stepId: step.id })),
+  };
+  const all = await f.api('/api/roadmap/work', large);
+  assert.equal(all.status, 201, all.text);
+  assert.ok(f.controls[1].input.message.length < 4000);
+  document = (await f.get()).json;
+  const tooLong = { ...large, requestId: randomUUID(), expectedRevision: document.revision, instructions: 'x'.repeat(4000) };
+  assert.match((await f.api('/api/roadmap/work', tooLong)).json.error, /sélection est trop longue/);
   const again = { ...input, requestId: randomUUID(), expectedRevision: document.revision, sessionId };
   const refused = await f.api('/api/roadmap/work', again);
   assert.equal(refused.status, 400);

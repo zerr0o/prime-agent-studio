@@ -14,22 +14,21 @@ const METHODS = `${MARKER}
     if (this._rlmDepth === 0 && this._goalState.status === "active")
       this._goalState = { ...this._goalState, active: false, status: "paused", lastReason: "studio:interrupted" };
   }
-  // Three automatic continuations in a row with neither a tool call nor a real text.
+  // Three automatic continuations in a row without a single tool call.
   _studioGoalIdle(messages = []) {
     let idle = 0;
     for (let index = messages.length - 1; index >= 0 && idle <= 3; index--) {
       const message = messages[index];
+      const kind = message.customType === "goal_context" && message.details?.kind;
+      if (kind === "objective_updated") break;
       // The first notice after a command is the user's own start, not a continuation.
       if (message.customType === "session_slash_command") {
         idle--;
         break;
       }
-      const parts = Array.isArray(message.content) ? message.content : [];
-      const text = parts.reduce((size, part) => size + (part.type === "text" ? part.text.length : 0), 0);
-      if (["user", "toolResult"].includes(message.role) || parts.some((part) => part.type === "toolCall")) break;
-      if (message.role === "assistant" && text > 600) break;
+      if (["user", "toolResult"].includes(message.role) || (Array.isArray(message.content) && message.content.some((part) => part.type === "toolCall"))) break;
       if (["async_bash_completion", "agent_message", "rlm_child_terminal_notice", "rlm_child_completion_context"].includes(message.customType)) break;
-      if (message.customType === "goal_context" && message.details?.kind === "continuation") idle++;
+      if (kind === "continuation") idle++;
     }
     return idle >= 3;
   }

@@ -835,7 +835,9 @@
   .dock-panel .rm-section-head {
     flex-wrap: wrap;
   }
-  /* Tight composers: the options become icon toggles; the name shows in a tooltip. */
+}
+/* Tight composers: the options become icon toggles; the name shows in a tooltip. */
+@container dock-panel (max-width: 440px) {
   .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions { gap: 4px; }
   .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:not([hidden]) { position: relative; display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; gap: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
   .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle::before { content: ''; width: 16px; height: 16px; background: currentColor; mask: var(--toggle-icon) center / contain no-repeat; -webkit-mask: var(--toggle-icon) center / contain no-repeat; }
