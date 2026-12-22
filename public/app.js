@@ -4494,6 +4494,8 @@ function applyRunEvent(run, e) {
         }
         run.initialUserEchoSeen = true;
       } else if (incoming.role === 'system') {
+        // Applied or refused, a goal command is no longer pending.
+        if (incoming.customType === 'session_slash_command_result') goalPending.delete(run.id);
         run.messages.push({ ...incoming, id: `${run.id}-system-${e.seq}`, tools: [] });
       } else if (incoming.role === 'toolResult') {
         const t = findTool(run, incoming.toolCallId);
