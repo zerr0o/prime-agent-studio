@@ -135,21 +135,21 @@ try {
 
   check('Scoped slash menu is positioned over its own composer');
   await right.press('Tab');
-  await expect(right.locator('xpath=ancestor::form').locator('.composer-command-label').first()).toHaveText(
-    '/skill:beta',
-  );
-  await expect(right).toHaveValue('');
+  const rightCapsules = right.locator('xpath=ancestor::form').locator('.composer-capsule');
+  await expect(rightCapsules).toHaveText(['/skill:beta']);
+  await expect(right).toHaveValue('/skill:beta ');
   await left.fill('BROUILLON AUTRE PANNEAU');
-  await right.fill('Avant /skill:al après');
-  await right.evaluate((el) => el.setSelectionRange(15, 15));
+  await right.fill('/skill:beta Avant /skill:al après');
+  await expect(rightCapsules).toHaveText(['/skill:beta']); // The unfinished name is not painted.
+  await right.evaluate((el) => el.setSelectionRange(27, 27));
   await right.press('ArrowLeft');
   await right.press('ArrowRight');
   await expect(popup.getByRole('option')).toHaveCount(1);
   await right.press('Enter');
-  await expect(right).toHaveValue('Avant /skill:alpha après');
+  await expect(right).toHaveValue('/skill:beta Avant /skill:alpha après');
   assert.equal(
     await right.evaluate((el) => el.selectionStart),
-    19,
+    31,
     'caret stays at inserted skill, not message end',
   );
   await expect(left).toHaveValue('BROUILLON AUTRE PANNEAU');
@@ -160,8 +160,8 @@ try {
   await right.pressSequentially('/skill:be');
   await expect(popup.getByRole('option')).toHaveCount(1);
   await popup.getByRole('option').click();
-  await expect(right).toHaveValue('Avant /skill:alpha après\n/skill:beta ');
   const draft = '/skill:beta Avant /skill:alpha après\n/skill:beta ';
+  await expect(right).toHaveValue(draft);
   await expect
     .poll(() =>
       page.evaluate(() => JSON.parse(localStorage.getItem('prime-studio.drafts'))['session:slash-beta']),
@@ -171,9 +171,10 @@ try {
   await page.reload();
   await expect(right).toBeVisible();
   await right.focus();
-  await expect(right).toHaveValue('Avant /skill:alpha après\n/skill:beta ');
+  await expect(right).toHaveValue(draft);
+  await expect(rightCapsules).toHaveText(['/skill:beta', '/skill:alpha', '/skill:beta']);
   await expect(left).toHaveValue('BROUILLON AUTRE PANNEAU');
-  check('Both independent drafts, prefix chip and inline positions survive reload');
+  check('Both independent drafts and every capsule survive reload');
   // Paths, URLs, code and an ordinary selected range must not open a palette.
   for (const plain of [
     'https://example.com/skill:al',
@@ -197,8 +198,7 @@ try {
   await right.press('Escape');
   await expect(page.locator('#' + (await right.getAttribute('aria-controls')))).toBeHidden();
   check('Caret navigation and Escape update the popup without losing text');
-  // Clear the prefix chip, then send exactly two explicit inline skills.
-  await right.locator('xpath=ancestor::form').locator('.composer-command button').first().click();
+  // Send exactly two explicit inline skills.
   await right.fill('D’abord /skill:alpha puis /skill:beta enfin.');
   const beforeSend = starts.length;
   await right.locator('xpath=ancestor::form').locator('[data-cvw="send"]').click();
@@ -224,28 +224,27 @@ try {
   await expect(left).toHaveValue('Vérifie /skill:alpha ensuite');
   await page.screenshot({ path: '.local/modular-slash/slash-classic.png' });
   check('Classic mode keeps the same mid-message completion');
-  await left.fill('/skill:al');
-  await expect(page.locator('#command-suggestions')).toBeVisible();
-  await left.press('Tab');
-  await expect(page.locator('#composer-form .composer-command-label').first()).toHaveText('/skill:alpha');
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    await left.fill('');
+    const emptyWidth = (await left.boundingBox()).width;
+    await left.fill('/skill:al');
+    await expect(page.locator('#command-suggestions')).toBeVisible();
+    await left.press('Tab');
+    await expect(page.locator('#composer-form .composer-capsule')).toHaveText('/skill:alpha');
     // Reduced motion still creates 0.01ms CSS transitions: measure after they settle.
     await expect(async () => {
       const metrics = await left.evaluate((el) => ({
         width: el.getBoundingClientRect().width,
-        rowWidth: el.parentElement.getBoundingClientRect().width,
         scrollHeight: el.scrollHeight,
         clientHeight: el.clientHeight,
       }));
-      assert.ok(metrics.width > metrics.rowWidth * 0.35, `Skill must not collapse input at ${width}px: ${JSON.stringify(metrics)}`);
-      assert.ok(metrics.scrollHeight <= metrics.clientHeight + 1, `Empty skill input must not scroll at ${width}px`);
+      assert.equal(metrics.width, emptyWidth, `A skill must not narrow the input at ${width}px`);
+      assert.ok(metrics.scrollHeight <= metrics.clientHeight + 1, `A lone skill must not scroll at ${width}px`);
     }).toPass({ timeout: 5000 });
   }
   await page.screenshot({ path: '.local/modular-slash/skill-classic-mobile.png' });
-  await page.locator('#composer-form .composer-command button').first().click();
-  assert.ok((await left.boundingBox()).width > 100, 'Input stays usable after removing the skill');
-  check('Primary skill chip preserves input width without spurious scrolling at desktop, laptop and mobile widths');
+  check('A skill keeps the full input width without spurious scrolling at desktop, laptop and mobile widths');
   assert.deepEqual(errors, []);
   await writeFile(
     '.local/modular-slash/slash-ui-proof.json',

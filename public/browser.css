@@ -110,7 +110,3 @@
 .browser-empty { text-align:center; color:var(--muted); font-size:13px; }.browser-empty svg { width:30px; height:30px; }
 .browser-approval { padding:10px; border-bottom:1px solid var(--line); background:var(--surface-raised); }.browser-approval strong { display:block; font-size:12px; margin-bottom:6px; }.browser-approval button { margin:2px; }
 @container dock-panel (max-width:480px) { .browser-tools { gap:4px; padding-inline:6px; }.browser-tools button { padding-inline:5px; }.browser-tools [data-action=pick]>span:last-child { display:none; } }
-.composer-form .has-command-chip:has(.composer-command[data-kind=browser]:not([hidden])) { grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; }
-.composer-form .has-command-chip:has(.composer-command[data-kind=browser]:not([hidden])) .composer-commands { grid-column:1/-1; grid-row:1; }
-.composer-form .has-command-chip:has(.composer-command[data-kind=browser]:not([hidden])) textarea { grid-column:1; grid-row:2; }
-.composer-form .has-command-chip:has(.composer-command[data-kind=browser]:not([hidden])) .attachment-controls { grid-column:2; grid-row:2; }

@@ -1,4 +1,4 @@
-// Reference capsules in the composer (public/composer.js createMirror).
+// Reference, skill and command capsules in the composer (public/composer.js createMirror).
 // A media reference lands at the caret the composer retained while the focus
 // moved to the panel, shows up as a visible pill painted exactly over its
 // characters, stays plain text for the draft and the send, and belongs to the
@@ -12,12 +12,20 @@ import { randomUUID } from 'node:crypto';
 import { createIsolatedApp } from './fixtures/isolated-app.mjs';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { PNG_BASE64 } from './fixtures/pixel.mjs';
+import { CLASSIC_LAYOUT } from './fixtures/ui-fix-shell-helpers.mjs';
 
 const out = process.argv[2] || 'test-results';
 const SESSION_A = 'capsule-conversation-a';
 const SESSION_B = 'capsule-conversation-b';
 const REFERENCE = 'media/capture.png';
 const CAPSULE = `\`${REFERENCE}\``;
+const COMMANDS = [
+  { name: 'goal', source: 'native', supported: true, description: 'Objectif persistant' },
+  { name: 'compact', source: 'native', supported: true, description: 'Résumer le contexte' },
+  { name: 'review', source: 'prompt', supported: true, description: 'Relire un fichier' },
+  { name: 'skill:archify', source: 'skill', supported: true, description: 'Dessiner une architecture' },
+  { name: 'skill:critic-it', source: 'skill', supported: true, description: 'Critiquer puis corriger' },
+];
 const runs = [];
 
 const fixture = await createIsolatedApp({
@@ -41,7 +49,7 @@ const fixture = await createIsolatedApp({
     },
     close: async () => {},
   },
-  appOptions: { openDirectory: async () => {} },
+  appOptions: { openDirectory: async () => {}, commands: { list: async () => ({ commands: COMMANDS }) } },
   seed: async ({ cwd, sessionDir, dataDir }) => {
     await mkdir(join(cwd, 'media'), { recursive: true });
     await writeFile(join(cwd, 'media', 'capture.png'), Buffer.from(PNG_BASE64, 'base64'));
@@ -88,27 +96,37 @@ const fixture = await createIsolatedApp({
 });
 await mkdir(out, { recursive: true });
 
-// Geometry of the painted pill against the characters it must cover: the token
+// Geometry of one painted pill against the characters it must cover: the token
 // offset is measured again with the font of the textarea, so a drift between
 // the mirror and the real text fails here instead of being seen in a screenshot.
-const measure = (page, selector) =>
-  page.evaluate((target) => {
+const measure = (page, selector, index = 0) =>
+  page.evaluate(([target, index]) => {
     const textarea = document.querySelector(target);
     const layer = textarea.parentElement.querySelector('.composer-mirror');
     const inner = layer?.querySelector('div');
-    const capsule = layer?.querySelector('.composer-capsule');
-    if (!capsule) return { capsules: 0 };
+    const capsule = layer?.querySelectorAll('.composer-capsule')[index];
+    if (!capsule || layer.hidden) return { capsules: 0 };
     const style = getComputedStyle(textarea);
     const context = document.createElement('canvas').getContext('2d');
     context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     const token = capsule.textContent;
-    const before = textarea.value.slice(0, textarea.value.indexOf(token));
+    // Offset in the text, then in its own line (these texts never wrap).
+    let offset = 0;
+    for (let node = capsule.previousSibling; node; node = node.previousSibling) offset += node.textContent.length;
+    const lines = textarea.value.slice(0, offset).split('\n');
+    const before = lines.at(-1);
     const field = textarea.getBoundingClientRect();
     const box = capsule.getBoundingClientRect();
     const padding = parseFloat(getComputedStyle(capsule).paddingLeft);
     return {
       capsules: layer.querySelectorAll('.composer-capsule').length,
       token,
+      kind: capsule.dataset.kind,
+      exact: textarea.value.slice(offset, offset + token.length) === token,
+      lineDrift: Math.abs(
+        box.top + box.height / 2 -
+          (field.top + parseFloat(style.paddingTop) + (lines.length - 0.5) * parseFloat(style.lineHeight)),
+      ),
       position: getComputedStyle(layer).position,
       pointerEvents: getComputedStyle(layer).pointerEvents,
       mirrorColor: getComputedStyle(inner).color,
@@ -122,7 +140,59 @@ const measure = (page, selector) =>
       width: box.width,
       height: box.height,
     };
-  }, selector);
+  }, [selector, index]);
+
+// Skills and commands: same full-width field, one pill per mention on its own
+// characters, removed whole by one Backspace, restored by Ctrl+Z.
+async function mentions(page, selector, shot) {
+  const input = page.locator(selector);
+  const text = 'Avec /skill:archify\npuis /skill:critic-it ici';
+  const box = () => input.evaluate((node) => [node.getBoundingClientRect().width, node.clientWidth]);
+  await input.fill('');
+  const empty = await box();
+  const paint = async (value, expected) => {
+    await input.fill(value);
+    await expect.poll(async () => (await measure(page, selector)).capsules).toBe(expected.length);
+    for (const [index, kind] of expected.entries()) {
+      const pill = await measure(page, selector, index);
+      assert.equal(pill.kind, kind);
+      assert.ok(pill.exact && pill.inside, `the pill covers its own characters: ${JSON.stringify(pill)}`);
+      assert.ok(pill.drift < 2.5 && pill.lineDrift < 2.5, `the pill follows its characters: ${JSON.stringify(pill)}`);
+    }
+    assert.deepEqual(await box(), empty, 'a mention takes no width from the field');
+  };
+  await paint('/skill:arch', []); // A name still being typed promises nothing.
+  await paint('/compact /skill:archify', ['native']); // Plain arguments: not read as a skill.
+  await paint('/review a.js\n/skill:archify', ['prompt', 'skill']);
+  await paint(text, ['skill', 'skill']);
+  // The pill lies behind the text, never over it.
+  assert.ok(
+    await input.evaluate((node) => {
+      const layer = node.parentElement.querySelector('.composer-mirror');
+      return getComputedStyle(node).position === 'relative' && layer.compareDocumentPosition(node) & 4;
+    }),
+  );
+  // A long draft wraps the same way in both layers, capsules included.
+  await input.fill(`${'mot '.repeat(30)}/skill:critic-it ${'suite '.repeat(30)}/skill:archify fin`);
+  const [lines, painted] = await input.evaluate((node) => [
+    node.scrollHeight,
+    node.parentElement.querySelector('.composer-mirror > div').scrollHeight,
+  ]);
+  assert.ok(Math.abs(lines - painted) <= 1, `same wrapping in both layers (${lines}px, ${painted}px)`);
+  await input.fill(text);
+  await input.evaluate((node) => node.setSelectionRange(19, 19));
+  await input.press('Backspace');
+  await expect(input).toHaveValue('Avec \npuis /skill:critic-it ici');
+  await input.press('Control+z');
+  await expect(input).toHaveValue(text);
+  // Elsewhere, and on a reference, Backspace stays a one-character edit.
+  await input.fill(`${CAPSULE}`);
+  await input.press('Backspace');
+  await expect(input).toHaveValue(CAPSULE.slice(0, -1));
+  await input.fill(`/goal finir ${CAPSULE} avec /skill:archify\net /skill:critic-it`);
+  await expect.poll(async () => (await measure(page, selector)).capsules).toBe(4);
+  await input.locator('xpath=ancestor::form').screenshot({ path: join(out, shot) });
+}
 
 const insert = (page, selector, item) =>
   page.evaluate(
@@ -154,12 +224,12 @@ try {
     viewport: { width: 1400, height: 900 },
   });
   await context.addInitScript(
-    ({ cwd, session }) => {
+    ({ cwd, session, layout }) => {
       localStorage.setItem('prime-studio.preferences', JSON.stringify({ theme: 'dark' }));
       localStorage.setItem('prime-studio.selection', JSON.stringify({ cwd, sessionId: session }));
-      localStorage.setItem('prime-studio.docking.layout', JSON.stringify({ enabled: false }));
+      localStorage.setItem('prime-studio.docking.layout', JSON.stringify(layout));
     },
-    { cwd: fixture.cwd, session: SESSION_A },
+    { cwd: fixture.cwd, session: SESSION_A, layout: CLASSIC_LAYOUT },
   );
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -242,6 +312,82 @@ try {
   });
   assert.ok(scrolled.scrollTop > 20, 'the composer really scrolls');
   assert.ok(scrolled.drift < 2.5, `the pill follows the scroll (drift ${scrolled.drift}px)`);
+  await input.fill(`regarde ${CAPSULE} ce rendu`);
+
+  // Slash mentions, in every theme and width of the shared composer.
+  for (const theme of ['light', 'dark']) {
+    await page.addInitScript(
+      (theme) => localStorage.setItem('prime-studio.preferences', JSON.stringify({ theme })),
+      theme,
+    );
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    for (const width of [1400, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await mentions(page, '#composer', `composer-mentions-${theme}-${width}.png`);
+    }
+  }
+  await page.setViewportSize({ width: 1400, height: 900 });
+
+  // A saved draft opens painted before the catalog answers, with no change after it.
+  const saved = '/goal finir avec /skill:archify et /skill:inconnu';
+  await input.fill(saved);
+  let answer;
+  await page.route('**/api/commands?**', async (route) => {
+    await new Promise((resolve) => (answer = resolve));
+    await route.continue();
+  });
+  await page.reload();
+  const pills = page.locator('#composer-form .composer-capsule');
+  await expect(input).toHaveValue(saved);
+  await expect(pills).toHaveText(['/skill:archify', '/skill:inconnu']);
+  await expect.poll(() => typeof answer).toBe('function');
+  answer();
+  await expect(pills).toHaveText(['/goal', '/skill:archify']);
+  await expect(input).toHaveValue(saved);
+  await page.unroute('**/api/commands?**');
+  // Skills are offered after /goal, not after a command with plain arguments.
+  await input.fill('/goal finir /skill:cri');
+  await expect(page.locator('#command-suggestions [role=option]')).toHaveCount(1);
+  await input.press('Enter');
+  await expect(input).toHaveValue('/goal finir /skill:critic-it ');
+  await input.fill('/compact garde /skill:cri');
+  await expect(page.locator('#command-suggestions')).toBeHidden();
+  // From the dialog, a command goes first in place of the current one and a
+  // skill goes to the caret kept by the field.
+  const choose = async (name) => {
+    await page.locator('#open-commands').click();
+    await page.locator('.command-search').fill(name);
+    await page.locator('.command-item').first().click();
+  };
+  await input.fill('/goal relis la page');
+  await input.evaluate((node) => node.setSelectionRange(11, 11));
+  await choose('/review');
+  await expect(input).toHaveValue('/review relis la page');
+  await choose('/skill:archify');
+  await expect(input).toHaveValue('/review relis /skill:archify la page');
+  await expect(input).toBeFocused();
+  // The programmatic command: one bubbling input event, text and caret kept.
+  assert.deepEqual(
+    await page.evaluate(async () => {
+      const { leadingCommand, setLeadingCommand } = await import('/public/composer.js');
+      const node = document.getElementById('composer');
+      let events = 0;
+      const count = () => events++;
+      document.addEventListener('input', count);
+      const seen = [];
+      for (const name of ['goal', '']) {
+        setLeadingCommand(name);
+        seen.push([node.value, node.value.slice(node.selectionStart), leadingCommand(), events]);
+      }
+      document.removeEventListener('input', count);
+      return seen;
+    }),
+    [
+      ['/goal relis /skill:archify la page', 'la page', 'goal', 1],
+      ['relis /skill:archify la page', 'la page', '', 2],
+    ],
+  );
   await input.fill(`regarde ${CAPSULE} ce rendu`);
 
   // The draft is plain text: it survives a reload and is painted again from the
@@ -338,6 +484,8 @@ try {
   const panePainted = await measure(dockedPage, paneB);
   assert.equal(panePainted.capsules, 1);
   assert.ok(panePainted.drift < 2.5, `the pane pill follows its own text (drift ${panePainted.drift}px)`);
+  await mentions(dockedPage, paneB, 'composer-mentions-pane.png');
+  await paneBInput.fill(`compare avec ${CAPSULE} `);
   // The other conversation keeps its own, untouched draft slot.
   await expect(dockedPage.locator('#composer')).toHaveValue('');
   const drafts = await dockedPage.evaluate(() =>
@@ -352,7 +500,7 @@ try {
   await docked.close();
 
   console.log(
-    'Composer capsule passed: insertion at the retained caret without text loss, visible pill aligned on its characters, plain-text draft repainted after reload, reference sent as a clickable file link, per-pane ownership. Screenshots in ' +
+    'Composer capsule passed: insertion at the retained caret without text loss, visible pill aligned on its characters, skills and commands painted in place on a full-width field, plain-text draft repainted after reload, reference sent as a clickable file link, per-pane ownership. Screenshots in ' +
       out +
       '.',
   );
