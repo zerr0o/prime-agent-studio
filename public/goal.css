@@ -1,0 +1,243 @@
+/* Goal bar above a composer */
+.goal-bar {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  container-type: inline-size;
+  margin: 10px 0 8px;
+  padding: 9px 8px 9px 14px;
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.run-status:not([hidden]) + .goal-bar {
+  margin-top: 0;
+}
+.goal-mark {
+  color: var(--muted);
+}
+.goal-bar[data-tone='active'] .goal-mark {
+  color: var(--accent);
+}
+.goal-bar[data-tone='warn'] .goal-mark {
+  color: var(--amber);
+}
+.goal-bar[data-tone='error'] .goal-mark {
+  color: var(--red);
+}
+.goal-bar[data-tone='done'] .goal-mark {
+  color: var(--green);
+}
+.goal-mark svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.goal-body {
+  min-width: 0;
+}
+.goal-heading,
+.goal-facts {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.goal-heading strong {
+  flex: none;
+  font-weight: 600;
+}
+.goal-objective,
+.goal-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.goal-objective {
+  color: var(--muted);
+}
+.goal-facts {
+  gap: 0;
+  font-size: 11px;
+  line-height: 16px;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.goal-meta {
+  flex: none;
+  color: var(--muted);
+  white-space: pre;
+}
+.goal-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.goal-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  white-space: nowrap;
+}
+.goal-action:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.goal-action.is-primary {
+  color: var(--accent-text);
+  background: var(--accent-bg);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+.goal-action svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+.goal-action-icon:empty {
+  display: none;
+}
+.goal-menu {
+  margin: 0;
+  inset: auto;
+  color: inherit;
+}
+@container (max-width: 380px) {
+  .goal-action-icon:not(:empty) + .goal-action-label {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .goal-action,
+  .goal-more {
+    min-width: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+}
+
+/* Composer switch */
+.goal-toggle[aria-pressed='true'] {
+  color: var(--accent);
+}
+.goal-hint {
+  margin: 6px 2px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Transcript */
+.goal-notice {
+  margin: 0 0 30px;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 16px;
+}
+.assistant-turn-body .goal-notice {
+  margin: 20px 0 14px;
+}
+.assistant-turn-body > .goal-notice:first-child {
+  margin-top: 4px;
+}
+.goal-notice summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.goal-notice summary::-webkit-details-marker {
+  display: none;
+}
+.goal-notice summary::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line-soft);
+}
+.goal-notice summary:hover {
+  color: var(--muted);
+}
+.goal-notice svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+.goal-notice-text {
+  margin: 8px 0 0 21px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.goal-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent-text);
+}
+.goal-label svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+/* Conversation list */
+.session-goal {
+  flex: none;
+  color: var(--muted);
+}
+.session-goal[data-status='active'] {
+  color: var(--accent);
+}
+.session-goal:is([data-status='error'], [data-status='budget_limited']) {
+  color: var(--amber);
+}
+.session-goal svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+/* Dialogs */
+.goal-dialog {
+  width: 560px;
+}
+.goal-dialog textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  padding: 11px 12px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.goal-compare {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px 16px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.goal-compare dt {
+  color: var(--muted);
+}
+.goal-compare dd {
+  margin: 0;
+  max-height: 9.6em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

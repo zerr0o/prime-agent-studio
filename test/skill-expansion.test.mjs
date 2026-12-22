@@ -371,11 +371,13 @@ test('leading non-skill command guards run before any inline skill validation', 
       { name: 'share', source: 'native', supported: false, reason: 'terminal only' },
       { name: 'settings', source: 'studio', supported: true },
       { name: 'goal', source: 'native', supported: true },
+      { name: 'compact', source: 'native', supported: true },
     ],
   };
   assert.throws(() => validateCommand('/share args /skill:alpha', guarded), { status: 400 });
   assert.throws(() => validateCommand('/settings /skill:alpha', guarded), { status: 400 });
-  assert.throws(() => validateCommand('/goal a\nb /skill:alpha', guarded), { status: 400 });
+  assert.throws(() => validateCommand('/compact a\nb /skill:alpha', guarded), { status: 400 });
+  assert.doesNotThrow(() => validateCommand('/goal a\nb /skill:alpha', guarded));
   assert.throws(() => validateCommand('/goal ok /skill:alpha', guarded, { attachments: true }), {
     status: 400,
   });

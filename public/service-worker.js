@@ -94,7 +94,7 @@ async function cachedFirst(event) {
 
 // Web Push: always show an incoming push (userVisibleOnly). No silent suppression
 // in the service worker. Foreground skipping happens server-side via focus lease.
-// Payload is generic only: {v:1, kind, sessionId?, runId?}. No project/prompt text.
+// Payload is generic only: {v:1, kind, outcome?, sessionId?, runId?}. No project/prompt text.
 const PUSH_TEXT = {
   question: {
     fr: { title: 'Une question attend votre réponse', body: 'Ouvrez le Studio pour répondre.' },
@@ -103,6 +103,14 @@ const PUSH_TEXT = {
   turnComplete: {
     fr: { title: 'Le tour de l’agent est terminé', body: 'Ouvrez le Studio pour voir le résultat.' },
     en: { title: 'The agent turn finished', body: 'Open Studio to see the result.' },
+  },
+  goalComplete: {
+    fr: { title: 'Objectif atteint', body: 'Ouvrez le Studio pour voir le résultat.' },
+    en: { title: 'Goal reached', body: 'Open Studio to see the result.' },
+  },
+  goalIdle: {
+    fr: { title: 'Objectif mis en pause', body: 'L’agent ne faisait plus rien. Ouvrez le Studio pour décider de la suite.' },
+    en: { title: 'Goal paused', body: 'The agent was no longer doing anything. Open Studio to decide what comes next.' },
   },
 };
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -123,7 +131,7 @@ self.addEventListener('push', (event) => {
   }
   const kind = data.kind === 'question' ? 'question' : 'turnComplete';
   const lang = (navigator.language || 'fr').toLowerCase().startsWith('en') ? 'en' : 'fr';
-  const text = (PUSH_TEXT[kind] || PUSH_TEXT.turnComplete)[lang];
+  const text = (Object.hasOwn(PUSH_TEXT, data.outcome) ? PUSH_TEXT[data.outcome] : PUSH_TEXT[kind])[lang];
   const target = pushTarget(data);
   event.waitUntil(
     self.registration.showNotification(text.title, {

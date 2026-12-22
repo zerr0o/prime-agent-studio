@@ -1497,6 +1497,16 @@ export function createRoadmap({
         fields.set(field.name, hidden);
         continue;
       }
+      if (field.check) {
+        const label = node('label', 'rm-check');
+        const input = node('input');
+        input.type = 'checkbox';
+        input.name = field.name;
+        label.append(input, node('span', '', field.label));
+        form.append(label);
+        fields.set(field.name, input);
+        continue;
+      }
       const label = node('label', 'rm-field');
       label.append(node('span', '', field.label));
       const input = node(field.options ? 'select' : field.multiline ? 'textarea' : 'input');
@@ -1539,7 +1549,10 @@ export function createRoadmap({
     form.append(buttons);
     editor.append(form);
     submit.disabled = staleDraft;
-    const values = () => Object.fromEntries([...fields].map(([key, input]) => [key, input.value]));
+    const values = () =>
+      Object.fromEntries(
+        [...fields].map(([key, input]) => [key, input.type === 'checkbox' ? input.checked : input.value]),
+      );
     const persist = () => {
       if (!spec.noDraft)
         try {
@@ -1622,6 +1635,7 @@ export function createRoadmap({
           multiline: true,
           max: 4000,
         },
+        { name: 'goal', label: rt('workGoal'), check: true },
       ],
       save: async (values, revision) => {
         const instructions = String(values.instructions ?? '').trim();
@@ -1637,6 +1651,7 @@ export function createRoadmap({
             thinking: context.thinking,
             requestId: request,
             ...(instructions ? { instructions } : {}),
+            ...(values.goal ? { goal: true } : {}),
           },
         });
         selected.clear();

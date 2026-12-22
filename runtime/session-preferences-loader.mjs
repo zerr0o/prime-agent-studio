@@ -6,6 +6,8 @@ if (packageRoot) {
   register('./session-preferences.mjs', import.meta.url, { data });
   // Same native AgentSession scope, inherited by both RPC and print workers.
   register('./session-quiescence.mjs', import.meta.url, { data });
+  // Goals never restart by themselves, and stop when they idle. Same scope.
+  register('./session-goal.mjs', import.meta.url, { data });
   // Per-conversation shared memories (default off). Same scope.
   register('./shared-memories.mjs', import.meta.url, { data });
   // Beta: implicit generation default follows model.maxTokens. Same scope,

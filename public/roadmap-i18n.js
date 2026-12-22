@@ -72,6 +72,10 @@ const words = {
     'A message will be sent with this selection. Tasks still need to be checked explicitly.',
   ],
   workInstructions: ['Instructions complémentaires (optionnel)', 'Additional instructions (optional)'],
+  workGoal: [
+    'Continuer jusqu’à ce que tout soit fait (objectif)',
+    'Keep going until everything is done (goal)',
+  ],
   destination: ['Conversation', 'Conversation'],
   current: ['Conversation actuelle', 'Current conversation'],
   newSession: ['Nouvelle conversation', 'New conversation'],

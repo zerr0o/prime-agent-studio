@@ -241,6 +241,10 @@ pub fn start(app: tauri::AppHandle, port: u16) {
                         let title = match (event.kind.as_str(), event.status.as_str(), french) {
                             ("question", _, true) => "Une question attend votre réponse",
                             ("question", _, false) => "A question needs your answer",
+                            (_, "goalComplete", true) => "Objectif atteint",
+                            (_, "goalComplete", false) => "Goal reached",
+                            (_, "goalIdle", true) => "Objectif mis en pause : l’agent ne faisait plus rien",
+                            (_, "goalIdle", false) => "Goal paused: the agent was no longer doing anything",
                             (_, "failed", true) => "L’agent a rencontré une erreur",
                             (_, "failed", false) => "The agent encountered an error",
                             (_, _, true) => "L’agent a terminé son tour",

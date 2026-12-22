@@ -462,7 +462,7 @@ function decodeEvents(text) {
 
 test('slash API rejects terminal, unknown and malformed commands before a runtime can start', async (t) => {
   const catalog = commandCatalog({
-    builtins: [{ name: 'goal' }, { name: 'share' }],
+    builtins: [{ name: 'goal' }, { name: 'compact' }, { name: 'share' }],
     commands: [{ name: 'skill:example', source: 'skill' }],
   });
   const f = await fixture(t, { commands: { list: async () => catalog } });
@@ -470,12 +470,48 @@ test('slash API rejects terminal, unknown and malformed commands before a runtim
     (await f.api(`/api/commands?cwd=${encodeURIComponent(f.cwd)}`)).json,
     JSON.parse(JSON.stringify(catalog)),
   );
-  for (const message of ['/share', '/unknown', '/settings', '/goal status\nextra']) {
+  for (const message of ['/share', '/unknown', '/settings', '/compact keep\nthis']) {
     assert.equal((await f.run({ message })).status, 400);
   }
   assert.equal(f.runtime.controls.length, 0);
   assert.equal((await f.run({ message: '/goal status' })).status, 201);
   assert.equal(f.runtime.controls[0].input.message, '/goal status');
+});
+
+test('a run shows its goal to every client and its end tells what became of the goal', async (t) => {
+  const pushed = [];
+  const f = await fixture(t, {
+    commands: { list: async () => commandCatalog({ builtins: [{ name: 'goal' }] }) },
+    pushService: { notify: async (kind, { outcome }) => void pushed.push([kind, outcome]) },
+  });
+  const objective = 'Première ligne\n- deuxième';
+  const refused = await f.run({
+    message: `/goal ${objective}`,
+    files: [{ name: 'a.txt', data: Buffer.from('x').toString('base64') }],
+  });
+  assert.equal(refused.status, 400, 'a goal takes no attachment');
+  const started = (await f.run({ message: `/goal ${objective}` })).json;
+  const control = f.runtime.controls[0];
+  assert.equal(control.input.message, '/goal Première ligne\v- deuxième', 'one line for the engine');
+  assert.deepEqual([started.goal.status, started.goal.objective], ['active', objective]);
+  const goal = { ...started.goal, id: 'g1', continuations: 2 };
+  control.emit({ kind: 'goal', goal });
+  assert.deepEqual((await f.api('/api/runs')).json.runs[0].goal, goal);
+  control.emit({ kind: 'goal', goal: { ...goal, status: 'complete' } });
+  control.finish();
+  await f.run({ message: `/goal ${objective}` });
+  f.runtime.controls[1].emit({ kind: 'goal', goal: { ...goal, status: 'paused', idle: true } });
+  f.runtime.controls[1].finish();
+  const plain = (await f.run()).json;
+  assert.equal('goal' in plain, false);
+  f.runtime.controls[2].finish();
+  assert.deepEqual(pushed, [
+    ['turnComplete', 'goalComplete'],
+    ['turnComplete', 'goalIdle'],
+    ['turnComplete', undefined],
+  ]);
+  const { events } = (await f.api('/api/desktop-notifications?after=0')).json;
+  assert.deepEqual(events.map((event) => event.status), ['goalComplete', 'goalIdle', 'completed']);
 });
 
 test('native folder opening accepts unregistered folders and removal never stops an active agent', async (t) => {

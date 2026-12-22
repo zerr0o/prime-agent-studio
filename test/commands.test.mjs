@@ -8,7 +8,7 @@ import { normalizeEvent } from '../lib/agent.mjs';
 
 test('commands distinguish Studio actions, native commands, skills and terminal-only commands', () => {
   const catalog = commandCatalog({
-    builtins: [{ name: 'goal' }, { name: 'share' }],
+    builtins: [{ name: 'goal' }, { name: 'compact' }, { name: 'share' }],
     commands: [
       { name: 'skill:example', source: 'skill' },
       { name: 'review', source: 'prompt' },
@@ -21,8 +21,10 @@ test('commands distinguish Studio actions, native commands, skills and terminal-
   assert.doesNotThrow(() =>
     validateCommand('/skill:example hello\nworld', catalog, { live: true, attachments: true }),
   );
-  for (const text of ['/share', '/unknown', '/settings', '/goal status\nhello'])
+  for (const text of ['/share', '/unknown', '/settings', '/compact keep\nthis', `/goal ${'x'.repeat(4001)}`])
     assert.throws(() => validateCommand(text, catalog), { status: 400 });
+  assert.doesNotThrow(() => validateCommand(`/goal ${'x'.repeat(4000)}`, catalog));
+  assert.doesNotThrow(() => validateCommand('/goal first line\nsecond line', catalog));
   assert.throws(() => validateCommand('/goal status', catalog, { attachments: true }), { status: 400 });
   assert.doesNotThrow(() => validateCommand('/review "quoted argument"', catalog));
   assert.equal(

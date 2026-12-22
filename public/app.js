@@ -22,7 +22,9 @@ import { createRemoteAccessSettings } from './remote-access.js';
 import { createSettings } from './settings.js';
 import { positionMenu } from './sidebar-menu.js';
 import { categoryDrop, setupTagMenu, tagSettings } from './tags.js';
-import { createLiveMessages } from './live-messages.js';
+import { createLiveMessages, requestId } from './live-messages.js';
+import { createGoalUI, renderGoalNotice } from './goal.js';
+import { goalCommand } from './goal-command.js';
 import { attachmentMessage, createImageComposer, renderImages } from './images.js';
 import { createMcpSettings } from './mcp.js';
 import { createProviderSettings } from './providers.js';
@@ -379,6 +381,8 @@ let toolViews = null;
 let convViews = null;
 let presetCards = null, focusPresets = false;
 let voiceUI = null;
+// Goal commands sent to a run and not applied yet, by run id.
+const goalPending = new Map();
 const viewHistoryPages = new WeakMap();
 const composerMetrics = new Map();
 const inspectorRequests = new Map();
@@ -652,6 +656,10 @@ const icons = {
   speaker: 'M11 5 6 9H3v6h3l5 4ZM15 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12',
   'speaker-muted': 'M11 5 6 9H3v6h3l5 4ZM16 9l6 6m0-6-6 6',
   crosshair: 'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM12 1v5m0 12v5M1 12h5m12 0h5',
+  target:
+    'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM17.5 12a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0ZM13 12a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z',
+  pause: 'M8 5v14M16 5v14',
+  play: 'M7 4.5v15l12-7.5-12-7.5Z',
   hand: 'M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-12 5l-5-6a1.5 1.5 0 0 1 2-2l3 2Z',
   lock: 'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3',
   hash: 'M10 3 6 21M18 3l-4 18M3 9h18M2 15h18',
@@ -1809,6 +1817,7 @@ if (window.__PRIME_STUDIO_DESKTOP__===true) {
   setInterval(probeBrowserOpen,1500);
   document.addEventListener('visibilitychange',syncBrowserPanels);
 }
+const goalUI = createGoalUI({ el, icon, act: (name, context) => void goalAction(name, context) });
 function updateComposer(view = null) {
   syncBrowserPanels();
   contextDetailsUI?.update();
@@ -1885,22 +1894,42 @@ function updateComposer(view = null) {
   }
   // The send in flight belongs to its origin view only (docked panes).
   const sendingHere = state.sending && (!state.sendingViewId || !target || target.id === state.sendingViewId);
+  const activity = () =>
+    !running && sendingHere
+      ? tr('ui.envoi_du_message')
+      : run?.status === 'stopping'
+        ? tr('ui.arret_de_l_agent')
+        : run?.interactions?.some((item) => item.status === 'pending')
+          ? tr('questions.waiting')
+          : run?.goal?.status === 'active' && run.activityStatus === 'turn_end'
+            ? tr('goal.background')
+            : run?.statusLabel || tr('ui.l_agent_travaille');
+  const goal = viewOverview || viewLoading ? null : goalOf(target);
+  const goalShown = goalUI.update(N?.area || document.querySelector('.conversation-column .composer-area'), {
+    view: target,
+    goal,
+    running,
+    activity: activity().replace(/…$/, ''),
+    pending: goalPending.get(run?.id) || '',
+    progress: goalProgress(goal, target?.projectCwd || state.projectCwd),
+    disabled: state.readOnly || !state.online || sendingHere || run?.status === 'stopping' || goalPending.has(run?.id) ||
+      (!running && !!conversationActionBlocked(captureConversationAction(target))),
+  });
+  goalUI.updateComposer(N?.form || $('composer-form'), {
+    active: goalCommand(textNow)?.action === 'start' || /^\/goal\s*$/.test(textNow),
+    disabled: settingsDisabled,
+    toggle: () => toggleGoalCommand(target),
+  });
+  bindAttribute(stopButton, 'title', () =>
+    tr(goal?.status === 'active' ? 'goal.stop' : 'ui.arreter_l_agent'),
+  );
   if (runStatus) {
-    runStatus.hidden = !running && !sendingHere;
+    // The goal bar already carries the activity of the goal it follows.
+    runStatus.hidden = running ? goalShown && goal.status === 'active' : !sendingHere;
     // No stale duration from a previous run while the next message is sent.
     const elapsed = node('run-elapsed', 'runElapsed');
     if (!running && elapsed) bindText(elapsed, () => '');
-    if (runStatusLabel) {
-      bindText(runStatusLabel, () =>
-        !running && sendingHere
-          ? tr('ui.envoi_du_message')
-          : run?.status === 'stopping'
-          ? tr('ui.arret_de_l_agent')
-          : run?.interactions?.some((item) => item.status === 'pending')
-            ? tr('questions.waiting')
-            : run?.statusLabel || tr('ui.l_agent_travaille'),
-      );
-    }
+    if (runStatusLabel) bindText(runStatusLabel, activity);
   }
   if (composerInput) {
     bindAttribute(composerInput, 'placeholder', () =>
@@ -2732,6 +2761,11 @@ function renderMessage(m, index, nodes = messageNodes, cwd) {
     signature = JSON.stringify(m),
     old = nodes.get(id);
   if (old?.signature === signature) return old.node;
+  const notice = renderGoalNotice(m, id, { el, icon, makeDetails, dateLabel });
+  if (notice) {
+    nodes.set(id, { node: notice, signature });
+    return notice;
+  }
   const agent =
     m.agentMessage ||
     (m.role === 'system' && (!m.customType || m.customType === 'agent_message')
@@ -2804,9 +2838,14 @@ function renderMessage(m, index, nodes = messageNodes, cwd) {
   n.append(heading);
   const body = el('div', 'message-body');
   if (m.role === 'user') {
+    const goal = goalCommand(m.text);
     const blocks = parseSkillBlocks(m.text || '');
     const hasSkill = blocks.some((part) => part.type === 'skill');
-    if (!hasSkill) bindText(body, () => m.text || '');
+    if (goal) {
+      const label = el('span', 'goal-label');
+      label.append(icon('target'), textNode(() => tr('goal.label')));
+      body.append(label, textNode(() => goal.objective));
+    } else if (!hasSkill) bindText(body, () => m.text || '');
     else {
       for (const part of blocks) {
         if (part.type === 'skill') {
@@ -3801,6 +3840,7 @@ function historySnapshot(view) {
     messages: view?.history || [],
     historyPage: page?.meta || null,
     readState: { answer: page?.receipt || '' },
+    goal: page?.goal || null,
   };
 }
 function acceptViewHistory(view, history) {
@@ -3810,6 +3850,7 @@ function acceptViewHistory(view, history) {
     sessionId: view.sessionId,
     meta: history.historyPage || null,
     receipt: history.readState?.answer || '',
+    goal: history.goal || null,
     loading: false,
     error: null,
   });
@@ -4495,6 +4536,11 @@ function applyRunEvent(run, e) {
     case 'status':
       applyRuntimeStatus(run, e, tr);
       break;
+    case 'goal':
+      run.goal = e.goal;
+      goalPending.delete(run.id);
+      renderNavigation();
+      break;
     case 'replay_truncated':
       if (state.viewRunId === run.id)
         toast(() => tr('ui.le_debut_de_cette_execution_sera_recharge_depuis_l_historique_a_l'));
@@ -4519,6 +4565,11 @@ function applyRunEvent(run, e) {
     // The frame is owner-routed: only panes bound to this run repaint.
     convViews.notifyRunEvent(run, e.kind);
     scheduleMessages(run);
+    // The host pane has no background paint: its goal bar follows its own run.
+    if (['goal', 'status'].includes(e.kind) && !convViews.isFocused(PRIMARY_VIEW_ID)) {
+      const host = convViews.byId(PRIMARY_VIEW_ID);
+      if (runForView(host) === run) updateComposer(host);
+    }
   } else if (convViews) {
     const origin = convViews.byRun(run.id);
     if (origin && convViews.isFocused(origin.id)) {
@@ -4661,6 +4712,8 @@ async function sendMessage(event, action = null) {
   const originCommands = originUnits?.commands || commandsUI;
   if (!action) {
     if (await originCommands?.intercept()) return;
+    const command = goalCommand(originUnits ? originUnits.text.get() : composerText());
+    if (command?.action === 'start' && !(await goalUI.confirmReplace(goalOf(origin), command.objective))) return;
     if (convViews && convViews.focusedId() !== entryOriginId) return;
     if (isRunning(activeRun())) return (originUnits?.live || liveMessagesUI)?.submitDraft();
     updateComposer();
@@ -4801,6 +4854,54 @@ async function sendMessage(event, action = null) {
     if (!action) setComposerSending(originForm, originInput, false);
     updateComposer();
   }
+}
+// Goal of a conversation: its run while it is bound, the saved state afterwards.
+function goalOf(view) {
+  const run = view ? runForView(view) : activeRun();
+  const goal = run ? run.goal : historyPageFor(view || state)?.goal;
+  return goal && !(goal.status === 'complete' && readStorage('goal.hidden', []).includes(goal.id)) ? goal : null;
+}
+// A goal launched from the Roadmap names its plans: show how far they are.
+function goalProgress(goal, cwd) {
+  if (!goal?.objective.includes('planId ') || goal.objective.includes('stepId ')) return null;
+  const plans = (roadmapSummaries.get(normalizedPath(cwd))?.plans || []).filter((plan) => goal.objective.includes(plan.id));
+  const [done, total] = ['done', 'total'].map((key) => plans.reduce((sum, plan) => sum + (plan.progress?.[key] || 0), 0));
+  return total ? { done, total } : null;
+}
+async function goalAction(name, { view, goal, running }) {
+  if (name === 'hide') {
+    writeStorage('goal.hidden', [goal.id, ...readStorage('goal.hidden', [])].slice(0, 50));
+    return updateComposer(view);
+  }
+  if (name === 'edit') {
+    const objective = await goalUI.edit(goal, running);
+    if (!objective || (running && objective === goal.objective)) return;
+    // An unchanged text only resumes: the elapsed time stays.
+    return sendGoalCommand(view, objective === goal.objective ? '/goal resume' : `/goal ${objective}`);
+  }
+  await sendGoalCommand(view, name === 'restart' ? `/goal ${goal.objective}` : `/goal ${name}`);
+}
+async function sendGoalCommand(view, message) {
+  const run = runForView(view);
+  if (!isRunning(run)) return sendMessage(null, { ...captureConversationAction(view), message });
+  const { action } = goalCommand(message);
+  goalPending.set(run.id, action);
+  updateComposer(view);
+  try {
+    await api(`/api/live/sessions/${encodeURIComponent(run.sessionId)}/messages`, {
+      method: 'POST',
+      // Pausing waits for the action in progress, resuming for the whole answer.
+      body: { cwd: run.cwd, message, mode: action === 'resume' ? 'follow_up' : 'steer', requestId: requestId() },
+    });
+  } catch (error) {
+    goalPending.delete(run.id);
+    toast(translateKnown(error.message), true);
+  }
+  updateComposer(view);
+}
+function toggleGoalCommand(view) {
+  const scope = convViews?.liveUnits(view)?.scope || { leadingCommand, setLeadingCommand };
+  scope.setLeadingCommand(scope.leadingCommand() === 'goal' ? '' : 'goal');
 }
 async function stopRun() {
   if (state.readOnly) return;

@@ -32,6 +32,17 @@ export function conversationActivity(session, runs, unread = false) {
   return unread ? 'unread' : 'idle';
 }
 
+/** Status of the goal a conversation still has to reach: its run knows best, then its history. */
+export function conversationGoal(session, runs) {
+  const run = runs.find(
+    (entry) =>
+      ['running', 'stopping'].includes(entry.status) &&
+      ((session.runId && entry.id === session.runId) || (session.id && entry.sessionId === session.id)),
+  );
+  const status = (run || session).goal?.status;
+  return status && status !== 'complete' ? status : '';
+}
+
 // Folder tint palette. Exactly six choices, first is transparent (reset).
 // Mirrors lib/store.mjs PROJECT_FOLDER_COLORS. Folder and pin icons share the tint.
 export const PROJECT_FOLDER_COLORS = [
@@ -179,6 +190,7 @@ export function createProjectNavigation({
         run.prompt,
         run.startedAt,
         hasPendingQuestion(run),
+        run.goal?.status,
       ]),
       unreadIds,
       sectionOpen,
@@ -406,6 +418,15 @@ export function createProjectNavigation({
             bindAttribute(marker, 'title', () => t('sync.origin_last_on', { value1: originName }));
             bindAttribute(marker, 'aria-label', () => t('sync.origin_last_on', { value1: originName }));
             button.append(marker);
+          }
+          const goal = conversationGoal(s, projectRuns);
+          if (goal) {
+            const mark = icon('target', 'session-goal');
+            mark.dataset.status = goal;
+            mark.removeAttribute('aria-hidden');
+            mark.setAttribute('role', 'img');
+            for (const name of ['title', 'aria-label']) bindAttribute(mark, name, () => t(`goal.${goal}`));
+            button.append(mark);
           }
           if (status !== 'idle') button.append(activityDot(status));
           else if (s.pinned) {

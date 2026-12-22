@@ -765,6 +765,20 @@
   display: block;
   margin: 17px 0;
 }
+.rm-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 17px 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+.rm-check input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+}
 .rm-field > span {
   display: block;
   font-size: 12px;

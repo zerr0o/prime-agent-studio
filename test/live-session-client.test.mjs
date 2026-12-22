@@ -238,9 +238,12 @@ test('native command catalogue is read-only and session commands use prompt admi
     ['steer', 'followUp'],
   );
   assert.ok(prompts.every((p) => p.queueIfBusy && p.message === '/goal status'));
-  await assert.rejects(f.client.send(sessionId, cwd, { message: '/goal status\nhello', mode: 'steer' }), {
+  await assert.rejects(f.client.send(sessionId, cwd, { message: '/compact keep\nthis', mode: 'steer' }), {
     status: 400,
   });
+  // Only an objective spans several lines: the engine still reads one.
+  await f.client.send(sessionId, cwd, { message: '/goal first\r\n- second', mode: 'steer' });
+  assert.equal(f.calls.findLast((c) => c.type === 'prompt').message, '/goal first\v- second');
   assert.ok(f.instances.every((instance) => instance.closed));
 });
 

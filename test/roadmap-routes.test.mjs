@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createApp } from '../server.mjs';
+import { commandCatalog } from '../lib/commands.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 
 async function fixture(t, options = {}) {
@@ -57,7 +58,7 @@ async function fixture(t, options = {}) {
       return { accepted: true, snapshot: { followUps: [input.message] } };
     },
   };
-  const app = createApp({ cwd, initialCwd: cwd, dataDir, agentHome, sessionDir, runtime, liveClient });
+  const app = createApp({ cwd, initialCwd: cwd, dataDir, agentHome, sessionDir, runtime, liveClient, ...options.app });
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const gateways = [];
@@ -228,6 +229,38 @@ test('work is idempotent across concurrent retries and attaches the actual sessi
   assert.equal(changed.status, 409);
   assert.equal(changed.json.code, 'roadmap_request_conflict');
   assert.equal(f.controls.length, 1);
+});
+
+test('work as a goal sends short references and never replaces a pending goal', async (t) => {
+  const { commands } = commandCatalog({ builtins: [{ name: 'goal' }] });
+  const f = await fixture(t, { app: { commands: { list: async () => ({ commands }) } } });
+  await f.change('init');
+  const summary = 'Un résumé long. '.repeat(600);
+  let document = (await f.change('plan.create', { title: 'Livrer « ça »', summary, steps: [{ text: 'Contrôle final' }] })).json;
+  const planId = document.plans[0].id;
+  const input = {
+    cwd: f.cwd,
+    expectedRevision: document.revision,
+    targets: [{ kind: 'plan', planId }],
+    requestId: randomUUID(),
+    instructions: 'Ne rien publier.\nTester hors ligne.',
+    goal: true,
+  };
+  const started = await f.api('/api/roadmap/work', input);
+  assert.equal(started.status, 201, started.text);
+  const { message, sessionId = f.controls[0].sessionId } = f.controls[0].input;
+  assert.ok(message.startsWith('/goal ') && !/[\r\n]/.test(message), 'one line for the engine');
+  assert.ok(message.length < 1000, 'references, not a copy of the plan');
+  assert.ok(message.includes(`planId ${planId}`) && message.includes('Tester hors ligne.'));
+  document = (await f.get()).json;
+  assert.deepEqual(document.plans[0].sessions, [sessionId]);
+  const again = { ...input, requestId: randomUUID(), expectedRevision: document.revision, sessionId };
+  const refused = await f.api('/api/roadmap/work', again);
+  assert.equal(refused.status, 400);
+  assert.match(refused.json.error, /déjà un objectif/);
+  const plain = await f.api('/api/roadmap/work', { ...again, requestId: randomUUID(), goal: false });
+  assert.equal(plain.status, 201, plain.text);
+  assert.equal(f.sends[0].message.startsWith('/goal'), false);
 });
 
 test('empty instructions remain optional and invalid retries cannot reuse an accepted empty request', async (t) => {

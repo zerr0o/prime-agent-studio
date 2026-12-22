@@ -14,6 +14,7 @@ import {
   bottomWindow,
   shouldAutoLoad,
 } from './conversation-window.js';
+import { goalNotice } from './goal-command.js';
 // Presentation only: native messages and streaming events remain unchanged.
 const technicalTypes = new Set([
   'agent_message',
@@ -41,6 +42,8 @@ export function isTechnicalMessage(message) {
   );
 }
 export function isEmptyCompletedAssistant(message) {
+  // The engine's answer to a goal command repeats what the command line says.
+  if (message.echo) return true;
   return (
     message.role === 'assistant' &&
     message.stopReason === 'stop' &&
@@ -391,7 +394,10 @@ export function createConversationRenderer({
     };
     for (const m of messages) {
       const hasTools = m.tools?.length > 0;
-      if (m.role !== 'assistant') activity.push(m);
+      if (goalNotice(m)) {
+        flush();
+        parts.push({ key: `goal:${m.id}`, node: renderMessage(m) });
+      } else if (m.role !== 'assistant') activity.push(m);
       else if (stopKindOf(m)) {
         flush();
         parts.push(textPart(turn, m, stopCtx));

@@ -34,8 +34,10 @@ import { openTerminal } from './lib/open-terminal.mjs';
 import { createDirectoryPicker } from './lib/pick-directory.mjs';
 import { createMcpService } from './lib/mcp-service.mjs';
 import { createProviderService } from './lib/provider-service.mjs';
+import { announcedGoal } from './lib/goal.mjs';
 import {
   createCommandService,
+  engineMessage,
   parseCommand,
   parseInlineSkills,
   parseMultiSkillCommand,
@@ -140,6 +142,7 @@ const publicRun = ({
   browser,
   quota,
   budget,
+  goal,
 }) => {
   const { text, attachments } = splitFileMessage(prompt);
   return {
@@ -163,6 +166,7 @@ const publicRun = ({
     ...(browser ? { browser: true } : {}),
     ...(quota ? { quota } : {}),
     ...(budget ? { budget } : {}),
+    ...(goal ? { goal } : {}),
   };
 };
 
@@ -944,6 +948,7 @@ export function createApp(options = {}) {
           })
           .catch(console.error);
     }
+    if (event.kind === 'goal') run.goal = event.goal;
     if (event.kind === 'done') {
       if (run.finished) return;
       sessionGate.revoke(run);
@@ -957,8 +962,11 @@ export function createApp(options = {}) {
         void models({ refresh: true }).catch(() => {});
       run.endedAt = new Date().toISOString();
       if (['completed', 'failed'].includes(run.status)) {
-        desktopNotifications.publish('turnComplete', run);
-        void pushService.notify('turnComplete', { sessionId: run.sessionId, runId: run.id }).catch(() => {});
+        const outcome = run.goal?.status === 'complete' ? 'goalComplete' : run.goal?.idle ? 'goalIdle' : undefined;
+        desktopNotifications.publish('turnComplete', run, undefined, outcome);
+        void pushService
+          .notify('turnComplete', { sessionId: run.sessionId, runId: run.id, outcome })
+          .catch(() => {});
       }
       if (
         run.sessionId &&
@@ -1340,6 +1348,7 @@ export function createApp(options = {}) {
       browserLanguage: browserLanguage || 'fr',
       interactions: [],
       prompt: body.message.trim() || tr('ui.analyse_les_pieces_jointes'),
+      goal: announcedGoal(body.message, existing?.goal),
       seq: 0,
       events: [],
       bytes: 0,
@@ -1382,7 +1391,7 @@ export function createApp(options = {}) {
       run.handle = await runtime.start({
         cwd,
         browserLanguage: run.browserLanguage,
-        message: run.prompt,
+        message: engineMessage(run.prompt),
         ...(images.length ? { images } : {}),
         sessionId: existing?.id,
         sessionFile: existing?.file,

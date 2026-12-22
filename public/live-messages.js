@@ -38,7 +38,7 @@ function action(label, icon, click) {
   button.addEventListener('click', click);
   return button;
 }
-function requestId() {
+export function requestId() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
   const bytes = new Uint8Array(16);
   if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(bytes);
