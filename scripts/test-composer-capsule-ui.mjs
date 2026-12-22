@@ -324,6 +324,7 @@ try {
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     for (const width of [1400, 390]) {
       await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(200); // The layout settles just after a resize.
       await mentions(page, '#composer', `composer-mentions-${theme}-${width}.png`);
     }
   }

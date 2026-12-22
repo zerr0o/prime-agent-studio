@@ -226,14 +226,15 @@ try {
   check('Classic mode keeps the same mid-message completion');
   for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await left.fill('');
-    const emptyWidth = (await left.boundingBox()).width;
     await left.fill('/skill:al');
     await expect(page.locator('#command-suggestions')).toBeVisible();
     await left.press('Tab');
     await expect(page.locator('#composer-form .composer-capsule')).toHaveText('/skill:alpha');
     // Reduced motion still creates 0.01ms CSS transitions: measure after they settle.
     await expect(async () => {
+      await left.fill('');
+      const emptyWidth = (await left.boundingBox()).width;
+      await left.fill('/skill:alpha ');
       const metrics = await left.evaluate((el) => ({
         width: el.getBoundingClientRect().width,
         scrollHeight: el.scrollHeight,

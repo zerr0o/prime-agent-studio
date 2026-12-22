@@ -174,9 +174,12 @@ try {
         await input.fill(value);
         return (await input.boundingBox()).width;
       };
-      expect(await fieldWidth('/goal '), `/goal must not narrow the field at ${width}px`).toBe(
-        await fieldWidth(''),
-      );
+      // The layout settles just after a resize.
+      await expect(async () =>
+        expect(await fieldWidth('/goal '), `/goal must not narrow the field at ${width}px`).toBe(
+          await fieldWidth(''),
+        ),
+      ).toPass({ timeout: 5000 });
     }
     await input.fill('/goal ');
     await page.locator('#composer-form').screenshot({
