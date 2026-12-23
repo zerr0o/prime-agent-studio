@@ -446,6 +446,8 @@
 .canvas-window-still {
   z-index: 1;
   pointer-events: none;
+  /* Out of view, a picture is not redrawn at each step of a zoom. */
+  content-visibility: auto;
 }
 .canvas-window-still .conversation-scroll {
   display: flex;
