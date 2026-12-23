@@ -2,7 +2,7 @@ import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
 import { placeViewportMenu } from './file-links.js';
 import { createJoystick } from './canvas-joystick.js';
 import { createGrid } from './canvas-grid.js';
-import { createStills, replaceLists } from './canvas-stills.js';
+import { createStills, replaceLists, scrollBack } from './canvas-stills.js';
 import { badge } from './tags.js';
 import { TOOL_KINDS, toolKindOf } from './docking-layout.js';
 import { lockIcon, tabIcon } from './docking.js';
@@ -588,7 +588,9 @@ export function createCanvas({
     const ranked = closest(all.map(rectOf), viewRect());
     // Further away, only the conversation that was clicked, to type in it.
     const shown = ranked
-      .filter((entry) => entry.shown && (level === 'near' || (level === 'mid' && all[entry.index] === typeIn)))
+      .filter(
+        (entry) => entry.shown && (level === 'near' || (level === 'mid' && all[entry.index] === typeIn)),
+      )
       .slice(0, MAX_LIVE);
     const wanted = shown.map(({ index }) => all[index]);
     for (const item of wanted) item.posing = false;
@@ -682,6 +684,7 @@ export function createCanvas({
     const uncover = () => {
       if (item.pane !== pane.id) return;
       if (!(item.tool ? item.settled : panes.isDrawn(pane.id))) return requestAnimationFrame(uncover);
+      if (item.tool) scrollBack(body);
       item.node.dataset.live = '';
       item.still?.remove();
       item.pictured = null;

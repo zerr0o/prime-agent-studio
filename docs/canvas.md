@@ -37,7 +37,8 @@ Le cadre d’un projet suit ses fenêtres. Le clic droit sur son titre, ou sur l
 | Molette dans la conversation active, ou dans un outil déjà cliqué | Fait défiler son contenu |
 | **Ctrl** + molette, ou pincement | Zoome partout |
 | **Ctrl** maintenu en bougeant la souris | Joystick : la vue avance dans cette direction, plus vite quand la souris s’éloigne. Relâcher avec l’anneau sur une conversation l’ouvre |
-| Clic sur une autre conversation | La rend active et la centre, au même zoom |
+| Clic sur une autre conversation ou un outil | Le centre, au même zoom. La conversation devient active |
+| **Ctrl + F** | Cherche dans la conversation active. La vue la rejoint si elle est trop loin |
 | Double-clic sur une fenêtre | La centre à 100 %, ou un peu moins si elle dépasse l’écran. Un second double-clic revient à la vue précédente |
 | Double-clic sur un projet | Cadre ses fenêtres |
 
@@ -45,7 +46,7 @@ En bas à droite : zoom, taille réelle, **Tout afficher** et cadrage précéden
 
 Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 100 %, **1** pour tout afficher, **Échap** pour revenir. Sur une fenêtre : **Entrée** l’ouvre, **Maj** + flèches la déplace, **Suppr** la retire, **Maj + F10** ouvre le menu.
 
-Un clic dans une conversation place aussi le curseur dans son champ de message.
+Un clic dans une conversation place aussi le curseur dans son champ de message, même quand elle est encore en miniature.
 
 Des points discrets en arrière-plan rendent les déplacements visibles et s’écartent autour de la souris. Ils sont dessinés par la carte graphique. Pour les masquer : **Préférences → Apparence → Points en arrière-plan du Canvas**.
 
