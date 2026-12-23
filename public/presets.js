@@ -1,8 +1,10 @@
 import { t as tr, translateDOM, translateKnown } from './i18n.js';
 import { modelThinkingFields, paintThinking } from './subagent-settings.js';
+import { setupSkillsField, skillsLabel } from './skill-picker.js';
+import { sameSkills } from './skill-selection.js';
 
 const empty = () => ({ model: '', thinking: '' });
-const same = (a, b) => (a?.model || '') === (b?.model || '') && (a?.thinking || '') === (b?.thinking || '');
+const same = (a, b) => (a?.model || '') === (b?.model || '') && (a?.thinking || '') === (b?.thinking || '') && sameSkills(a?.skills, b?.skills);
 const levels = { main: 'presets.main', level2: 'presets.level2', level3: 'agents.level3' };
 const button = (label, action, cls = 'secondary-button') => {
   const node = document.createElement('button');
@@ -13,7 +15,7 @@ const button = (label, action, cls = 'secondary-button') => {
   return node;
 };
 
-export function createPresetEditor({ $, api, state, icon, openModelPicker, applyStudioPreferences, autosave }) {
+export function createPresetEditor({ $, api, state, icon, openModelPicker, applyStudioPreferences, autosave, skillPicker, skillsCwd }) {
   const form = $('preset-form'), list = $('preset-list'), add = $('preset-add');
   let snapshot;
   function show() {
@@ -98,6 +100,15 @@ export function createPresetEditor({ $, api, state, icon, openModelPicker, apply
       }
       paint(true);
       sel.onchange = () => { item.thinking = sel.value; changed(); };
+      setupSkillsField($(`preset-${id}-skills`), { icon, picker: skillPicker, title: () => tr(title), cwd: skillsCwd,
+        inherit: { level2: 'skills.inherit_main', level3: 'agents.inherit_level2' }[id],
+        get: () => item.skills,
+        set(value) {
+          // Main agents have nothing to inherit: 'all' is their default.
+          if (value === undefined || (id === 'main' && value === 'all')) delete item.skills;
+          else item.skills = value;
+          changed();
+        } });
       control.onclick = () => openModelPicker({ button: control, title: tr(title), value: item.model,
         defaultLabel: tr(modelDefault), onSelect(model) { item.model = model; paint(false); changed(); } });
     }
@@ -111,8 +122,8 @@ export function createPresetEditor({ $, api, state, icon, openModelPicker, apply
 export function createPresetCards({ api, state, icon, toast, openEditor, refresh, updateComposer, setMain, current, modelName }) {
   const cache = new Map(), pending = new Set(), signatures = new WeakMap();
   const endpoint = (cwd) => `/api/project-subagent-defaults?cwd=${encodeURIComponent(cwd)}`;
-  const defaults = () => ({ model: state.modelCatalogDefault || '', thinking: state.modelCatalogThinking || '' });
-  const mainFor = (p) => ({ model: p?.main.model || defaults().model, thinking: p ? p.main.thinking : defaults().thinking });
+  const defaults = () => ({ model: state.modelCatalogDefault || '', thinking: state.modelCatalogThinking || '', skills: 'all' });
+  const mainFor = (p) => ({ model: p?.main.model || defaults().model, thinking: p ? p.main.thinking : defaults().thinking, skills: p?.main.skills ?? 'all' });
   function invalidate(event) {
     const cwd = event.detail?.cwd;
     if (cwd) cache.delete(cwd); else cache.clear();
@@ -148,7 +159,10 @@ export function createPresetCards({ api, state, icon, toast, openEditor, refresh
           modelName(preset.main.model || defaults().model),
           preset.level2.model ? modelName(preset.level2.model) : tr('ui.defaut_du_moteur'),
           preset.level3.model ? modelName(preset.level3.model) : tr('agents.inherit_level2'),
-        ];
+        ].map((name, i) => {
+          const { skills } = [preset.main, preset.level2, preset.level3][i];
+          return skills === undefined ? name : `${name} · ${skillsLabel(skills)}`;
+        });
         const chain = document.createElement('span');
         chain.className = 'preset-chain';
         names.forEach((name, i) => {

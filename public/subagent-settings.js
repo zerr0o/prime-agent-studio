@@ -7,6 +7,7 @@ import {
   translateKnown,
 } from './i18n.js';
 import { thinkingLabels } from './reasoning.js';
+import { setupSkillsField, skillsField } from './skill-picker.js';
 
 export const modelThinkingFields = (prefix) => `<div class="subagent-controls">
           <div class="subagent-model-field"><label id="${prefix}-model-label" data-i18n="ui.modele">Modèle</label>
@@ -20,6 +21,7 @@ export const modelThinkingFields = (prefix) => `<div class="subagent-controls">
             <label for="${prefix}-thinking" data-i18n="ui.reflexion_3">Réflexion</label>
             <select id="${prefix}-thinking"></select>
           </div>
+          ${skillsField(`${prefix}-skills`)}
         </div>`;
 
 export function paintThinking(thinkingSelect, draft, model, defaultKey, preserve = true) {
@@ -46,6 +48,8 @@ export function createSubagentSettings({
   root,
   getModels,
   openModelPicker,
+  skillPicker,
+  skillsCwd,
   icon,
   project = false,
   prefix: prefixOverride,
@@ -148,7 +152,25 @@ export function createSubagentSettings({
       draft.thinking = thinkingSelect.value;
       void save();
     };
-    return paint;
+    const paintSkills = setupSkillsField(byId(`${id}-skills`), {
+      icon,
+      picker: skillPicker,
+      title: () => tr(nested ? 'agents.level3' : 'presets.level2'),
+      inherit: nested ? 'agents.inherit_level2' : 'skills.inherit_main',
+      cwd: () => (project ? cwd : skillsCwd()),
+      get: () => (nested ? policy.level3 : policy).skills,
+      set(value) {
+        if (busy || !data) return;
+        const draft = nested ? policy.level3 : policy;
+        if (value === undefined) delete draft.skills;
+        else draft.skills = value;
+        void save();
+      },
+    });
+    return (preserve) => {
+      paint(preserve);
+      paintSkills();
+    };
   }
   const paintLevels = [setupLevel(false), setupLevel(true)];
   function error(message = '') {
@@ -183,7 +205,12 @@ export function createSubagentSettings({
   function applyResponse(next) {
     data = next;
     const source = project ? data.effective : data.global;
-    policy = { model: source?.model || '', thinking: source?.thinking || '', level3: { model: source?.level3?.model || '', thinking: source?.level3?.thinking || '' } };
+    const level = (value) => ({
+      model: value?.model || '',
+      thinking: value?.thinking || '',
+      ...(value?.skills && { skills: value.skills }),
+    });
+    policy = { ...level(source), level3: level(source?.level3) };
     $('.subagent-reload').hidden = true;
     render();
     savedStatus();

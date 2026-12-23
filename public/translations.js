@@ -4658,6 +4658,16 @@ export const messages = {
       other: '{count} results',
     },
   },
+  'count.skills': {
+    fr: {
+      one: '{count} skill',
+      other: '{count} skills',
+    },
+    en: {
+      one: '{count} skill',
+      other: '{count} skills',
+    },
+  },
   'count.choices': {
     fr: {
       one: '{count} choix',
@@ -6421,6 +6431,30 @@ export const messages = {
   'presets.tip': { fr: 'Choisissez un preset ou commencez à écrire.', en: 'Choose a preset or start typing.' },
   'presets.noProject': { fr: 'Sans projet, seul l’agent principal change.', en: 'Without a project, only the main agent changes.' },
   'presets.summary': { fr: 'Jusqu’à quatre configurations pour les nouvelles conversations.', en: 'Up to four configurations for new conversations.' },
+  'skills.title': { fr: 'Skills', en: 'Skills' },
+  'skills.all': { fr: 'Tous les skills', en: 'All skills' },
+  'skills.none': { fr: 'Aucun skill', en: 'No skills' },
+  'skills.scope': {
+    fr: 'Skills présentés à l’agent dans cette conversation. Le choix est fixé au premier message.',
+    en: 'Skills shown to the agent in this conversation. The choice is fixed at the first message.',
+  },
+  'skills.help': {
+    fr: 'L’agent voit seulement les skills cochés. Les autres restent disponibles avec /skill:nom.',
+    en: 'The agent sees only the checked skills. The others remain available with /skill:name.',
+  },
+  'skills.inherit_main': { fr: 'Hériter de l’agent principal', en: 'Inherit from the main agent' },
+  'skills.search': { fr: 'Rechercher un skill', en: 'Search skills' },
+  'skills.count': { fr: '{value1} sur {value2}', en: '{value1} of {value2}' },
+  'skills.tokens': { fr: '≈ {value1} tokens', en: '≈ {value1} tokens' },
+  'skills.checkAll': { fr: 'Tout cocher', en: 'Check all' },
+  'skills.checkNone': { fr: 'Tout décocher', en: 'Uncheck all' },
+  'skills.apply': { fr: 'Appliquer', en: 'Apply' },
+  'skills.project': { fr: 'Projet', en: 'Project' },
+  'skills.global': { fr: 'Globaux', en: 'Global' },
+  'skills.loading': { fr: 'Chargement des skills…', en: 'Loading skills…' },
+  'skills.noMatch': { fr: 'Aucun skill trouvé', en: 'No skill found' },
+  'skills.empty': { fr: 'Aucun skill installé', en: 'No skills installed' },
+  'skills.noProject': { fr: 'Ajoutez un projet pour voir les skills.', en: 'Add a project to see the skills.' },
   'server.reglages_moteur_invalides': {
     fr: 'Réglages moteur invalides.',
     en: 'Invalid engine settings.',

@@ -17,6 +17,7 @@ import { historyPageUrl, fetchRecentHistory, prependHistoryPage } from './histor
 import { reasoningMode } from './reasoning.js';
 import { createModelAutosave, customFieldError } from './model-autosave.js';
 import { createPresetCards, createPresetEditor } from './presets.js';
+import { createSkillPicker, skillsLabel } from './skill-picker.js';
 import { createSubagentSettings } from './subagent-settings.js';
 import { createRemoteAccessSettings } from './remote-access.js';
 import { createSettings } from './settings.js';
@@ -725,6 +726,7 @@ function icon(name, className = '') {
   s.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name] || icons.chat}"/></svg>`;
   return s;
 }
+const skillPicker = createSkillPicker({ api, icon });
 function hydrateIcons(root = document) {
   root.querySelectorAll('[data-icon]').forEach((n) => n.replaceChildren(icon(n.dataset.icon)));
 }
@@ -3736,6 +3738,7 @@ function tripleForView(view) {
     thinking: state.modelCatalogThinking || '',
     allowQuestions: state.studioPreferences?.allowQuestionsByDefault !== false,
     sharedMemories: false,
+    skills: 'all',
   };
   // Draft picks belong to unbound new chats only; a stale gen must never
   // override a bound session (cleared on bind, guarded here regardless).
@@ -4780,6 +4783,7 @@ async function sendMessage(event, action = null) {
         ...(sessionId ? { sessionId } : {}),
         ...(computerUse ? { computerUse: true } : {}),
         ...(!sessionId && !action && origin?.gen?.browser === true ? { browser: true } : {}),
+        ...(!sessionId && origin?.gen?.skills ? { skills: origin.gen.skills } : {}),
         model: effectiveModel,
         thinking: origin ? originTriple?.thinking ?? '' : $('thinking-select').value || state.modelCatalogThinking || '',
         allowQuestions: origin ? !!originTriple?.allowQuestions : $('allow-questions').checked,
@@ -6434,6 +6438,7 @@ function createToolInstance(entry) {
     markdown,
     getModels: () => state.models,
     openModelPicker,
+    skillPicker,
     icon,
     toast,
     renderTool,
@@ -6630,6 +6635,7 @@ inspectorUI = createInspector({
   markdown,
   getModels: () => state.models,
   openModelPicker,
+  skillPicker,
   icon,
   toast,
   renderTool,
@@ -7220,11 +7226,32 @@ function refreshPresetCards() {
   const paint = (root, view) => {
     if (root && !root.hidden && !view?.sessionId && !view?.viewRunId)
       presetCards.render(root.querySelector('.preset-grid'), view);
+    const skills = root?.querySelector('.welcome-skills');
+    if (skills) {
+      bindText(skills.querySelector('.welcome-skills-value'), () => skillsLabel(tripleForView(view).skills));
+      skills.disabled = state.sending || !(view ? view.projectCwd : state.projectCwd);
+      skills.onclick = () => openViewSkills(view);
+    }
   };
   paint($('welcome'), hostComposerView());
   if (convViews.isDocked()) for (const view of convViews.views.values()) paint(view.shell?.welcome, view);
 }
-const presetEditor = createPresetEditor({ $, state, api, openModelPicker, icon, autosave: modelAutosave, applyStudioPreferences });
+function openViewSkills(view) {
+  const token = view?.token;
+  skillPicker.open({
+    title: () => tr('presets.main'),
+    cwd: view ? view.projectCwd : state.projectCwd,
+    value: tripleForView(view).skills,
+    onSelect(skills) {
+      if (!view || convViews.byId(view.id) !== view || view.token !== token || view.sessionId || view.viewRunId)
+        return toast(() => tr('conversation.settingTargetChanged'), true);
+      void saveGenerationSettings({ skills }, view);
+    },
+  });
+}
+// Global settings have no project of their own: list the skills of the current one.
+const skillsCwd = () => state.projectCwd || state.projects?.[0]?.cwd;
+const presetEditor = createPresetEditor({ $, state, api, openModelPicker, icon, autosave: modelAutosave, applyStudioPreferences, skillPicker, skillsCwd });
 presetCards = createPresetCards({ api, state, icon, toast, updateComposer, refresh: refreshPresetCards, modelName: modelDisplayName,
   current: (view) => ({ main: tripleForView(view), cwd: view ? view.projectCwd : state.projectCwd }),
   openEditor() {
@@ -7235,7 +7262,7 @@ presetCards = createPresetCards({ api, state, icon, toast, updateComposer, refre
   setMain(view, main, reset) {
     if (!view || convViews.byId(view.id) !== view) return;
     if (reset) {
-      if (view.gen) { delete view.gen.model; delete view.gen.thinking; }
+      if (view.gen) { delete view.gen.model; delete view.gen.thinking; delete view.gen.skills; }
     } else view.gen = { ...view.gen, ...main };
     convViews.persist();
     if (convViews.isFocused(view.id)) restoreGenerationSettings();
@@ -7249,6 +7276,8 @@ const subagentSettings = createSubagentSettings({
   root: $('subagent-settings'),
   getModels: () => state.models,
   openModelPicker,
+  skillPicker,
+  skillsCwd,
   icon,
   toast,
 });

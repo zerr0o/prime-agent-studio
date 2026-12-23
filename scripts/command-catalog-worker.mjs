@@ -1,6 +1,6 @@
 // Read native resource metadata without installing packages, executing extensions,
 // opening providers, starting a kernel or touching a running agent session.
-import { join, dirname } from 'node:path';
+import { join, dirname, sep } from 'node:path';
 import { existsSync } from 'node:fs';
 import { nativeSkillResources } from './native-skill-resources.mjs';
 process.once('message', async ({ cwd, agentHome, packageDir }) => {
@@ -36,6 +36,7 @@ process.once('message', async ({ cwd, agentHome, packageDir }) => {
         source: 'skill',
         sourceInfo: source(s, 'skills'),
         explicitOnly: s.disableModelInvocation === true,
+        builtin: s.filePath.startsWith(join(packageDir, 'dist', 'skills') + sep),
         pythonPackage: existsSync(join(dirname(s.filePath), 'pyproject.toml')),
         argumentHint: '[consignes]',
       })),

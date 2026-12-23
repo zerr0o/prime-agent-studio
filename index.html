@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="/public/styles.css" />
     <link rel="stylesheet" href="/public/tags.css" />
     <link rel="stylesheet" href="/public/presets.css" />
+    <link rel="stylesheet" href="/public/skills.css" />
     <link rel="stylesheet" href="/public/conversation.css" />
     <link rel="stylesheet" href="/public/live-messages.css" />
     <link rel="stylesheet" href="/public/goal.css" />
@@ -455,6 +456,11 @@
                   >
                 </div>
                 <div class="preset-grid" role="group" aria-label="Presets" data-i18n-aria-label="presets.title"></div>
+                <button class="welcome-skills" type="button" aria-haspopup="dialog" aria-controls="skills-dialog" title="Skills présentés à l’agent dans cette conversation. Le choix est fixé au premier message." data-i18n-title="skills.scope">
+                  <span data-icon="sparkles"></span>
+                  <span class="welcome-skills-value" data-i18n="skills.all">Tous les skills</span>
+                  <span class="model-picker-chevron" data-icon="chevron"></span>
+                </button>
                 <section class="setup-gate" hidden>
                   <div class="welcome-eyebrow">
                     <span class="eyebrow-line"></span
@@ -1510,6 +1516,36 @@
         aria-label="Catalogue des modèles"
         data-i18n-aria-label="ui.modeles_disponibles"
       ></div>
+    </dialog>
+    <dialog id="skills-dialog" class="modal model-dialog skills-dialog" aria-labelledby="skills-dialog-title" aria-describedby="skills-dialog-description">
+      <form id="skills-form">
+        <div class="modal-heading model-dialog-heading">
+          <span class="modal-icon" data-icon="sparkles"></span>
+          <div>
+            <h2 id="skills-dialog-title"><span data-i18n="skills.title">Skills</span> · <span id="skills-dialog-target"></span></h2>
+            <p id="skills-dialog-description" data-i18n="skills.help">L’agent voit seulement les skills cochés. Les autres restent disponibles avec /skill:nom.</p>
+          </div>
+          <button class="icon-button" type="button" data-close-dialog aria-label="Fermer" data-i18n-aria-label="ui.fermer" data-icon="x"></button>
+        </div>
+        <label id="skills-inherit-row" class="skills-inherit-row" hidden><input id="skills-inherit" type="checkbox" /><span id="skills-inherit-label"></span></label>
+        <label for="skills-search" class="sr-only" data-i18n="skills.search">Rechercher un skill</label>
+        <div class="model-search-field">
+          <span data-icon="search"></span
+          ><input id="skills-search" type="search" autocomplete="off" autofocus spellcheck="false" placeholder="Rechercher un skill" data-i18n-placeholder="skills.search" />
+        </div>
+        <div class="model-list-toolbar">
+          <span id="skills-status" role="status" aria-live="polite"></span>
+          <div class="model-list-actions">
+            <button id="skills-check-all" type="button" data-i18n="skills.checkAll">Tout cocher</button>
+            <button id="skills-check-none" type="button" data-i18n="skills.checkNone">Tout décocher</button>
+          </div>
+        </div>
+        <div id="skills-list" class="model-list" role="group" aria-label="Skills" data-i18n-aria-label="skills.title"></div>
+        <div class="modal-actions">
+          <button class="secondary-button" type="button" data-close-dialog data-i18n="ui.annuler">Annuler</button>
+          <button id="skills-apply" class="primary-button" type="submit" data-i18n="skills.apply">Appliquer</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="settings-dialog" class="modal settings-modal" aria-labelledby="settings-title">
       <div class="modal-heading">

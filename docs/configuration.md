@@ -102,6 +102,18 @@ Dans une conversation vide, cliquez sur un preset pour régler le composeur et e
 
 Au premier démarrage du serveur après mise à jour, le Studio supprime automatiquement les réglages moteur retirés (dont le modèle de secours) et les fichiers de relais de quota et de budgets. Le nettoyage est journalisé ; les autres réglages natifs sont conservés avec une sauvegarde. Si vous reconfigurez ensuite `providerBackupModel` manuellement, retirez-le de `settings.json` avant de lancer une conversation.
 
+### Skills visibles par l’agent
+
+Chaque skill installé ajoute son nom, sa description et son chemin au contexte de départ, même s’il ne sert pas. Dans une conversation vide, le bouton **Tous les skills** ouvre la liste : cochez ceux que l’agent doit voir. Le poids affiché est une estimation. Sans choix, tous les skills restent visibles.
+
+- Un skill décoché reste installé et disponible avec `/skill:nom`.
+- Les skills intégrés au moteur (`edit`, `compact`, `agent-message`…) restent toujours visibles et ne figurent pas dans la liste.
+- Le choix est fixé au premier message. Le modifier ensuite obligerait à renvoyer tout le contexte mis en cache.
+
+Un preset, les réglages globaux des sous-agents et l’onglet **Agents** proposent la même liste. Par défaut, le niveau 2 hérite de l’agent principal et le niveau 3 hérite du niveau 2. Si un sous-agent voit moins de skills que son parent, le parent en est averti et peut lui indiquer le fichier à lire. Un sous-agent déjà créé garde sa liste.
+
+Une version du Studio antérieure à la 4.6.4-beta.2 masque les presets qui contiennent un choix de skills.
+
 ## Données et configuration
 
 Le [panneau Fournisseurs](providers.md), disponible sur le PC et depuis un appareil distant authentifié en contrôle complet, gère les identifiants natifs de `auth.json`. Il propose les parcours par compte, les clés API et la déconnexion avec confirmation. Les secrets enregistrés ne sont pas renvoyés au navigateur ; les réglages externes et les identifiants MCP sont conservés.

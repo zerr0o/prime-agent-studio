@@ -29,6 +29,7 @@ import { createModelDefaultsStore } from './lib/model-defaults.mjs';
 import { createEngineSettingsStore } from './lib/engine-settings.mjs';
 import { createSubagentDefaultsStore } from './lib/subagent-defaults.mjs';
 import { validPolicy } from './runtime/subagent-policy.mjs';
+import { validSkills } from './public/skill-selection.js';
 import { directoryForReference, openDirectory } from './lib/open-directory.mjs';
 import { openTerminal } from './lib/open-terminal.mjs';
 import { createDirectoryPicker } from './lib/pick-directory.mjs';
@@ -945,6 +946,7 @@ export function createApp(options = {}) {
             ...(run.allowQuestions !== undefined ? { allowQuestions: run.allowQuestions } : {}),
             ...(run.browser ? { browser: true } : {}),
             ...(run.sharedMemories !== undefined ? { sharedMemories: run.sharedMemories } : {}),
+            ...(run.skills !== undefined ? { skills: run.skills } : {}),
           })
           .catch(console.error);
     }
@@ -1304,6 +1306,10 @@ export function createApp(options = {}) {
       throw new HttpError(400, tr('server.demande_invalide'));
     if (body.sharedMemories !== undefined && typeof body.sharedMemories !== 'boolean')
       throw new HttpError(400, tr('server.demande_invalide'));
+    // Chosen for a new conversation, then fixed: a change would rewrite its cached prompt.
+    if (body.skills !== undefined && (existing || !validSkills(body.skills)))
+      throw new HttpError(400, tr('server.demande_invalide'));
+    const skills = body.skills ?? settings?.skills;
     if (body.browser !== undefined && typeof body.browser !== 'boolean') throw new HttpError(400, 'Invalid browser flag.');
     if (body.computerUse !== undefined && typeof body.computerUse !== 'boolean')
       throw new HttpError(400, 'Invalid computerUse flag. Send true to enable desktop control for this run.');
@@ -1347,6 +1353,7 @@ export function createApp(options = {}) {
       thinking: selectedThinking || null,
       allowQuestions,
       sharedMemories,
+      ...(skills !== undefined ? { skills } : {}),
       browser: !authorize && (body.browser ?? settings?.browser === true),
       browserLanguage: browserLanguage || 'fr',
       interactions: [],
@@ -1402,6 +1409,7 @@ export function createApp(options = {}) {
         thinking: selectedThinking || undefined,
         allowQuestions,
         sharedMemories,
+        skills,
         onEvent: (event) => pushEvent(run, event),
       });
       if (existing?.id) await store.consumePastudioModelGate?.(existing.id).catch(() => {});

@@ -102,6 +102,18 @@ In an empty conversation, click a preset to set the composer and save the subage
 
 On the first server startup after upgrading, Studio automatically removes the retired engine settings (including the fallback model), quota fallback and budget files. The cleanup is logged and preserves unrelated native settings and the native settings backup. If you manually configure `providerBackupModel` afterwards, remove it from `settings.json` before starting a conversation.
 
+### Skills visible to the agent
+
+Each installed skill adds its name, description and path to the starting context, even when it is not used. In an empty conversation, the **All skills** button opens the list: check the ones the agent must see. The displayed weight is an estimate. Without a choice, all skills stay visible.
+
+- An unchecked skill stays installed and available with `/skill:name`.
+- The skills built into the engine (`edit`, `compact`, `agent-message`…) always stay visible and are not in the list.
+- The choice is fixed at the first message. Changing it later would send the whole cached context again.
+
+A preset, the global subagent settings and the **Agents** tab offer the same list. By default, level 2 inherits from the main agent and level 3 inherits from level 2. If a subagent sees fewer skills than its parent, the parent is told and can give it the file to read. A subagent that already exists keeps its list.
+
+Studio versions before 4.6.4-beta.2 hide presets that contain a skill selection.
+
 ## Data and configuration
 
 The [Providers panel](providers.md), available on the PC and from authenticated remote devices with full control, manages native `auth.json` credentials. It offers account flows, API keys and disconnection with confirmation. Stored secrets are not returned to the browser; external settings and MCP credentials are preserved.

@@ -1,0 +1,43 @@
+/* Skill selection: the dialog reuses the model picker, plus the welcome button. */
+.skills-dialog form { display: flex; flex-direction: column; min-height: 0; }
+.skills-dialog .model-list { flex: 1 1 auto; min-height: 160px; }
+.skills-dialog .model-list-actions button {
+  min-height: 30px; padding: 5px 9px; color: var(--muted); font-size: 10px; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: 7px;
+}
+.skills-dialog .model-list-actions button:hover:not(:disabled) { color: var(--text); background: var(--surface-hover); }
+.skills-dialog input[type='checkbox'] { flex: 0 0 auto; width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
+.skills-dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skills-dialog .model-search-field input:focus-visible { outline: 0; }
+.modal .skill-row { display: flex; align-items: center; gap: 11px; margin: 0; padding: 8px 10px; font-weight: 400; cursor: pointer; }
+.modal .skill-row:has(input:disabled) { cursor: default; opacity: 0.55; }
+.modal .skill-row span { margin-left: 0; }
+.modal .skill-row .model-choice-name { color: var(--text); font-size: 12px; font-weight: 550; }
+.modal .skill-row .skill-description {
+  overflow: hidden; color: var(--picker-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap;
+}
+.modal .skill-row .skill-tokens {
+  flex-shrink: 0; color: var(--picker-secondary); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.modal .skills-inherit-row {
+  display: flex; align-items: center; gap: 11px; margin: 0 24px 12px; padding: 10px 12px;
+  color: var(--text); font-size: 12px; border: 1px solid var(--line); border-radius: 9px; cursor: pointer;
+}
+.modal .skills-inherit-row[hidden] { display: none; }
+.modal .skills-inherit-row span { margin: 0; color: inherit; font-size: inherit; }
+.skills-dialog .modal-actions { flex-shrink: 0; margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--line-soft); }
+.subagent-controls .skills-field { grid-column: 1 / -1; }
+.welcome-skills {
+  display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 32px; margin-top: 10px; padding: 5px 10px;
+  color: var(--muted); font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 7px;
+}
+.welcome-skills[hidden] { display: none; }
+.welcome-skills:hover:not(:disabled) { color: var(--text); background: var(--surface-hover); }
+.welcome-skills svg { width: 14px; height: 14px; }
+.welcome-skills .welcome-skills-value { overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.welcome-skills .model-picker-chevron svg { width: 11px; height: 11px; }
+[data-setup-required] .welcome-skills,
+[data-read-only='true'] .welcome-skills { display: none; }
+@media (pointer: coarse) {
+  .welcome-skills, .skills-dialog .model-list-actions button { min-height: 44px; }
+}

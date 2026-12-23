@@ -1,5 +1,6 @@
 import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
+import { validSkills } from '../public/skill-selection.js';
 
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 export const projectKey = (cwd) => (process.platform === 'win32' ? resolve(cwd).toLowerCase() : resolve(cwd));
@@ -12,8 +13,9 @@ const validModel = (value) => typeof value === 'string' &&
 const validThinking = (value) => value === '' || THINKING_LEVELS.includes(value);
 export function validPolicy(value) {
   return Boolean(object(value) &&
-    Object.keys(value).every((key) => ['model', 'thinking', 'roles'].includes(key)) &&
+    Object.keys(value).every((key) => ['model', 'thinking', 'roles', 'skills'].includes(key)) &&
     validModel(value.model) && validThinking(value.thinking) &&
+    (value.skills === undefined || validSkills(value.skills)) &&
     (!Object.hasOwn(value, 'roles') || object(value.roles)));
 }
 export function effectivePolicy(global, project) {
@@ -54,6 +56,14 @@ export function policyFor(cwd, file = process.env.PRIME_STUDIO_SUBAGENT_POLICY, 
   const base = effectivePolicy(data.global, data.projects[key]);
   const nested = depth > 0 && data.level3?.[data.projects[key] ? key : 'global'];
   return nested ? { model: nested.model || base.model, thinking: nested.thinking || base.thinking } : base;
+}
+// Visible skills of a subagent at this depth (1 = level 2). undefined: same as its parent.
+export function skillPolicyFor(cwd, depth, file = process.env.PRIME_STUDIO_SUBAGENT_POLICY) {
+  const data = readPolicyFile(file);
+  const key = projectKey(cwd);
+  const saved = data.skills?.[data.projects[key] ? key : 'global'];
+  const skills = (depth > 1 ? saved?.level3 : undefined) ?? saved?.level2;
+  return validSkills(skills) ? skills : undefined;
 }
 export const spawnSidecarName = 'studio-spawn.json';
 // Single policy read shared by defaults + spawn snapshot. Never throws.

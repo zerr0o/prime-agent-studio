@@ -19,6 +19,7 @@
 import { t as tr, bindText, bindAttribute } from './i18n.js';
 import { createConversationRenderer } from './conversation.js';
 import { MAX_CONVERSATIONS } from './docking-layout.js';
+import { validSkills } from './skill-selection.js';
 
 export const PRIMARY_VIEW_ID = 'conversation';
 export const SIDECAR_VERSION = 1;
@@ -114,19 +115,21 @@ export function validateSidecar(input) {
     let gen = null;
     if (raw.gen !== null && raw.gen !== undefined) {
       if (typeof raw.gen !== 'object' || Array.isArray(raw.gen)) return null;
-      const { model, thinking, allowQuestions, sharedMemories, browser } = raw.gen;
+      const { model, thinking, allowQuestions, sharedMemories, browser, skills } = raw.gen;
       if ((model !== undefined && typeof model !== 'string') || String(model || '').length > 200) return null;
       if ((thinking !== undefined && typeof thinking !== 'string') || String(thinking || '').length > 200)
         return null;
       if (allowQuestions !== undefined && typeof allowQuestions !== 'boolean') return null;
       if (sharedMemories !== undefined && typeof sharedMemories !== 'boolean') return null;
       if (browser !== undefined && typeof browser !== 'boolean') return null;
+      if (skills !== undefined && !validSkills(skills)) return null;
       gen = {
         ...(model !== undefined && { model }),
         ...(thinking !== undefined && { thinking }),
         ...(allowQuestions !== undefined && { allowQuestions }),
         ...(sharedMemories !== undefined && { sharedMemories }),
         ...(browser !== undefined && { browser }),
+        ...(skills !== undefined && { skills }),
       };
     }
     entries.push({
