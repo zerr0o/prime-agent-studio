@@ -422,6 +422,10 @@
   font-size: 14px;
   line-height: normal;
 }
+/* Same reason: what the header covers is of no use further down. */
+:is(.canvas-window-live, .canvas-window-still) > * {
+  --over: 0px;
+}
 .canvas-window-live {
   cursor: auto;
   user-select: text;
