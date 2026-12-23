@@ -404,6 +404,8 @@ const goalPending = new Map();
 const viewHistoryPages = new WeakMap();
 const composerMetrics = new Map();
 const inspectorRequests = new Map();
+// Sub-agents by session, as last read for the context gauge or the Agents view.
+const subagentCounts = new Map();
 function metricsKey(cwd, sessionId) {
   return sessionId && cwd ? `${cwd}\0${sessionId}` : '';
 }
@@ -421,6 +423,7 @@ function inspectorApi(url, options) {
   // consume the event's refresh, even if it finishes during the debounce.
   // One closing tool must not abort the shared read needed by another pane.
   const pending = api(url).then((data) => {
+    subagentCounts.set(params.get('sessionId'), data.session?.subagentCount || 0);
     const entry = composerMetrics.get(key);
     if (entry && run === runningForSession(params.get('sessionId')) &&
         revision === `${run?.id || ''}:${run?.contextRevision || 0}`) {
@@ -4996,6 +4999,22 @@ async function stopRun() {
     updateComposer();
   }
 }
+// How runs ended, for the ones no page followed: the server keeps the last ones.
+const runOutcomes = new Map();
+let outcomeFeed = { sequence: 0 };
+async function refreshRunOutcomes() {
+  try {
+    const read = () => api(`/api/desktop-notifications?after=${outcomeFeed.sequence}`);
+    let feed = await read();
+    if (outcomeFeed.instance && feed.instance !== outcomeFeed.instance) {
+      outcomeFeed = { sequence: 0 };
+      feed = await read();
+    }
+    outcomeFeed = feed;
+    for (const event of feed.events) if (event.kind === 'turnComplete') runOutcomes.set(event.sessionId, event.status);
+    canvasUI.refresh();
+  } catch {} // Remote consultation has no access to it: cards only miss past errors.
+}
 let overviewPromise = null,
   overviewQueued = false;
 function refreshOverview() {
@@ -5035,6 +5054,7 @@ function refreshOverview() {
           }
         }
         setConnection(true);
+        if (dockingUI?.canvas) void refreshRunOutcomes();
         adoptVisibleRuns();
         renderNavigation();
         await syncSessionActivity();
@@ -5578,6 +5598,7 @@ async function finishBootstrap() {
       } catch {}
     } catch {}
     saveSelection();
+    if (dockingUI?.canvas) void refreshRunOutcomes();
     void syncSessionActivity();
     void checkComponentsUpdateBanner();
     try {
@@ -7080,7 +7101,10 @@ function syncWorkspace(moved = null) {
   }
   if (!moved) syncBrowserPanels();
   resizeDockedConversation(panes);
-  if (dockingUI.canvas && state.initialized) syncCanvasStreams();
+  if (dockingUI.canvas && state.initialized) {
+    syncCanvasStreams();
+    if (!moved) void refreshRunOutcomes();
+  }
 }
 // Canvas mode. It shows the same views and sessions as the tabs: only their
 // place on screen and its own saved layout belong to it.
@@ -7184,8 +7208,9 @@ function canvasState() {
       const running = isRunning(run);
       const activity = conversationActivity({ id: sessionId, runId: running ? run.id : null }, run ? [run] : [],
         !!sessionId && sessionActivity.isUnread(sessionId));
+      const outcome = run && !running && run.status !== 'interrupted' ? run.status : runOutcomes.get(sessionId);
       const missing = historyBootDone && !!sessionId && !row && !run;
-      const status = activity === 'idle' && run?.status === 'failed' ? 'error' : activity;
+      const status = !running && outcome === 'failed' ? 'error' : activity;
       const statusText = missing
         ? tr('canvas.missing')
         : tr({
@@ -7210,6 +7235,7 @@ function canvasState() {
           row ? dateLabel(row.updatedAt) : '',
         ].filter(Boolean).join(' · '),
         progress: running ? goalProgress(run.goal, item.group.cwd) : null,
+        agents: subagentCounts.get(sessionId) || 0,
       };
     },
   };
@@ -7247,6 +7273,16 @@ canvasUI = createCanvas({
       .filter((id) => isConversationPanel(id) && convViews.byId(id)?.projectCwd)
       .map(canvasEntry)
       .filter((entry) => entry.sessionId || readStorage('drafts', {})[`conv:${entry.nonce}`]),
+  // The conversations the tabs show, or will show on return, with their pane.
+  inTabs: () => {
+    const fronts = groupsOf(windowsUI.getLayout()).map((group) => group.active).filter(isConversationPanel);
+    return [...new Set([...fronts, convViews.focusedId()])].map((id) => ({
+      ...canvasEntry(id),
+      tab: windowsUI.active
+        ? document.getElementById(`dock-view-${id}`)?.closest('.dock-group')
+        : convViews.isFocused(id) && document.querySelector('.conversation-column'),
+    }));
+  },
   isActive: ({ sessionId, nonce }) => {
     const view = convViews.focused();
     return sessionId ? view.sessionId === sessionId : view.nonce === nonce;
@@ -7270,6 +7306,10 @@ canvasUI = createCanvas({
     },
   },
   onResize: () => resizeDockedConversation(),
+  onAgents: (entry) => {
+    openCanvasEntry(entry);
+    dockingUI.openPanel('agents');
+  },
   onItemMenu: ({ sessionId }, anchor) => openSessionMenu(sessionId, anchor),
   onProjectMenu: openProjectMenu,
   onChange: syncWorkspace,

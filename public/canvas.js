@@ -50,10 +50,12 @@ export function createCanvas({
   icon,
   describe,
   seed,
+  inTabs,
   isActive,
   panes,
   adding,
   onSelect,
+  onAgents,
   onItemMenu,
   onProjectMenu,
   onResize,
@@ -243,15 +245,18 @@ export function createCanvas({
       button.onclick = run;
       return button;
     };
+    const agents = action('user', 'canvas.agents_hint', () => onAgents(entryOf(item)));
+    agents.classList.add('canvas-window-agents');
+    agents.append(el('span'));
     const actions = el('span', 'canvas-window-actions');
     actions.append(
       action('layout', 'canvas.open_in_windows', () => {
         activate(item);
-        setOpen(false);
+        switchMode();
       }),
       action('x', 'canvas.remove', () => remove(item)),
     );
-    bar.append(icon('chat', 'canvas-window-icon'), title, state, actions);
+    bar.append(icon('chat', 'canvas-window-icon'), title, state, agents, actions);
     const card = el('div', 'canvas-card');
     const status = el('span', 'canvas-card-status');
     const model = el('span', 'canvas-card-model');
@@ -265,7 +270,7 @@ export function createCanvas({
       ...data,
       group,
       node,
-      parts: { title, state, status, model, meta, progress },
+      parts: { title, state, agents, status, model, meta, progress },
       signature: '',
     };
     delete item.cwd;
@@ -859,7 +864,7 @@ export function createCanvas({
     markActive();
   }
   function paintItem(item, info) {
-    const { title, state, status, model, meta, progress } = item.parts;
+    const { title, state, agents, status, model, meta, progress } = item.parts;
     const signature = JSON.stringify([info, item.title]);
     if (signature === item.signature) return;
     item.signature = signature;
@@ -871,6 +876,8 @@ export function createCanvas({
     model.textContent = info.model;
     meta.textContent = info.meta;
     bindAttribute(item.node, 'aria-label', () => `${name()} · ${info.statusText}`);
+    agents.hidden = !info.agents;
+    agents.lastChild.textContent = info.agents;
     progress.hidden = !info.progress;
     if (info.progress) {
       progress.style.setProperty('--done', info.progress.done / info.progress.total);
@@ -1066,16 +1073,47 @@ export function createCanvas({
     update();
     persist();
   }
+  // Conversations shown in both modes fly from one place to the other, the rest
+  // fades. The browser draws it from its own snapshots, off the main thread.
+  function switchMode() {
+    const swap = () => {
+      setOpen(!wanted);
+      if (active) host.focus({ preventScroll: true });
+    };
+    if (still.matches || !viewport.matches || !document.startViewTransition) return swap();
+    const named = [];
+    const name = () => {
+      for (const node of named.splice(0)) node.style.viewTransitionName = '';
+      for (const { sessionId, nonce, tab } of inTabs()) {
+        const node = active ? find({ sessionId, nonce })?.node : tab;
+        if (!node) continue;
+        node.style.viewTransitionName = `conversation-${(sessionId || nonce).replace(/[^\w-]/g, '_')}`;
+        named.push(node);
+      }
+    };
+    name();
+    document.documentElement.classList.add('is-switching');
+    const transition = document.startViewTransition(() => {
+      swap();
+      name();
+    });
+    transition.ready.catch(() => {}); // Skipped before its first frame.
+    // Any action wins over the animation.
+    const stop = () => transition.skipTransition();
+    for (const type of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(type, stop, true);
+    transition.finished.finally(() => {
+      for (const type of ['pointerdown', 'wheel', 'keydown']) window.removeEventListener(type, stop, true);
+      for (const node of named) node.style.viewTransitionName = '';
+      document.documentElement.classList.remove('is-switching');
+    });
+  }
   function paintToggle() {
     toggle.classList.toggle('is-canvas', active);
     toggle.setAttribute('aria-pressed', String(active));
     bindAttribute(toggle, 'title', () => tr(active ? 'canvas.to_windows_hint' : 'canvas.to_canvas_hint'));
     bindAttribute(toggle, 'aria-label', () => toggle.title);
   }
-  toggle.onclick = () => {
-    setOpen(!wanted);
-    if (active) host.focus({ preventScroll: true });
-  };
+  toggle.onclick = switchMode;
   viewport.addEventListener('change', update);
   new ResizeObserver(() => {
     if (!active) return;

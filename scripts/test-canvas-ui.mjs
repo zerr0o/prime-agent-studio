@@ -367,6 +367,49 @@ try {
   assert.deepEqual((await doc()).items, saved.items);
   ok('Back in Windows mode: same tabs plus the active conversation; the canvas is unchanged.');
 
+  // Change of mode: the conversation shown on both sides flies, input wins over it.
+  const flying = async (stop) => {
+    await page.evaluate(() => {
+      const start = Document.prototype.startViewTransition;
+      window.__flight = new Promise((done) => {
+        document.startViewTransition = (update) => {
+          delete document.startViewTransition;
+          const flight = start.call(document, update);
+          flight.ready.then(() => {
+            const moves = document.getAnimations().filter((move) => move.effect.pseudoElement);
+            const names = moves.map((move) => move.effect.pseudoElement);
+            const begin = performance.now();
+            flight.finished.then(() => done({ names, ms: performance.now() - begin }));
+          }, () => done({ names: [], ms: 0 })); // Skipped before its first frame.
+          return flight;
+        };
+      });
+    });
+    await toggle.click();
+    if (stop) await page.keyboard.press('Shift');
+    return page.evaluate(() => window.__flight);
+  };
+  for (const inside of [false, true]) {
+    const flight = await flying(false);
+    assert.ok(flight.names.includes('::view-transition-group(conversation-demo-1-8)'), JSON.stringify(flight));
+    assert.ok(flight.ms > 150 && flight.ms < 450, `${flight.ms} ms`);
+    assert.equal(await page.locator('#canvas').count(), inside ? 1 : 0);
+  }
+  await toggle.click();
+  await toggle.click();
+  await settle();
+  assert.equal(await page.locator('#canvas').count(), 1, 'two quick clicks come back');
+  assert.ok((await flying(true)).ms < 150, 'a key ends it at once');
+  await settle();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toggle.click();
+  assert.equal(await page.locator('#canvas').count(), 1);
+  assert.equal(await page.evaluate(() => document.getAnimations().filter((move) => move.effect.pseudoElement).length), 0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await settle();
+  assert.deepEqual((await doc()).items, saved.items);
+  ok('The change of mode flies in 250 ms, gives way to any input, and is instant with reduced motion.');
+
   const closing = page.locator('.canvas-window.is-active');
   await closing.hover();
   await closing.locator('.canvas-window-action').last().click();
@@ -398,6 +441,28 @@ try {
   assert.equal(await page.locator('.canvas-window', { hasText: 'Conversation introuvable' }).count(), 1);
   assert.equal(await page.locator('.canvas-window', { hasText: 'Archivée' }).count(), 1);
   ok('An archived or deleted conversation keeps a card that says so; the layout holds.');
+
+  // Sixteen tabs already: the active conversation of the canvas is refused, as usual.
+  await toggle.click();
+  await settle();
+  for (let index = 0; index < 14 && (await page.locator('.dock-tab.is-conversation').count()) < 16; index++)
+    await pick(`demo-0-${index}`);
+  await settle();
+  assert.equal(await page.locator('.dock-tab.is-conversation').count(), 16);
+  const full = await tabs();
+  await toggle.click();
+  await settle();
+  await pick('demo-3-0');
+  await settle();
+  await toggle.click();
+  await page.locator('.toast.error').first().waitFor();
+  await settle();
+  assert.deepEqual(await tabs(), full);
+  assert.equal(await page.locator('.dock-tab.is-focused').count(), 1);
+  await toggle.click();
+  await settle();
+  assert.ok((await doc()).items.some((item) => item.sessionId === 'demo-3-0'));
+  ok('With sixteen tabs open, the usual refusal applies and both layouts are kept.');
 
   await page.setViewportSize({ width: 1000, height: 900 });
   await settle();

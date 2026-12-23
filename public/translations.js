@@ -555,6 +555,7 @@ export const messages = {
     fr: { one: '{count} conversation', other: '{count} conversations' },
     en: { one: '{count} conversation', other: '{count} conversations' },
   },
+  'canvas.agents_hint': { fr: 'Sous-agents : ouvrir la vue Agents', en: 'Sub-agents: open the Agents view' },
   'canvas.idle': { fr: 'Inactive', en: 'Idle' },
   'canvas.failed': { fr: 'Dernière exécution en erreur', en: 'Last run failed' },
   'canvas.missing': { fr: 'Conversation introuvable', en: 'Conversation not found' },

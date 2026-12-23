@@ -397,6 +397,28 @@ try {
   await page.keyboard.press('Escape');
   ok('Commands, model, conversation menu and search open at the right place at 80 %.');
 
+  // Sub-agents: the number the page already reads for the active agent
+  await context.route('**/api/inspector?*', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({ json: { ...data, session: { ...data.session, subagentCount: 3 } } });
+  });
+  await editor('demo-1-7').fill('Fais une analyse longue.');
+  await page.keyboard.press('Enter');
+  const helpers = win('demo-1-7').locator('.canvas-window-agents');
+  await helpers.waitFor({ timeout: 20000 });
+  assert.equal(await helpers.innerText(), '3');
+  await helpers.click();
+  await settle();
+  assert.equal(await page.locator('#canvas').count(), 0);
+  assert.ok(await page.locator('#inspector-agents').isVisible());
+  assert.match(await page.locator('.dock-tab.is-focused').innerText(), /Corriger une erreur dans le panier/);
+  await page.locator('.dock-panel:visible .stop-button:visible').first().click();
+  await page.click('#toggle-canvas');
+  await settle();
+  await go('demo-1-7');
+  ok('The number of sub-agents shows on the window and opens the Agents view.');
+
   // Resize
   await page.keyboard.press('Escape');
   const target = win('demo-1-7');
@@ -460,6 +482,25 @@ try {
   assert.ok((await page.evaluate(() => window.__streams.size)) <= 1);
   await page.screenshot({ path: join(captures, 'busy.png') });
   ok('Six agents at work: four streams at most, one from afar, and every state still shown.');
+
+  // An agent that fails while no page follows it
+  await page.evaluate(() => fetch('/api/overview').then((response) => response.json()));
+  for (const run of runs)
+    await fetch(`${sandbox.url}/api/runs/${run.id}/stop`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+  assert.ok((await post('demo-4-3', 'Provoque une erreur.')).ok);
+  await page.waitForFunction(
+    () => document.querySelector('[data-item="i-demo-4-3"]').dataset.status === 'error',
+    null,
+    { timeout: 40000 },
+  );
+  assert.match(await page.locator('.canvas-frame-title', { hasText: 'Domotique' }).innerText(), /1 erreur/);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('[data-item="i-demo-4-3"]')?.dataset.status === 'error');
+  ok('A failure shows on the card and its project, even for an agent no page followed, and after a reload.');
 
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ checks, errors }));

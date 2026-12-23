@@ -54,6 +54,39 @@
   }
 }
 
+/* Change of mode: a conversation takes the shape of its other place. The
+   sidebar and the button stay above what flies by. */
+.is-switching .sidebar {
+  view-transition-name: sidebar;
+}
+.is-switching #toggle-canvas {
+  view-transition-name: toggle-canvas;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*) {
+  animation-duration: 0.25s;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+::view-transition-group(sidebar),
+::view-transition-group(toggle-canvas) {
+  z-index: 1;
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  width: 100%;
+  height: 100%;
+}
+::view-transition-old(sidebar),
+::view-transition-old(toggle-canvas) {
+  display: none;
+}
+::view-transition-new(sidebar),
+::view-transition-new(toggle-canvas) {
+  animation: none;
+}
+
 .canvas {
   position: absolute;
   inset: 0;
@@ -263,6 +296,15 @@
 .canvas-window-action svg {
   width: 1.25em;
   height: 1.25em;
+}
+.canvas-window-agents {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  flex: none;
+  width: auto;
+  padding: 0 0.5em;
+  margin: -0.25em 0;
 }
 /* Up close, the bar and the border keep their size while the zoom changes: a
    text step must not lay out every transcript again. */
