@@ -125,6 +125,131 @@ try {
   assert.ok(await editor('demo-1-10').isVisible());
   ok('Close enough, the windows in view hold the real conversations; from afar there is none.');
 
+  // Pictures: every window shows its conversation, also from afar
+  await page.waitForFunction(
+    (count) => document.querySelectorAll('.canvas-window-still .message').length > count,
+    100,
+    { timeout: 30000 },
+  );
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.canvas-window')].every((node) => node.querySelector('.message')),
+  );
+  const pictures = await page.evaluate(() =>
+    [...document.querySelectorAll('.canvas-window-still')].map((still) => ({
+      inert: still.inert,
+      ids: still.querySelectorAll('[id]').length,
+      nodes: still.querySelectorAll('*').length,
+      composer: !!still.querySelector('.composer-form textarea'),
+    })),
+  );
+  assert.ok(
+    pictures.every((still) => still.inert && !still.ids && still.composer && still.nodes < 400),
+    JSON.stringify(pictures[0]),
+  );
+  assert.ok(
+    !JSON.stringify(await page.evaluate(() => ({ ...localStorage }))).includes('Voici les points à retenir'),
+  );
+  for (const level of [0.24, 0.45]) {
+    await zoomTo(level);
+    assert.equal(await liveCount(), 0);
+    const cut = await page.evaluate(
+      () =>
+        [...document.querySelectorAll('.canvas-window-title')].filter((title) => {
+          const [bar, box] = [title.parentNode.getBoundingClientRect(), title.getBoundingClientRect()];
+          return (
+            box.width &&
+            (box.height > bar.height || title.getClientRects().length > 1 || box.right > bar.right)
+          );
+        }).length,
+    );
+    assert.equal(cut, 0, `titles at ${level}`);
+  }
+  ok('From afar and in between, each window is a light picture of its conversation, its title on one line.');
+
+  // From picture to conversation: nothing blank, nothing moves.
+  await page.click('#canvas-fit');
+  await settle();
+  await page.evaluate(() => {
+    const seen = (window.__seen = { frames: 0, blank: 0, swaps: [] });
+    const last = new Map();
+    const bottom = (node, root) => {
+      const rows = root.querySelectorAll('.message');
+      const box = node.getBoundingClientRect();
+      const row = rows[rows.length - 1]?.getBoundingClientRect();
+      return row && { at: ((row.bottom - box.top) * node.offsetHeight) / box.height };
+    };
+    const look = () => {
+      seen.frames++;
+      for (const node of document.querySelectorAll('.canvas-window')) {
+        const still = node.querySelector('.canvas-window-still');
+        const live = 'live' in node.dataset && node.querySelector('.canvas-window-live');
+        const now = still ? bottom(node, still) : live && bottom(node, live);
+        if (!now) seen.blank++;
+        else if (live && last.get(node)?.still) seen.swaps.push(Math.round(now.at - last.get(node).at));
+        last.set(node, now && { ...now, still: !!still });
+      }
+      window.__look = requestAnimationFrame(look);
+    };
+    look();
+  });
+  await go('demo-1-6');
+  await go('demo-2-3');
+  await page.click('#canvas-fit');
+  await page.waitForTimeout(1500);
+  const seen = await page.evaluate(() => {
+    cancelAnimationFrame(window.__look);
+    return window.__seen;
+  });
+  assert.equal(seen.blank, 0, JSON.stringify(seen));
+  assert.ok(
+    seen.swaps.length >= 2 && seen.swaps.every((gap) => Math.abs(gap) <= 2),
+    JSON.stringify(seen.swaps),
+  );
+  ok('A picture gives way to its conversation without a blank frame or a jump, and back.');
+
+  // A conversation that changes while it is only a picture
+  assert.ok((await post('demo-5-1', 'Un mot de plus')).ok);
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-item="i-demo-5-1"] .canvas-window-still')
+        ?.textContent.includes('Un mot de plus'),
+    null,
+    { timeout: 40000 },
+  );
+  ok('The picture follows a conversation that changes from afar.');
+
+  // Tags
+  const tag = (body) =>
+    fetch(`${sandbox.url}/api/tags`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  await tag({ kind: 'tag', label: 'Urgent', color: '#dc2626' });
+  const { tags } = await (await fetch(`${sandbox.url}/api/overview`)).json();
+  await tag({ kind: 'session', sessionId: 'demo-1-7', id: tags[0].id, checked: true });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await go('demo-1-7');
+  const capsule = win('demo-1-7').locator('.canvas-window-tags .tag-capsule');
+  assert.equal(await capsule.innerText(), 'Urgent');
+  assert.equal(
+    await capsule.evaluate((node) => getComputedStyle(node).color),
+    await row('demo-1-7')
+      .locator('.tag-capsule')
+      .evaluate((node) => getComputedStyle(node).color),
+  );
+  await win('demo-1-7')
+    .locator('.canvas-window-bar')
+    .click({ button: 'right', position: { x: 120, y: 12 } });
+  await page.click('#session-tag-choices');
+  await page.locator('#session-tag-list button', { hasText: 'Urgent' }).click();
+  await capsule.waitFor({ state: 'detached', timeout: 3000 });
+  await page.keyboard.press('Escape');
+  await page.click('#canvas-fit');
+  await settle();
+  ok('The tags of a conversation show in its header, as in the sidebar, and follow at once.');
+
   // By the wheel alone: every window in view becomes real, active or not.
   await page.click('#canvas-fit');
   await settle();
@@ -318,7 +443,7 @@ try {
       JSON.stringify({ reading, returned }),
     );
   }
-  const views = await page.evaluate(() => document.querySelectorAll('.cvw-shell').length);
+  const views = await page.evaluate(() => document.querySelectorAll('.cvw-shell[data-view]').length);
   assert.ok(views <= 3 + (await liveCount()) + 4 + 1, `${views} views in memory`);
   ok('A conversation comes back where the reader left it, even freed, and memory stays bounded.');
 
@@ -499,7 +624,9 @@ try {
   );
   assert.match(await page.locator('.canvas-frame-title', { hasText: 'Domotique' }).innerText(), /1 erreur/);
   await page.reload();
-  await page.waitForFunction(() => document.querySelector('[data-item="i-demo-4-3"]')?.dataset.status === 'error');
+  await page.waitForFunction(
+    () => document.querySelector('[data-item="i-demo-4-3"]')?.dataset.status === 'error',
+  );
   ok('A failure shows on the card and its project, even for an agent no page followed, and after a reload.');
 
   assert.deepEqual(errors, []);

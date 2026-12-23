@@ -16,7 +16,7 @@ import {
   boundsOf,
   frameOf,
   freeSlot,
-  pickLive,
+  closest,
   resizeRect,
   validateCanvas,
 } from '../public/canvas-layout.js';
@@ -126,7 +126,7 @@ test('a slot avoids the neighbour project, even with an unusual layout', () => {
   assert.ok(freeSlot(rects, WINDOW_SIZE, { blocked: () => true }));
 });
 
-test('real windows go to the closest ones in view', () => {
+test('windows are ranked from the centre of the view', () => {
   const rects = [
     { x: 0, y: 0, w: 640, h: 640 },
     { x: 700, y: 0, w: 640, h: 640 },
@@ -134,9 +134,16 @@ test('real windows go to the closest ones in view', () => {
     { x: 9000, y: 0, w: 640, h: 640 },
   ];
   const view = { x: 600, y: 0, w: 1300, h: 900 };
-  assert.deepEqual(pickLive(rects, view), [1, 2, 0]);
-  assert.deepEqual(pickLive(rects, view, 2), [1, 2]);
-  assert.deepEqual(pickLive([], view), []);
+  const ranked = closest(rects, view);
+  assert.deepEqual(
+    ranked.map((entry) => entry.index),
+    [1, 2, 0, 3],
+  );
+  assert.deepEqual(
+    ranked.map((entry) => entry.shown),
+    [true, true, true, false],
+  );
+  assert.deepEqual(closest([], view), []);
 });
 
 test('resizing keeps the opposite edge still, even at the smallest size', () => {

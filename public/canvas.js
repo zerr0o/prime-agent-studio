@@ -1,6 +1,8 @@
 import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
 import { placeViewportMenu } from './file-links.js';
 import { createJoystick } from './canvas-joystick.js';
+import { createStills } from './canvas-stills.js';
+import { badge } from './tags.js';
 import {
   CANVAS_VERSION,
   WINDOW_SIZE,
@@ -20,7 +22,8 @@ import {
   boundsOf,
   frameOf,
   freeSlot,
-  pickLive,
+  closest,
+  MAX_LIVE,
   resizeRect,
   validateCanvas,
 } from './canvas-layout.js';
@@ -236,7 +239,9 @@ export function createCanvas({
     node.tabIndex = 0;
     const bar = el('header', 'canvas-window-bar');
     const title = el('span', 'canvas-window-title');
+    const tags = el('span', 'canvas-window-tags');
     const state = el('span', 'canvas-window-state');
+    state.append(el('span'));
     const action = (glyph, key, run) => {
       const button = el('button', 'canvas-window-action');
       button.type = 'button';
@@ -257,21 +262,15 @@ export function createCanvas({
       }),
       action('x', 'canvas.remove', () => remove(item)),
     );
-    bar.append(icon('chat', 'canvas-window-icon'), title, state, agents, actions);
-    const card = el('div', 'canvas-card');
-    const status = el('span', 'canvas-card-status');
-    const model = el('span', 'canvas-card-model');
-    const meta = el('span', 'canvas-card-meta');
-    const progress = el('span', 'canvas-card-progress');
-    progress.append(el('i'));
-    card.append(status, model, meta, progress);
-    node.append(bar, card);
+    bar.append(icon('chat', 'canvas-window-icon'), title, tags, state, agents, actions);
+    const note = el('div', 'canvas-window-note');
+    node.append(bar, note);
     group.stack.append(node);
     const item = {
       ...data,
       group,
       node,
-      parts: { title, state, agents, status, model, meta, progress },
+      parts: { title, tags, state, agents, note },
       signature: '',
     };
     delete item.cwd;
@@ -362,7 +361,10 @@ export function createCanvas({
     return item;
   }
   function remove(item) {
-    if (unmount(item)) onChange([]);
+    if (item.pane) {
+      unmount(item);
+      onChange([]);
+    }
     items.delete(item.id);
     item.node.remove();
     item.group.items.splice(item.group.items.indexOf(item), 1);
@@ -484,30 +486,43 @@ export function createCanvas({
     clearTimeout(mountTimer);
     if (!active || !ready || moving) return;
     const all = [...items.values()].filter((item) => !item.missing);
-    const wanted = level === 'near' ? pickLive(all.map(rectOf), viewRect()).map((index) => all[index]) : [];
-    let changed = false;
-    for (const item of live()) {
-      // The window being typed in stays real, even just out of view.
-      const typing = level === 'near' && item.body.contains(document.activeElement);
-      if (!wanted.includes(item) && !typing) changed = unmount(item) || changed;
-    }
-    if (changed) onChange([]);
-    const queue = wanted.filter((item) => !item.pane);
-    // The one the user goes to first, then one per turn: never a long block.
-    queue.sort((a, b) => (b === typeIn) - (a === typeIn));
+    const ranked = closest(all.map(rectOf), viewRect());
+    const shown = level === 'near' ? ranked.filter((entry) => entry.shown).slice(0, MAX_LIVE) : [];
+    const wanted = shown.map(({ index }) => all[index]);
+    // The one the user goes to first.
+    const coming = wanted.filter((item) => !item.pane).sort((a, b) => (b === typeIn) - (a === typeIn));
+    // The window being typed in stays real, even just out of view.
+    const typing = (item) => level === 'near' && item.body.contains(document.activeElement);
+    const leaving = live().filter((item) => !wanted.includes(item) && !typing(item));
+    const jobs = [
+      ...coming.map((item) => () => mount(item)),
+      ...leaving.map((item) => () => {
+        unmount(item);
+        onChange([]);
+      }),
+    ];
+    // One per turn: never a long block.
     const next = () => {
-      const item = queue.shift();
-      if (item) {
-        mount(item);
-        mountTimer = setTimeout(next, 0);
-      }
+      jobs.shift()?.();
       if (typeIn?.pane) {
         panes.focus(typeIn.pane);
         typeIn = null;
       }
+      if (jobs.length) mountTimer = setTimeout(next, 0);
+      else
+        stills.keep(
+          ranked.map(({ index }) => all[index]),
+          level === 'near' ? 1 : 2,
+        );
     };
     next();
   }
+  const stills = createStills({
+    load: (item) => panes.lastMessages(entryOf(item)),
+    render: (root, messages, item) => panes.draw(root, messages, entryOf(item)),
+    box: (item) => panes.box(entryOf(item)),
+    isFree: () => !moving,
+  });
   function mount(item) {
     const pane = panes.open(entryOf(item));
     const body = el('div', 'canvas-window-live');
@@ -515,22 +530,27 @@ export function createCanvas({
     pane.root.hidden = false;
     pane.root.classList.add('dock-panel');
     item.node.append(body);
-    item.node.dataset.live = '';
     item.pane = pane.id;
     item.body = body;
     onChange([pane.id]);
     panes.shown(pane.id);
+    // The picture stays in front until the conversation is drawn behind it.
+    const uncover = () => {
+      if (item.pane !== pane.id) return;
+      if (!panes.isDrawn(pane.id)) return requestAnimationFrame(uncover);
+      item.node.dataset.live = '';
+      item.still?.remove();
+      item.still = item.pictured = null;
+    };
+    uncover();
   }
   function unmount(item) {
-    if (!item.pane) return false;
-    const id = item.pane;
     if (item.body.contains(document.activeElement)) item.node.focus({ preventScroll: true });
-    item.pane = null;
-    panes.close(id);
+    stills.capture(item);
+    panes.close(item.pane);
     item.body.remove();
-    item.body = null;
+    item.pane = item.body = null;
     delete item.node.dataset.live;
-    return true;
   }
   const halt = () => {
     flight = zooming = null;
@@ -563,9 +583,11 @@ export function createCanvas({
   const everything = () => boundsOf(frames());
   const fitAll = () => flyTo(fitRect(everything(), view));
   const fitGroup = (group) => flyTo(fitRect(frameIn(group), view));
+  // At 100 %, or just enough less for a window taller than the surface.
+  const closeUp = (item) => fitRect(rectOf(item), view, { margin: 12, top: 12 });
   // A second double-click on the same window goes back to the wider framing.
   function toggleClose(item) {
-    const to = centerOn(rectOf(item), view, 1);
+    const to = closeUp(item);
     if (previous && sameCamera(goal(), to)) return goBack();
     typeIn = item;
     flyTo(to);
@@ -573,7 +595,7 @@ export function createCanvas({
   }
   function reveal(item) {
     if (!item.sessionId) typeIn = item;
-    flyTo(centerOn(rectOf(item), view, level === 'near' ? camera.z : 1));
+    flyTo(level === 'near' ? centerOn(rectOf(item), view, camera.z) : closeUp(item));
   }
 
   // ---------------------------------------------------------------- gestures
@@ -680,6 +702,8 @@ export function createCanvas({
             redraw(owner);
           }
           if (edges && item.pane) onResize();
+          // A picture is cut to its window: draw it again.
+          else if (edges) item.pictured = null;
           request();
         },
       };
@@ -876,10 +900,8 @@ export function createCanvas({
   function refreshNow() {
     stale = false;
     const state = describe();
-    if (ready !== state.ready) {
-      ready = state.ready;
-      setTimeout(reconcile, 0);
-    }
+    ready = state.ready;
+    let outdated = false;
     for (const group of groups.values()) group.tally = { running: 0, question: 0, error: 0 };
     for (const item of [...items.values()]) {
       const info = state.item(item);
@@ -898,32 +920,33 @@ export function createCanvas({
       // Settings chosen before the first message live in the view until then.
       if (!item.sessionId && info.gen) item.gen = info.gen;
       item.missing = info.missing;
+      if (item.version !== info.version) {
+        item.version = info.version;
+        outdated = true;
+      }
       if (item.group.tally && info.status in item.group.tally) item.group.tally[info.status]++;
       paintItem(item, info);
     }
     for (const group of groups.values()) paintGroup(group, state.project(group.cwd));
     markActive();
+    if (outdated) setTimeout(reconcile, 0);
   }
   function paintItem(item, info) {
-    const { title, state, agents, status, model, meta, progress } = item.parts;
+    const { title, tags, state, agents, note } = item.parts;
     const signature = JSON.stringify([info, item.title]);
     if (signature === item.signature) return;
     item.signature = signature;
     item.node.dataset.status = info.status;
     const name = () => item.title || tr('conversation_view.new_conversation');
     bindText(title, name);
-    status.textContent = info.statusText;
-    state.textContent = info.status === 'idle' ? '' : info.statusText;
-    model.textContent = info.model;
-    meta.textContent = info.meta;
+    title.title = item.title;
+    tags.replaceChildren(...info.tags.map(badge));
+    state.title = info.statusText;
+    state.firstChild.textContent = info.quiet ? '' : info.statusText;
     bindAttribute(item.node, 'aria-label', () => `${name()} · ${info.statusText}`);
     agents.hidden = !info.agents;
     agents.lastChild.textContent = info.agents;
-    progress.hidden = !info.progress;
-    if (info.progress) {
-      progress.style.setProperty('--done', info.progress.done / info.progress.total);
-      bindAttribute(progress, 'title', () => `${info.progress.done} / ${info.progress.total}`);
-    }
+    note.textContent = info.missing ? info.statusText : '';
   }
   function paintGroup(group, project) {
     const { running, question, error } = group.tally;

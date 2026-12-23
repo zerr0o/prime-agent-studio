@@ -4,7 +4,7 @@ export const CANVAS_VERSION = 1;
 export const MIN_ZOOM = 0.04;
 export const MAX_ZOOM = 2;
 export const WINDOW_SIZE = { w: 864, h: 1050 };
-// Real windows on screen at once, the closest to the centre. The others stay cards.
+// Real windows on screen at once, the closest to the centre. The others stay pictures.
 export const MAX_LIVE = 40;
 export const MIN_WINDOW = { w: 380, h: 320 };
 export const MAX_WINDOW = { w: 1800, h: 1600 };
@@ -54,7 +54,8 @@ export function mixCamera(from, to, t) {
 export const sameCamera = (a, b) =>
   !!a && !!b && Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2 && Math.abs(a.z / b.z - 1) < 0.005;
 
-// near: real windows. mid: cards. far: one summary per project. A level is only
+// near: real windows. mid: their pictures. far: the same, faded behind one
+// summary per project. A level is only
 // left once its limit is passed by 8 %, so the display never flickers.
 const LEVELS = ['far', 'mid', 'near'];
 const LIMITS = [0.2, 0.6];
@@ -85,8 +86,8 @@ export function resizeRect(rect, edges, dx, dy) {
   return { x: west ? rect.x + rect.w - w : rect.x, y: north ? rect.y + rect.h - h : rect.y, w, h };
 }
 
-/** Which windows deserve a real conversation: in view, closest first. */
-export function pickLive(rects, view, max = MAX_LIVE) {
+/** Windows from the centre of the view outwards, as { index, shown }. */
+export function closest(rects, view) {
   const x = view.x + view.w / 2;
   const y = view.y + view.h / 2;
   const away = (rect) => {
@@ -96,10 +97,7 @@ export function pickLive(rects, view, max = MAX_LIVE) {
   };
   return rects
     .map((rect, index) => ({ index, away: away(rect), shown: overlaps(rect, view) }))
-    .filter((entry) => entry.shown)
-    .sort((a, b) => a.away - b.away)
-    .slice(0, max)
-    .map((entry) => entry.index);
+    .sort((a, b) => a.away - b.away);
 }
 
 export const overlaps = (a, b, gap = 0) =>

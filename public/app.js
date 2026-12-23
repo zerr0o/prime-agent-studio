@@ -13,7 +13,7 @@ import DOMPurify from '/vendor/purify.js';
 import { createConversationRenderer } from './conversation.js';
 import { findLatestResumableId } from './response-status.js';
 import { createContextDetails } from './context-details.js';
-import { historyPageUrl, fetchRecentHistory, prependHistoryPage } from './history-pages.js';
+import { HISTORY_FIRST_PAGE_SIZE, historyPageUrl, fetchRecentHistory, prependHistoryPage } from './history-pages.js';
 import { drawnScale } from './conversation-window.js';
 import { reasoningMode } from './reasoning.js';
 import { createModelAutosave, customFieldError } from './model-autosave.js';
@@ -7143,8 +7143,54 @@ function openCanvasView(entry) {
   view.usedAt = performance.now();
   return view;
 }
+// Pictures are drawn like the conversations, by a renderer that keeps nothing.
+const stillRenderer = createConversationRenderer({
+  renderVoteButtons,
+  el,
+  icon,
+  markdown,
+  renderTool,
+  makeDetails,
+  dateLabel,
+  copyText,
+  reasoningMode: () => reasoningMode(prefs),
+  codeHighlight: () => prefs.codeHighlight !== false,
+  renderMessage: (message, index) => renderMessage(message, index, new Map()),
+});
+let messageBox = null;
 // Real conversations lent to the windows of the canvas, close to the user only.
 const canvasPanes = {
+  isDrawn(id) {
+    const view = convViews.byId(id);
+    if (view.loading || view.scheduled) return false;
+    return !view.sessionId || view.unavailable || !!view.history.length || !!view.viewRunId;
+  },
+  /** The end of a conversation, enough to fill a window. */
+  async lastMessages({ sessionId }) {
+    const view = convViews.bySession(sessionId);
+    const known = view && !view.dirty ? actionMessages(view) : [];
+    if (known.length) return known.slice(-HISTORY_FIRST_PAGE_SIZE);
+    return (await api(historyPageUrl(sessionId, null, HISTORY_FIRST_PAGE_SIZE))).messages;
+  },
+  draw: (root, messages) => stillRenderer.render(root, messages),
+  box({ sessionId, nonce, gen }) {
+    if (!messageBox) {
+      const view = convViews.createView({ kind: 'new', projectCwd: state.projectCwd, execCwd: state.projectCwd });
+      ensureViewUnits(view);
+      messageBox = view.composerNodes.area.cloneNode(true);
+      convViews.releaseCanvasView(view.id);
+    }
+    const area = messageBox.cloneNode(true);
+    const node = (role) => area.querySelector(`[data-cvw="${role}"]`);
+    writeTripleToNodes({
+      thinking: node('thinking'), allowQ: node('allow-questions'), allowSM: node('allow-shared-memories'),
+      modelBtn: node('model'), modelName: node('model-name'), modelProvider: node('model-provider'), modelSelect: node('model-select'),
+    }, tripleForView({ sessionId, gen }));
+    node('composer').value = readStorage('drafts', {})[convViews.draftKeyFor({ sessionId, nonce })] || '';
+    // Down to its minimum when empty, like a field that was measured.
+    node('composer').style.height = 0;
+    return area;
+  },
   prepare: (entry) => hydrateView(openCanvasView(entry)),
   open(entry) {
     const view = openCanvasView(entry);
@@ -7220,8 +7266,6 @@ function canvasState() {
             unread: 'ui.reponse_non_lue',
             idle: row?.archived ? 'ui.archivee' : sessionId ? 'canvas.idle' : 'ui.prete_a_demarrer',
           }[status]);
-      const model =
-        run?.model || row?.generationSettings?.model || row?.model || (sessionId ? '' : (view?.gen || item.gen)?.model);
       return {
         sessionId,
         missing,
@@ -7229,13 +7273,10 @@ function canvasState() {
         title: row?.title || '',
         status,
         statusText,
-        model: model ? modelDisplayName(model) : '',
-        meta: [
-          Number.isFinite(row?.messageCount) ? tr('count.messages', { count: row.messageCount }) : '',
-          row ? dateLabel(row.updatedAt) : '',
-        ].filter(Boolean).join(' · '),
-        progress: running ? goalProgress(run.goal, item.group.cwd) : null,
+        quiet: status === 'idle' && !row?.archived,
+        tags: (row?.tags || []).map((id) => state.tags?.find((tag) => tag.id === id)).filter(Boolean),
         agents: subagentCounts.get(sessionId) || 0,
+        version: `${row?.updatedAt} ${row?.messageCount}`,
       };
     },
   };

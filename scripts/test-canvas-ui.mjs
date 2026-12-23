@@ -375,12 +375,15 @@ try {
         document.startViewTransition = (update) => {
           delete document.startViewTransition;
           const flight = start.call(document, update);
-          flight.ready.then(() => {
-            const moves = document.getAnimations().filter((move) => move.effect.pseudoElement);
-            const names = moves.map((move) => move.effect.pseudoElement);
-            const begin = performance.now();
-            flight.finished.then(() => done({ names, ms: performance.now() - begin }));
-          }, () => done({ names: [], ms: 0 })); // Skipped before its first frame.
+          flight.ready.then(
+            () => {
+              const moves = document.getAnimations().filter((move) => move.effect.pseudoElement);
+              const names = moves.map((move) => move.effect.pseudoElement);
+              const begin = performance.now();
+              flight.finished.then(() => done({ names, ms: performance.now() - begin }));
+            },
+            () => done({ names: [], ms: 0 }),
+          ); // Skipped before its first frame.
           return flight;
         };
       });
@@ -391,7 +394,10 @@ try {
   };
   for (const inside of [false, true]) {
     const flight = await flying(false);
-    assert.ok(flight.names.includes('::view-transition-group(conversation-demo-1-8)'), JSON.stringify(flight));
+    assert.ok(
+      flight.names.includes('::view-transition-group(conversation-demo-1-8)'),
+      JSON.stringify(flight),
+    );
     assert.ok(flight.ms > 150 && flight.ms < 450, `${flight.ms} ms`);
     assert.equal(await page.locator('#canvas').count(), inside ? 1 : 0);
   }
@@ -404,7 +410,10 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await toggle.click();
   assert.equal(await page.locator('#canvas').count(), 1);
-  assert.equal(await page.evaluate(() => document.getAnimations().filter((move) => move.effect.pseudoElement).length), 0);
+  assert.equal(
+    await page.evaluate(() => document.getAnimations().filter((move) => move.effect.pseudoElement).length),
+    0,
+  );
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await settle();
   assert.deepEqual((await doc()).items, saved.items);

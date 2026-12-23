@@ -12,7 +12,7 @@ function action(key, cls) {
   bindText(el, () => t(key));
   return el;
 }
-function badge(item) {
+export function badge(item) {
   const el = node('span', 'tag-capsule', item.label);
   el.style.setProperty('--item-color', item.color);
   el.title = item.label;
