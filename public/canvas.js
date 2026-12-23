@@ -696,7 +696,10 @@ export function createCanvas({
     const pinch = event.ctrlKey || event.metaKey;
     const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
     const ongoing = same && performance.now() < wheeling.until;
-    if (!pinch && !ongoing && event.target.closest(LIVE)) return;
+    // Only the window in use scrolls, the active conversation or a tool clicked last:
+    // everywhere else, even over another window, the wheel zooms.
+    const inside = event.target.closest(LIVE)?.closest('.canvas-window');
+    if (inside?.matches('.is-active, :focus-within') && !pinch && !ongoing) return;
     event.preventDefault();
     // The joystick goes on while zooming, around the point it aims at.
     const aim = gesture ? gesture.aim : { x: event.clientX, y: event.clientY };
@@ -882,6 +885,29 @@ export function createCanvas({
       holding = false;
     }
   }
+  // A click that changes conversation brings its window to the centre, at the same
+  // zoom. Never during a drag or a text selection, and late enough to leave the
+  // window in place for the second half of a double-click.
+  let centring = 0;
+  let press = null;
+  host.addEventListener(
+    'pointerdown',
+    (event) => {
+      clearTimeout(centring);
+      const item = event.target.closest('.canvas-window')?.canvasItem;
+      const changes = event.button === 0 && item && !item.tool && !item.node.classList.contains('is-active');
+      press = changes ? { item, x: event.clientX, y: event.clientY } : null;
+    },
+    true,
+  );
+  host.addEventListener('click', (event) => {
+    if (!press || Math.hypot(event.clientX - press.x, event.clientY - press.y) >= DRAG_START) return;
+    const { item } = press;
+    centring = setTimeout(() => {
+      if (!active || gesture || !items.has(item.id)) return;
+      flyTo(centerOn(rectOf(item), view, camera.z), { remember: false });
+    }, 300);
+  });
   const entryOf = (item) => ({
     tool: item.tool,
     cwd: item.group.cwd,
