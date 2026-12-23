@@ -1,6 +1,7 @@
 import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
 import { placeViewportMenu } from './file-links.js';
 import { createJoystick } from './canvas-joystick.js';
+import { createGrid } from './canvas-grid.js';
 import { createStills, replaceLists } from './canvas-stills.js';
 import { badge } from './tags.js';
 import { TOOL_KINDS, toolKindOf } from './docking-layout.js';
@@ -140,6 +141,7 @@ export function createCanvas({
     backButton,
   );
   host.append(world, empty, tools);
+  const grid = createGrid(host, still);
 
   // ---------------------------------------------------------------- document
   let saveTimer = 0;
@@ -514,6 +516,7 @@ export function createCanvas({
     if (nextScale !== scale) world.style.setProperty('--canvas-text', (scale = nextScale));
     const percent = `${Math.round(camera.z * 100)} %`;
     if (zoomLabel.textContent !== percent) zoomLabel.textContent = percent;
+    grid.draw(camera, view);
   }
   // One write per frame, whatever the number of windows or input events.
   function tick(now) {
@@ -1451,6 +1454,7 @@ export function createCanvas({
     },
     update,
     refresh,
+    showGrid: grid.show,
     setOpen,
     visiblePanels: () => live().map((item) => item.pane),
     /** Shows a conversation: the camera joins it, once added if it was absent. */
