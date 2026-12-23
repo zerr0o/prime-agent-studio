@@ -176,7 +176,7 @@ try {
   // Draft activation on a new session sends computerUse true on the real route.
   await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#allow-computer-use')).not.toBeChecked();
-  await expect(page.locator('label:has(#allow-computer-use)')).toContainText('Autoriser le Computer Use');
+  await expect(page.locator('#allow-computer-use')).toHaveAccessibleName('Autoriser le Computer Use');
   await page.locator('#allow-computer-use').click();
   await expect(page.locator('#allow-computer-use')).toBeChecked();
   await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
