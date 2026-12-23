@@ -1,0 +1,70 @@
+# Canvas mode
+
+**English** · [Français](../canvas.md) · [← Back to the README](../../README.md)
+
+Canvas mode lays your conversations out on one large surface, grouped by project. Zoom to go from the overview to a single conversation. The Windows mode (tabs and panels) is still there and does not change.
+
+It needs a window wider than 1080 px. Below that, the classic view is shown; the canvas comes back when the window grows.
+
+## Switch modes
+
+The **Canvas** button is at the top right, next to **Roadmap**. It becomes **Windows** on the canvas and stays in the same place. Conversations shown on both sides glide to their new place in 250 ms. Any action interrupts the animation. It is skipped when the system reduces motion.
+
+- The first time, the canvas starts with the conversations open in tabs.
+- After that, each mode keeps its own layout. Opening, closing or moving in one never changes the other.
+- The active conversation is shared. Back in the Windows mode, it is shown in a tab, within the usual limit of 16.
+
+## Add and arrange
+
+| Action | Effect |
+| --- | --- |
+| Click a conversation in the sidebar | Adds it near the others of its project, or goes to it if it is already there |
+| Drag a conversation from the sidebar | Places it where you drop it |
+| Right-click the background or inside a frame | New conversation, existing conversation or tool, at the click |
+| Drag the header of a window | Moves it; it stays in its project |
+| Drag the title of a project | Moves the whole project |
+| Drag an edge or a corner | Resizes the window |
+| × in the header of a window | Removes it from the canvas; the conversation is kept |
+
+The frame of a project follows its windows. Right-click its title, or the header of a conversation, to open the usual menus.
+
+## Move around
+
+| Action | Effect |
+| --- | --- |
+| Drag the background, or the middle button anywhere | Moves the view |
+| Wheel | Zooms around the pointer |
+| Wheel in the active conversation, or in a tool you clicked | Scrolls its content |
+| **Ctrl** + wheel, or pinch | Zooms everywhere |
+| Hold **Ctrl** and move the mouse | Joystick: the view travels that way, faster as the mouse moves away. Let go with the ring over a conversation to open it |
+| Click another conversation | Makes it active and centers it, at the same zoom |
+| Double-click a window | Centers it at 100%, or slightly less if it is larger than the screen. A second double-click goes back to the previous view |
+| Double-click a project | Frames its windows |
+
+At the bottom right: zoom, actual size, **Show everything** and previous view.
+
+From the keyboard: arrows to move, **+** and **-** to zoom, **0** for 100%, **1** to show everything, **Esc** to go back. On a window: **Enter** opens it, **Shift** + arrows moves it, **Delete** removes it, **Shift + F10** opens the menu.
+
+## What each zoom level shows
+
+- **Up close**, from about 60%: the real conversations. Read, write and answer questions in place, as in a tab. Beyond 40 visible windows, the ones furthest from the center stay as thumbnails.
+- **In between**: a thumbnail of each conversation, with its title, its tags and a colored dot for its state.
+- **From afar**, below about 20%: the name of the project, with the number of active agents, questions waiting and errors.
+
+At most four agents are followed continuously, starting with the active conversation. Beyond that, the others update in steps. The agents themselves are never slowed down or interrupted.
+
+## Tools
+
+The right-click menu offers the tools of the **Add Tab** menu: Roadmap, Session, Agents, Files, Preferences, Performance, Explorer, Browser and Media.
+
+- **Floating**: added from the background or a frame, the tool follows the active conversation.
+- **Linked**: right-click the header of a conversation, then **Add a linked tool**. A line joins it to that conversation and it moves with its project.
+- The padlock in the header links the tool to the active conversation, or releases it. The Explorer has none.
+- A command such as `/roadmap` opens the tool next to its conversation.
+- Removing a conversation leaves its tools in place: they become floating.
+
+The **Browser** is shown in the Windows mode only. On the canvas, its card holds a button that opens it there.
+
+## What is saved
+
+The positions, sizes, view and titles of the windows are saved in this browser, separately from the layout of the tabs. Thumbnails stay in memory: the content of conversations is not added to the browser storage. A deleted conversation keeps a placeholder that says so; remove it by hand.

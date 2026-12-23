@@ -399,17 +399,17 @@ try {
       JSON.stringify(flight),
     );
     assert.ok(flight.ms > 150 && flight.ms < 450, `${flight.ms} ms`);
-    assert.equal(await page.locator('#canvas').count(), inside ? 1 : 0);
+    assert.equal(await page.locator('#canvas:not(.is-away)').count(), inside ? 1 : 0);
   }
   await toggle.click();
   await toggle.click();
   await settle();
-  assert.equal(await page.locator('#canvas').count(), 1, 'two quick clicks come back');
+  assert.equal(await page.locator('#canvas:not(.is-away)').count(), 1, 'two quick clicks come back');
   assert.ok((await flying(true)).ms < 150, 'a key ends it at once');
   await settle();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await toggle.click();
-  assert.equal(await page.locator('#canvas').count(), 1);
+  assert.equal(await page.locator('#canvas:not(.is-away)').count(), 1);
   assert.equal(
     await page.evaluate(() => document.getAnimations().filter((move) => move.effect.pseudoElement).length),
     0,
@@ -475,12 +475,12 @@ try {
 
   await page.setViewportSize({ width: 1000, height: 900 });
   await settle();
-  assert.equal(await page.locator('#canvas').count(), 0);
+  assert.equal(await page.locator('#canvas:not(.is-away)').count(), 0);
   assert.ok(!(await toggle.isVisible()));
   assert.ok(await page.locator('#composer').isVisible());
   await page.setViewportSize({ width: 1600, height: 1000 });
   await settle();
-  assert.equal(await page.locator('#canvas').count(), 1);
+  assert.equal(await page.locator('#canvas:not(.is-away)').count(), 1);
   ok('Below 1081 px the classic view returns; the canvas comes back on a large screen.');
 
   assert.deepEqual(errors, []);
@@ -488,5 +488,5 @@ try {
 } finally {
   await browser.close();
   await sandbox.close();
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

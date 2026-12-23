@@ -1,7 +1,7 @@
 import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
 import { placeViewportMenu } from './file-links.js';
 import { createJoystick } from './canvas-joystick.js';
-import { createStills } from './canvas-stills.js';
+import { createStills, replaceLists } from './canvas-stills.js';
 import { badge } from './tags.js';
 import { TOOL_KINDS, toolKindOf } from './docking-layout.js';
 import { lockIcon, tabIcon } from './docking.js';
@@ -542,11 +542,17 @@ export function createCanvas({
       moving = true;
       closeMenu();
       clearTimeout(mountTimer);
+      freezeLists();
       host.classList.add('is-moving');
       frameTime = performance.now();
     }
     clearTimeout(settleTimer);
     frameId ||= requestAnimationFrame(tick);
+  }
+  // While the camera moves only: the real lists come back at rest.
+  function freezeLists() {
+    for (const text of world.querySelectorAll('.canvas-window-live .canvas-list-text')) text.remove();
+    for (const item of live()) replaceLists(item.body, (list, text) => list.after(text));
   }
   function rest(delay) {
     clearTimeout(settleTimer);
@@ -610,7 +616,7 @@ export function createCanvas({
     load: (item) => panes.lastMessages(entryOf(item)),
     render: (root, messages, item) => panes.draw(root, messages, entryOf(item)),
     box: (item) => panes.box(entryOf(item)),
-    isFree: () => !moving,
+    isFree: () => active && !moving,
   });
   function mount(item) {
     const pane = panes.open(entryOf(item));
@@ -635,6 +641,7 @@ export function createCanvas({
   }
   function unmount(item) {
     if (item.body.contains(document.activeElement)) item.node.focus({ preventScroll: true });
+    for (const text of item.body.querySelectorAll('.canvas-list-text')) text.remove();
     if (!item.tool) stills.capture(item);
     panes.close(item.pane);
     item.body.remove();
@@ -1271,7 +1278,11 @@ export function createCanvas({
   function open() {
     active = true;
     workspace.classList.add('is-canvas');
-    workspace.append(host);
+    host.classList.remove('is-away');
+    if (!host.isConnected) {
+      workspace.classList.add('has-canvas');
+      workspace.append(host);
+    }
     measure();
     load();
     empty.hidden = items.size > 0;
@@ -1303,7 +1314,8 @@ export function createCanvas({
     active = false;
     cancelDrop();
     closeMenu();
-    host.remove();
+    // Kept in the page, out of sight: coming back lays nothing out again.
+    host.classList.add('is-away');
     workspace.classList.remove('is-canvas');
     if (!docking.suspend(false)) onChange();
     onClose();
