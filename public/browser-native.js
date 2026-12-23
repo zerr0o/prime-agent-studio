@@ -1,4 +1,5 @@
 import { nativeBrowserErrorKey } from './browser-operation-error.js';
+import { createCanvasPage, pages } from './browser-canvas.js';
 
 // Only the trusted local desktop main view can obtain a mount ticket. Neither
 // SSE state nor feature detection authorizes a controller or grants input.
@@ -34,6 +35,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
   const paneId=`browser-${++paneNumber}`;
   let core, ticket='', sid='', mounted=false, mountVersion=0, desired, binding, epoch, generation, raf, version=0, busy=false, again=false;
   let picking=false, last='', sent=0, frozen=false, covered=false, opener, dragPoint, freezeError=null, listeners, observer;
+  let page=null, above=false, held=false;
   const failures=new Map();
   const still=document.createElement('img'); still.className='browser-still'; still.alt=''; still.draggable=false;
   function gate(on) {
@@ -41,23 +43,28 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     document.documentElement.toggleAttribute('data-native-cover',gating.size>0);
   }
   function clearStill() { still.removeAttribute('src'); still.remove(); frame.inert=false; frozen=false; }
-  function offer(visible, rect=[0,0,0,0]) {
-    const pickGeneration=visible && picking ? generation : null;
-    const key=JSON.stringify([binding,epoch,visible,rect,pickGeneration]); if (last===key) return Promise.resolve();
+  function offer(visible, rect=[0,0,0,0], canvas) {
+    const pickGeneration=visible && picking && !canvas?.parked ? generation : null;
+    const key=JSON.stringify([binding,epoch,visible,rect,pickGeneration,canvas]); if (last===key) return Promise.resolve();
     last=key; const seq=sent=++sequence, tab=binding, e=epoch;
-    return core.invoke('native_pane_layout',{paneId,ticket,binding:tab,epoch:e,seq,rect,visible,pickGeneration}).then(applied=>{
+    if (visible) above=true;
+    return core.invoke('native_pane_layout',{paneId,ticket,binding:tab,epoch:e,seq,rect,visible,canvas,pickGeneration}).then(applied=>{
       if (sent===seq && binding===tab && epoch===e && applied!==seq) throw new Error('Layout not applied');
-    });
+    }).finally(()=>{ if (sent===seq) above=visible; });
   }
+  // Leaving the tabs for the canvas is animated: the page freezes first, as under a menu.
+  const docked={ lift() { if (!above) return true; held=true; schedule(); return false; } };
   function detach() {
     version++; if (raf) cancelAnimationFrame(raf); raf=0;
     if (binding) void offer(false).catch(()=>{});
+    page?.close(); page=null; pages.delete(docked); held=false;
     binding=null; last=''; covered=false; gate(false); clearStill();
     listeners?.abort(); observer?.disconnect(); dragPoint=null; freezeError=null; opener=null;
   }
   const releaseTicket=t=>{ if (t) void core.invoke('native_pane_mount',{sessionId:'',paneId,ticket:t}).catch(()=>{}); };
   function relinquish() {
     ++mountVersion; detach(); mounted=false; sid='';
+    frame.querySelector('.browser-still')?.remove();
     releaseTicket(ticket); ticket='';
   }
   function fail(code,alreadyLogged=false,error) {
@@ -67,6 +74,10 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     relinquish(); refresh();
   }
   function schedule() { if (binding && !raf) raf=requestAnimationFrame(()=>{ raf=0; void reconcile(); }); }
+  // A modal backdrop owns the entire window, even outside the dialog box.
+  const coveredAt=([x,y,w,h])=>[...document.querySelectorAll('dialog:modal,[aria-modal=true]')].some(n=>n.checkVisibility({visibilityProperty:true})) || (dragPoint && dragPoint[0]>=x && dragPoint[0]<x+w && dragPoint[1]>=y && dragPoint[1]<y+h) ||
+    [...document.querySelectorAll(selector)].some(n=>!n.contains(stage) && n.checkVisibility({visibilityProperty:true}) && [...n.getClientRects()].some(r=>
+      r.width>0 && r.height>0 && r.left<x+w && r.right>x && r.top<y+h && r.bottom>y));
   function watch() {
     installGate(); listeners=new AbortController(); const opts={capture:true,signal:listeners.signal};
     for (const event of ['scroll','resize','toggle','transitionend','animationend']) window.addEventListener(event,schedule,opts);
@@ -75,22 +86,31 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     window.addEventListener('focusin',e=>{ if (!e.target.closest?.(selector)) opener=e.target; },opts);
     observer=new MutationObserver(schedule); observer.observe(document.body,{subtree:true,childList:true,attributes:true,
       attributeFilter:['class','style','open','hidden','aria-expanded']});
+    if (!stage.closest('.canvas')) { pages.add(docked); return gate(true); }
+    page=createCanvasPage({stage,frame,isPicking:()=>picking,update:schedule,
+      place:(rect,canvas)=>offer(true,rect,canvas),
+      capture:()=>core.invoke('native_pane_freeze',{binding,epoch,paneId,ticket}),
+      reachable:()=>{ const rect=!document.hidden && paneRect(stage); return rect && !coveredAt(rect) ? rect : null; },
+      onError:error=>{
+        const key=error && (nativeBrowserErrorKey(error) || 'browser.previewUnavailable');
+        if (key!==freezeError) { freezeError=key; refresh(); }
+      }});
+    window.addEventListener('studio:browser-zoom',({detail})=>{ if (detail?.binding===binding && detail.epoch===epoch) page.zoom(detail); },opts);
   }
   async function reconcile() {
     if (busy) { again=true; return; }
     if (!binding) return;
+    if (page) return page.settle().catch(error=>{ if (page) fail('layout',false,error); });
+    // Back from the canvas, the page waits for the end of the animation.
+    if (document.documentElement.classList.contains('is-switching') && !held) return void setTimeout(schedule,60);
     const v=version, valid=()=>v===version && !!binding && mounted;
     busy=true;
     try {
       const rect=!document.hidden && paneRect(stage);
       if (!rect) { await offer(false); if (valid()) { gate(false); clearStill(); } return; }
-      const [x,y,w,h]=rect;
-      // A modal backdrop owns the entire window, even outside the dialog box.
       // Native HWNDs sit above the DOM. Freeze during a dock drag/resize
       // even before the pointer enters this surface, or it can swallow drop/input.
-      const overlap=!!stage.closest('.dock-workspace.is-dragging,.dock-workspace.is-resizing') || [...document.querySelectorAll('dialog:modal,[aria-modal=true]')].some(n=>n.checkVisibility({visibilityProperty:true})) || (dragPoint && dragPoint[0]>=x && dragPoint[0]<x+w && dragPoint[1]>=y && dragPoint[1]<y+h) ||
-        [...document.querySelectorAll(selector)].some(n=>!n.contains(stage) && n.checkVisibility({visibilityProperty:true}) && [...n.getClientRects()].some(r=>
-          r.width>0 && r.height>0 && r.left<x+w && r.right>x && r.top<y+h && r.bottom>y));
+      const overlap=held || !!stage.closest('.dock-workspace.is-dragging,.dock-workspace.is-resizing') || coveredAt(rect);
       covered=overlap;
       if (overlap && !frozen && !freezeError) {
         gate(true);
@@ -149,8 +169,9 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     },
     state(s) {
       const tab=mounted && s.transport==='native' && s.binding;
-      if (binding && (binding!==tab || epoch!==s.epoch || generation!==s.generation)) detach();
-      if (tab && !binding) { binding=tab; epoch=s.epoch; generation=s.generation; watch(); gate(true); }
+      if (binding && (binding!==tab || epoch!==s.epoch || !page && generation!==s.generation)) detach();
+      if (tab && !binding) { binding=tab; epoch=s.epoch; generation=s.generation; watch(); }
+      else if (page) { generation=s.generation; page.changed(); }
       schedule();
     },
     picker(active) { if (picking!==active) { picking=active; schedule(); } },
@@ -161,7 +182,9 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     get errorKey() { return failures.get(desired)?.key || freezeError; },
     get local() { return mounted; },
     get pickTicket() { return mounted ? ticket : undefined; },
-    get blocked() { return covered || frozen; },
+    /** On the canvas, the picture of the page is what the user sees and clicks. */
+    get picture() { return page && !page.live ? page : null; },
+    get blocked() { return page ? !page.live : covered || frozen; },
   };
   return api;
 }

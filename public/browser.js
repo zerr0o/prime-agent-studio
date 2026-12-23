@@ -140,10 +140,24 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick }) {
   function hint(e) {
     if (!native.local || native.blocked || control.disabled || state.control!=='agent' ||
       !state.binding || state.binding!==e.detail?.binding || state.epoch!==e.detail.epoch) return;
+    showHint();
+  }
+  function showHint() {
     clearHint(); void control.offsetWidth; control.classList.add('browser-control-hint');
     hintTimer=setTimeout(clearHint,matchMedia('(prefers-reduced-motion: reduce)').matches ? 1500 : 1200);
   }
   window.addEventListener('studio:browser-control-hint',hint);
+  // On the canvas, the first click lands on the picture of the page: hand it over.
+  frame.addEventListener('click',e=>{
+    const page=e.target===frame && native.picture;
+    if (!page || !write()) return;
+    if (state.control!=='user') { if (!control.disabled) showHint(); return; }
+    const r=frame.getBoundingClientRect();
+    const zoom=r.width/stage.offsetWidth;
+    void post('click-at',{x:(e.clientX-r.x)/zoom,y:(e.clientY-r.y)/zoom,
+      tabId:state.activeTab,generation:state.generation,ticket:native.pickTicket},true);
+    page.clicked();
+  });
   function setPick(value) { picking = value; hit = null; ++seq; paint(); }
   async function describe(item, id) {
     if (!item?.ref || !picking || id !== seq || !write()) return;

@@ -5,8 +5,71 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {launchStudioBrowser} from './fixtures/browser.mjs';
 const modules=new Map();
-for (const file of ['browser-address.js','browser-operation-error.js','browser-native.js','browser-session-menu.js','browser.js','i18n.js','i18n-core.js','translations.js'])
+for (const file of ['browser-address.js','browser-operation-error.js','browser-native.js','browser-canvas.js','browser-session-menu.js','browser.js','i18n.js','i18n-core.js','translations.js'])
   modules.set('/'+file,await readFile(new URL('../public/'+file,import.meta.url)));
+// The canvas: the page is parked and its picture shown, except at rest in the window in use.
+async function checkCanvas(page) {
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.setContent(`<style>.canvas{position:fixed;inset:0;overflow:clip}.canvas-world{transform-origin:0 0;transform:translate(40px,30px) scale(.8)}
+    .canvas-window,#stage,#frame{position:absolute;width:500px;height:400px}.browser-still{position:absolute;pointer-events:none}</style>
+    <button id="away">Away</button><div class="canvas" tabindex="0"><div class="canvas-world"><article class="canvas-window"><div class="canvas-window-live">
+    <div id="stage"><div id="frame"></div></div></div></article></div></div>`);
+  await page.evaluate(async()=>{
+    const {createNativePane}=await import('/browser-native.js');
+    Object.assign(window,await import('/browser-canvas.js'),{calls:[],captures:0,zooms:[],failures:0,__PRIME_STUDIO_DESKTOP__:true});
+    const canvas=document.createElement('canvas'),data=canvas.toDataURL('image/png').split(',')[1];
+    window.__TAURI__={core:{async invoke(op,p){
+      if(op==='native_pane_mount')return 'ticket';
+      if(op==='native_pane_freeze'){captures++;calls.push('capture');await new Promise(r=>setTimeout(r,25));return {data};}
+      if(op==='native_pane_layout'){calls.push(p);await new Promise(r=>setTimeout(r,10));return p.seq;}
+    }}};
+    window.show=(more={})=>pane.state({transport:'native',binding:'test',epoch:7,generation:1,...more});
+    window.pane=createNativePane({stage,frame,mount:async()=>{},report:()=>{failures++;},refresh:()=>show()});pane.mount('a');
+    window.host=document.querySelector('.canvas');window.layouts=()=>calls.filter(c=>c!=='capture');window.last=()=>layouts().at(-1);
+    window.isLive=()=>frame.hasAttribute('data-live') && last().canvas.parked===false;
+    host.addEventListener('wheel',e=>zooms.push([e.clientX,e.clientY,Math.round(e.deltaY),e.ctrlKey]));
+  });
+  const live=()=>page.waitForFunction(()=>isLive()), parked=()=>page.waitForFunction(()=>!frame.hasAttribute('data-live') && last()?.canvas.parked && frame.querySelector('.browser-still'));
+  await parked();
+  assert.deepEqual(await page.evaluate(()=>[last().rect,last().canvas,last().visible,pane.blocked,liftPages()]),[[0,0,500,400],{zoom:1,parked:true},true,true,true]);
+  // In use: drawn out of sight at its new size, captured, then only shown at its place.
+  await page.evaluate(()=>{calls.length=0;});await page.mouse.click(200,200);await live();
+  let steps=await page.evaluate(()=>calls.map(c=>c==='capture'?c:[c.rect.map(Math.round),c.canvas.parked]));
+  assert.deepEqual(steps.filter((step,i)=>JSON.stringify(step)!==JSON.stringify(steps[i-1])).slice(-3),[[[0,0,400,320],true],'capture',[[40,30,400,320],false]]);
+  assert.equal(await page.evaluate(()=>pane.blocked),false);
+  // A movement waits until the page is away, even when it was used just before.
+  const lifted=()=>page.evaluate(async()=>{let turns=0;while(!liftPages()){turns++;await new Promise(requestAnimationFrame);}host.classList.add('is-moving');return [turns>0,last().canvas.parked,last().visible];});
+  assert.deepEqual(await lifted(),[true,true,true]);
+  await page.evaluate(async()=>{const world=document.querySelector('.canvas-world');for(let i=0;i<8;i++){world.style.transform=`translate(${40+i*5}px,30px) scale(1)`;await new Promise(requestAnimationFrame);}});
+  assert.equal(await page.evaluate(()=>last().canvas.parked),true);
+  await page.evaluate(()=>host.classList.remove('is-moving'));await live();
+  assert.deepEqual(await page.evaluate(()=>[last().rect,last().canvas.zoom]),[[75,30,500,400],1]);
+  // A new document keeps the page there; a choice of element disables its input.
+  const shown=await page.evaluate(()=>{const n=layouts().length;show({generation:2});return n;});
+  await page.evaluate(()=>new Promise(r=>setTimeout(r,60)));
+  assert.ok(await page.evaluate(n=>layouts().slice(n).every(c=>c.visible && !c.canvas.parked),shown));
+  await page.evaluate(()=>pane.picker(true));await page.waitForFunction(()=>last().pickGeneration===2);
+  await page.evaluate(()=>pane.picker(false));await page.waitForFunction(()=>last().pickGeneration===null);
+  // Another window in front, a menu, or another place in use: the picture again.
+  await page.evaluate(()=>{const n=document.createElement('article');n.className='canvas-window';n.id='other';n.style.left='450px';document.querySelector('.canvas-world').append(n);});
+  await parked();await page.evaluate(()=>document.querySelector('#other').remove());await live();
+  await page.evaluate(()=>{const n=document.createElement('div');n.className='dock-menu';n.style='position:fixed;left:90px;top:90px;width:50px;height:50px';document.body.append(n);});
+  await parked();await page.evaluate(()=>document.querySelector('.dock-menu').remove());await live();
+  // Only partly on screen.
+  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(-20px,30px)';});await parked();
+  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(75px,30px)';});await live();
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('studio:browser-zoom',{detail:{binding:'other',epoch:7,x:1,y:1,delta:120}})));
+  await page.evaluate(()=>dispatchEvent(new CustomEvent('studio:browser-zoom',{detail:{binding:'test',epoch:7,x:210,y:120,delta:120}})));
+  assert.deepEqual(await page.evaluate(()=>zooms),[[210,120,-100,true]]);
+  await page.focus('#away');await parked();
+  // The picture is drawn again by itself, but not during a movement.
+  const before=await page.evaluate(()=>{host.classList.add('is-moving');return captures;});
+  await page.waitForTimeout(1300);assert.ok(await page.evaluate(()=>captures)-before<=1);
+  await page.evaluate(()=>host.classList.remove('is-moving'));await page.waitForFunction(n=>captures>n+1,before);
+  await page.evaluate(()=>pane.release());
+  assert.deepEqual(await page.evaluate(()=>[last().visible,!!frame.querySelector('.browser-still'),frame.hasAttribute('tabindex'),liftPages(),failures]),[false,false,false,true,0]);
+  await page.close();
+}
 const server=createServer((req,res)=>{
   if(modules.has(req.url)){res.writeHead(200,{'content-type':'application/javascript'});res.end(modules.get(req.url));}
   else {res.writeHead(200,{'content-type':'text/html'});res.end('<style>#test-surface,#second,.broken{position:fixed;inset:40px auto auto 50px;margin:0;width:50px;height:20px}</style><button draggable="true" title="fixture" id="opener">Open</button><main style="overflow:hidden"><section id="stage" style="width:220px;height:135px"><div id="frame"></div></section></main>');}
@@ -176,5 +239,6 @@ try {
   for(const [key,shiftKey,id] of keys){await sendKeys(key,{ctrlKey:true,shiftKey});assert.deepEqual(await page.evaluate(()=>[posts.at(-1),bodies.at(-1)?.id]),['/api/browser/tab-select',id]);}
   await page.evaluate(()=>emitState({...navState,control:'agent'}));await sendKeys('BrowserBack');
   assert.equal((await navRequests()).length,4);assert.ok(await back.isDisabled());
+  await checkCanvas(await browser.newPage());
   console.log('PASS: independent pane tickets, modal backdrop, scoped release, clipping, nonfatal decode, explicit retry/reopen and state-only SSE.');
 } finally {await browser?.close();server.closeAllConnections();await new Promise(ok=>server.close(ok));}

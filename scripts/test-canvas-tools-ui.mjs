@@ -293,6 +293,27 @@ try {
   assert.equal(await tool('browser').locator('.canvas-window-live').count(), 0);
   assert.ok(await tool('browser').locator('.canvas-window-note button').count());
 
+  // In the Windows application its page lies above the surface: nothing moves before it left
+  const held = await page.evaluate(async () => {
+    const { pages } = await import('/public/browser-canvas.js');
+    const world = document.querySelector('.canvas-world');
+    const before = world.style.transform;
+    let asked = 0;
+    const page = { lift: () => ++asked > 6 };
+    pages.add(page);
+    document.getElementById('canvas-zoom-out').click();
+    const early = [];
+    while (asked < 12) {
+      await new Promise(requestAnimationFrame);
+      if (asked <= 6) early.push(world.style.transform === before);
+    }
+    pages.delete(page);
+    return { early, moved: world.style.transform !== before };
+  });
+  assert.ok(held.early.length >= 5 && held.early.every(Boolean) && held.moved, JSON.stringify(held));
+  await settle();
+  ok('The camera waits for the page of a browser to leave.');
+
   // Reload
   saved = await doc();
   await page.reload();

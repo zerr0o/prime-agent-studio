@@ -108,7 +108,7 @@ impl Entry {
         self.pick_generation.set(None);
         if let Ok(v) = self.view() {
             v.human_input(false);
-            if v.layout([0.; 4], false).is_err() {
+            if v.layout([0.; 4], false, None).is_err() {
                 self.peer.kill("hide-failed")
             }
         }
@@ -262,6 +262,7 @@ pub fn native_pane_layout(
     seq: u64,
     rect: [f64; 4],
     visible: bool,
+    canvas: Option<native_browser::Canvas>,
     pick_generation: Option<u64>,
     pane_id: Option<String>,
     ticket: Option<String>,
@@ -275,13 +276,15 @@ pub fn native_pane_layout(
     if !visible {
         v.human_input(false);
     }
-    if v.layout(rect, visible).is_err() {
+    if v.layout(rect, visible, canvas).is_err() {
         e.hide();
         return Err("invalid".into());
     }
     e.shown.set(visible);
     e.pick_generation.set(pick_generation.filter(|_| visible));
-    v.human_input(visible && e.human() && e.pick_generation.get().is_none());
+    let input = visible && e.human() && e.pick_generation.get().is_none();
+    v.human_input(input);
+    if input { v.follow_click(); }
     Ok(seq)
 }
 // Only the compressed PNG bytes leave the WebView STA. The display path does not
@@ -387,6 +390,8 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
     let shortcut = gate.clone();
     let visibility = gate.clone();
     let hint = gate.clone();
+    let zoom = gate.clone();
+    let main = window.clone();
     native_browser::Tab::create(
         env,
         window.hwnd().map_err(|_| "host")?,
@@ -435,6 +440,12 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
                     ("browser-control-hint", json!({"binding":e.tab,"epoch":e.epoch}))
                 } else { return };
                 let _ = window.eval(format!("window.dispatchEvent(new CustomEvent('studio:{event}',{{detail:{detail}}}))"));
+            }
+        }),
+        Box::new(move |x, y, delta| {
+            if let Some(e) = zoom.upgrade().filter(|e| active(e) && e.shown.get() && trusted(&main).is_ok()) {
+                let detail = json!({"binding":e.tab,"epoch":e.epoch,"x":x,"y":y,"delta":delta});
+                let _ = main.eval(format!("window.dispatchEvent(new CustomEvent('studio:browser-zoom',{{detail:{detail}}}))"));
             }
         }),
         Box::new(move |r| {
