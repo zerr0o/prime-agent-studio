@@ -628,6 +628,16 @@ kbd {
   background: var(--accent-bg);
   color: var(--accent-text);
 }
+.session-revealed {
+  scroll-margin-block: 90px;
+  animation: session-revealed 1.2s ease-out;
+}
+@keyframes session-revealed {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
 .session-select {
   display: flex;
   align-items: center;
@@ -1450,35 +1460,36 @@ a.sidebar-settings {
   justify-content: space-between;
   margin-top: 9px;
 }
+/* Options, then model and effort: beside them when the width allows it, else above. */
 .model-controls {
   display: flex;
+  flex-wrap: wrap-reverse;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
+  gap: 4px 12px;
   color: var(--muted);
 }
-.model-icon svg {
-  width: 14px;
-  height: 14px;
-  color: var(--accent);
+.model-fields {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
-.model-controls select {
+.model-fields .model-picker-button {
+  max-width: 240px;
+}
+.model-fields select {
+  min-width: 88px;
+  max-width: 125px;
+  padding: 5px 17px 5px 1px;
   border: 0;
   color: var(--muted);
   background: var(--surface);
-  padding: 5px 17px 5px 1px;
-  max-width: 200px;
+  font-size: 12px;
   cursor: pointer;
-  outline-offset: 0;
 }
-.model-controls select:hover {
+.model-fields select:hover {
   color: var(--text);
-}
-.control-separator {
-  width: 1px;
-  height: 12px;
-  background: var(--line);
-  margin: 0 3px;
 }
 .send-button {
   display: grid;
@@ -2886,12 +2897,6 @@ a.sidebar-settings {
   .composer-footnote {
     font-size: 8px;
   }
-  .model-controls select {
-    max-width: 200px;
-  }
-  .model-controls #thinking-select {
-    max-width: 128px;
-  }
 }
 @media (max-width: 760px) {
   :root {
@@ -3106,12 +3111,6 @@ a.sidebar-settings {
   .welcome-eyebrow {
     margin-bottom: 19px;
   }
-  .model-icon {
-    display: none;
-  }
-  .control-separator {
-    margin: 0 1px;
-  }
   /* At 320 the Roadmap chip compacts to icon + progress; full name stays in aria/title. */
   .header-actions .roadmap-label {
     display: none;
@@ -3214,12 +3213,6 @@ a.sidebar-settings {
 }
 .composer-form textarea {
   font-size: 14px;
-}
-.model-controls select {
-  font-size: 12px;
-}
-.model-controls #thinking-select {
-  max-width: 145px;
 }
 .composer-footnote {
   font-size: 10px;
@@ -3328,24 +3321,13 @@ a.sidebar-settings {
   .composer-footnote #send-hint {
     display: none;
   }
-  .model-controls select {
-    font-size: 11px;
-    max-width: 165px;
-  }
-  .model-controls #thinking-select {
-    max-width: 122px;
-  }
 }
 @media (max-width: 760px) {
   .composer-form textarea {
     font-size: 14px;
   }
-  .model-controls select {
-    font-size: 12px;
-    max-width: 160px;
-  }
-  .model-controls #thinking-select {
-    max-width: 123px;
+  .model-fields > * {
+    min-height: 44px;
   }
   .project-row,
   .session-select,
@@ -3373,27 +3355,12 @@ a.sidebar-settings {
     padding-left: 14px;
     padding-right: 14px;
   }
-  .model-controls {
-    gap: 4px;
-  }
-  .control-separator {
-    margin: 0 2px;
-  }
   .message-model {
     max-width: 115px;
     font-size: 9px;
   }
   .composer-footnote {
     font-size: 10px;
-  }
-}
-@media (max-width: 400px) {
-  .model-controls select {
-    max-width: 145px;
-    font-size: 11px;
-  }
-  .model-controls #thinking-select {
-    max-width: 110px;
   }
 }
 

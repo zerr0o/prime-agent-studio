@@ -10,7 +10,7 @@ Depuis la version 3.0.0, les conversations apparaissent directement sous leur pr
 - Sur ordinateur, le nom du projet ouvre sa vue d’ensemble. Sur téléphone, il déplie ou replie ses conversations en gardant le volet ouvert, comme le chevron. Une conversation s’ouvre en touchant son titre ; le volet se referme alors pour lui laisser la place.
 - Ouvrir une conversation affiche d’abord ses derniers messages, puis les pages antérieures se chargent en remontant, par blocs de 80 messages, ou avec le bouton **Charger les messages précédents** en haut. Si la première page ne remplit pas l’écran, la page antérieure suivante est chargée automatiquement. L’historique enregistré n’est pas modifié.
 - Un projet déplié affiche d’abord cinq conversations, avec les sessions épinglées en premier puis les plus récentes. **Afficher plus** en ajoute cinq. **Afficher moins** revient à la première page. La conversation sélectionnée reste visible même si elle est plus ancienne.
-- Le choix des projets ouverts ou repliés est enregistré dans ce navigateur. Ouvrir une conversation depuis une autre vue déplie son projet.
+- Le choix des projets ouverts ou repliés est enregistré dans ce navigateur. Quand la conversation active change ailleurs (onglet, Canvas, menu Alt), la barre latérale déplie son projet, défile jusqu’à elle et la met brièvement en évidence.
 
 ## Naviguer rapidement avec Alt
 
@@ -98,7 +98,7 @@ Les actions de gestion sont disponibles sur le PC et depuis un appareil distant 
 
 ## Onglet Navigateur
 
-Dans l’espace modulable, faites un clic droit sur un onglet puis choisissez **Ajouter un onglet → Navigateur**. En mode classique, choisissez **Navigateur** dans le panneau **Espace de travail**. Sur téléphone ou dans un client web, ce panneau vous indique où retrouver la page sur le PC. Cochez **Navigateur** dans la zone de rédaction pour autoriser les outils web de l’agent ; ouvrir le panneau seul ne les autorise pas. Voir [le profil isolé et les autorisations](computer-use.md).
+Dans l’espace modulable, faites un clic droit sur un onglet puis choisissez **Ajouter un onglet → Navigateur**. En mode classique, choisissez **Navigateur** dans le panneau **Espace de travail**. Sur téléphone ou dans un client web, ce panneau vous indique où retrouver la page sur le PC. Activez l’icône **Navigateur** sous le champ de message pour autoriser les outils web de l’agent ; ouvrir le panneau seul ne les autorise pas. Voir [le profil isolé et les autorisations](computer-use.md).
 
 - Sans verrou, le panneau suit la conversation active. Utilisez son cadenas pour le fixer sur une conversation et ouvrez un autre Navigateur pour en consulter une deuxième. Une même page native ne s’affiche pas deux fois : **Afficher ici** la déplace vers le panneau choisi.
 - Quand l’agent ouvre une page dans la conversation active, Studio affiche le Navigateur. Fermez l’onglet du dock pour masquer le panneau ; ses pages restent ouvertes. Studio respecte cette fermeture jusqu’à ce que vous rouvriez un Navigateur pour cette conversation. Une conversation en arrière-plan ne prend pas le focus.

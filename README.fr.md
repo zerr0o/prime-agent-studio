@@ -57,7 +57,7 @@ Votez sous chaque réponse terminée et chaque résultat de sous-agent ; **Perfo
 
 ## Navigateur intégré
 
-Cochez **Navigateur** sous le champ de message et l’agent peut ouvrir des pages, les lire, cliquer et saisir du texte. Les pages s’affichent dans une vraie vue Edge, dans un onglet d’outil **Navigateur**, avec plusieurs pages par conversation, les raccourcis habituels et une barre d’adresse. Chaque conversation garde ses pages, même en arrière-plan.
+Activez l’icône **Navigateur** sous le champ de message et l’agent peut ouvrir des pages, les lire, cliquer et saisir du texte. Les pages s’affichent dans une vraie vue Edge, dans un onglet d’outil **Navigateur**, avec plusieurs pages par conversation, les raccourcis habituels et une barre d’adresse. Chaque conversation garde ses pages, même en arrière-plan.
 
 Désignez un élément pour ajouter une fiche à votre message : image recadrée, rôle et nom, texte visible, taille, couleurs et repère CSS. Les valeurs saisies ne sont jamais jointes, et un champ de mot de passe n’a ni image ni valeur. **Prendre la main** vous rend la page quand vous le voulez ; l’agent peut encore la lire et attend que vous la rendiez.
 

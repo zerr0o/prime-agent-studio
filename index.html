@@ -567,8 +567,51 @@
                 ></textarea>
                 <div class="composer-toolbar">
                   <div class="model-controls">
-                    <span data-icon="model" class="model-icon"></span
-                    ><button
+                    <span class="composer-permissions">
+                    <label
+                      class="questions-toggle"
+                      data-i18n-title="questions.scope"
+                      title="Propre à cette conversation · modifiable entre deux exécutions"
+                    >
+                      <input
+                        id="allow-questions"
+                        checked
+                        type="checkbox"
+                        aria-label="Autoriser les questions"
+                        data-i18n-aria-label="questions.allow"
+                      />
+                      <span class="option-name" data-i18n="questions.toggleShort">Questions</span>
+                    </label>
+                    <label
+                      class="questions-toggle"
+                      data-i18n-title="sharedMemories.scope"
+                      title="Partage les mémoires globales. Ne restreint pas l’accès fichiers/MCP et ne supprime pas l’historique."
+                    >
+                      <input
+                        id="allow-shared-memories"
+                        type="checkbox"
+                        aria-label="Injecter les mémoires partagées"
+                        data-i18n-aria-label="sharedMemories.toggle"
+                      />
+                      <span class="option-name" data-i18n="sharedMemories.toggleShort">Mémoires</span>
+                    </label>
+                    <label
+                      class="questions-toggle"
+                      data-i18n-title="questions.scope"
+                      title="Propre à cette conversation · modifiable entre deux exécutions"
+                    >
+                      <input
+                        id="allow-computer-use"
+                        type="checkbox"
+                        aria-label="Autoriser le Computer Use"
+                        data-i18n-aria-label="computer.allow"
+                      />
+                      <span class="option-name" data-i18n="computer.label">Computer Use</span>
+                    </label>
+                    <label class="questions-toggle" data-i18n-title="browser.allow"><input type="checkbox" id="allow-browser" /><span class="option-name" data-i18n="browser.label">Navigateur</span></label>
+                    </span>
+                    <div class="model-fields">
+                    <button
                       id="model-picker-button"
                       class="model-picker-button"
                       type="button"
@@ -586,7 +629,6 @@
                       <span class="model-picker-chevron" data-icon="chevron"></span></button
                     ><select id="model-select" hidden aria-hidden="true" tabindex="-1">
                       <option value="" data-i18n="ui.modele_par_defaut">Modèle par défaut</option></select
-                    ><span class="control-separator"></span
                     ><label for="thinking-select" class="sr-only"
                       ><span data-i18n="ui.effort_de_raisonnement">Effort de raisonnement</span></label
                     ><select
@@ -603,52 +645,7 @@
                       <option value="xhigh" data-i18n="ui.tres_eleve">Très élevé</option>
                       <option value="max" data-i18n="ui.maximum">Maximum</option>
                     </select>
-                    <span class="composer-permissions">
-                    <label
-                      class="questions-toggle"
-                      data-i18n-title="questions.scope"
-                      title="Propre à cette conversation · modifiable entre deux exécutions"
-                    >
-                      <input
-                        id="allow-questions"
-                        checked
-                        type="checkbox"
-                        aria-label="Autoriser les questions"
-                        data-i18n-aria-label="questions.allow"
-                      />
-                      <span class="toggle-full" data-i18n="questions.toggle">Autoriser les questions</span
-                      ><span class="toggle-short" data-i18n="questions.toggleShort">Questions</span>
-                    </label>
-                    <label
-                      class="questions-toggle"
-                      data-i18n-title="sharedMemories.scope"
-                      title="Partage les mémoires globales. Ne restreint pas l’accès fichiers/MCP et ne supprime pas l’historique."
-                    >
-                      <input
-                        id="allow-shared-memories"
-                        type="checkbox"
-                        aria-label="Injecter les mémoires partagées"
-                        data-i18n-aria-label="sharedMemories.toggle"
-                      />
-                      <span class="toggle-full" data-i18n="sharedMemories.toggle">Injecter les mémoires partagées</span
-                      ><span class="toggle-short" data-i18n="sharedMemories.toggleShort">Mémoires</span>
-                    </label>
-                    <label
-                      class="questions-toggle"
-                      data-i18n-title="questions.scope"
-                      title="Propre à cette conversation · modifiable entre deux exécutions"
-                    >
-                      <input
-                        id="allow-computer-use"
-                        type="checkbox"
-                        aria-label="Autoriser le Computer Use"
-                        data-i18n-aria-label="computer.allow"
-                      />
-                      <span class="toggle-full" data-i18n="computer.allow">Autoriser le Computer Use</span
-                      ><span class="toggle-short" data-i18n="computer.label">Computer Use</span>
-                    </label>
-                    <label class="questions-toggle" data-i18n-title="browser.allow"><input type="checkbox" id="allow-browser" /><span data-i18n="browser.label">Navigateur</span></label>
-                    </span>
+                    </div>
                   </div>
                   <button
                     id="stop-button"

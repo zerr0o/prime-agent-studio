@@ -235,9 +235,6 @@
   color: var(--muted);
 }
 
-.questions-toggle .toggle-short {
-  display: none;
-}
 /* Completed activity takes one compact row when space permits. */
 .activity-stack:not(.is-running):not([open]) {
   margin-block: 8px;
@@ -306,12 +303,6 @@
   margin: 8px 12px;
 }
 
-/* Permissions wrapper: display:contents on wide rows so the three labels
-   keep participating in .model-controls directly (desktop unchanged). */
-#composer-form .composer-permissions {
-  display: contents;
-}
-
 /* Keep model, effort and the action on one compact, shared toolbar. */
 #composer-form .composer-toolbar {
   display: grid;
@@ -321,12 +312,6 @@
 #composer-form .model-controls {
   grid-column: 1;
   grid-row: 1;
-  min-width: 0;
-}
-#composer-form .model-controls select {
-  min-width: 0;
-}
-#composer-form #model-picker-button {
   min-width: 0;
 }
 #composer-form #send-button,
@@ -377,36 +362,6 @@
   #composer-form .composer-toolbar {
     gap: 8px;
     margin-top: 2px;
-    align-items: start;
-  }
-  #composer-form #send-button,
-  #composer-form #stop-button {
-    align-self: start;
-  }
-  #composer-form .model-controls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(88px, 25vw, 112px);
-    gap: 4px;
-    width: 100%;
-  }
-  #composer-form .model-icon,
-  #composer-form .control-separator {
-    display: none;
-  }
-  #composer-form #model-picker-button,
-  #composer-form #model-select:not([hidden]) {
-    width: 100%;
-    max-width: 100%;
-    grid-column: 1;
-    grid-row: 1;
-    min-height: 44px;
-  }
-  #composer-form #thinking-select {
-    width: 100%;
-    max-width: 100%;
-    grid-column: 2;
-    grid-row: 1;
-    min-height: 44px;
   }
   .composer-area {
     padding-bottom: calc(12px + var(--studio-safe-bottom));
@@ -414,80 +369,10 @@
   .composer-footnote:not(:has(.composer-context-gauge:not([hidden]))) {
     display: none;
   }
-  /* Narrow composer: the three permission labels share one horizontal
-     row of their own, independent of the model/thinking controls above. */
-  #composer-form .composer-permissions {
-    display: flex;
-    align-items: center;
-    gap: 4px 8px;
-    grid-column: 1 / -1;
-    min-width: 0;
-  }
-  /* The row owns the full grid width, so never clip its labels: the shared
-     ellipsis from computer-use.css only guarded the old two-column wrap. */
-  #composer-form .model-controls .composer-permissions .questions-toggle {
-    overflow: visible;
-  }
-  #composer-form .model-controls .composer-permissions .questions-toggle span {
-    overflow: visible;
-    text-overflow: clip;
-  }
-  /* Narrow composer: short permission labels fit whole; full names stay
-     in checkbox aria-labels and the label title. */
-  .questions-toggle .toggle-full {
-    display: none;
-  }
-  .questions-toggle .toggle-short {
-    display: inline;
-  }
-}
-/* The toolbar can be much narrower than the window (sidebar, dock or OS scale).
-   Reserve a readable model/effort row before the permission labels squeeze it. */
-#composer-form .composer-toolbar,
-.cv-composer-form .composer-toolbar {
-  container: composer-tools / inline-size;
-}
-@container composer-tools (min-width: 450px) and (max-width: 920px) {
-  :is(#composer-form, .cv-composer-form) .model-controls {
-    display: grid;
-    grid-template-columns: minmax(0, max-content) minmax(95px, 120px);
-    justify-content: start;
-    gap: 3px 10px;
-  }
-  :is(#composer-form, .cv-composer-form) .model-controls :is(.model-icon, .control-separator) { display: none; }
-  :is(#composer-form, .cv-composer-form) .model-controls .model-picker-button {
-    grid-area: 1 / 1;
-    width: clamp(130px, 35cqw, 220px);
-    max-width: 100%;
-  }
-  :is(#composer-form, .cv-composer-form) .model-controls :is(#thinking-select, [data-cvw='thinking']) {
-    grid-area: 1 / 2;
-    width: 100%;
-  }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions {
-    display: flex;
-    grid-column: 1 / -1;
-    gap: 4px 10px;
-  }
-  :is(#composer-form, .cv-composer-form) .composer-permissions .toggle-full { display: none; }
-  :is(#composer-form, .cv-composer-form) .composer-permissions .toggle-short { display: inline; }
 }
 /* Very narrow screens: narrower attach buttons leave the textarea wide
    enough for the long placeholder in two lines instead of three. */
 @media (max-width: 400px) {
-  /* Tightest panes (320px): same single row, same type size; only the
-     gaps and checkbox shrink so the three labels still fit with no
-     clipping or horizontal scroll. */
-  #composer-form .composer-permissions {
-    column-gap: 6px;
-  }
-  #composer-form .composer-permissions .questions-toggle {
-    gap: 3px;
-  }
-  #composer-form .composer-permissions .questions-toggle input {
-    width: 12px;
-    height: 12px;
-  }
   #composer-form .attachment-controls .attach-image-button {
     width: 34px;
     flex-basis: 34px;
@@ -496,20 +381,72 @@
     gap: 6px;
   }
 }
-/* Tight composers: the options become icon toggles; the name shows in a tooltip. */
-@media (max-width: 430px) {
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions { gap: 4px; }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:not([hidden]) { position: relative; display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; gap: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle::before { content: ''; width: 16px; height: 16px; background: currentColor; mask: var(--toggle-icon) center / contain no-repeat; -webkit-mask: var(--toggle-icon) center / contain no-repeat; }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle span { display: none; }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:is(:hover, :has(input:focus-visible)) > span:last-of-type { display: block; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 5; padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); font-size: 11px; white-space: nowrap; pointer-events: none; }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:hover { background: var(--surface-hover); }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:checked) { color: var(--accent-text); background: var(--accent-bg); }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-  :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:disabled) { opacity: 0.45; cursor: default; }
+/* Conversation options: icons at every width, the name shows in a tooltip. */
+.composer-permissions {
+  display: flex;
+  gap: 4px;
+  margin-left: -6px; /* The first icon, not its box, lines up with the text. */
 }
-:is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:is([data-cvw='allow-questions-wrap'], :has(> #allow-questions)) { --toggle-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 4H3v13h5l4 4 4-4h5V4Z'/%3E%3C/svg%3E"); }
-:is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:is([data-cvw='allow-shared-wrap'], :has(> #allow-shared-memories)) { --toggle-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4C8 0 4 4 5 7c-5 1-4 7-1 8-1 5 5 8 8 4 3 4 9 1 8-4 3-1 4-7-1-8 1-3-3-7-7-3Zm0 0v15'/%3E%3C/svg%3E"); }
-:is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:is([data-cvw='allow-computer-wrap'], :has(> #allow-computer-use)) { --toggle-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h20v14H2V3Zm10 14v4m-5 0h10'/%3E%3C/svg%3E"); }
-:is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:is([data-cvw='allow-browser-wrap'], :has(> #allow-browser)) { --toggle-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Z'/%3E%3C/svg%3E"); }
+.composer-permissions > :not([hidden]) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.composer-permissions > :hover {
+  background: var(--surface-hover);
+}
+.composer-permissions > :is(:has(:checked), [aria-pressed='true']) {
+  color: var(--accent-text);
+  background: var(--accent-bg);
+}
+.composer-permissions > :has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.composer-permissions > :is(:disabled, :has(:disabled)) {
+  opacity: 0.45;
+  cursor: default;
+}
+.composer-permissions input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.option-name {
+  display: none;
+}
+.composer-permissions > :is(:hover, :focus-visible, :has(:focus-visible)) > .option-name {
+  display: block;
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.questions-toggle::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: var(--toggle-icon) center / contain no-repeat;
+}
+.questions-toggle:is([data-cvw='allow-questions-wrap'], :has(> #allow-questions)) { --toggle-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 4H3v13h5l4 4 4-4h5V4Z'/%3E%3C/svg%3E"); }
+.questions-toggle:is([data-cvw='allow-shared-wrap'], :has(> #allow-shared-memories)) { --toggle-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4C8 0 4 4 5 7c-5 1-4 7-1 8-1 5 5 8 8 4 3 4 9 1 8-4 3-1 4-7-1-8 1-3-3-7-7-3Zm0 0v15'/%3E%3C/svg%3E"); }
+.questions-toggle:is([data-cvw='allow-computer-wrap'], :has(> #allow-computer-use)) { --toggle-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 3h20v14H2V3Zm10 14v4m-5 0h10'/%3E%3C/svg%3E"); }
+.questions-toggle:is([data-cvw='allow-browser-wrap'], :has(> #allow-browser)) { --toggle-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Z'/%3E%3C/svg%3E"); }

@@ -7429,7 +7429,7 @@ function makeNavigation(options) {
     openProjectMenu, openSessionMenu, addProject: openProjectDialog, ranks: navigationRanks, ...options });
 }
 projectNavigation = makeNavigation({
-  root: $('session-list'), scroller: $('project-list'), read: readStorage, write: writeStorage,
+  root: $('session-list'), scroller: $('project-list'), read: readStorage, write: writeStorage, follow: true,
   onRendered(context) {
     navigationContext = context;
     for (const entry of toolViews.entries.values()) if (entry.kind === 'explorer') entry.ui?.update();

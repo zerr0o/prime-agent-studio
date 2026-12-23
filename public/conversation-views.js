@@ -720,11 +720,6 @@ export function createConversationViews(deps) {
     // textarea to zero width when that controller assembles the live pane.
     const toolbar = cvNode('div', 'composer-toolbar', 'toolbar');
     const modelControls = cvNode('div', 'model-controls', 'model-controls');
-    const modelIcon = cvNode('span', 'model-icon', 'model-icon');
-    try {
-      modelIcon.append(rendererDeps.icon('model'));
-    } catch {}
-    modelIcon.setAttribute('aria-hidden', 'true');
     const modelBtn = cvNode('button', 'model-picker-button', 'model');
     modelBtn.type = 'button';
     modelBtn.setAttribute('aria-haspopup', 'dialog');
@@ -751,8 +746,6 @@ export function createConversationViews(deps) {
     modelDefault.value = '';
     bindText(modelDefault, () => tr('ui.modele_par_defaut'));
     modelSelect.append(modelDefault);
-    const separator = cvNode('span', 'control-separator');
-    separator.setAttribute('aria-hidden', 'true');
     const thinkingLabel = cvNode('label', 'sr-only');
     bindText(thinkingLabel, () => tr('ui.effort_de_raisonnement'));
     const thinking = cvNode('select', '', 'thinking');
@@ -778,52 +771,36 @@ export function createConversationViews(deps) {
     allowQInput.type = 'checkbox';
     allowQInput.checked = true;
     bindAttribute(allowQInput, 'aria-label', () => tr('questions.allow'));
-    const allowQFull = cvNode('span', 'toggle-full');
-    bindText(allowQFull, () => tr('questions.toggle'));
-    const allowQShort = cvNode('span', 'toggle-short');
-    bindText(allowQShort, () => tr('questions.toggleShort'));
-    allowQ.append(allowQInput, allowQFull, allowQShort);
+    const allowQName = cvNode('span', 'option-name');
+    bindText(allowQName, () => tr('questions.toggleShort'));
+    allowQ.append(allowQInput, allowQName);
     const allowSM = cvNode('label', 'questions-toggle', 'allow-shared-wrap');
     bindAttribute(allowSM, 'title', () => tr('sharedMemories.scope'));
     const allowSMInput = cvNode('input', '', 'allow-shared-memories');
     allowSMInput.type = 'checkbox';
     allowSMInput.checked = false;
     bindAttribute(allowSMInput, 'aria-label', () => tr('sharedMemories.toggle'));
-    const allowSMFull = cvNode('span', 'toggle-full');
-    bindText(allowSMFull, () => tr('sharedMemories.toggle'));
-    const allowSMShort = cvNode('span', 'toggle-short');
-    bindText(allowSMShort, () => tr('sharedMemories.toggleShort'));
-    allowSM.append(allowSMInput, allowSMFull, allowSMShort);
+    const allowSMName = cvNode('span', 'option-name');
+    bindText(allowSMName, () => tr('sharedMemories.toggleShort'));
+    allowSM.append(allowSMInput, allowSMName);
     const allowCU = cvNode('label', 'questions-toggle', 'allow-computer-wrap');
     allowCU.title = tr('questions.scope');
     const allowCUInput = cvNode('input', '', 'allow-computer-use');
     allowCUInput.type = 'checkbox';
     bindAttribute(allowCUInput, 'aria-label', () => tr('computer.allow'));
-    const allowCUFull = cvNode('span', 'toggle-full');
-    bindText(allowCUFull, () => tr('computer.allow'));
-    const allowCUShort = cvNode('span', 'toggle-short');
-    bindText(allowCUShort, () => tr('computer.label'));
-    allowCU.append(allowCUInput, allowCUFull, allowCUShort);
-    // One horizontal permissions row on narrow panes: display:contents on
-    // wide rows keeps the three labels participating in .model-controls
-    // directly (desktop layout unchanged); narrow CSS turns this wrapper
-    // into a full-width flex row independent of model/thinking controls.
+    const allowCUName = cvNode('span', 'option-name');
+    bindText(allowCUName, () => tr('computer.label'));
+    allowCU.append(allowCUInput, allowCUName);
     const permissions = cvNode('span', 'composer-permissions', 'permissions');
     const allowBrowser = cvNode('label', 'questions-toggle', 'allow-browser-wrap');
     const browserInput = cvNode('input', '', 'allow-browser'); browserInput.type = 'checkbox';
-    const browserLabel = cvNode('span'); bindText(browserLabel, () => tr('browser.label'));
+    const browserLabel = cvNode('span', 'option-name'); bindText(browserLabel, () => tr('browser.label'));
     bindAttribute(allowBrowser, 'title', () => tr('browser.allow'));
     allowBrowser.append(browserInput, browserLabel);
     permissions.append(allowQ, allowSM, allowCU, allowBrowser);
-    modelControls.append(
-      modelIcon,
-      modelBtn,
-      modelSelect,
-      separator,
-      thinkingLabel,
-      thinking,
-      permissions,
-    );
+    const modelFields = cvNode('div', 'model-fields');
+    modelFields.append(modelBtn, modelSelect, thinkingLabel, thinking);
+    modelControls.append(permissions, modelFields);
     const stop = cvNode('button', 'stop-button', 'stop');
     stop.type = 'button';
     bindAttribute(stop, 'title', () => tr('ui.arreter_l_agent'));

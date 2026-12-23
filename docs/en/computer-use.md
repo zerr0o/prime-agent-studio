@@ -7,8 +7,8 @@ Computer Use is an expert mode for the **real Windows desktop**. Enable it for a
 ## Enable and stop
 
 1. Open a project conversation. Choose an image-capable **Computer Use decision model** in Preferences if the main model cannot read images.
-2. Check **Allow Computer Use** in the composer, next to **Allow questions**. The checkbox is off by default. For a new conversation, the choice takes effect when you send the first message.
-3. Give the agent a concrete task. A subagent is created or reused only when desktop interaction is needed. Enabling the checkbox alone creates no subagent or desktop worker. No additional approval is requested for each application or click.
+2. Turn on the **Computer Use** screen icon below the message field, next to **Questions**. It is off by default; its name appears on hover. For a new conversation, the choice takes effect when you send the first message.
+3. Give the agent a concrete task. A subagent is created or reused only when desktop interaction is needed. Turning it on alone creates no subagent or desktop worker. No additional approval is requested for each application or click.
 4. Use the separate **Stop Computer Use** control, or **Ctrl+Alt+Shift+F10**, to stop desktop control. This does not stop Studio or cancel unrelated agent runs.
 
 The mode is off by default and is not restored after a server restart. A conversation may retain its permission between turns within the same server process. Several conversations may hold permission, but only one exact agent can control the shared desktop at a time. **Stop Computer Use** clears all permissions and stops the current controller. Unchecking a conversation revokes only its permission; it does not interrupt an unrelated controller. Read-only remote access cannot enable or stop it.

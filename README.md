@@ -57,7 +57,7 @@ Vote on finished answers and subagent results; **Performance → Model feedback*
 
 ## Integrated browser
 
-Check **Browser** under the message field and the agent can open pages, read them, click and type. Pages run in a real Edge view inside a **Browser** tool tab, with several page tabs per conversation, familiar shortcuts and an address bar. Each conversation keeps its own pages, even in the background.
+Turn on the **Browser** icon under the message field and the agent can open pages, read them, click and type. Pages run in a real Edge view inside a **Browser** tool tab, with several page tabs per conversation, familiar shortcuts and an address bar. Each conversation keeps its own pages, even in the background.
 
 Point at an element to attach a card to your message: cropped image, role and name, visible text, size, colors and a CSS hint. Typed values are never sent, and a password field gets neither image nor value. **Take control** gives the page back to you whenever you want; the agent can still read it and waits for you.
 

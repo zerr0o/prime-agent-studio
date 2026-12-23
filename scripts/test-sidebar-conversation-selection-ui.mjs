@@ -208,11 +208,29 @@ try {
       return now.bound[now.focused];
     })
     .toBe('alpha');
+  // 7. Another tab brings its row into view, even folded away; the list stays free afterwards.
+  const list = page.locator('#project-list');
+  const activeRow = page.locator('#session-list .session-row.active');
+  await page.locator('.project-toggle[aria-expanded="true"]').first().click();
+  await page.locator('.projects-disclosure').first().click();
+  await expect(page.locator('#session-list .session-row')).toHaveCount(0);
+  await page.locator(`button[data-dock-tab="${(await snap(page)).groups.flat().find((id) => full.bound[id] === 'gamma')}"]`).click();
+  await expect(activeRow).toContainText(TITLES.gamma);
+  await expect(activeRow).toHaveClass(/session-revealed/);
+  await expect(activeRow).toBeInViewport({ ratio: 1 });
+  await page.waitForTimeout(1300);
+  await list.evaluate((node) => node.scrollTo({ top: node.scrollHeight, behavior: 'instant' }));
+  const kept = await list.evaluate((node) => node.scrollTop);
+  // Clicked from the page: Playwright would scroll the row into view itself.
+  await page.locator('#session-list .session-select', { hasText: TITLES.alpha }).evaluate((row) => row.click());
+  await expect(activeRow).toContainText(TITLES.alpha);
+  await expect(activeRow).not.toHaveClass(/session-revealed/);
+  assert.equal(await list.evaluate((node) => node.scrollTop), kept, 'a click in the list never moves it');
   await page.screenshot({ path: 'test-results/sidebar-selection-docked.png' });
   console.log('ok - docked sidebar navigation never replaces a conversation');
   await context.close();
 
-  // 7. Classic layout keeps its single editor.
+  // 8. Classic layout keeps its single editor.
   const classic = await open(false);
   await expect(classic.page.locator('#dock-workspace')).toBeHidden();
   await clickSession(classic.page, 'beta');

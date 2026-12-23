@@ -10,7 +10,7 @@ Since version 3.0.0, conversations appear directly beneath their collapsible pro
 - On desktop, the project name opens its overview. On phones, it expands or collapses its conversations while keeping the sidebar open, just like the chevron. Tap a conversation title to open it; the sidebar then closes to make room for it.
 - Opening a conversation shows its latest messages first, then earlier pages load as you scroll up, in blocks of 80 messages, or with the **Load older messages** button at the top. If the first page does not fill the screen, the next earlier page loads automatically. Saved history is not changed.
 - An expanded project initially shows five conversations, with pinned sessions first, followed by the most recent ones. **Show more** adds five. **Show less** returns to the first page. The selected conversation stays visible even when it is older.
-- Expanded and collapsed projects are remembered in this browser. Opening a conversation from another view expands its project.
+- Expanded and collapsed projects are remembered in this browser. When the active conversation changes elsewhere (tab, Canvas, Alt menu), the sidebar expands its project, scrolls to it and briefly highlights it.
 
 ## Switch quickly with Alt
 
@@ -98,7 +98,7 @@ Management actions are available on the PC and from authenticated remote devices
 
 ## Browser tab
 
-In the dock workspace, right-click a tab and choose **Add tab → Browser**. In classic mode, select **Browser** in the **Workspace** panel. On a phone or web client, this panel tells you where to find the page on the PC. Enable **Browser** in the composer to allow the agent’s web tools; opening the panel alone does not grant permission. See [isolated profiles and permissions](computer-use.md).
+In the dock workspace, right-click a tab and choose **Add tab → Browser**. In classic mode, select **Browser** in the **Workspace** panel. On a phone or web client, this panel tells you where to find the page on the PC. Turn on the **Browser** icon below the message field to allow the agent’s web tools; opening the panel alone does not grant permission. See [isolated profiles and permissions](computer-use.md).
 
 - The panel follows the active conversation. Use its padlock to keep it on one conversation, then open a second Browser to view another. A native page cannot appear twice: **Show here** moves it to the panel you chose.
 - When the agent opens a page in the active conversation, Studio shows the Browser. Close the dock tab to hide the panel; its pages stay open. Studio respects that choice until you reopen a Browser for the conversation. A background conversation does not take focus.

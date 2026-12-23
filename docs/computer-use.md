@@ -7,7 +7,7 @@ Computer Use est un mode expert pour le **vrai bureau Windows**. Son activation 
 ## Activer et arrêter
 
 1. Ouvrez une conversation du projet. Choisissez un **Modèle de décision Computer Use** capable de lire les images dans les Préférences si le modèle principal ne le permet pas.
-2. Cochez **Autoriser le Computer Use** dans la zone de rédaction, à côté de **Autoriser les questions**. La case est décochée par défaut. Pour une nouvelle conversation, ce choix prend effet à l’envoi du premier message.
+2. Activez l’icône d’écran **Computer Use** sous le champ de message, à côté de **Questions**. Elle est désactivée par défaut ; son nom apparaît au survol. Pour une nouvelle conversation, ce choix prend effet à l’envoi du premier message.
 3. Donnez une tâche concrète à l’agent. Un sous-agent est créé ou réutilisé uniquement si le bureau est nécessaire. Cocher la case ne crée aucun sous-agent et ne démarre aucun pilote de bureau. Aucune validation supplémentaire n’est demandée pour chaque application ou clic.
 4. Utilisez la commande distincte **Arrêter Computer Use**, ou **Ctrl+Alt+Shift+F10**, pour arrêter le contrôle du bureau. Cela n’arrête pas le Studio et n’annule pas les autres exécutions d’agents.
 
