@@ -27,7 +27,7 @@ try {
     }),
   );
   await page.goto(sandbox.url);
-  await page.locator('.session-row[data-session-id="demo-1-3"] .session-select').click();
+  await page.locator('#session-list .session-row[data-session-id="demo-1-3"] .session-select').click();
   const settle = () => page.waitForTimeout(1000);
   const win = (id) => page.locator(`[data-item="${id}"]`);
   const camera = () =>
@@ -98,7 +98,29 @@ try {
     assert.equal(await box(id).inputValue(), 'Ok', `${id} at ${y}`);
     await box(id).fill('');
   }
-  ok('A click in a conversation is enough to type in it.');
+  // Also from further away, where the windows are pictures; the wheel still zooms there.
+  await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height - 20);
+  await page.mouse.wheel(0, 240);
+  await settle();
+  const small = (await camera()).z;
+  assert.ok(small > 0.4 && small < 0.55, String(small));
+  for (const id of ['demo-1-4', 'demo-1-3', 'demo-1-3']) {
+    await page.mouse.click(...(await spot(id, 200, 200)));
+    await page.waitForTimeout(120);
+    await page.keyboard.type('Ok');
+    assert.equal(await box(id).inputValue(), 'Ok', `${id} from afar`);
+    await settle();
+    await box(id).fill('');
+    assert.equal((await camera()).z, small);
+  }
+  await page.mouse.move(...(await spot('demo-1-3', 200, 200)));
+  await page.mouse.wheel(0, 60);
+  await settle();
+  assert.ok((await camera()).z < small);
+  await wider();
+  await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
+  await settle();
+  ok('A click in a conversation is enough to type in it, near or far.');
 
   let before = await camera();
   await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
@@ -187,13 +209,49 @@ try {
   await settle();
   const smaller = await camera();
   assert.ok(smaller.z < before.z, 'a tool nobody clicked');
+  await page.keyboard.press('ArrowRight');
+  await settle();
   await page.mouse.click(...(await center()));
-  await page.waitForTimeout(1200);
+  await settle();
+  const [x, y] = await center();
+  const middle = [surface.x + surface.width / 2, surface.y + surface.height / 2];
+  assert.ok(Math.hypot(x - middle[0], y - middle[1]) < 3 && (await camera()).z === smaller.z, 'centred too');
   before = await camera();
   await page.mouse.wheel(0, 100);
   await settle();
   assert.deepEqual(await camera(), before, 'a tool in use');
-  ok('A tool scrolls once it was clicked, and is never centred by itself.');
+  await page.mouse.click(x + 5, y + 5);
+  await settle();
+  assert.deepEqual(await camera(), before, 'already in use');
+  ok('A tool is centred by a click like a conversation, and scrolls from then on.');
+
+  // Tools draw their pictures behind: they take neither the text nor the camera.
+  for (const [index, kind] of ['Roadmap', 'Session', 'Agents', 'Fichiers', 'Performance', 'Explorateur', 'Média'].entries()) {
+    await page.click('#canvas-fit');
+    await settle();
+    await page.mouse.click(corner[0] + index * 3, corner[1] + 20, { button: 'right' });
+    await page.locator('.canvas-menu button', { hasText: kind }).click();
+    await page.waitForTimeout(400);
+  }
+  assert.equal(await page.locator('.canvas-window').count(), 10);
+  await page.reload();
+  await page.locator('.session-row').first().waitFor();
+  await page.locator('#session-list .session-row[data-session-id="demo-1-3"] .session-select').click();
+  await settle();
+  for (const id of ['demo-1-4', 'demo-1-3']) {
+    await box(id).fill('');
+    await page.locator(`#session-list .session-row[data-session-id="${id}"] .session-select`).click();
+    await settle();
+    await page.mouse.click(middle[0], middle[1] - 60);
+    await page.waitForTimeout(400);
+    before = await camera();
+    const text = 'Un texte assez long pour laisser les miniatures se faire.';
+    await page.keyboard.type(text, { delay: 70 });
+    assert.equal(await box(id).inputValue(), text, 'every letter');
+    assert.deepEqual(await camera(), before, 'no other window comes');
+    await box(id).fill('');
+  }
+  ok('Typing is never interrupted by the tools around.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

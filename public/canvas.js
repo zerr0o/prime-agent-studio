@@ -585,13 +585,16 @@ export function createCanvas({
     if (!active || !ready || moving) return;
     const all = [...items.values()].filter((item) => !item.missing && !item.elsewhere);
     const ranked = closest(all.map(rectOf), viewRect());
-    const shown = level === 'near' ? ranked.filter((entry) => entry.shown).slice(0, MAX_LIVE) : [];
+    // Further away, only the conversation that was clicked, to type in it.
+    const shown = ranked
+      .filter((entry) => entry.shown && (level === 'near' || (level === 'mid' && all[entry.index] === typeIn)))
+      .slice(0, MAX_LIVE);
     const wanted = shown.map(({ index }) => all[index]);
     for (const item of wanted) item.posing = false;
     // The one the user goes to first.
     const coming = wanted.filter((item) => !item.pane).sort((a, b) => (b === typeIn) - (a === typeIn));
     // The window being typed in stays real, even just out of view.
-    const typing = (item) => level === 'near' && item.body.contains(document.activeElement);
+    const typing = (item) => level !== 'far' && item.body.contains(document.activeElement);
     const leaving = live().filter((item) => !wanted.includes(item) && !typing(item) && !item.posing);
     const jobs = [...coming.map((item) => () => mount(item)), ...leaving.map((item) => () => takeBack(item))];
     // One per turn: never a long block.
@@ -755,9 +758,9 @@ export function createCanvas({
     const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
     const ongoing = same && performance.now() < wheeling.until;
     // Only the window in use scrolls, the active conversation or a tool clicked last:
-    // everywhere else, even over another window, the wheel zooms.
+    // everywhere else, even over another window, or too far to read, the wheel zooms.
     const inside = event.target.closest(LIVE)?.closest('.canvas-window');
-    if (inside?.matches('.is-active, :focus-within') && !pinch && !ongoing) return;
+    if (level === 'near' && inside?.matches('.is-active, :focus-within') && !pinch && !ongoing) return;
     event.preventDefault();
     // The joystick goes on while zooming, around the point it aims at.
     const aim = gesture ? gesture.aim : { x: event.clientX, y: event.clientY };
@@ -966,10 +969,11 @@ export function createCanvas({
         return;
       }
       const item = event.target.closest('.canvas-window')?.canvasItem;
-      if (item && !item.tool)
+      if (item)
         press = {
           item,
-          changes: !item.node.classList.contains('is-active'),
+          changes: !item.node.matches(item.tool ? ':focus-within' : '.is-active'),
+          time: performance.now(),
           x: event.clientX,
           y: event.clientY,
         };
@@ -989,17 +993,22 @@ export function createCanvas({
   window.addEventListener('pointerup', () => second && setTimeout(() => (second = false)), true);
   host.addEventListener('click', (event) => {
     if (!press || !sameSpot(event, press) || !active || !items.has(press.item.id)) return;
-    const { item, changes, x, y } = press;
+    const { item, changes, time, x, y } = press;
     const control = event.target.closest('button, a, input, textarea, select, summary, label');
     press = null;
-    if (changes) {
-      clicked = { item, x, y, camera: { ...camera }, until: control ? 0 : performance.now() + DOUBLE_CLICK_MS };
-      flyTo(centerOn(rectOf(item), view, camera.z), { remember: false });
+    // Ready to type first, so that no letter is lost while the window comes.
+    if (!item.tool && !control && getSelection().isCollapsed) {
+      typeIn = item;
+      if (!item.pane) reconcile();
+      else {
+        panes.focus(item.pane);
+        typeIn = null;
+      }
     }
-    // Ready to type, at once or as soon as the real conversation is there.
-    if (control || !getSelection().isCollapsed) return;
-    if (item.pane) panes.focus(item.pane);
-    else typeIn = item;
+    // A list stays under its open choices; what was clicked may lead elsewhere.
+    if (!changes || control?.matches('select') || flight?.start > time) return;
+    clicked = { item, x, y, camera: { ...camera }, until: control ? 0 : performance.now() + DOUBLE_CLICK_MS };
+    flyTo(centerOn(rectOf(item), view, camera.z), { remember: false });
   });
   const entryOf = (item) => ({
     tool: item.tool,
@@ -1043,9 +1052,12 @@ export function createCanvas({
     else if (item.sessionId) onItemMenu(item, anchor);
     else if (!item.tool) openMenu(toolEntries(item), x, y);
   }
+  // The camera joins what Tab reaches, never a focus that was moved by the page.
+  let tabbing = 0;
+  window.addEventListener('keydown', (event) => event.key === 'Tab' && (tabbing = performance.now()), true);
   host.addEventListener('focusin', (event) => {
     const node = event.target;
-    if (!node.matches?.('.canvas-window, .canvas-frame-title') || !node.matches(':focus-visible')) return;
+    if (!node.matches?.('.canvas-window, .canvas-frame-title') || performance.now() - tabbing > 100) return;
     const rect = node.canvasItem ? rectOf(node.canvasItem) : frameIn(node.canvasGroup);
     if (!overlaps(rect, viewRect(), -80 / camera.z))
       flyTo(centerOn(rect, view, camera.z), { remember: false });
