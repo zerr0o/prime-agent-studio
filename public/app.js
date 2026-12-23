@@ -7231,6 +7231,11 @@ const canvasPanes = {
     if (id === PRIMARY_VIEW_ID) restoreHostScrollState({ top: view.scrollTop, follow: view.follow });
     if (!view.follow && view.reading?.anchor) alignReading(view, view.reading.anchor, 6);
   },
+  /** Where the reader is, while the conversation is still in its window. */
+  remember(id) {
+    const view = convViews.byId(id);
+    if (view) view.reading = readingPosition(view);
+  },
   close(id) {
     if (toolKindOf(id)) {
       const { root } = toolViews.entries.get(id);
@@ -7240,7 +7245,6 @@ const canvasPanes = {
       return;
     }
     const view = convViews.byId(id);
-    view.reading = readingPosition(view);
     view.usedAt = performance.now();
     view.shell.root.classList.remove('dock-panel');
     $('cvw-park').append(view.shell.root);
@@ -7330,7 +7334,8 @@ function canvasTool(id) {
     tags: [],
     owner: locked ? { sessionId: context.sessionId, nonce: context.view?.nonce } : null,
     lock: toolLockState(id),
-    version: `${context.projectCwd} ${context.sessionId} ${context.session?.updatedAt} ${roadmapSummaries.get(normalizedPath(context.projectCwd))?.revision}`,
+    // What it is about, and each start or end of its agent: not every message.
+    version: [context.projectCwd, context.sessionId, context.run?.id, roadmapSummaries.get(normalizedPath(context.projectCwd))?.revision].join(' '),
     // A Windows surface of its own, above the page: it cannot follow a zoom.
     elsewhere: kind === 'browser' ? () => {
       canvasUI.setOpen(false);

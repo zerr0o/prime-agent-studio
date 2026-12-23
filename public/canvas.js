@@ -672,14 +672,17 @@ export function createCanvas({
       if (!(item.tool ? item.settled : panes.isDrawn(pane.id))) return requestAnimationFrame(uncover);
       item.node.dataset.live = '';
       item.still?.remove();
-      item.still = item.pictured = null;
+      item.pictured = null;
     };
     uncover();
   }
-  function unmount(item) {
+  /** `quick` puts the last picture back instead of taking a new one. */
+  function unmount(item, quick = false) {
+    if (!quick) panes.remember(item.pane);
     if (item.body.contains(document.activeElement)) item.node.focus({ preventScroll: true });
     for (const text of item.body.querySelectorAll('.canvas-list-text')) text.remove();
-    if (!item.tool || item.settled) stills.capture(item);
+    if (quick && item.still) item.node.append(item.still);
+    else if (!item.tool || item.settled) stills.capture(item);
     panes.close(item.pane);
     item.body.remove();
     item.pane = item.body = null;
@@ -944,7 +947,8 @@ export function createCanvas({
   let press = null;
   let clicked = null;
   let second = false;
-  const sameSpot = (event, point) => Math.hypot(event.clientX - point.x, event.clientY - point.y) < DRAG_START;
+  const sameSpot = (event, point) =>
+    Math.hypot(event.clientX - point.x, event.clientY - point.y) < DRAG_START;
   window.addEventListener(
     'pointerdown',
     (event) => {
@@ -1344,7 +1348,9 @@ export function createCanvas({
     chosen = typeIn = null;
     clearTimeout(mountTimer);
     hideResizer();
-    for (const item of live()) unmount(item);
+    // Everything is read before anything moves: one layout, not one per window.
+    for (const item of live()) panes.remember(item.pane);
+    for (const item of live()) unmount(item, true);
     host.classList.remove('is-moving');
     framing = { camera: centerOf(camera), back: centerOf(previous) };
     persist();
