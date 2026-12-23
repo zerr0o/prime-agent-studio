@@ -441,6 +441,30 @@
 .canvas-window-still .conversation-scroll > :last-child {
   margin-bottom: auto;
 }
+/* Stands in for a list to choose from: in the pictures, and while the camera moves. */
+.canvas-list-text {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+.canvas.is-moving .canvas-window-live select:has(+ .canvas-list-text) {
+  display: none;
+}
+.canvas:not(.is-moving) .canvas-window-live .canvas-list-text {
+  display: none;
+}
+.canvas-list-text::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin-bottom: 3px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  rotate: 45deg;
+}
 /* A tool from a distance, or a conversation that is gone. */
 .canvas-window-note {
   position: absolute;

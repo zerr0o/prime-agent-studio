@@ -34,8 +34,8 @@
       "fr": "README.fr.md",
       "en": "README.md",
       "reviewed": {
-        "fr": "65f9fc01507145d9f58d8cd8564226f135a1a96be1ede24f4d0a6c501aa36227",
-        "en": "0742c2a8940892d660ef732fb94ed9998f840be52fdc34ec1dfc19ecaf1dc7cf"
+        "fr": "b4063418f8c77c5bed04023c75cdcfb919d31871d5586af0a67b44300b57de6d",
+        "en": "3ba44b8543cda766f2b69e4f4b15792ab5a5945ecc4b0ae8c9c61be737a6fc47"
       }
     },
     {
@@ -162,6 +162,15 @@
       "reviewed": {
         "fr": "a89af2b81deab051d39b88fd86471827cace1f161328da992ba87f31417fbe77",
         "en": "8c2496868c8db0dc707f0573767de9c0345fd4c7775bac71adab6d9d5e5019d6"
+      }
+    },
+    {
+      "id": "canvas",
+      "fr": "docs/canvas.md",
+      "en": "docs/en/canvas.md",
+      "reviewed": {
+        "fr": "14e43320fe49b73eba8ef210b2985f1ef26c8a3216ef3937c9d7233a62e81385",
+        "en": "79e4017877faa46ba1a28613cd6d7ce95746f9b14b8ea267f21e7d6bbb1105a3"
       }
     }
   ]

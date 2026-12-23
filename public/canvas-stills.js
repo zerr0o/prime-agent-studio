@@ -23,6 +23,25 @@ function copy(node) {
 }
 
 /**
+ * Chrome lays out and paints again, at each step of the camera, every window that
+ * holds a list to choose from. A plain text of the same size stands in for it.
+ */
+export function replaceLists(root, put) {
+  const lists = [...root.querySelectorAll('select')].filter((list) => list.offsetWidth);
+  const looks = lists.map((list) => {
+    const { font, color, paddingLeft } = getComputedStyle(list);
+    return { font, color, paddingLeft, width: `${list.offsetWidth}px`, height: `${list.offsetHeight}px` };
+  });
+  lists.forEach((list, index) => {
+    const plain = document.createElement('span');
+    plain.className = 'canvas-list-text';
+    plain.textContent = list.selectedOptions[0]?.textContent;
+    Object.assign(plain.style, looks[index]);
+    put(list, plain);
+  });
+}
+
+/**
  * `load` gives the last messages of a conversation, `render` draws messages in a
  * root, `box` makes a message box, `isFree` tells when the surface is at rest.
  */
@@ -46,11 +65,12 @@ export function createStills({ load, render, box, isFree }) {
     return still;
   }
   function show(item, still, version) {
-    for (const node of still.querySelectorAll('[hidden], .sr-only, option:not(:checked)')) node.remove();
+    for (const node of still.querySelectorAll('[hidden], .sr-only')) node.remove();
     item.still?.remove();
     item.still = still;
     item.pictured = version;
     item.node.append(still);
+    replaceLists(still, (list, plain) => list.replaceWith(plain));
   }
   // Only what can be seen is kept: a picture stays light, whatever the history.
   function inView(scroller, parts) {

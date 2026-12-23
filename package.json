@@ -42,7 +42,7 @@
     "test:roadmap:packaged": "node scripts/test-roadmap-native-packaged.mjs",
     "test:mobile": "node scripts/test-mobile-control.mjs",
     "test:workspace": "node scripts/test-workspace-ui.mjs",
-    "test:canvas": "node --test test/canvas-layout.test.mjs && node scripts/test-canvas-ui.mjs && node scripts/test-canvas-live-ui.mjs && node scripts/test-canvas-tools-ui.mjs && node scripts/test-canvas-joystick-ui.mjs",
+    "test:canvas": "node --test test/canvas-layout.test.mjs && node scripts/test-canvas-ui.mjs && node scripts/test-canvas-live-ui.mjs && node scripts/test-canvas-tools-ui.mjs && node scripts/test-canvas-joystick-ui.mjs && node scripts/test-canvas-focus-ui.mjs",
     "test:docking": "node --test test/docking-layout.test.mjs && node scripts/test-docking-ui.mjs",
     "test:inspector": "node scripts/test-inspector-ui.mjs && node scripts/test-agent-history-ui.mjs && node scripts/test-file-context-ui.mjs && node scripts/test-inspector-folder-ui.mjs && node scripts/test-code-highlight-ui.mjs",
     "test:providers": "node scripts/test-providers-ui.mjs",

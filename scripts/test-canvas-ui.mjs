@@ -488,5 +488,5 @@ try {
 } finally {
   await browser.close();
   await sandbox.close();
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

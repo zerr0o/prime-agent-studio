@@ -314,7 +314,7 @@ try {
   const onCanvas = await look('.canvas-window.is-active');
   await page.click('#toggle-canvas');
   await settle();
-  const inTab = await look('.dock-panel:not([hidden]):has(.composer-form)');
+  const inTab = await look('#dock-workspace .dock-panel:not([hidden]):has(.composer-form)');
   await page.click('#toggle-canvas');
   await settle();
   assert.deepEqual(onCanvas, inTab);
@@ -334,7 +334,7 @@ try {
   assert.equal(await editor('demo-1-10').inputValue(), 'Brouillon du Canvas');
   await page.click('#toggle-canvas');
   await settle();
-  const pane = page.locator('.dock-panel:visible').locator(EDITOR);
+  const pane = page.locator('#dock-workspace .dock-panel:visible').locator(EDITOR);
   assert.equal(await pane.inputValue(), 'Brouillon du Canvas');
   await pane.fill('Brouillon repris en mode Fenêtres');
   await page.click('#toggle-canvas');
@@ -604,9 +604,15 @@ try {
   assert.ok(Date.now() - quick < 2000, 'ordinary requests still go through');
   await page.click('#canvas-fit');
   await settle();
-  const { runs } = await (await fetch(`${sandbox.url}/api/overview`)).json();
-  const title = await page.locator('.canvas-frame-title', { hasText: 'Boutique en ligne' }).innerText();
-  assert.ok(runs.length >= 6 && title.includes(`${runs.length} agents actifs`), title);
+  // Runs end by themselves: read both sides until they speak of the same moment.
+  let runs, title;
+  for (let turn = 0; turn < 20; turn++) {
+    ({ runs } = await (await fetch(`${sandbox.url}/api/overview`)).json());
+    title = await page.locator('.canvas-frame-title', { hasText: 'Boutique en ligne' }).innerText();
+    if (title.includes(`${runs.length} agents actifs`)) break;
+    await page.waitForTimeout(1000);
+  }
+  assert.ok(runs.length >= 4 && title.includes(`${runs.length} agents actifs`), `${runs.length}: ${title}`);
   assert.ok((await page.evaluate(() => window.__streams.size)) <= 1);
   await page.screenshot({ path: join(captures, 'busy.png') });
   ok('Six agents at work: four streams at most, one from afar, and every state still shown.');
@@ -637,5 +643,5 @@ try {
 } finally {
   await browser.close();
   await sandbox.close();
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

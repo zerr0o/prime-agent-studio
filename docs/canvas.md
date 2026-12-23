@@ -1,0 +1,70 @@
+# Mode Canvas
+
+[English](en/canvas.md) · **Français** · [← Retour au README](../README.fr.md)
+
+Le mode Canvas pose vos conversations sur une grande surface, groupées par projet. On passe de la vue d’ensemble à une conversation en zoomant. Le mode Fenêtres (onglets et panneaux) reste disponible et ne change pas.
+
+Il demande une fenêtre de plus de 1080 px de large. En dessous, la vue classique s’affiche ; le Canvas revient quand la fenêtre s’agrandit.
+
+## Passer d’un mode à l’autre
+
+Le bouton **Canvas** est en haut à droite, à côté de **Roadmap**. Il devient **Fenêtres** dans le Canvas et reste au même endroit. Les conversations visibles des deux côtés glissent vers leur place en 250 ms. Toute action interrompt l’animation. Elle est absente si le système réduit les animations.
+
+- À la première ouverture, le Canvas reprend les conversations ouvertes en onglets.
+- Ensuite, chaque mode garde sa disposition. Ouvrir, fermer ou déplacer dans l’un ne change pas l’autre.
+- La conversation active est commune. Au retour en mode Fenêtres, elle s’affiche dans un onglet, dans la limite habituelle de 16.
+
+## Ajouter et ranger
+
+| Action | Effet |
+| --- | --- |
+| Clic sur une conversation dans la barre latérale | L’ajoute près des autres de son projet, ou la rejoint si elle est déjà là |
+| Glisser une conversation depuis la barre latérale | La pose à l’endroit choisi |
+| Clic droit sur le fond ou dans un cadre | Nouvelle conversation, conversation existante ou outil, à l’endroit du clic |
+| Glisser l’en-tête d’une fenêtre | La déplace ; elle reste dans son projet |
+| Glisser le titre d’un projet | Déplace tout le projet |
+| Glisser un bord ou un coin | Redimensionne la fenêtre |
+| × dans l’en-tête d’une fenêtre | La retire du Canvas ; la conversation est conservée |
+
+Le cadre d’un projet suit ses fenêtres. Le clic droit sur son titre, ou sur l’en-tête d’une conversation, ouvre les menus habituels.
+
+## Se déplacer
+
+| Action | Effet |
+| --- | --- |
+| Glisser le fond, ou bouton central partout | Déplace la vue |
+| Molette | Zoome autour du pointeur |
+| Molette dans la conversation active, ou dans un outil déjà cliqué | Fait défiler son contenu |
+| **Ctrl** + molette, ou pincement | Zoome partout |
+| **Ctrl** maintenu en bougeant la souris | Joystick : la vue avance dans cette direction, plus vite quand la souris s’éloigne. Relâcher avec l’anneau sur une conversation l’ouvre |
+| Clic sur une autre conversation | La rend active et la centre, au même zoom |
+| Double-clic sur une fenêtre | La centre à 100 %, ou un peu moins si elle dépasse l’écran. Un second double-clic revient à la vue précédente |
+| Double-clic sur un projet | Cadre ses fenêtres |
+
+En bas à droite : zoom, taille réelle, **Tout afficher** et cadrage précédent.
+
+Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 100 %, **1** pour tout afficher, **Échap** pour revenir. Sur une fenêtre : **Entrée** l’ouvre, **Maj** + flèches la déplace, **Suppr** la retire, **Maj + F10** ouvre le menu.
+
+## Ce qui s’affiche selon le zoom
+
+- **De près**, à partir de 60 % environ : les vraies conversations. On lit, on écrit et on répond aux questions sur place, comme dans un onglet. Au-delà de 40 fenêtres visibles, les plus éloignées du centre restent des miniatures.
+- **Entre les deux** : une miniature de chaque conversation, avec son titre, ses tags et un point de couleur pour son état.
+- **De loin**, sous 20 % environ : le nom du projet, avec le nombre d’agents actifs, de questions en attente et d’erreurs.
+
+Quatre agents au plus sont suivis en continu, celui de la conversation active d’abord. Au-delà, les autres se mettent à jour par à-coups. Les agents eux-mêmes ne sont jamais ralentis ni interrompus.
+
+## Outils
+
+Le clic droit propose les outils du menu **Ajouter un onglet** : Roadmap, Session, Agents, Fichiers, Préférences, Performance, Explorateur, Navigateur et Média.
+
+- **Flottant** : ajouté depuis le fond ou un cadre, l’outil suit la conversation active.
+- **Lié** : clic droit sur l’en-tête d’une conversation, puis **Ajouter un outil lié**. Un trait le relie à cette conversation et il se déplace avec son projet.
+- Le cadenas de l’en-tête lie l’outil à la conversation active, ou le délie. L’Explorateur n’en a pas.
+- Une commande comme `/roadmap` ouvre l’outil à côté de sa conversation.
+- Retirer une conversation laisse ses outils en place : ils deviennent flottants.
+
+Le **Navigateur** s’affiche seulement en mode Fenêtres. Sur le Canvas, sa carte contient un bouton qui l’y ouvre.
+
+## Ce qui est enregistré
+
+Les positions, les tailles, le cadrage et le titre des fenêtres sont enregistrés dans ce navigateur, à part de la disposition des onglets. Les miniatures restent en mémoire : le contenu des conversations n’est pas ajouté au stockage du navigateur. Une conversation supprimée garde un emplacement qui le signale, à retirer à la main.
