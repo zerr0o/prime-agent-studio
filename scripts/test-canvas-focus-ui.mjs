@@ -63,8 +63,17 @@ try {
   const { z } = await camera();
   assert.ok(z > 0.7 && z < 0.9, String(z));
 
+  await page.evaluate(() => {
+    const world = document.querySelector('.canvas-world');
+    addEventListener('click', () => (window.__clicked = performance.now()), true);
+    new MutationObserver(() => (window.__moved ??= performance.now())).observe(world, {
+      attributeFilter: ['style'],
+    });
+  });
   await page.mouse.click(...(await spot('demo-1-4', 200, 12)));
   await settle();
+  const wait = await page.evaluate(() => window.__moved - window.__clicked);
+  assert.ok(wait < 60, `moves after ${wait} ms`);
   assert.ok((await offset('demo-1-4')) < 3 && (await camera()).z === z, 'by its header');
   await page.mouse.click(...(await spot('demo-1-3', 60, 760 * z)));
   await page.keyboard.type('Bonjour');
@@ -91,7 +100,34 @@ try {
   await settle();
   assert.ok((await camera()).z >= 0.99 && (await offset('demo-1-3')) < 3);
   await wider();
-  ok('A double-click still goes to 100 %.');
+  // From inside another conversation too, the second press landing on what came under.
+  for (const pause of [40, 350]) {
+    await wider();
+    before = await camera();
+    const [x, y] = await spot('demo-1-4', 300, 300);
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(pause);
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    await settle();
+    assert.ok((await camera()).z >= 0.99 && (await offset('demo-1-4')) < 3, `second press after ${pause} ms`);
+    assert.ok(await win('demo-1-4').evaluate((node) => node.classList.contains('is-active')));
+    assert.equal(await page.evaluate(() => getSelection().toString()), '');
+    await page.click('#canvas-back');
+    await settle();
+    assert.ok(Math.abs((await camera()).z - before.z) < 0.001, 'back to the wider view');
+    await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
+    await settle();
+  }
+  // In the active one, a double-click selects a word, as everywhere.
+  before = await camera();
+  const word = await win('demo-1-3').locator('.message-body p').last().boundingBox();
+  await page.mouse.dblclick(word.x + 20, word.y + 8);
+  await settle();
+  assert.deepEqual(await camera(), before);
+  assert.ok((await page.evaluate(() => getSelection().toString())).length > 0);
+  await wider();
+  ok('A double-click goes to 100 %, by the header or from inside another conversation.');
 
   // demo-1-3 is active: it scrolls, its neighbour does not.
   before = await camera();
