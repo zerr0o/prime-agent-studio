@@ -578,6 +578,7 @@ export function createCanvas({
   // ------------------------------------------------------------ real windows
   let mountTimer = 0;
   let typeIn = null;
+  let arrival = null;
   const live = () => [...items.values()].filter((item) => item.pane);
   /** Lends real conversations to the closest windows, takes the others back. */
   function reconcile() {
@@ -603,6 +604,11 @@ export function createCanvas({
       if (typeIn?.pane) {
         panes.focus(typeIn.pane);
         typeIn = null;
+      }
+      if (arrival?.item.pane) {
+        const { then } = arrival;
+        arrival = null;
+        then();
       }
       if (jobs.length) mountTimer = setTimeout(next, 0);
       else {
@@ -742,6 +748,23 @@ export function createCanvas({
     typeIn = item;
     flyTo(to, { remember: false });
     if (!item.missing && !item.tool) panes.prepare(entryOf(item));
+  }
+  /**
+   * Brings the active conversation close enough to be read, then calls `then`.
+   * Returns false when there is none, or when its top is already there.
+   */
+  function approach(then) {
+    const item = [...items.values()].find((entry) => !entry.tool && !entry.missing && isActive(entry));
+    if (!item) return false;
+    const [rect, shown] = [rectOf(item), viewRect()];
+    const there = rect.y >= shown.y && rect.x >= shown.x && rect.x + rect.w <= shown.x + shown.w;
+    if (item.pane && level === 'near' && there) return false;
+    arrival = { item, then };
+    typeIn = item;
+    // From a middle distance, it is ready before the camera leaves.
+    reconcile();
+    openUp(item, camera);
+    return true;
   }
   function reveal(item) {
     if (!item.sessionId) typeIn = item;
@@ -1006,7 +1029,7 @@ export function createCanvas({
       }
     }
     // A list stays under its open choices; what was clicked may lead elsewhere.
-    if (!changes || control?.matches('select') || flight?.start > time) return;
+    if (!changes || control?.matches('select, .canvas-window-bar *') || flight?.start > time) return;
     clicked = { item, x, y, camera: { ...camera }, until: control ? 0 : performance.now() + DOUBLE_CLICK_MS };
     flyTo(centerOn(rectOf(item), view, camera.z), { remember: false });
   });
@@ -1467,6 +1490,7 @@ export function createCanvas({
     update,
     refresh,
     showGrid: grid.show,
+    approach,
     setOpen,
     visiblePanels: () => live().map((item) => item.pane),
     /** Shows a conversation: the camera joins it, once added if it was absent. */

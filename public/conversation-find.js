@@ -2,7 +2,16 @@ import { t as tr } from './i18n.js';
 import { drawnScale } from './conversation-window.js';
 
 // One transient search per workspace. Never inspect another pane's DOM.
-export function installConversationFind({ getTarget, older, messages, reveal, icon, stringify, showReasoning }) {
+export function installConversationFind({
+  getTarget,
+  approach,
+  older,
+  messages,
+  reveal,
+  icon,
+  stringify,
+  showReasoning,
+}) {
   let current;
   const clear = () => globalThis.CSS?.highlights?.delete('conversation-find');
   function sync() {
@@ -15,7 +24,7 @@ export function installConversationFind({ getTarget, older, messages, reveal, ic
   window.addEventListener(
     'keydown',
     (event) => {
-      if (current && event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+      if (current && event.key === 'Escape' && !document.querySelector('dialog:modal')) {
         event.preventDefault();
         event.stopImmediatePropagation();
         current.quit();
@@ -32,9 +41,11 @@ export function installConversationFind({ getTarget, older, messages, reveal, ic
     },
     true,
   );
-  function openFind(event) {
-    if (document.querySelector('dialog[open]')) return;
+  function openFind(event, arrived = false) {
+    if (document.querySelector('dialog:modal')) return;
     sync();
+    // On the canvas, the conversation can be a picture or out of view: it comes first.
+    if (!arrived && approach(() => openFind(event, true))) return event.preventDefault();
     const target = getTarget();
     if (!target) return;
     const previous = document.activeElement;
