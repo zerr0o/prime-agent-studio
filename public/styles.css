@@ -1460,10 +1460,10 @@ a.sidebar-settings {
   justify-content: space-between;
   margin-top: 9px;
 }
-/* Options, then model and effort: beside them when the width allows it, else below. */
+/* Options, then model and effort: beside them when the width allows it, else above. */
 .model-controls {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap-reverse;
   align-items: center;
   gap: 4px 12px;
   color: var(--muted);
