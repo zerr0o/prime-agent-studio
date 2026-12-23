@@ -74,6 +74,7 @@ import { createProjectArchives } from './project-archives.js';
 import { createWorktreesUI } from './worktrees.js';
 import { createRoadmap } from './roadmap.js';
 import { createDocking } from './docking.js';
+import { createCanvas, withCanvas } from './canvas.js';
 import { createExplorer } from './explorer.js';
 import { clonePanelScope } from './panel-scope.js';
 import { createToolViews, captureToolTarget, resolveToolTarget, sameToolContext } from './tool-views.js';
@@ -380,6 +381,7 @@ let inspectorUI;
 let contextDetailsUI = null;
 let roadmapUI;
 let dockingUI;
+let canvasUI = null;
 let toolViews = null;
 let convViews = null;
 let presetCards = null, focusPresets = false;
@@ -682,6 +684,10 @@ const icons = {
   grip: 'M8 5a1 1 0 1 0 2 0a1 1 0 1 0-2 0M14 5a1 1 0 1 0 2 0a1 1 0 1 0-2 0M8 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M14 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M8 19a1 1 0 1 0 2 0a1 1 0 1 0-2 0M14 19a1 1 0 1 0 2 0a1 1 0 1 0-2 0',
   panel: 'M3 4h18v16H3V4Zm12 0v16',
   layout: 'M3 4h18v16H3V4Zm11 0v16m0-8h7',
+  canvas: 'M3 4h8v6H3V4Zm12 3h6v5h-6V7ZM6 14h8v6H6v-6Zm12 2h3v4h-3v-4Z',
+  fit: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M9 9h6v6H9V9Z',
+  undo: 'M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3',
+  minus: 'M5 12h14',
   map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15',
   compass: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM16 8l-2 6-6 2 2-6 6-2Z',
   code: 'm8 6-6 6 6 6m8-12 6 6-6 6M14 4l-4 16',
@@ -3344,6 +3350,7 @@ function selectProject(cwd, opts = {}) {
     captureCurrentHistoryScroll();
   }
   saveDraft();
+  if (dockingUI?.canvas) return canvasUI.showProject(cwd);
   if (convViews && dockingUI?.active) {
     // Docked: the overview opens in its own tab (a mounted session-less view of
     // this project is reused), never in place of a conversation.
@@ -4024,6 +4031,7 @@ function hydrateVisibleSessionViews() {
 // target is focused in place, anything else opens right after the active
 // conversation, in its group. Classic and mobile keep their single editor.
 function dockAnchor() {
+  if (dockingUI.canvas) return { mounted: [] };
   const groups = groupsOf(dockingUI.getLayout());
   const mounted = groups.flatMap((group) => group.panels);
   const focused = convViews.focusedId();
@@ -4089,7 +4097,8 @@ async function viewsSelectSession(id, cwd, opts = {}) {
   // Dedupe: a view already showing this session is focused, never duplicated,
   // so two panels can never hold dual drafts for one session.
   const existing = convViews.bySession(id);
-  const docked = dockingUI?.active && !opts.replace;
+  // The canvas has no single editor to rebind: everything opens beside the rest.
+  const docked = dockingUI?.active && (!opts.replace || dockingUI.canvas);
   let anchor;
   if (docked) {
     anchor = dockAnchor();
@@ -4152,7 +4161,7 @@ async function viewsSelectRun(run, opts = {}) {
     projectCwd: run.projectCwd || run.cwd,
     execCwd: run.cwd,
   };
-  if (dockingUI?.active && !opts.replace) {
+  if (dockingUI?.active && (!opts.replace || dockingUI.canvas)) {
     const existing = convViews.byRun(run.id);
     const anchor = dockAnchor();
     if (!canShowDocked(existing?.id, anchor)) return false;
@@ -5995,7 +6004,7 @@ async function menuAction(action) {
     } else if (action === 'archive') {
       await patchSession(id, { archived: !s.archived });
       toast(() => (s.archived ? tr('ui.session_restauree') : tr('ui.session_archivee')));
-      if (s.id === state.sessionId && !s.archived) newSession();
+      if (s.id === state.sessionId && !s.archived && !dockingUI?.canvas) newSession();
     } else if (action === 'up' || action === 'down') {
       await api('/api/sessions/move', {
         method: 'POST',
@@ -6003,7 +6012,7 @@ async function menuAction(action) {
       });
       await refreshOverview();
     } else if (action === 'unread') {
-      if (id === state.sessionId && state.projectCwd) selectProject(state.projectCwd);
+      if (id === state.sessionId && state.projectCwd && !dockingUI?.canvas) selectProject(state.projectCwd);
       await sessionActivity.markUnread(id);
     } else if (action === 'copy-id') await copyText(id);
     else if (action === 'export') await exportSession(id);
@@ -6802,7 +6811,7 @@ function getVisibleBrowserHosts() {
 
 // A fresh browser opens next to, not on top of, the user's conversation.
 function showBrowserForSession(sid) {
-  if (!sid || convViews?.focused()?.sessionId !== sid) return;
+  if (!sid || dockingUI?.canvas || convViews?.focused()?.sessionId !== sid) return;
   if (!dockingUI?.active) {
     if (innerWidth <= 1080) $('details-panel').classList.add('mobile-open');
     else if (!prefs.details) {
@@ -6865,7 +6874,7 @@ function syncDockingState() {
 function openSettings() {
   settingsUI.open();
 }
-dockingUI = createDocking({
+const windowsUI = createDocking({
   panels: {
     ...(convViews
       ? convViews.shellEntries()
@@ -6980,30 +6989,149 @@ dockingUI = createDocking({
       if (dockingUI?.active && host && node?.contains?.(host)) convViews?.captureFocusedScroll?.();
     } catch {}
   },
-  onChange: ({ active, visiblePanels }) => {
-    syncDockingState();
-    const modeChanged = convViews && convViews.isDocked() !== active;
-    convViews?.setDocked(active, visiblePanels);
-    if (active && convViews) {
-      for (const id of visiblePanels) {
-        const pane = convViews.byId(id);
-        if (pane) ensureViewUnits(pane);
-      }
-    }
-    if (modeChanged && state.initialized) restoreGenerationSettings();
-    // Split inspector tabs live outside #details-panel while docked; the empty
-    // classic home stays hidden until undock restores it via prefs.details.
-    if (active) $('details-panel').hidden = true;
-    applyPreferences();
-    if (active && state.initialized) {
-      hydrateVisibleSessionViews();
-      if (visiblePanels.includes(PRIMARY_VIEW_ID)) renderHostPrimary();
-    }
-    syncBrowserPanels();
-    resizeDockedConversation();
-  },
+  onChange: syncWorkspace,
   onResize: resizeDockedConversation,
 });
+// The panes on screen changed, in the tabs or on the canvas.
+function syncWorkspace() {
+  const { active } = dockingUI;
+  const visiblePanels = dockingUI.visiblePanels();
+  syncDockingState();
+  const modeChanged = convViews && convViews.isDocked() !== active;
+  convViews?.setDocked(active, visiblePanels);
+  if (active && convViews) {
+    for (const id of visiblePanels) {
+      const pane = convViews.byId(id);
+      if (pane) ensureViewUnits(pane);
+    }
+  }
+  if (modeChanged && state.initialized) restoreGenerationSettings();
+  // Split inspector tabs live outside #details-panel while docked; the empty
+  // classic home stays hidden until undock restores it via prefs.details.
+  if (active) $('details-panel').hidden = true;
+  applyPreferences();
+  if (active && state.initialized) {
+    hydrateVisibleSessionViews();
+    if (visiblePanels.includes(PRIMARY_VIEW_ID)) renderHostPrimary();
+  }
+  syncBrowserPanels();
+  resizeDockedConversation();
+}
+// Canvas mode. It shows the same views and sessions as the tabs: only their
+// place on screen and its own saved layout belong to it.
+const canvasEntry = (id) => {
+  const view = convViews.byId(id);
+  const sessionId = view.sessionId || null;
+  return {
+    cwd: state.projects.find((p) => samePath(p.cwd, view.projectCwd))?.cwd || view.projectCwd,
+    sessionId,
+    nonce: sessionId ? null : view.nonce,
+    execCwd: view.execCwd,
+    gen: sessionId ? null : view.gen,
+    title: convViews.titleOf(id),
+  };
+};
+const canvasView = ({ sessionId, nonce }) =>
+  sessionId ? convViews.bySession(sessionId) : [...convViews.views.values()].find((view) => view.nonce === nonce);
+function openCanvasEntry(entry) {
+  const { cwd, sessionId, nonce, execCwd, gen } = entry;
+  if (sessionId) {
+    if (session(sessionId)) void selectSession(sessionId, cwd);
+    return;
+  }
+  const view =
+    canvasView(entry) || convViews.createView({ kind: 'new', nonce, projectCwd: cwd, execCwd: execCwd || cwd, gen });
+  convViews.focusView(view.id, { reveal: false });
+  afterViewFocused();
+}
+// One reading of the shared state per pass, for all the cards.
+function canvasState() {
+  const rows = new Map(state.projects.flatMap((p) => (p.sessions || []).map((s) => [s.id, s])));
+  const runs = [...state.runs.values()];
+  return {
+    ready: historyBootDone,
+    project: (cwd) => {
+      const owner = state.projects.find((p) => samePath(p.cwd, cwd));
+      return { name: owner?.name || cwd.split(/[\\/]/).filter(Boolean).pop() || cwd, color: projectFolderColor(owner) };
+    },
+    item(item) {
+      const view = canvasView(item);
+      const sessionId = item.sessionId || view?.sessionId || null;
+      const row = rows.get(sessionId);
+      const run =
+        runs.filter((r) => (sessionId ? r.sessionId === sessionId : view?.viewRunId === r.id)).at(-1) || null;
+      const running = isRunning(run);
+      const activity = conversationActivity({ id: sessionId, runId: running ? run.id : null }, run ? [run] : [],
+        !!sessionId && sessionActivity.isUnread(sessionId));
+      const missing = historyBootDone && !!sessionId && !row && !run;
+      const status = activity === 'idle' && run?.status === 'failed' ? 'error' : activity;
+      const statusText = missing
+        ? tr('canvas.missing')
+        : tr({
+            question: 'questions.pending',
+            running: 'ui.agent_en_cours',
+            error: 'canvas.failed',
+            unread: 'ui.reponse_non_lue',
+            idle: row?.archived ? 'ui.archivee' : sessionId ? 'canvas.idle' : 'ui.prete_a_demarrer',
+          }[status]);
+      const model =
+        run?.model || row?.generationSettings?.model || row?.model || (sessionId ? '' : (view?.gen || item.gen)?.model);
+      return {
+        sessionId,
+        title: row?.title || '',
+        status,
+        statusText,
+        model: model ? modelDisplayName(model) : '',
+        meta: [
+          Number.isFinite(row?.messageCount) ? tr('count.messages', { count: row.messageCount }) : '',
+          row ? dateLabel(row.updatedAt) : '',
+        ].filter(Boolean).join(' · '),
+        progress: running ? goalProgress(run.goal, item.group.cwd) : null,
+      };
+    },
+  };
+}
+// Back to the tabs: the active conversation comes along, the other views opened
+// by the canvas are freed. Their drafts and sessions are stored elsewhere.
+function leaveCanvas() {
+  const view = convViews.focused();
+  if (dockingUI.active) {
+    const anchor = dockAnchor();
+    const known = anchor.mounted.includes(view.id);
+    if (known || (canShowDocked(view.id, anchor) && convViews.adoptCanvasView(view))) showDocked(view, anchor);
+    else convViews.focusView(dockingUI.visiblePanels().find(isConversationPanel) || PRIMARY_VIEW_ID);
+  } else if (view.canvas) {
+    const { kind, sessionId, viewRunId, projectCwd, execCwd, gen, nonce } = view;
+    convViews.focusView(PRIMARY_VIEW_ID);
+    if (sessionId) void selectSession(sessionId, projectCwd, { replace: true });
+    else convViews.bindFocused({ kind, viewRunId, projectCwd, execCwd, gen, nonce, keepNonce: true });
+  }
+  for (const id of [...convViews.views.keys()]) convViews.releaseCanvasView(id);
+}
+canvasUI = createCanvas({
+  docking: windowsUI,
+  read: readStorage,
+  write: writeStorage,
+  icon,
+  describe: canvasState,
+  // First visit: the conversations open in the tabs, without the empty ones.
+  seed: () =>
+    groupsOf(windowsUI.getLayout())
+      .flatMap((group) => group.panels)
+      .filter((id) => isConversationPanel(id) && convViews.byId(id)?.projectCwd)
+      .map(canvasEntry)
+      .filter((entry) => entry.sessionId || readStorage('drafts', {})[`conv:${entry.nonce}`]),
+  isActive: ({ sessionId, nonce }) => {
+    const view = convViews.focused();
+    return sessionId ? view.sessionId === sessionId : view.nonce === nonce;
+  },
+  onSelect: openCanvasEntry,
+  onItemMenu: ({ sessionId }, anchor) => openSessionMenu(sessionId, anchor),
+  onProjectMenu: openProjectMenu,
+  onChange: syncWorkspace,
+  onClose: leaveCanvas,
+});
+dockingUI = withCanvas(windowsUI, canvasUI, { entryOf: canvasEntry, isConversation: isConversationPanel });
 dockingUI.updateViewport();
 for (const id of ['open-roadmap', 'project-roadmap'])
   $(id).onclick = (event) => showToolRoadmapFor(resolveToolTarget(null, toolSnapshot()), event.currentTarget);
@@ -7240,7 +7368,12 @@ sessionSorting = createSessionSorting({
     isEnabled: () => !!dockingUI?.active,
     preview: ({ clientX, clientY }) => dockingUI?.previewConversationDrop?.({ clientX, clientY }),
     drop: ({ sessionId, projectCwd, clientX, clientY }) =>
-      dockingUI?.dropConversation?.({ sessionId, projectCwd, clientX, clientY }),
+      dockingUI?.canvas
+        ? canvasUI.drop(
+            { sessionId, cwd: state.projects.find((p) => samePath(p.cwd, projectCwd))?.cwd || projectCwd },
+            { clientX, clientY },
+          )
+        : dockingUI?.dropConversation?.({ sessionId, projectCwd, clientX, clientY }),
     cancel: () => dockingUI?.cancelConversationDrop?.(),
   },
 });

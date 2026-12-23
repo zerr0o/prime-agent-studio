@@ -407,7 +407,8 @@ export function createConversationViews(deps) {
   }
 
   function persist() {
-    const entries = [...views.values()].map((view) => ({
+    // Views opened by the canvas belong to its own document, not to the tabs.
+    const entries = [...views.values()].filter((view) => !view.canvas).map((view) => ({
       id: view.id,
       kind: view.kind,
       sessionId: view.sessionId,
@@ -1126,13 +1127,14 @@ export function createConversationViews(deps) {
   // focused view, a mounted tab, an active run, or a view whose slot still holds
   // an unsent draft or attachments. Session histories are server-side and
   // `session:<id>` drafts stay in storage, so reopening the session restores it.
+  const registrySize = () => [...views.values()].filter((view) => !view.canvas).length;
   function evictOldestClosed() {
     const docking = getDocking();
     const doc = docking?.getLayout?.();
     if (!doc || !docking?.unregisterPanel) return false;
     const mounted = new Set(collectMounted(doc));
     for (const view of views.values()) {
-      if (view.id === PRIMARY_VIEW_ID || view.id === focusedId || mounted.has(view.id)) continue;
+      if (view.id === PRIMARY_VIEW_ID || view.id === focusedId || mounted.has(view.id) || view.canvas) continue;
       if (view.viewRunId && isRunActive?.(getRun?.(view.viewRunId))) continue;
       const key = draftKeyFor(view);
       if (readDraftKey(key)) continue;
@@ -1153,8 +1155,9 @@ export function createConversationViews(deps) {
 
   function mountNewView(binding, id) {
     const view = makeView({ ...binding, nonce: binding.nonce || freshNonce() }, id);
+    view.canvas = getDocking()?.canvas === true;
     try {
-      getDocking()?.registerPanel?.(view.id, view.shell.root);
+      if (!view.canvas) getDocking()?.registerPanel?.(view.id, view.shell.root);
     } catch {}
     try {
       mountComposer(view.id);
@@ -1164,15 +1167,37 @@ export function createConversationViews(deps) {
     return view;
   }
 
+  /** Gives a view opened by the canvas its place among the tabs' views. */
+  function adoptCanvasView(view) {
+    if (!view?.canvas) return true;
+    if (registrySize() >= REGISTRY_HARD_CAP) evictOldestClosed();
+    if (registrySize() >= REGISTRY_HARD_CAP) return false;
+    view.canvas = false;
+    getDocking()?.registerPanel?.(view.id, view.shell.root);
+    persist();
+    return true;
+  }
+  /** Frees a view of the canvas. Its draft and its session live elsewhere. */
+  function releaseCanvasView(id) {
+    const view = views.get(id);
+    if (!view?.canvas || id === focusedId) return false;
+    views.delete(id);
+    view.token += 1;
+    view.shell.root.remove();
+    return true;
+  }
+
   function createView(binding) {
+    // The canvas bounds its own views and never adds a tab.
+    const canvas = getDocking()?.canvas === true;
     // Bound BEFORE any mutation: at the cap, free the oldest safe closed view;
     // refuse only when every closed view still holds work.
-    if (views.size >= REGISTRY_HARD_CAP) evictOldestClosed();
-    if (views.size >= REGISTRY_HARD_CAP) {
+    if (!canvas && registrySize() >= REGISTRY_HARD_CAP) evictOldestClosed();
+    if (!canvas && registrySize() >= REGISTRY_HARD_CAP) {
       onToast(tr('conversation_view.registry_full', { count: REGISTRY_HARD_CAP }), true);
       return null;
     }
-    if (mountedConversationCount() >= MAX_CONVERSATIONS) {
+    if (!canvas && mountedConversationCount() >= MAX_CONVERSATIONS) {
       onToast(tr('conversation_view.limit_reached'), true);
       return null;
     }
@@ -1182,12 +1207,8 @@ export function createConversationViews(deps) {
     return mountNewView(binding, id);
   }
 
+  // Same limits as createView, already checked there.
   function createViewFallback(binding) {
-    if (views.size >= REGISTRY_HARD_CAP) evictOldestClosed();
-    if (views.size >= REGISTRY_HARD_CAP) {
-      onToast(tr('conversation_view.registry_full', { count: REGISTRY_HARD_CAP }), true);
-      return null;
-    }
     for (let n = 1; n < 500; n += 1) {
       const id = `conv:w${n}`;
       if (views.has(id)) continue;
@@ -1362,6 +1383,8 @@ export function createConversationViews(deps) {
     hostNode: () => host,
     bindFocused,
     createView,
+    adoptCanvasView,
+    releaseCanvasView,
     handleCreateConversation,
     activateFromDock,
     ensureFocusedVisible,

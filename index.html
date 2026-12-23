@@ -39,6 +39,7 @@
     <link rel="stylesheet" href="/public/performance.css" />
     <link rel="stylesheet" href="/public/explorer.css" />
     <link rel="stylesheet" href="/public/docking.css" />
+    <link rel="stylesheet" href="/public/canvas.css" />
     <link id="cvw-stylesheet" rel="stylesheet" href="/public/conversation-views.css" />
     <link rel="stylesheet" href="/public/conversation-picker.css" />
     <link rel="stylesheet" href="/public/session-wheel.css" />
@@ -216,6 +217,14 @@
             >
               <span data-icon="map" aria-hidden="true"></span><span class="roadmap-label">Roadmap</span
               ><span id="roadmap-progress" class="roadmap-progress" hidden></span>
+            </button>
+            <button id="toggle-canvas" class="roadmap-button canvas-toggle" type="button" aria-pressed="false">
+              <span class="for-canvas" data-icon="canvas" aria-hidden="true"></span
+              ><span class="for-windows" data-icon="layout" aria-hidden="true"></span
+              ><span class="canvas-toggle-label"
+                ><span class="for-canvas" data-i18n="canvas.title">Canvas</span
+                ><span class="for-windows" data-i18n="canvas.windows">Fenêtres</span></span
+              >
             </button>
             <button
               id="open-docking"

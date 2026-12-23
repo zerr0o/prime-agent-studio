@@ -1,0 +1,451 @@
+/* Canvas mode: conversations placed freely on one transformed surface. Every
+   size below .canvas-world is in surface units. --canvas-text grows when the
+   zoom shrinks, so that names and states stay readable at every distance. */
+.workspace.is-canvas {
+  position: relative;
+}
+/* The header keeps its place above the surface, and only what must stay there:
+   the mode button, and the stop of a Computer Use in progress. */
+.workspace.is-canvas > :not(.canvas) {
+  position: relative;
+  z-index: 2;
+}
+.workspace.is-canvas > .workspace-body {
+  display: none;
+}
+.workspace.is-canvas > .workspace-header {
+  border-color: transparent;
+  pointer-events: none;
+}
+.workspace.is-canvas > .workspace-header > :not(.header-actions),
+.workspace.is-canvas .header-actions > :not(#toggle-canvas) {
+  visibility: hidden;
+}
+.workspace.is-canvas
+  .header-actions
+  > :is(#toggle-canvas, #computer-use:has(> #computer-use-stop:not([hidden]))) {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* Mode button. Both names share one cell: the button never changes size. */
+.canvas-toggle-label {
+  display: grid;
+}
+.canvas-toggle-label > span {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+.canvas-toggle:not(.is-canvas) .for-windows,
+.canvas-toggle.is-canvas .for-canvas {
+  visibility: hidden;
+}
+.canvas-toggle > [data-icon].for-windows,
+.canvas-toggle > [data-icon].for-canvas {
+  visibility: visible;
+}
+.canvas-toggle:not(.is-canvas) > [data-icon].for-windows,
+.canvas-toggle.is-canvas > [data-icon].for-canvas {
+  display: none;
+}
+@media (max-width: 1080px) {
+  #toggle-canvas {
+    display: none;
+  }
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  /* clip, not hidden: focus must never scroll the surface. */
+  overflow: clip;
+  contain: strict;
+  background: var(--bg);
+  outline: none;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.canvas:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.canvas.is-panning,
+.canvas.is-dragging,
+.canvas.is-panning *,
+.canvas.is-dragging * {
+  cursor: grabbing;
+}
+.canvas-world {
+  --canvas-text: 1;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+.canvas.is-moving .canvas-world {
+  will-change: transform;
+}
+.canvas-group,
+.canvas-frame,
+.canvas-window,
+.canvas-ghost {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+.canvas-group {
+  --project: var(--muted);
+  width: 0;
+  height: 0;
+}
+
+/* One frame per project, in its color, like a comment around its windows. */
+.canvas-frame {
+  container-type: size;
+  border: calc(1px * var(--canvas-text)) solid color-mix(in srgb, var(--project) 38%, var(--line));
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--project) 9%, var(--bg));
+}
+.canvas-frame-title {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  height: 64px;
+  padding: 0 32px;
+  border-radius: 20px 20px 0 0;
+  color: var(--text);
+  font-size: min(calc(13px * var(--canvas-text)), 34px);
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: grab;
+}
+.canvas-frame-title:focus-visible {
+  outline: calc(2px * var(--canvas-text)) solid var(--accent);
+  outline-offset: calc(-4px * var(--canvas-text));
+}
+.canvas-frame-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--project) 55%, var(--text));
+  font-weight: 600;
+  font-size: 1.12em;
+}
+.canvas-frame-counts {
+  display: flex;
+  flex: none;
+  gap: 0.9em;
+  color: var(--muted);
+}
+.canvas-count[data-status='running'] {
+  color: var(--green);
+}
+.canvas-count[data-status='question'] {
+  color: var(--amber);
+}
+.canvas-count[data-status='error'] {
+  color: var(--red);
+}
+.canvas-count:not([data-status='idle'])::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.12em;
+}
+
+.canvas-window {
+  display: flex;
+  flex-direction: column;
+  contain: layout paint style;
+  border: calc(1px * var(--canvas-text)) solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: calc(12px * var(--canvas-text));
+  line-height: 1.45;
+  outline: none;
+  cursor: grab;
+}
+.canvas-window[data-status='running'] {
+  border-color: color-mix(in srgb, var(--green) 55%, var(--line));
+}
+.canvas-window[data-status='question'] {
+  border-color: color-mix(in srgb, var(--amber) 70%, var(--line));
+}
+.canvas-window[data-status='error'] {
+  border-color: color-mix(in srgb, var(--red) 65%, var(--line));
+}
+.canvas-window.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 calc(1px * var(--canvas-text)) var(--accent);
+}
+.canvas-window:focus-visible {
+  outline: calc(2px * var(--canvas-text)) solid var(--accent);
+  outline-offset: calc(2px * var(--canvas-text));
+}
+.canvas-window.is-dragged {
+  will-change: transform;
+  box-shadow: var(--shadow);
+}
+.canvas-window-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65em;
+  flex: none;
+  padding: 0.75em 0.75em 0.7em 1.05em;
+  border-bottom: 1px solid var(--line-soft);
+}
+.canvas-window-icon {
+  flex: none;
+  color: color-mix(in srgb, var(--project) 80%, var(--text));
+}
+.canvas-window svg {
+  display: block;
+  width: 1.3em;
+  height: 1.3em;
+}
+.canvas-window-title {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+}
+.canvas-window-actions {
+  display: flex;
+  flex: none;
+  gap: 0.2em;
+  margin: -0.25em 0;
+  opacity: 0;
+}
+.canvas-window:hover .canvas-window-actions,
+.canvas-window:focus-within .canvas-window-actions {
+  opacity: 1;
+}
+.canvas-window-action {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  padding: 0;
+  border-radius: 0.5em;
+  color: var(--muted);
+  font-size: 1em;
+}
+.canvas-window-action:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.canvas-window-action svg {
+  width: 1.25em;
+  height: 1.25em;
+}
+.canvas-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3em;
+  min-height: 0;
+  padding: 1em 1.05em;
+  color: var(--muted);
+  overflow: hidden;
+}
+.canvas-card > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.canvas-card-status::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.55em;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 0.1em;
+}
+.canvas-window[data-status='idle'] .canvas-card-status::before {
+  background: var(--faint);
+}
+[data-status='running'] > .canvas-card > .canvas-card-status {
+  color: var(--green);
+}
+[data-status='question'] > .canvas-card > .canvas-card-status {
+  color: var(--amber);
+}
+[data-status='error'] > .canvas-card > .canvas-card-status {
+  color: var(--red);
+}
+[data-status='unread'] > .canvas-card > .canvas-card-status {
+  color: var(--blue);
+}
+.canvas-card-meta {
+  color: var(--faint);
+}
+.canvas-card-progress {
+  flex: none;
+  width: 100%;
+  height: 0.35em;
+  margin-top: 0.5em;
+  border-radius: 1em;
+  background: var(--line);
+}
+.canvas-card-progress i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: scaleX(var(--done, 0));
+  transform-origin: 0 0;
+}
+
+/* Cards: the whole window is a readable label. */
+[data-level='mid'] .canvas-window-bar {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+[data-level='mid'] .canvas-window-title {
+  -webkit-line-clamp: 3;
+  font-size: 1.1em;
+}
+[data-level='mid'] .canvas-card {
+  padding-top: 0.55em;
+}
+
+/* From afar: windows are tiles, the project speaks for them. */
+[data-level='far'] .canvas-window {
+  pointer-events: none;
+}
+[data-level='far'] .canvas-window > * {
+  display: none;
+}
+[data-level='far'] .canvas-window {
+  background: color-mix(in srgb, var(--project) 12%, var(--surface));
+}
+[data-level='far'] .canvas-window[data-status='running'] {
+  background: color-mix(in srgb, var(--green) 45%, var(--surface));
+}
+[data-level='far'] .canvas-window[data-status='question'] {
+  background: color-mix(in srgb, var(--amber) 55%, var(--surface));
+}
+[data-level='far'] .canvas-window[data-status='error'] {
+  background: color-mix(in srgb, var(--red) 55%, var(--surface));
+}
+[data-level='far'] .canvas-frame {
+  z-index: 1;
+  background: none;
+}
+[data-level='far'] .canvas-frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, color-mix(in srgb, var(--project) 14%, var(--bg)) 72%, transparent);
+}
+[data-level='far'] .canvas-frame-title {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  flex-direction: column;
+  gap: 0.35em;
+  height: auto;
+  max-width: 100%;
+  padding: 0.6em 0.8em;
+  transform: translate(-50%, -50%);
+  font-size: min(calc(13px * var(--canvas-text)), 11cqw, 26cqh);
+}
+[data-level='far'] .canvas-frame-name {
+  max-width: 100%;
+  font-size: 1.45em;
+}
+[data-level='far'] .canvas-frame-counts {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1em;
+}
+
+.canvas-ghost {
+  z-index: 100000;
+  border: calc(2px * var(--canvas-text)) dashed var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-bg) 55%, transparent);
+  pointer-events: none;
+}
+.canvas-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  pointer-events: none;
+}
+.canvas-empty strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 550;
+}
+.canvas-empty svg {
+  width: 26px;
+  height: 26px;
+}
+
+.canvas-tools {
+  position: absolute;
+  right: 27px;
+  bottom: 22px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 8px 30px #0003;
+  cursor: default;
+}
+.canvas-tool {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.canvas-tool:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.canvas-tool svg {
+  width: 16px;
+  height: 16px;
+}
+#canvas-zoom {
+  min-width: 52px;
+}
+.canvas-tool-separator {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--line);
+}

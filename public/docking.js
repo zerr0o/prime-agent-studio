@@ -161,6 +161,8 @@ export function createDocking({
   for (const id of groupsOf(layout).flatMap((group) => group.panels))
     if (!panels[id] && !isToolPanel(id)) layout = closePanel(layout, id);
   let active = false;
+  // The canvas shows the conversations itself while it is open.
+  let suspended = false;
   let dragged = null;
   let resizing = null;
   // Drop-preview fast path (beta.3): dragover only records the latest point;
@@ -1436,7 +1438,7 @@ export function createDocking({
     resizing?.cancel();
     clearDrag();
     closeMenu();
-    const next = enabled && viewport.matches;
+    const next = enabled && !suspended && viewport.matches;
     if (next === active) return;
     rememberScroll();
     onBeforeModeChange?.(next);
@@ -1463,6 +1465,15 @@ export function createDocking({
       restoreScroll();
       refreshDialog();
     }
+  }
+  // Returns whether the panels moved, so that the caller notifies otherwise.
+  function suspend(value) {
+    const before = active;
+    suspended = value;
+    updateViewport();
+    // Conversations keep their own reading position, which can change meanwhile.
+    if (value) for (const node of scroll.keys()) if (node.matches('.conversation-scroll')) scroll.delete(node);
+    return active !== before;
   }
   const escape = (event) => {
     if (event.key === 'Escape' && !menu.hidden) {
@@ -1534,6 +1545,7 @@ export function createDocking({
     applyLayout,
     closePanel: removePanel,
     updateViewport,
+    suspend,
     visiblePanels,
     previewConversationDrop,
     dropConversation,
