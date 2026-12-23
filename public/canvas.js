@@ -1065,7 +1065,15 @@ export function createCanvas({
     (event) => {
       const from = press;
       press = null;
-      if (!from || !sameSpot(event, from, event.timeStamp - from.time)) return;
+      if (!from) return;
+      if (!sameSpot(event, from, event.timeStamp - from.time)) {
+        // A drag over the picture of a page is not a click in it: keep the one that comes.
+        if (from.page) {
+          second = true;
+          setTimeout(() => (second = false));
+        }
+        return;
+      }
       // The letter or two that a slip selects on the way were not wanted.
       if (from.changes) getSelection().removeAllRanges();
       if (!active || !items.has(from.item.id)) return;

@@ -205,7 +205,7 @@ fn titles_fit_the_tab_budget_even_at_a_surrogate_pair() {
 pub struct Canvas {
     zoom: f64,
     parked: bool,
-    /// The user just clicked this page: its keyboard follows, as after a click on it.
+    /// The user just clicked the picture of this page: the keyboard goes to it, even parked.
     #[serde(default)]
     focus: bool,
 }
@@ -666,7 +666,7 @@ impl Tab {
     /// Gives the keyboard to a page the user just clicked, never taken from another application.
     pub fn follow_click(&self) {
         unsafe {
-            if self.canvas.get().is_some_and(|c| c.focus && !c.parked) && GetForegroundWindow() == self.parent {
+            if self.canvas.get().is_some_and(|c| c.focus) && GetForegroundWindow() == self.parent {
                 let _ = self.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
             }
         }

@@ -24,7 +24,8 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   const listening = new AbortController();
   let picture = frame.querySelector('.browser-still');
   let live = false;
-  let shown = null;
+  // What the page is laid out for: its size on screen, and the zoom.
+  let size = [stage.offsetWidth, stage.offsetHeight, 1];
   let inPage = false;
   let closed = false;
   let settling = false;
@@ -34,15 +35,19 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   let timer = 0;
   let soon = false;
   let takenAt = 0;
-  let focus = false;
+  let held = false;
 
   const moving = () =>
     canvas.classList.contains('is-moving') || document.documentElement.classList.contains('is-switching');
-  const park = (w, h, zoom) => place([0, 0, w, h], { zoom, parked: true });
+  const park = (next, focus) => {
+    size = next;
+    return place([0, 0, next[0], next[1]], { zoom: next[2], parked: true, focus });
+  };
 
   /** Where the real page belongs now, or null when its picture must do. */
   function wanted() {
-    if (moving() || !body.contains(document.activeElement)) return null;
+    // Never under a button still held: the click belongs to the picture.
+    if (held || moving() || !body.contains(document.activeElement)) return null;
     const rect = reachable();
     if (!rect || rect[2] < stage.offsetWidth / 2) return null;
     const [x, y, w, h] = rect;
@@ -104,7 +109,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
     return (dropping ||= (async () => {
       // The pointer, or the keyboard, was in the page: that picture may be late.
       if (inPage) await Promise.race([take(), new Promise((done) => setTimeout(done, LAST_LOOK))]);
-      await park(...shown);
+      await park(size);
       // Windows shows the change with its next frame: nothing may move sooner.
       await new Promise(requestAnimationFrame);
     })().finally(() => {
@@ -115,7 +120,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   }
   async function raise(rect) {
     const next = [rect[2], rect[3], rect[2] / stage.offsetWidth];
-    await park(...next);
+    await park(next);
     // Drawn at its new size out of sight, it then lands on its own picture.
     await taking;
     await take();
@@ -125,12 +130,8 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
       return;
     }
     live = inPage = true;
-    shown = next;
     frame.dataset.live = '';
-    // Only while the user is still there: never away from a field being typed in.
-    const typing = focus && document.activeElement === frame;
-    focus = false;
-    await place(rect, { zoom: next[2], parked: false, focus: typing });
+    await place(rect, { zoom: next[2], parked: false });
   }
   async function settle() {
     frame.toggleAttribute('data-used', body.contains(document.activeElement));
@@ -142,13 +143,13 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
     try {
       const rect = wanted();
       if (live) {
-        const same = !dropping && rect && String([rect[2], rect[3]]) === String(shown.slice(0, 2));
-        if (same) await place(rect, { zoom: shown[2], parked: false });
+        const same = !dropping && rect && String([rect[2], rect[3]]) === String(size.slice(0, 2));
+        if (same) await place(rect, { zoom: size[2], parked: false });
         else await drop();
       }
       if (closed || live) return;
       if (rect) await raise(rect);
-      else if (!moving() || !picture) await park(stage.offsetWidth, stage.offsetHeight, 1);
+      else if (!moving() || !picture) await park([stage.offsetWidth, stage.offsetHeight, 1]);
     } finally {
       settling = false;
       if (!taking && !timer) void take();
@@ -164,9 +165,10 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
     get live() {
       return live;
     },
-    /** The page got the click made on its picture: the keyboard goes to it too. */
+    /** The page got the click made on its picture: the keyboard goes to it at once, so
+        that no letter is lost while its window comes. */
     clicked() {
-      focus = true;
+      park(size, true).catch(() => {});
       page.changed();
     },
     /** The page may have changed: draws it again soon. */
@@ -202,6 +204,12 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   on('pointerout', (event) => {
     if (!event.relatedTarget) inPage = true;
   });
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
+    on(type, ({ buttons, target }) => {
+      const before = held;
+      held = buttons > 0 && frame.contains(target);
+      if (before && !held) update();
+    });
   on('pointermove', ({ target }) => {
     const back = inPage;
     inPage = false;

@@ -31,9 +31,12 @@ async function checkCanvas(page) {
   });
   const live=()=>page.waitForFunction(()=>isLive()), parked=()=>page.waitForFunction(()=>!frame.hasAttribute('data-live') && last()?.canvas.parked && frame.querySelector('.browser-still'));
   await parked();
-  assert.deepEqual(await page.evaluate(()=>[last().rect,last().canvas,last().visible,pane.blocked,liftPages()]),[[0,0,500,400],{zoom:1,parked:true},true,true,true]);
+  assert.deepEqual(await page.evaluate(()=>[last().rect,last().canvas,last().visible,pane.blocked,liftPages()]),[[0,0,500,400],{zoom:1,parked:true,focus:undefined},true,true,true]);
   // In use: drawn out of sight at its new size, captured, then only shown at its place.
-  await page.evaluate(()=>{calls.length=0;});await page.mouse.click(200,200);await live();
+  // Not under a button still held: a slow click belongs to the picture as well.
+  await page.evaluate(()=>{calls.length=0;});await page.mouse.move(200,200);await page.mouse.down();await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(()=>[document.activeElement===frame,frame.hasAttribute('data-live')]),[true,false]);
+  await page.mouse.up();await live();
   let steps=await page.evaluate(()=>calls.map(c=>c==='capture'?c:[c.rect.map(Math.round),c.canvas.parked]));
   assert.deepEqual(steps.filter((step,i)=>JSON.stringify(step)!==JSON.stringify(steps[i-1])).slice(-3),[[[0,0,400,320],true],'capture',[[40,30,400,320],false]]);
   assert.equal(await page.evaluate(()=>pane.blocked),false);
@@ -44,6 +47,10 @@ async function checkCanvas(page) {
   assert.equal(await page.evaluate(()=>last().canvas.parked),true);
   await page.evaluate(()=>host.classList.remove('is-moving'));await live();
   assert.deepEqual(await page.evaluate(()=>[last().rect,last().canvas.zoom]),[[75,30,500,400],1]);
+  // The click handed over takes the keyboard to the page before its window arrives.
+  await page.focus('#away');await parked();
+  assert.deepEqual(await page.evaluate(()=>{pane.picture.clicked();return last().canvas;}),{zoom:1,parked:true,focus:true});
+  await page.evaluate(()=>frame.focus());await live();assert.equal(await page.evaluate(()=>last().canvas.focus),undefined);
   // A new document keeps the page there; a choice of element disables its input.
   const shown=await page.evaluate(()=>{const n=layouts().length;show({generation:2});return n;});
   await page.evaluate(()=>new Promise(r=>setTimeout(r,60)));

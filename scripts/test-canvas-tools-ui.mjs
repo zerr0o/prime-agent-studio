@@ -175,6 +175,32 @@ try {
   await page.screenshot({ path: join(captures, 'tool-close.png') });
   ok('Up close, the tool is the real one.');
 
+  // The page of a browser: a click on its picture is for it, slow or not; a drag over it is for nobody
+  const picture = await page.evaluate(() => {
+    const item = document.querySelector('.canvas-window:has(.canvas-window-icon[data-dock-type="agents"])');
+    const frame = document.createElement('div');
+    frame.className = 'browser-frame';
+    frame.style.cssText = 'position:absolute;inset:0;z-index:9';
+    window.__clicks = 0;
+    frame.addEventListener('click', () => window.__clicks++);
+    item.querySelector('.canvas-window-live').append(frame);
+    const { x, y } = frame.getBoundingClientRect();
+    return { x: Math.max(x, 330) + 20, y: Math.max(y, 90) + 20 };
+  });
+  const press = async (ms, by) => {
+    await page.mouse.move(picture.x, picture.y);
+    await page.mouse.down();
+    await page.waitForTimeout(ms);
+    await page.mouse.move(picture.x + by, picture.y, { steps: 4 });
+    await page.mouse.up();
+    return page.evaluate(() => window.__clicks);
+  };
+  assert.equal(await press(300, 60), 0);
+  assert.equal(await press(400, 0), 1);
+  await page.evaluate(() => document.querySelector('.canvas .browser-frame').remove());
+  await settle();
+  ok('A slow click on the picture of a page counts, a drag over it does not.');
+
   // From a conversation: opened next to it, on the canvas
   await row('demo-1-0').click();
   await settle();
