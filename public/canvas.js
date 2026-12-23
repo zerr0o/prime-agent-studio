@@ -959,8 +959,13 @@ export function createCanvas({
         return;
       }
       const item = event.target.closest('.canvas-window')?.canvasItem;
-      if (item && !item.tool && !item.node.classList.contains('is-active'))
-        press = { item, x: event.clientX, y: event.clientY };
+      if (item && !item.tool)
+        press = {
+          item,
+          changes: !item.node.classList.contains('is-active'),
+          x: event.clientX,
+          y: event.clientY,
+        };
     },
     true,
   );
@@ -977,10 +982,17 @@ export function createCanvas({
   window.addEventListener('pointerup', () => second && setTimeout(() => (second = false)), true);
   host.addEventListener('click', (event) => {
     if (!press || !sameSpot(event, press) || !active || !items.has(press.item.id)) return;
-    const until = event.target.closest('button, a') ? 0 : performance.now() + DOUBLE_CLICK_MS;
-    clicked = { ...press, until, camera: { ...camera } };
+    const { item, changes, x, y } = press;
+    const control = event.target.closest('button, a, input, textarea, select, summary, label');
     press = null;
-    flyTo(centerOn(rectOf(clicked.item), view, camera.z), { remember: false });
+    if (changes) {
+      clicked = { item, x, y, camera: { ...camera }, until: control ? 0 : performance.now() + DOUBLE_CLICK_MS };
+      flyTo(centerOn(rectOf(item), view, camera.z), { remember: false });
+    }
+    // Ready to type, at once or as soon as the real conversation is there.
+    if (control || !getSelection().isCollapsed) return;
+    if (item.pane) panes.focus(item.pane);
+    else typeIn = item;
   });
   const entryOf = (item) => ({
     tool: item.tool,
