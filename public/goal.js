@@ -191,7 +191,7 @@ export function createGoalUI({ el, icon, act }) {
       button.type = 'button';
       button.append(
         icon('target'),
-        el('span', 'goal-toggle-label', () => tr('goal.label')),
+        el('span', 'option-name', () => tr('goal.label')),
       );
       bindAttribute(button, 'title', () => tr('goal.toggle'));
       bindAttribute(button, 'aria-label', () => tr('goal.toggle'));

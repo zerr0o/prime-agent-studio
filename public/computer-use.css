@@ -139,20 +139,6 @@
 }
 
 @media (max-width: 760px) {
-  #composer-form .model-controls .questions-toggle {
-    grid-column: auto;
-    min-width: 0;
-    font-size: 10px;
-    gap: 4px;
-    padding: 1px 0;
-    overflow: hidden;
-  }
-  #composer-form .model-controls .questions-toggle span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .computer-use-status {
     display: none;
   }

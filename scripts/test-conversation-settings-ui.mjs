@@ -599,9 +599,8 @@ try {
   }
   checks.push('Secondary model picker keeps its full id across delayed catalog and classic-after-dock (PATCH id + reopen + reload, no run, primary/history intact).');
   // One horizontal permissions row: Questions, Mémoires/Memories and Computer
-  // Use share a single row on narrow viewports (French and English, static and
-  // docked dynamic), with no clipping or horizontal overflow, while desktop
-  // semantics stay unchanged.
+  // Use are icons on a single row at every width (French and English, static and
+  // docked dynamic), with no clipping or horizontal overflow.
   const staticPermissionInputs = ['#allow-questions', '#allow-shared-memories', '#allow-computer-use'];
   const dynamicPermissionInputs = [
     '[data-cvw="allow-questions"]',
@@ -616,9 +615,7 @@ try {
           const label = input ? input.closest('label') : null;
           if (!label) return null;
           const rect = label.getBoundingClientRect();
-          const full = label.querySelector('.toggle-full');
-          const short = label.querySelector('.toggle-short');
-          const style = getComputedStyle(label);
+          const name = label.querySelector('.option-name');
           return {
             left: rect.left,
             right: rect.right,
@@ -626,9 +623,8 @@ try {
             bottom: rect.bottom,
             width: rect.width,
             height: rect.height,
-            fontSize: style.fontSize,
-            fullDisplay: full ? getComputedStyle(full).display : 'missing',
-            shortText: short ? short.textContent.trim() : null,
+            nameDisplay: getComputedStyle(name).display,
+            name: name.textContent.trim(),
           };
         });
         let bar = toolbar ? document.querySelector(toolbar) : null;
@@ -649,7 +645,7 @@ try {
       { inputs, toolbar },
     );
   }
-  function expectPermissionsRow(report, { context, short }) {
+  function expectPermissionsRow(report, { context }) {
     assert.equal(report.labels.length, 3, `${context}: three permission labels`);
     report.labels.forEach((label, index) => {
       assert.ok(label && label.width > 0 && label.height > 0, `${context}: label ${index} visible`);
@@ -668,13 +664,7 @@ try {
       `${context}: toolbar fits without horizontal scroll`,
     );
     assert.ok(report.pageOverflowX <= 1, `${context}: no page horizontal overflow`);
-    report.labels.forEach((label, index) => {
-      assert.ok(
-        parseFloat(label.fontSize) >= 10,
-        `${context}: label ${index} type not shrunk (${label.fontSize})`,
-      );
-      if (short) assert.equal(label.fullDisplay, 'none', `${context}: short labels on narrow`);
-    });
+    for (const label of report.labels) assert.equal(label.nameDisplay, 'none', `${context}: icons only`);
   }
   for (const width of [320, 390, 760]) {
     const narrow = await pageFor(width);
@@ -682,10 +672,10 @@ try {
       inputs: staticPermissionInputs,
       toolbar: '#composer-form .composer-toolbar',
     });
-    expectPermissionsRow(report, { context: `static French ${width}px`, short: true });
+    expectPermissionsRow(report, { context: `static French ${width}px` });
     if (width === 390) {
       assert.deepEqual(
-        report.labels.map((label) => label.shortText),
+        report.labels.map((label) => label.name),
         ['Questions', 'Mémoires', 'Computer Use'],
       );
       await narrow
@@ -710,13 +700,13 @@ try {
       inputs: staticPermissionInputs,
       toolbar: '#composer-form .composer-toolbar',
     });
-    expectPermissionsRow(report, { context: 'static English 390px', short: true });
+    expectPermissionsRow(report, { context: 'static English 390px' });
     assert.deepEqual(
-      report.labels.map((label) => label.shortText),
+      report.labels.map((label) => label.name),
       ['Questions', 'Memories', 'Computer Use'],
     );
     await english.context().close();
-    checks.push('English short labels share the same single row.');
+    checks.push('English options share the same single row.');
   }
   {
     // Narrow docked pane: the dynamic (data-cvw) composer keeps one row.
@@ -741,7 +731,7 @@ try {
       }
     });
     const dockedReport = await permissionsReport(docked, { inputs: dynamicPermissionInputs });
-    expectPermissionsRow(dockedReport, { context: 'docked dynamic 300px pane', short: true });
+    expectPermissionsRow(dockedReport, { context: 'docked dynamic 300px pane' });
     await docked
       .locator('.cv-composer-form .composer-toolbar')
       .screenshot({ path: 'test-results/conversation-settings/permissions-docked-toolbar.png' });
@@ -749,49 +739,20 @@ try {
     checks.push('Narrow docked pane keeps the dynamic permissions on one row.');
   }
   {
-    // Desktop semantics unchanged: wrapper is display:contents (labels keep
-    // participating in .model-controls directly), copy is untouched, and each
-    // label shows exactly one variant per the pre-existing full/short rules
-    // (a <=800px dock pane still shows short labels at wide viewports).
+    // Wide enough, the model sits beside the options; hover and keyboard focus name them.
     const desktop = await pageFor(1440);
-    const semantics = await desktop.evaluate(() => ({
-      toolbarWidth: document.querySelector('#composer-form .composer-toolbar').clientWidth,
-      modelWidth: document.getElementById('model-picker-label').getBoundingClientRect().width,
-      wrap: getComputedStyle(document.querySelector('#composer-form .composer-permissions')).display,
-      labels: ['allow-questions', 'allow-shared-memories', 'allow-computer-use'].map((id) => {
-        const label = document.getElementById(id)?.closest('label');
-        const full = label?.querySelector('.toggle-full');
-        const short = label?.querySelector('.toggle-short');
-        return {
-          full: full ? getComputedStyle(full).display : 'missing',
-          short: short ? getComputedStyle(short).display : 'missing',
-          fullText: full ? full.textContent.trim() : null,
-          shortText: short ? short.textContent.trim() : null,
-        };
-      }),
-    }));
-    if (semantics.toolbarWidth > 920) assert.equal(semantics.wrap, 'contents');
-    else {
-      assert.ok(semantics.toolbarWidth >= 450);
-      assert.equal(semantics.wrap, 'flex', 'half-screen permissions leave room for the model name');
-      assert.ok(semantics.modelWidth >= 80, 'half-screen model name remains readable');
-    }
-    assert.deepEqual(
-      semantics.labels.map((label) => label.fullText),
-      ['Autoriser les questions', 'Injecter les mémoires partagées', 'Autoriser le Computer Use'],
-    );
-    assert.deepEqual(
-      semantics.labels.map((label) => label.shortText),
-      ['Questions', 'Mémoires', 'Computer Use'],
-    );
-    for (const label of semantics.labels)
-      assert.notEqual(
-        label.full === 'none',
-        label.short === 'none',
-        'exactly one label variant visible',
-      );
+    const options = await desktop.locator('#composer-form .composer-permissions').boundingBox();
+    const model = await desktop.locator('#model-picker-button').boundingBox();
+    assert.ok(model.x >= options.x + options.width, 'model at the right of the options');
+    assert.ok(Math.abs(model.y + model.height / 2 - options.y - options.height / 2) <= 2, 'on the same row');
+    const name = desktop.locator('.questions-toggle:has(#allow-computer-use) .option-name');
+    await expect(name).toBeHidden();
+    await desktop.locator('#allow-computer-use').hover();
+    await expect(name).toBeVisible();
+    await expect(name).toHaveText('Computer Use');
+    await expect(desktop.locator('#allow-computer-use')).toHaveAccessibleName('Autoriser le Computer Use');
     await desktop.context().close();
-    checks.push('Desktop permissions adapt to the toolbar width with unchanged accessible labels.');
+    checks.push('On a wide toolbar the model sits beside the options, named on hover.');
   }
   assert.deepEqual(errors, []);
   await writeFile(

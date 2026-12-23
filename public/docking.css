@@ -702,21 +702,6 @@
 .dock-panel .composer-form textarea {
   line-height: 22px;
 }
-/* Keep room for the model name before the controls need a second row. */
-@container dock-panel (min-width: 641px) {
-  .dock-panel #composer-form #model-picker-button,
-  .dock-panel .cv-composer-form button[data-cvw='model'] {
-    min-width: 100px;
-  }
-}
-@container dock-panel (max-width: 800px) {
-  .dock-panel .questions-toggle .toggle-full {
-    display: none;
-  }
-  .dock-panel .questions-toggle .toggle-short {
-    display: inline;
-  }
-}
 @container dock-panel (max-width: 640px) {
   .dock-panel .welcome,
   .dock-panel .project-overview {
@@ -743,62 +728,6 @@
   .dock-panel .composer-toolbar {
     gap: 8px;
     margin-top: 2px;
-    align-items: start;
-  }
-  .dock-panel #composer-form #send-button,
-  .dock-panel #composer-form #stop-button,
-  .dock-panel .cv-composer-form [data-cvw='send'],
-  .dock-panel .cv-composer-form [data-cvw='stop'] {
-    align-self: start;
-  }
-  .dock-panel .model-controls {
-    flex: 1;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) clamp(88px, 25vw, 112px);
-    gap: 4px;
-    width: 100%;
-  }
-  .dock-panel .model-icon,
-  .dock-panel .control-separator {
-    display: none;
-  }
-  .dock-panel .model-picker-button,
-  .dock-panel #composer-form #model-select:not([hidden]),
-  .dock-panel .cv-composer-form [data-cvw='model'],
-  .dock-panel .cv-composer-form [data-cvw='model-select']:not([hidden]) {
-    width: 100%;
-    max-width: 100%;
-    grid-column: 1;
-    grid-row: 1;
-    min-height: 44px;
-  }
-  .dock-panel .model-controls #thinking-select,
-  .dock-panel .cv-composer-form [data-cvw='thinking'] {
-    width: 100%;
-    max-width: 100%;
-    grid-column: 2;
-    grid-row: 1;
-    min-height: 44px;
-  }
-  /* Narrow dock panes: the three permission labels share one horizontal
-     row of their own, independent of the model/thinking controls above.
-     Specificity beats the display:contents wide bases (a later stylesheet
-     ties this selector otherwise). */
-  .dock-panel .cv-composer-form .model-controls .composer-permissions,
-  .dock-panel #composer-form .model-controls .composer-permissions {
-    display: flex;
-    align-items: center;
-    gap: 4px 8px;
-    grid-column: 1 / -1;
-    min-width: 0;
-  }
-  .dock-panel .model-controls .questions-toggle {
-    grid-column: auto;
-    min-width: 0;
-  }
-  .dock-panel .questions-toggle {
-    max-width: 100%;
-    font-size: 10px;
   }
   .dock-panel .composer-footnote {
     line-height: 1.5;
@@ -809,18 +738,6 @@
   }
 }
 @container dock-panel (max-width: 360px) {
-  /* Tightest panes: same single row, same type size; only gaps and
-     checkbox shrink so the three labels still fit with no clipping. */
-  .dock-panel .model-controls .composer-permissions {
-    column-gap: 6px;
-  }
-  .dock-panel .model-controls .composer-permissions .questions-toggle {
-    gap: 3px;
-  }
-  .dock-panel .model-controls .composer-permissions .questions-toggle input {
-    width: 12px;
-    height: 12px;
-  }
   .dock-panel .messages,
   .dock-panel .inspector-content,
   .dock-panel.inspector-content {
@@ -835,17 +752,4 @@
   .dock-panel .rm-section-head {
     flex-wrap: wrap;
   }
-}
-/* Tight composers: the options become icon toggles; the name shows in a tooltip. */
-@container dock-panel (max-width: 440px) {
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions { gap: 4px; }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:not([hidden]) { position: relative; display: inline-grid; place-items: center; flex: 0 0 28px; width: 28px; height: 28px; gap: 0; border-radius: 6px; color: var(--muted); cursor: pointer; }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle::before { content: ''; width: 16px; height: 16px; background: currentColor; mask: var(--toggle-icon) center / contain no-repeat; -webkit-mask: var(--toggle-icon) center / contain no-repeat; }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle span { display: none; }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:is(:hover, :has(input:focus-visible)) > span:last-of-type { display: block; position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 5; padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--text); font-size: 11px; white-space: nowrap; pointer-events: none; }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:hover { background: var(--surface-hover); }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:checked) { color: var(--accent-text); background: var(--accent-bg); }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .dock-panel :is(#composer-form, .cv-composer-form) .model-controls .composer-permissions .questions-toggle:has(input:disabled) { opacity: 0.45; cursor: default; }
 }
