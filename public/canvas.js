@@ -1,5 +1,6 @@
 import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
 import { placeViewportMenu } from './file-links.js';
+import { createJoystick } from './canvas-joystick.js';
 import {
   CANVAS_VERSION,
   WINDOW_SIZE,
@@ -692,6 +693,26 @@ export function createCanvas({
     if (mine(event)) gesture.end(true);
   });
   window.addEventListener('blur', () => gesture?.end(true));
+  const joystick = createJoystick(host, {
+    isFree: () => active && !gesture,
+    start() {
+      halt();
+      gesture = {
+        moved: true,
+        running: true,
+        step(elapsed) {
+          const by = joystick.travel(elapsed);
+          camera = { x: camera.x - by.x, y: camera.y - by.y, z: camera.z };
+        },
+        end: joystick.release,
+      };
+      request();
+    },
+    stop() {
+      gesture = null;
+      request();
+    },
+  });
   // Chrome starts its own scrolling on a middle press.
   host.addEventListener('mousedown', (event) => event.button === 1 && event.preventDefault());
 
