@@ -7,6 +7,7 @@
 //   CANVAS_SANDBOX_AGENTS=0                    no agent running on its own
 import { appendFile, mkdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -194,6 +195,11 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0 }) {
   const fresh = !existsSync(sessionDir);
   for (const path of [sessionDir, dataDir, ...PROJECTS.map(([name]) => folder(name))])
     await mkdir(path, { recursive: true });
+  // Their own repositories: inside a checkout, the Files tool would otherwise
+  // fetch, pull and push the real one.
+  for (const [name] of PROJECTS)
+    if (!existsSync(join(folder(name), '.git')))
+      execFileSync('git', ['init', '--quiet', folder(name)], { windowsHide: true });
   const demos = [];
   if (fresh) {
     await writeFile(join(agentHome, 'auth.json'), '{}');

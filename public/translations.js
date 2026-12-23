@@ -534,6 +534,8 @@ export const messages = {
   'canvas.back': { fr: 'Cadrage précédent (Échap)', en: 'Previous view (Esc)' },
   'canvas.open_in_windows': { fr: 'Ouvrir en mode Fenêtres', en: 'Open in the Windows mode' },
   'canvas.remove': { fr: 'Retirer du Canvas (la conversation est conservée)', en: 'Remove from the canvas (the conversation is kept)' },
+  'canvas.remove_tool': { fr: 'Fermer cet outil', en: 'Close this tool' },
+  'canvas.add_linked': { fr: 'Ajouter un outil lié', en: 'Add a linked tool' },
   'canvas.project': { fr: 'Projet {name}', en: 'Project {name}' },
   'canvas.project_hint': {
     fr: 'Glisser pour déplacer le projet · double-cliquer pour le cadrer',

@@ -3,6 +3,8 @@ import { placeViewportMenu } from './file-links.js';
 import { createJoystick } from './canvas-joystick.js';
 import { createStills } from './canvas-stills.js';
 import { badge } from './tags.js';
+import { TOOL_KINDS, toolKindOf } from './docking-layout.js';
+import { lockIcon, tabIcon } from './docking.js';
 import {
   CANVAS_VERSION,
   WINDOW_SIZE,
@@ -25,6 +27,8 @@ import {
   closest,
   MAX_LIVE,
   resizeRect,
+  sideSlot,
+  toolSize,
   validateCanvas,
 } from './canvas-layout.js';
 
@@ -156,19 +160,18 @@ export function createCanvas({
       open: wanted,
       camera: centerOf(camera),
       back: centerOf(previous),
-      projects: [...groups.values()].map((group) => ({
-        cwd: group.cwd,
-        x: round(group.x),
-        y: round(group.y),
-      })),
+      projects: projectGroups().map((group) => ({ cwd: group.cwd, x: round(group.x), y: round(group.y) })),
       items: [...items.values()].map((item) => ({
         id: item.id,
         type: item.type,
         cwd: item.group.cwd,
-        ...(item.sessionId ? { sessionId: item.sessionId } : { nonce: item.nonce }),
+        ...(item.tool
+          ? { tool: item.tool }
+          : item.sessionId
+            ? { sessionId: item.sessionId }
+            : { nonce: item.nonce }),
         ...(item.execCwd ? { execCwd: item.execCwd } : {}),
         ...(item.gen ? { gen: item.gen } : {}),
-        ...(item.link ? { link: item.link } : {}),
         title: item.title,
         x: round(item.x),
         y: round(item.y),
@@ -184,6 +187,11 @@ export function createCanvas({
   function load() {
     if (loaded) return;
     loaded = true;
+    // Tools tied to no conversation: a group of its own, without a frame.
+    floating = makeGroup('', { x: 0, y: 0 });
+    floating.frame.remove();
+    // Never lost behind the frame of a project.
+    floating.node.style.zIndex = 1e9;
     for (const project of saved?.projects || []) makeGroup(project.cwd, project);
     for (const item of saved?.items || []) makeItem(item);
     if (!saved) for (const entry of seed()) place(entry);
@@ -195,8 +203,10 @@ export function createCanvas({
     const frame = frameOf(rects);
     return frame && { ...frame, x: frame.x + group.x, y: frame.y + group.y };
   };
+  let floating = null;
+  const projectGroups = () => [...groups.values()].filter((group) => group !== floating);
   const frames = (except) =>
-    [...groups.values()]
+    projectGroups()
       .filter((group) => group !== except && group.items.length)
       .map((group) => frameIn(group));
 
@@ -212,7 +222,9 @@ export function createCanvas({
     frame.append(title);
     // Windows are stacked among themselves, never above the name of the project.
     const stack = el('div', 'canvas-stack');
-    node.append(frame, stack);
+    const links = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    links.classList.add('canvas-links');
+    node.append(frame, links, stack);
     world.append(node);
     const group = {
       cwd,
@@ -222,6 +234,7 @@ export function createCanvas({
       items: [],
       node,
       stack,
+      links,
       frame,
       title,
       name,
@@ -245,7 +258,7 @@ export function createCanvas({
     const action = (glyph, key, run) => {
       const button = el('button', 'canvas-window-action');
       button.type = 'button';
-      button.append(icon(glyph));
+      if (glyph) button.append(icon(glyph));
       bindAttribute(button, 'title', () => tr(key));
       bindAttribute(button, 'aria-label', () => tr(key));
       button.onclick = run;
@@ -254,15 +267,23 @@ export function createCanvas({
     const agents = action('user', 'canvas.agents_hint', () => onAgents(entryOf(item)));
     agents.classList.add('canvas-window-agents');
     agents.append(el('span'));
+    const lock = action('', 'docking.lock', () => panes.toggleLock(item.tool));
+    lock.classList.add('canvas-window-lock');
     const actions = el('span', 'canvas-window-actions');
     actions.append(
-      action('layout', 'canvas.open_in_windows', () => {
-        activate(item);
-        switchMode();
-      }),
-      action('x', 'canvas.remove', () => remove(item)),
+      ...(data.tool
+        ? []
+        : [
+            action('layout', 'canvas.open_in_windows', () => {
+              activate(item);
+              switchMode();
+            }),
+          ]),
+      action('x', data.tool ? 'canvas.remove_tool' : 'canvas.remove', () => remove(item)),
     );
-    bar.append(icon('chat', 'canvas-window-icon'), title, tags, state, agents, actions);
+    const glyph = data.tool ? tabIcon(data.tool) : icon('chat');
+    glyph.classList.add('canvas-window-icon');
+    bar.append(glyph, title, tags, state, agents, lock, actions);
     const note = el('div', 'canvas-window-note');
     node.append(bar, note);
     group.stack.append(node);
@@ -270,7 +291,7 @@ export function createCanvas({
       ...data,
       group,
       node,
-      parts: { title, tags, state, agents, note },
+      parts: { title, tags, state, agents, lock, note },
       signature: '',
     };
     delete item.cwd;
@@ -290,8 +311,43 @@ export function createCanvas({
   /** Draws an item, with the frame around it, or a whole group at its place. */
   function redraw(owner) {
     lay(owner.node, owner);
-    if (owner.group) lay(owner.group.frame, frameOf(owner.group.items));
     if (resized === owner) lay(resizer, owner);
+    if (!owner.group || owner.group === floating) return;
+    lay(owner.group.frame, frameOf(owner.group.items));
+    drawLinks(owner.group);
+  }
+  // Each tied tool is joined to its conversation, centre to centre: the windows
+  // themselves hide the ends of the line.
+  function drawLinks(group) {
+    const tied = group.items.filter((item) => item.owner);
+    while (group.links.childElementCount > tied.length) group.links.lastChild.remove();
+    while (group.links.childElementCount < tied.length)
+      group.links.append(document.createElementNS(group.links.namespaceURI, 'line'));
+    tied.forEach((item, index) => {
+      for (const [end, { x, y, w, h }] of [
+        [1, item],
+        [2, item.owner],
+      ]) {
+        group.links.children[index].setAttribute(`x${end}`, x + w / 2);
+        group.links.children[index].setAttribute(`y${end}`, y + h / 2);
+      }
+    });
+  }
+  /** Ties a tool to a conversation of the canvas, or lets it float, where it is. */
+  function tie(item, owner) {
+    item.owner = owner;
+    const { group } = item;
+    const next = owner ? owner.group : floating;
+    if (group !== next) {
+      group.items.splice(group.items.indexOf(item), 1);
+      Object.assign(item, { x: item.x + group.x - next.x, y: item.y + group.y - next.y, group: next });
+      next.items.push(item);
+      next.stack.append(item.node);
+      if (resized === item) hideResizer();
+      if (group.items.length) redraw(group.items[0]);
+    }
+    redraw(item);
+    save();
   }
   // One set of handles, around the window under the pointer. They lie outside
   // it: the scrollbar of the conversation keeps its own edge.
@@ -360,16 +416,47 @@ export function createCanvas({
     save();
     return item;
   }
+  /** Adds a tool: next to its conversation, at a point, or in the middle of the view. */
+  function placeTool(tool, owner, at) {
+    const size = toolSize(toolKindOf(tool));
+    const group = owner ? owner.group : floating;
+    const all = [...items.values()].map(rectOf);
+    const middle = {
+      x: viewRect().x + (viewRect().w - size.w) / 2,
+      y: viewRect().y + (viewRect().h - size.h) / 2,
+    };
+    const spot = at || (owner ? sideSlot(rectOf(owner), size, all) : middle);
+    const item = makeItem({
+      id: freshId(),
+      type: 'tool',
+      tool,
+      cwd: group.cwd,
+      title: '',
+      x: spot.x - group.x,
+      y: spot.y - group.y,
+      ...size,
+    });
+    if (owner) tie(item, owner);
+    empty.hidden = true;
+    save();
+    return item;
+  }
   function remove(item) {
     if (item.pane) {
       unmount(item);
       onChange([]);
     }
+    // The tools of a conversation stay, on their own.
+    for (const tied of item.group.items.filter((entry) => entry.owner === item)) {
+      panes.toggleLock(tied.tool);
+      tie(tied, null);
+    }
+    if (item.tool) panes.discard(item.tool);
     items.delete(item.id);
     item.node.remove();
     item.group.items.splice(item.group.items.indexOf(item), 1);
     if (item.group.items.length) redraw(item.group.items[0]);
-    else {
+    else if (item.group !== floating) {
       item.group.node.remove();
       groups.delete(item.group.key);
     }
@@ -383,6 +470,7 @@ export function createCanvas({
   // The saved order is the stacking order.
   let layer = 0;
   function front(owner) {
+    if (owner === floating) return;
     const [map, key] = owner.group ? [items, owner.id] : [groups, owner.key];
     owner.node.style.zIndex = ++layer;
     map.delete(key);
@@ -485,7 +573,7 @@ export function createCanvas({
   function reconcile() {
     clearTimeout(mountTimer);
     if (!active || !ready || moving) return;
-    const all = [...items.values()].filter((item) => !item.missing);
+    const all = [...items.values()].filter((item) => !item.missing && !item.elsewhere);
     const ranked = closest(all.map(rectOf), viewRect());
     const shown = level === 'near' ? ranked.filter((entry) => entry.shown).slice(0, MAX_LIVE) : [];
     const wanted = shown.map(({ index }) => all[index]);
@@ -497,8 +585,9 @@ export function createCanvas({
     const jobs = [
       ...coming.map((item) => () => mount(item)),
       ...leaving.map((item) => () => {
+        const { pane } = item;
         unmount(item);
-        onChange([]);
+        onChange([pane]);
       }),
     ];
     // One per turn: never a long block.
@@ -511,7 +600,7 @@ export function createCanvas({
       if (jobs.length) mountTimer = setTimeout(next, 0);
       else
         stills.keep(
-          ranked.map(({ index }) => all[index]),
+          ranked.map(({ index }) => all[index]).filter((item) => !item.tool),
           level === 'near' ? 1 : 2,
         );
     };
@@ -546,7 +635,7 @@ export function createCanvas({
   }
   function unmount(item) {
     if (item.body.contains(document.activeElement)) item.node.focus({ preventScroll: true });
-    stills.capture(item);
+    if (!item.tool) stills.capture(item);
     panes.close(item.pane);
     item.body.remove();
     item.pane = item.body = null;
@@ -580,7 +669,7 @@ export function createCanvas({
     const from = goal();
     flyTo(zoomAt(from, view.w / 2, view.h / 2, z), { remember: false });
   }
-  const everything = () => boundsOf(frames());
+  const everything = () => boundsOf([...frames(), ...floating.items.map(rectOf)]);
   const fitAll = () => flyTo(fitRect(everything(), view));
   const fitGroup = (group) => flyTo(fitRect(frameIn(group), view));
   // At 100 %, or just enough less for a window taller than the surface.
@@ -591,7 +680,7 @@ export function createCanvas({
     if (previous && sameCamera(goal(), to)) return goBack();
     typeIn = item;
     flyTo(to);
-    if (!item.missing) panes.prepare(entryOf(item));
+    if (!item.missing && !item.tool) panes.prepare(entryOf(item));
   }
   function reveal(item) {
     if (!item.sessionId) typeIn = item;
@@ -779,7 +868,7 @@ export function createCanvas({
       if (flight) selecting = setTimeout(commit, 60);
       else {
         chosen = null;
-        if (items.has(item.id) && active) activate(item);
+        if (items.has(item.id) && active && !item.tool) activate(item);
       }
     };
     selecting = setTimeout(commit, delay);
@@ -818,6 +907,7 @@ export function createCanvas({
     }, 300);
   });
   const entryOf = (item) => ({
+    tool: item.tool,
     cwd: item.group.cwd,
     sessionId: item.sessionId,
     nonce: item.nonce,
@@ -826,7 +916,7 @@ export function createCanvas({
   });
   function markActive() {
     for (const item of items.values())
-      item.node.classList.toggle('is-active', chosen ? chosen === item : isActive(item));
+      item.node.classList.toggle('is-active', !item.tool && (chosen ? chosen === item : isActive(item)));
   }
   host.addEventListener('pointerover', (event) => {
     if (gesture || moving || event.pointerType === 'touch') return;
@@ -854,8 +944,9 @@ export function createCanvas({
     if (!item && !group) return openAddMenu(x, y, target.closest('.canvas-frame')?.canvasGroup);
     // Studio menus open below an anchor: give them the pointer itself.
     const anchor = { getBoundingClientRect: () => new DOMRect(x, y, 0, 0), setAttribute() {}, focus() {} };
-    if (item) onItemMenu(item, anchor);
-    else onProjectMenu(group.cwd, anchor);
+    if (group) onProjectMenu(group.cwd, anchor);
+    else if (item.sessionId) onItemMenu(item, anchor);
+    else if (!item.tool) openMenu(toolEntries(item), x, y);
   }
   host.addEventListener('focusin', (event) => {
     const node = event.target;
@@ -944,6 +1035,12 @@ export function createCanvas({
       // Settings chosen before the first message live in the view until then.
       if (!item.sessionId && info.gen) item.gen = info.gen;
       item.missing = info.missing;
+      item.elsewhere = info.elsewhere;
+      if (item.tool) {
+        // The padlock decides: tied while its conversation is here, floating otherwise.
+        const owner = (info.owner && find(info.owner)) || null;
+        if (item.owner !== owner || (!owner && item.group !== floating)) tie(item, owner);
+      }
       if (item.version !== info.version) {
         item.version = info.version;
         outdated = true;
@@ -951,12 +1048,12 @@ export function createCanvas({
       if (item.group.tally && info.status in item.group.tally) item.group.tally[info.status]++;
       paintItem(item, info);
     }
-    for (const group of groups.values()) paintGroup(group, state.project(group.cwd));
+    for (const group of projectGroups()) paintGroup(group, state.project(group.cwd));
     markActive();
     if (outdated) setTimeout(reconcile, 0);
   }
   function paintItem(item, info) {
-    const { title, tags, state, agents, note } = item.parts;
+    const { title, tags, state, agents, lock, note } = item.parts;
     const signature = JSON.stringify([info, item.title]);
     if (signature === item.signature) return;
     item.signature = signature;
@@ -970,11 +1067,26 @@ export function createCanvas({
     bindAttribute(item.node, 'aria-label', () => `${name()} · ${info.statusText}`);
     agents.hidden = !info.agents;
     agents.lastChild.textContent = info.agents;
-    note.textContent = info.missing ? info.statusText : '';
+    lock.hidden = !info.lock;
+    if (info.lock) {
+      lock.replaceChildren(lockIcon(info.lock.locked));
+      lock.title = info.lock.label;
+      lock.setAttribute('aria-label', info.lock.label);
+      lock.setAttribute('aria-pressed', String(info.lock.locked));
+      lock.disabled = info.lock.unavailable && !info.lock.locked;
+    }
+    note.textContent = info.missing || item.tool ? info.statusText : '';
+    if (item.tool) note.prepend(tabIcon(item.tool), el('strong', '', name));
+    if (info.elsewhere) {
+      const open = el('button', 'secondary-button', () => tr('canvas.open_in_windows'));
+      open.type = 'button';
+      open.onclick = info.elsewhere;
+      note.append(open);
+    }
   }
   function paintGroup(group, project) {
     const { running, question, error } = group.tally;
-    const count = group.items.length;
+    const count = group.items.filter((item) => !item.tool).length;
     const signature = JSON.stringify([project, running, question, error, count]);
     if (signature === group.signature) return;
     group.signature = signature;
@@ -1037,7 +1149,10 @@ export function createCanvas({
       item.type = 'button';
       item.setAttribute('role', 'menuitem');
       item.tabIndex = -1;
-      item.append(icon(entry.icon), el('span', '', entry.label));
+      item.append(
+        typeof entry.icon === 'string' ? icon(entry.icon) : entry.icon,
+        el('span', '', entry.label),
+      );
       const expand = () => {
         const rect = item.getBoundingClientRect();
         openMenu(entry.items, rect.right + 4, rect.top, depth + 1);
@@ -1070,6 +1185,19 @@ export function createCanvas({
     popup.querySelector('button').focus({ preventScroll: true });
   }
   document.addEventListener('pointerdown', (event) => event.target.closest?.('.canvas-menu') || closeMenu());
+  /** Every tool of the Add Tab menu, tied to `owner` or floating at `at`. */
+  const toolEntries = (owner, at) =>
+    TOOL_KINDS.filter((kind) => !owner || kind !== 'explorer').map((kind) => ({
+      icon: tabIcon(kind),
+      label: () => tr(`docking.${kind}`),
+      run() {
+        const tool = panes.createTool(kind, owner && entryOf(owner));
+        if (!tool) return;
+        front(placeTool(tool, owner, at));
+        refreshNow();
+        rest(0);
+      },
+    }));
   /** What can be added at a point of the surface, in a project or beside them. */
   function openAddMenu(x, y, group) {
     const point = toWorld(camera, x - view.left, y - view.top);
@@ -1077,8 +1205,7 @@ export function createCanvas({
     const create = (cwd) => () => landAt(at, () => adding.create(cwd));
     const projects = adding.projects();
     const current = group ? projects.find((project) => pathKey(project.cwd) === group.key) : projects[0];
-    if (!current) return;
-    const entries = [
+    const conversations = current && [
       {
         icon: 'plus',
         label: () => tr(group ? 'docking.new_conversation' : 'canvas.new_in', { name: current.name }),
@@ -1103,8 +1230,9 @@ export function createCanvas({
           if (open && active) landAt(at, open);
         },
       },
+      null,
     ];
-    openMenu(entries, x, y);
+    openMenu([...(conversations || []), ...toolEntries(null, at)], x, y);
   }
 
   // -------------------------------------------------------------------- mode
@@ -1245,6 +1373,25 @@ export function createCanvas({
       if (!item.sessionId) typeIn = item;
       rest(0);
     },
+    /** Opens a tool of a conversation, next to it; without one, in the middle. */
+    showTool(tool, entry) {
+      const item =
+        [...items.values()].find((each) => each.tool === tool) ||
+        placeTool(tool, (entry && find(entry)) || null);
+      refreshNow();
+      front(item);
+      reveal(item);
+    },
+    tools: () => (loaded ? [...items.values()] : saved?.items || []).map((item) => item.tool).filter(Boolean),
+    closeTool(tool) {
+      const item = [...items.values()].find((each) => each.tool === tool);
+      if (item) remove(item);
+    },
+    /** The tools a conversation can be given, as a menu beside a button. */
+    openToolMenu({ sessionId }, x, y) {
+      const owner = find({ sessionId });
+      if (owner) openMenu(toolEntries(owner), x, y);
+    },
     showProject(cwd) {
       const group = groups.get(pathKey(cwd));
       if (group) fitGroup(group);
@@ -1268,20 +1415,22 @@ export function createCanvas({
 
 /**
  * The surface app.js talks to: the docking API, answered by the canvas while it
- * is on screen. Tools stay in the Windows mode for now, opening one leads there.
+ * is on screen. `openTool` shows a kind of tool for the active conversation.
  */
-export function withCanvas(docking, canvas, { entryOf, isConversation }) {
+export function withCanvas(docking, canvas, { entryOf, isConversation, openTool }) {
   return Object.create(docking, {
     active: { get: () => canvas.active || docking.active },
     canvas: { get: () => canvas.active },
     visiblePanels: { value: () => (canvas.active ? canvas.visiblePanels() : docking.visiblePanels()) },
     openPanel: {
       value: (id, ...rest) => {
-        if (canvas.active && isConversation(id)) return canvas.show(entryOf(id));
-        if (canvas.active) canvas.setOpen(false);
-        return docking.openPanel(id, ...rest);
+        if (!canvas.active) return docking.openPanel(id, ...rest);
+        if (isConversation(id)) canvas.show(entryOf(id));
+        else if (canvas.tools().includes(id)) canvas.showTool(id);
+        else openTool(toolKindOf(id));
       },
     },
+    closePanel: { value: (id) => (canvas.active ? canvas.closeTool(id) : docking.closePanel(id)) },
     updateViewport: {
       value: () => {
         canvas.update();

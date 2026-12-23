@@ -241,18 +241,29 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
         }
         Object.assign(entry, owner);
       } catch (error) {
-        (entry.ui?.dispose || entry.ui?.destroy)?.call(entry.ui);
-        entry.passkeys?.dispose?.();
-        entry.push?.dispose?.();
-        entry.root?.remove?.();
-        entry.home?.remove?.();
-        entry.passkeyRoot?.remove?.();
-        entry.ui = entry.root = null;
+        discard(entry);
         if (fresh) entries.delete(id);
         throw error;
       }
     }
     return entry;
+  }
+  function discard(entry) {
+    (entry.ui?.dispose || entry.ui?.destroy)?.call(entry.ui);
+    entry.passkeys?.dispose?.();
+    entry.push?.dispose?.();
+    entry.root?.remove?.();
+    entry.home?.remove?.();
+    entry.passkeyRoot?.remove?.();
+    entry.ui = entry.root = null;
+  }
+  /** Ends an instance for good. The first one of each kind always stays. */
+  function remove(id) {
+    const entry = entries.get(id);
+    if (!entry || !id.startsWith('tool:')) return;
+    discard(entry);
+    entries.delete(id);
+    persist();
   }
   function createView(kind) {
     if (!TOOL_KINDS.includes(kind)) return null;
@@ -302,5 +313,5 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
     onChange(entry);
     return true;
   }
-  return { entries, context, ensure, createView, toggleLock, bindDraftRun, persist };
+  return { entries, context, ensure, createView, remove, toggleLock, bindDraftRun, persist };
 }

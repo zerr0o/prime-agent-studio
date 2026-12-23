@@ -535,13 +535,16 @@ try {
   assert.equal(await helpers.innerText(), '3');
   await helpers.click();
   await settle();
-  assert.equal(await page.locator('#canvas').count(), 0);
-  assert.ok(await page.locator('#inspector-agents').isVisible());
-  assert.match(await page.locator('.dock-tab.is-focused').innerText(), /Corriger une erreur dans le panier/);
-  await page.locator('.dock-panel:visible .stop-button:visible').first().click();
-  await page.click('#toggle-canvas');
-  await settle();
+  const agents = page.locator('.canvas-window:has(.canvas-window-icon[data-dock-type="agents"])');
+  assert.ok(await agents.locator('.inspector-refresh:visible').first().isVisible());
+  assert.match(
+    await agents.locator('.canvas-window-note').textContent(),
+    /Corriger une erreur dans le panier/,
+  );
+  await agents.hover();
+  await agents.locator('.canvas-window-action[aria-label^="Fermer"]').click();
   await go('demo-1-7');
+  await win('demo-1-7').locator('.stop-button:visible').click();
   ok('The number of sub-agents shows on the window and opens the Agents view.');
 
   // Resize

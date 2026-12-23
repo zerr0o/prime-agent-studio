@@ -18,6 +18,7 @@ import {
   freeSlot,
   closest,
   resizeRect,
+  sideSlot,
   validateCanvas,
 } from '../public/canvas-layout.js';
 
@@ -155,6 +156,20 @@ test('resizing keeps the opposite edge still, even at the smallest size', () => 
   assert.deepEqual(small, { x: 740 - MIN_WINDOW.w, y: 740 - MIN_WINDOW.h, ...MIN_WINDOW });
 });
 
+test('a tool finds a free side of its conversation', () => {
+  const chat = { x: 0, y: 0, w: 800, h: 900 };
+  const size = { w: 500, h: 700 };
+  assert.deepEqual(sideSlot(chat, size, [chat]), { x: 800 + GAP, y: 0 });
+  const right = { ...sideSlot(chat, size, [chat]), ...size };
+  assert.deepEqual(sideSlot(chat, size, [chat, right]), { x: -500 - GAP, y: 0 });
+  const all = [chat];
+  for (let index = 0; index < 8; index++) {
+    const slot = { ...sideSlot(chat, size, all), ...size };
+    assert.ok(!all.some((rect) => overlaps(rect, slot)));
+    all.push(slot);
+  }
+});
+
 test('the saved document drops what makes no sense and keeps the rest', () => {
   const item = {
     id: 'a',
@@ -180,17 +195,22 @@ test('the saved document drops what makes no sense and keeps the rest', () => {
       { ...item, id: 'c', sessionId: 's3', x: NaN },
       { ...item, id: 'd', sessionId: 's4', cwd: 'E:\\Ailleurs' },
       { ...item, id: 'e', type: 'inconnu', sessionId: 's5' },
-      { ...item, id: 'f', sessionId: null, nonce: 'v1', link: 'a', gen: { model: 'm' } },
+      { ...item, id: 'f', sessionId: null, nonce: 'v1', gen: { model: 'm' } },
+      { ...item, id: 'h', type: 'tool', tool: 'tool:roadmap:v1', sessionId: 's9' },
+      { ...item, id: 'i', type: 'tool', tool: 'tool:files:v2', cwd: '' },
+      { ...item, id: 'j', type: 'tool', tool: 'tool:files:v2', cwd: '' },
+      { ...item, id: 'k', type: 'tool', tool: 'tool:inconnu:v3', sessionId: null },
       { ...item, id: 'g', sessionId: null, nonce: 'pas valide !' },
       null,
     ],
   });
   assert.deepEqual(
     saved.items.map((entry) => entry.id),
-    ['a', 'f'],
+    ['a', 'f', 'h', 'i'],
   );
+  assert.equal(saved.items[2].sessionId, null);
+  assert.equal(saved.items[3].cwd, '', 'a floating tool belongs to no project');
   assert.equal(saved.items[0].w, MIN_WINDOW.w);
-  assert.equal(saved.items[1].link, 'a');
   assert.deepEqual(saved.items[1].gen, { model: 'm' });
   assert.deepEqual(saved.projects, [project], 'a project without a window is dropped');
   assert.equal(saved.camera.z, 2);
