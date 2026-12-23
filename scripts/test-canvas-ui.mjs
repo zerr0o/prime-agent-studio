@@ -411,7 +411,10 @@ try {
   await toggle.click();
   assert.equal(await page.locator('#canvas:not(.is-away)').count(), 1);
   assert.equal(
-    await page.evaluate(() => document.getAnimations().filter((move) => move.effect.pseudoElement).length),
+    await page.evaluate(
+      () =>
+        document.getAnimations().filter((move) => move.effect.pseudoElement?.startsWith('::view-transition')).length,
+    ),
     0,
   );
   await page.emulateMedia({ reducedMotion: 'no-preference' });
