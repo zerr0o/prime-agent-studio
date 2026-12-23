@@ -838,7 +838,7 @@ export function createCanvas({
       const item = middle ? null : edges ? resized : target.closest('.canvas-window')?.canvasItem;
       const group = middle || item ? null : target.closest('.canvas-frame-title')?.canvasGroup;
       const start = { x: event.clientX, y: event.clientY };
-      const since = performance.now();
+      const since = event.timeStamp;
       const at = { ...start };
       const from = { ...camera };
       const owner = item || group;
@@ -855,7 +855,7 @@ export function createCanvas({
           at.y = next.clientY;
           if (!gesture.moved) {
             // The background has nothing to click: it follows at once.
-            if (isClick(start, at, owner ? performance.now() - since : Infinity)) return;
+            if (isClick(start, at, owner ? next.timeStamp - since : Infinity)) return;
             gesture.moved = true;
             gesture.running = !!owner;
             host.classList.add(edges ? 'is-resizing' : owner ? 'is-dragging' : 'is-panning');
@@ -972,15 +972,17 @@ export function createCanvas({
   let selecting = 0;
   let chosen = null;
   function select(item, delay = 220) {
-    chosen = item;
     front(item);
+    // A tool leaves the active conversation as it is, even one clicked just before.
+    if (item.tool) return;
+    chosen = item;
     markActive();
     clearTimeout(selecting);
     const commit = () => {
       if (flight) selecting = setTimeout(commit, 60);
       else {
         chosen = null;
-        if (items.has(item.id) && active && !item.tool) activate(item);
+        if (items.has(item.id) && active) activate(item);
       }
     };
     selecting = setTimeout(commit, delay);
@@ -1001,6 +1003,7 @@ export function createCanvas({
   const DOUBLE_CLICK_MS = 500;
   let press = null;
   let clicked = null;
+  let following = 0;
   let second = false;
   const sameSpot = (event, point, ms = 0) => isClick(point, { x: event.clientX, y: event.clientY }, ms);
   window.addEventListener(
@@ -1020,11 +1023,13 @@ export function createCanvas({
       // before neither takes the cursor back nor becomes the active one afterwards.
       const cut = !!flight;
       halt();
+      clearTimeout(following);
       typeIn = arrival = null;
       const item = event.target.closest('.canvas-window')?.canvasItem;
       if (item && !item.tool && event.target.closest(LIVE)) {
         clearTimeout(selecting);
         chosen = null;
+        markActive();
       }
       if (item)
         press = {
@@ -1032,7 +1037,8 @@ export function createCanvas({
           // The picture of a page only answers once its window comes in full view.
           page: !!event.target.closest('.browser-frame'),
           changes: cut || !item.node.matches(item.tool ? ':focus-within' : '.is-active'),
-          time: performance.now(),
+          // When it happened: a busy page may only hear of it later.
+          time: event.timeStamp,
           x: event.clientX,
           y: event.clientY,
         };
@@ -1057,13 +1063,13 @@ export function createCanvas({
     (event) => {
       const from = press;
       press = null;
-      if (!from || !sameSpot(event, from, performance.now() - from.time)) return;
+      if (!from || !sameSpot(event, from, event.timeStamp - from.time)) return;
       // The letter or two that a slip selects on the way were not wanted.
       if (from.changes) getSelection().removeAllRanges();
       if (!active || !items.has(from.item.id)) return;
       const control = event.target.closest('button, a, input, textarea, select, summary, label');
       if (!from.item.tool && !control && getSelection().isCollapsed) writeIn(from.item);
-      setTimeout(follow, 0, from, control);
+      following = setTimeout(follow, 0, from, control);
     },
     true,
   );
