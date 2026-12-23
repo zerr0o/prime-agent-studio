@@ -6337,7 +6337,7 @@ function pinTool(entry, view, run) {
   entry.target = captureToolTarget(view, run);
   toolViews.persist();
 }
-function toolForContext(kind, context) {
+function toolForContext(kind, context, beside = false) {
   if (context.unavailable || !context.projectCwd) return;
   // The tools of the canvas and those of the tabs are never the same ones.
   const { canvas } = dockingUI;
@@ -6360,7 +6360,7 @@ function toolForContext(kind, context) {
   }
   entry = toolViews.ensure(entry.id);
   if (!entry) return;
-  if (canvas) canvasUI.showTool(entry.id, { sessionId: context.sessionId, nonce: context.view?.nonce });
+  if (canvas) canvasUI.showTool(entry.id, { sessionId: context.sessionId, nonce: context.view?.nonce }, beside);
   else dockingUI.registerPanel(entry.id, entry.root);
   syncDockingState();
   return entry;
@@ -6880,7 +6880,7 @@ async function onSelectBrowserSession(hostId,sid,cwd) {
   const view=convViews.focused();
   if (view?.sessionId!==sid || view.unavailable || state.readOnly) return false;
   if (dockingUI?.active) {
-    const group=groupsOf(dockingUI.getLayout()).find(g=>g.panels.includes(hostId));
+    const group=dockingUI.canvas ? canvasUI.tools().includes(hostId) && {} : groupsOf(dockingUI.getLayout()).find(g=>g.panels.includes(hostId));
     if (!group) return false; // Closed while the sidebar selection was loading.
     const entry=toolViews.entries.get(hostId);
     if (entry?.locked && toolContext(hostId).sessionId!==sid) {
@@ -6912,7 +6912,8 @@ function getVisibleBrowserHosts() {
 
 // A fresh browser opens next to, not on top of, the user's conversation.
 function showBrowserForSession(sid) {
-  if (!sid || dockingUI?.canvas || convViews?.focused()?.sessionId !== sid) return;
+  if (!sid || convViews?.focused()?.sessionId !== sid) return;
+  if (dockingUI?.canvas) return void toolForContext('browser', resolveToolTarget(null, toolSnapshot()), true);
   if (!dockingUI?.active) {
     if (innerWidth <= 1080) $('details-panel').classList.add('mobile-open');
     else if (!prefs.details) {
@@ -7182,7 +7183,10 @@ let messageBox = null;
 // Real conversations lent to the windows of the canvas, close to the user only.
 const canvasPanes = {
   toggleLock: (id) => toolViews.toggleLock(id),
-  discard: (id) => toolViews.remove(id),
+  discard(id) {
+    if (toolKindOf(id) === 'browser') browserPanelClosed(toolContext(id).sessionId);
+    toolViews.remove(id);
+  },
   /** A new tool that follows the active conversation, or stays with `owner`. */
   createTool(kind, owner) {
     const entry = toolViews.createView(kind);
@@ -7194,6 +7198,7 @@ const canvasPanes = {
       const view = openCanvasView(owner);
       pinTool(entry, view, runForView(view));
     } else if (entry.locked) toolViews.toggleLock(entry.id);
+    if (kind === 'browser') browserPanelOpened(toolContext(entry.id).sessionId);
     return entry.id;
   },
   isDrawn(id) {
@@ -7345,8 +7350,8 @@ function canvasTool(id) {
     lock: toolLockState(id),
     // What it is about, and each start or end of its agent: not every message.
     version: [context.projectCwd, context.sessionId, context.run?.id, roadmapSummaries.get(normalizedPath(context.projectCwd))?.revision].join(' '),
-    // A Windows surface of its own, above the page: it cannot follow a zoom.
-    elsewhere: kind === 'browser' ? () => {
+    // Pages only exist in the Windows application.
+    elsewhere: kind === 'browser' && window.__PRIME_STUDIO_DESKTOP__ !== true ? () => {
       canvasUI.setOpen(false);
       windowsUI.openPanel('browser');
     } : null,

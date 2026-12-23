@@ -185,6 +185,22 @@ test('root stops settle loading; native title changes can arrive before open or 
   } finally { await api.shutdown(); }
 });
 
+test('a click on the picture of a page needs the pane, the user in control and the same document',async()=>{
+  const {api,pipe}=controlledManager(({payload})=>payload.method==='Page.getLayoutMetrics'
+    ? {cssVisualViewport:{clientWidth:320,clientHeight:240,zoom:2}} : undefined);
+  try {
+    const ticket=pipe.offerMount('s'); await api.mount('s',ticket); await api.open('s','.','https://fixture.test/');
+    const {activeTab:tabId,generation}=api.state('s'), body={x:40,y:60,tabId,generation,ticket};
+    const clicks=()=>pipe.calls.filter(c=>c.method==='Input.dispatchMouseEvent').map(c=>[c.params.type,c.params.x,c.params.y]);
+    await assert.rejects(api.clickAt('s',body),/stale/); // The agent has the page.
+    await api.setControl('s','user');
+    for (const bad of [{ticket:undefined},{ticket:'other'},{generation:generation-1},{tabId:'other'},{x:-1},{x:'a'},{y:481},{y:undefined}])
+      await assert.rejects(api.clickAt('s',{...body,...bad}));
+    assert.deepEqual(clicks(),[]);
+    await api.clickAt('s',body); assert.deepEqual(clicks(),[['mousePressed',20,30],['mouseReleased',20,30]]);
+  } finally { await api.shutdown(); }
+});
+
 test('UI describes only a current picked ref, without field values, raw URL or full-frame fallback',async()=>{
   const crop={x:11,y:24,width:50,height:35,viewportWidth:320,viewportHeight:240}, captured=[];
   let cropSupported=false, staleOnCapture=false, printedQuery=false;

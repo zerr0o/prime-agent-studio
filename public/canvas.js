@@ -1,5 +1,6 @@
 import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
 import { placeViewportMenu } from './file-links.js';
+import { liftPages } from './browser-canvas.js';
 import { createJoystick } from './canvas-joystick.js';
 import { createGrid } from './canvas-grid.js';
 import { createStills, replaceLists, scrollBack } from './canvas-stills.js';
@@ -525,6 +526,12 @@ export function createCanvas({
   }
   // One write per frame, whatever the number of windows or input events.
   function tick(now) {
+    if (!liftPages()) {
+      frameTime = now;
+      if (flight) flight.start = now;
+      frameId = requestAnimationFrame(tick);
+      return;
+    }
     const elapsed = Math.min(34, now - frameTime);
     // A flight lands on purpose; after a wheel notch, another one may follow.
     const pause = flight ? 0 : zooming ? 220 : 140;
@@ -655,7 +662,12 @@ export function createCanvas({
       timer = setTimeout(done, performance.now() < limit ? 250 : 0);
     }
     function done() {
-      if (moving && item.body === body) return (timer = setTimeout(done, 250));
+      // Quiet, but the page of a browser has not come yet.
+      const waiting = body.querySelector(
+        '.browser-status[data-mode="connecting"], .browser-frame:not([hidden], :has(.browser-still))',
+      );
+      if ((moving || (waiting && performance.now() < limit)) && item.body === body)
+        return (timer = setTimeout(done, 250));
       observer.disconnect();
       if (item.body !== body) return;
       item.settled = true;
@@ -793,7 +805,9 @@ export function createCanvas({
     // Only the window in use scrolls, the active conversation or a tool clicked last:
     // everywhere else, even over another window, or too far to read, the wheel zooms.
     const inside = event.target.closest(LIVE)?.closest('.canvas-window');
-    if (level === 'near' && inside?.matches('.is-active, :focus-within') && !pinch && !ongoing) return;
+    // The picture of a page has nothing to scroll; the real one never gets here.
+    const used = inside?.matches('.is-active, :focus-within') && !event.target.closest('.browser-frame');
+    if (level === 'near' && used && !pinch && !ongoing) return;
     event.preventDefault();
     // The joystick goes on while zooming, around the point it aims at.
     const aim = gesture ? gesture.aim : { x: event.clientX, y: event.clientY };
@@ -1014,6 +1028,8 @@ export function createCanvas({
       if (item)
         press = {
           item,
+          // The picture of a page only answers once its window comes in full view.
+          page: !!event.target.closest('.browser-frame'),
           changes: cut || !item.node.matches(item.tool ? ':focus-within' : '.is-active'),
           time: performance.now(),
           x: event.clientX,
@@ -1057,12 +1073,17 @@ export function createCanvas({
     panes.focus(item.pane);
     typeIn = null;
   }
-  function follow({ item, changes, time, x, y }, control) {
+  function follow({ item, page, changes, time, x, y }, control) {
     if (!active || !items.has(item.id)) return;
+    if (page) front(item);
     // A list stays under its open choices; what was clicked may lead elsewhere.
-    if (!changes || control?.matches('select, .canvas-window-bar *') || flight?.start > time) return;
+    if (!(changes || page) || control?.matches('select, .canvas-window-bar *') || flight?.start > time) return;
     clicked = { item, x, y, camera: { ...camera }, until: control ? 0 : performance.now() + DOUBLE_CLICK_MS };
-    flyTo(centerOn(rectOf(item), view, camera.z), { remember: false });
+    // Clear of the buttons above the surface, for a page.
+    const to = page
+      ? fitRect(rectOf(item), view, { margin: 68, max: camera.z })
+      : centerOn(rectOf(item), view, camera.z);
+    if (!sameCamera(camera, to)) flyTo(to, { remember: false });
   }
   const entryOf = (item) => ({
     tool: item.tool,
@@ -1459,7 +1480,11 @@ export function createCanvas({
   }
   // Conversations shown in both modes fly from one place to the other, the rest
   // fades. The browser draws it from its own snapshots, off the main thread.
+  let leaving = 0;
   function switchMode() {
+    leaving ||= performance.now();
+    if (!liftPages() && performance.now() - leaving < 400) return requestAnimationFrame(switchMode);
+    leaving = 0;
     const swap = () => {
       setOpen(!wanted);
       if (active) host.focus({ preventScroll: true });
@@ -1543,14 +1568,20 @@ export function createCanvas({
       if (!item.sessionId) typeIn = item;
       rest(0);
     },
-    /** Opens a tool of a conversation, next to it; without one, in the middle. */
-    showTool(tool, entry) {
+    /** Opens a tool of a conversation, next to it; without one, in the middle. `beside`
+        when nobody asked: the camera only makes room for both, seen from close. */
+    showTool(tool, entry, beside = false) {
       const item =
         [...items.values()].find((each) => each.tool === tool) ||
         placeTool(tool, (entry && find(entry)) || null);
       refreshNow();
       front(item);
-      reveal(item);
+      if (!beside) return reveal(item);
+      const both = boundsOf([rectOf(item), rectOf(item.owner || item)]);
+      const { x, y, w, h } = viewRect();
+      const whole = both.x >= x && both.y >= y && both.x + both.w <= x + w && both.y + both.h <= y + h;
+      if (level === 'near' && !whole) flyTo(fitRect(both, view, { max: camera.z }));
+      else rest(0);
     },
     tools: () => (loaded ? [...items.values()] : saved?.items || []).map((item) => item.tool).filter(Boolean),
     closeTool(tool) {

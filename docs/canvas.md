@@ -68,7 +68,15 @@ Le clic droit propose les outils du menu **Ajouter un onglet** : Roadmap, Sessio
 - Une commande comme `/roadmap` ouvre l’outil à côté de sa conversation.
 - Retirer une conversation laisse ses outils en place : ils deviennent flottants.
 
-Le **Navigateur** s’affiche seulement en mode Fenêtres. Sur le Canvas, sa carte contient un bouton qui l’y ouvre.
+### Navigateur
+
+Dans l’application Windows, le Navigateur est une fenêtre du Canvas : adresse, onglets de page, autorisations, **Prendre la main** et sélection d’élément y fonctionnent comme dans un onglet. Une page ne s’affiche jamais à deux endroits.
+
+- **Image ou vraie page.** De loin, pendant un mouvement, quand une autre fenêtre la recouvre ou quand vous ne l’utilisez pas, la page est remplacée par son image, rafraîchie chaque seconde environ et après chaque action de l’agent. Cliquez sur l’image pour retrouver la vraie page ; sa fenêtre passe devant et vient au centre. Si vous avez la main, ce premier clic est déjà transmis à la page.
+- **Molette.** Elle fait défiler la page que vous utilisez et zoome le Canvas partout ailleurs. **Ctrl** + molette zoome le Canvas, même au-dessus de la page. Le joystick et le bouton central, eux, ne fonctionnent pas au-dessus de la page utilisée : commencez à côté.
+- **Agent.** Quand il ouvre une page dans la conversation active, un Navigateur lié apparaît à côté d’elle. Vu de près, le cadrage recule si besoin pour montrer les deux. L’agent continue pendant vos déplacements, tant que la fenêtre du Navigateur reste à l’écran, à 60 % environ ou plus. Sinon, certaines actions vous demandent de l’afficher, comme pour un onglet masqué.
+
+Dans un navigateur web, sa carte contient un bouton qui l’ouvre en mode Fenêtres.
 
 ## Ce qui est enregistré
 

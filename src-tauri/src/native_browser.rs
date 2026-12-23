@@ -74,10 +74,26 @@ unsafe extern "system" fn page_message(code: i32, wp: WPARAM, lp: LPARAM) -> LRE
                 let mut rect = RECT::default();
                 let mut zoom = 1.;
                 if GetClientRect(t.container.0, &mut rect).is_ok() && t.controller.ZoomFactor(&mut zoom).is_ok() {
-                    let scale = GetDpiForWindow(t.parent) as f64 / 96. * zoom;
+                    let scale = t.raster.get() * zoom;
                     if scale > 0. && x >= 0 && y >= 0 && x < rect.right && y < rect.bottom {
                         (t.on_disabled_click)(x as f64 / scale, y as f64 / scale);
                     }
+                }
+            }
+        }
+        // Control + wheel zooms the canvas everywhere, never the page alone.
+        const MK_CONTROL: usize = 8;
+        if msg.message == WM_MOUSEWHEEL && msg.wParam.0 & MK_CONTROL != 0 {
+            let tab = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade())
+                .find(|t| t.container.0 == msg.hwnd || IsChild(t.container.0, msg.hwnd).as_bool()));
+            if let Some(t) = tab.filter(|t| t.canvas.get().is_some()) {
+                msg.message = WM_NULL;
+                let mut place = RECT::default();
+                if GetWindowRect(t.container.0, &mut place).is_ok() {
+                    let scale = GetDpiForWindow(t.parent) as f64 / 96.;
+                    let [x, y, ..] = t.rect.get();
+                    let (left, top) = (msg.lParam.0 as i16 as i32 - place.left, (msg.lParam.0 >> 16) as i16 as i32 - place.top);
+                    (t.on_zoom)(x + left as f64 / scale, y + top as f64 / scale, (msg.wParam.0 >> 16) as i16);
                 }
             }
         }
@@ -183,6 +199,43 @@ fn titles_fit_the_tab_budget_even_at_a_surrogate_pair() {
     assert_eq!(bounded_title(&[]), "");
 }
 
+/// Place of a page on the zoomed canvas. Parked, it stays out of the window but goes on
+/// running: a hidden WebView2 can neither be captured nor receive the input of an agent.
+#[derive(Clone, Copy, serde::Deserialize)]
+pub struct Canvas {
+    zoom: f64,
+    parked: bool,
+    /// The user just clicked this page: its keyboard follows, as after a click on it.
+    #[serde(default)]
+    focus: bool,
+}
+// WebView2 draws nothing below half size; the canvas itself stops at 200 %.
+const CANVAS_ZOOM: std::ops::RangeInclusive<f64> = 0.5..=2.;
+/// Pixels and drawing scale of a page seen at `zoom`. Its layout stays the one it has at
+/// 100 %, scrollbars included: `ZoomFactor` would leave them at their size on screen.
+fn zoomed(w: f64, h: f64, zoom: f64, scale: f64) -> (i32, i32, f64) {
+    let width = (w * scale).round();
+    let raster = width / (w / zoom).round();
+    // Rounded up, a fraction of a pixel would add one to the page.
+    (width as i32, ((h / zoom).round() * raster + 0.001) as i32, raster)
+}
+
+#[cfg(test)]
+#[test]
+fn a_zoomed_page_keeps_its_own_viewport() {
+    for scale in [1., 1.25, 1.5] {
+        for zoom in [0.55, 0.6, 0.67, 0.8, 1., 1.37, 2.] {
+            for (w, h) in [(560., 640.), (381., 299.), (1799., 1511.)] {
+                let (width, height, raster) = zoomed(w * zoom, h * zoom, zoom, scale);
+                assert!((width as f64 / raster - w).abs() < 1e-6);
+                let left = h - height as f64 / raster;
+                assert!(left > -0.01 && left < 1. / raster, "{scale} {zoom} {left}");
+                assert!((raster / (scale * zoom) - 1.).abs() < 0.003);
+            }
+        }
+    }
+}
+
 struct Child(HWND);
 impl Drop for Child {
     fn drop(&mut self) {
@@ -199,8 +252,11 @@ pub struct Tab {
     view: ICoreWebView2,
     rect: Cell<[f64; 4]>,
     visible: Cell<bool>,
+    canvas: Cell<Option<Canvas>>,
+    raster: Cell<f64>,
     on_visibility: Box<dyn Fn(bool)>,
     on_disabled_click: Box<dyn Fn(f64, f64)>,
+    on_zoom: Box<dyn Fn(f64, f64, i16)>,
     shortcut: Rc<dyn Fn(&str)>,
     _mouse: Rc<MouseFilter>,
     surface: Cell<bool>,
@@ -224,6 +280,7 @@ impl Tab {
         shortcut: Box<dyn Fn(&str)>,
         on_visibility: Box<dyn Fn(bool)>,
         on_disabled_click: Box<dyn Fn(f64, f64)>,
+        on_zoom: Box<dyn Fn(f64, f64, i16)>,
         ready: Ready<Rc<Self>>,
     ) -> Result<()> {
         unsafe {
@@ -265,11 +322,13 @@ impl Tab {
                                 parent,
                                 child,
                                 container,
-                                on_disabled_click, shortcut: shortcut.clone(), _mouse: mouse,
+                                on_disabled_click, on_zoom, shortcut: shortcut.clone(), _mouse: mouse,
                                 controller,
                                 view,
                                 rect: Cell::default(),
                                 visible: Cell::new(false),
+                                canvas: Cell::new(None),
+                                raster: Cell::new(1.),
                                 surface: Cell::new(false),
                                 on_visibility,
                                 failed: Rc::new(Cell::new(false)),
@@ -496,16 +555,18 @@ impl Tab {
             Ok(())
         }
     }
-    pub fn layout(&self, rect: [f64; 4], visible: bool) -> Result<()> {
+    pub fn layout(&self, rect: [f64; 4], visible: bool, canvas: Option<Canvas>) -> Result<()> {
         if !rect
             .iter()
             .all(|n| n.is_finite() && *n >= 0. && *n <= 32768.)
+            || canvas.is_some_and(|c| !CANVAS_ZOOM.contains(&c.zoom))
         {
             self.visible.set(false);
             self.refresh()?;
             return Err(Error::from(E_INVALIDARG));
         }
         self.rect.set(rect);
+        self.canvas.set(canvas);
         self.visible.set(visible);
         self.refresh()
     }
@@ -524,13 +585,23 @@ impl Tab {
             }
             let scale = GetDpiForWindow(self.parent) as f64 / 96.;
             let px = |n: f64| (n * scale).round() as i32;
-            let mut area = RECT::default();
-            GetClientRect(self.parent, &mut area)?;
-            let width = (px(x + w).min(area.right) - px(x)).max(0);
-            let height = (px(y + h).min(area.bottom) - px(y)).max(0);
+            let (left, width, height, raster) = if let Some(Canvas { zoom, parked, .. }) = self.canvas.get() {
+                let (width, height, raster) = zoomed(w, h, zoom, scale);
+                (if parked { -width } else { px(x) }, width, height, raster)
+            } else {
+                let mut area = RECT::default();
+                GetClientRect(self.parent, &mut area)?;
+                (
+                    px(x),
+                    (px(x + w).min(area.right) - px(x)).max(0),
+                    (px(y + h).min(area.bottom) - px(y)).max(0),
+                    scale,
+                )
+            };
+            self.raster.set(raster);
             self.controller
                 .cast::<ICoreWebView2Controller3>()?
-                .SetRasterizationScale(scale)?;
+                .SetRasterizationScale(raster)?;
             self.controller.SetBounds(RECT {
                 left: 0,
                 top: 0,
@@ -541,7 +612,7 @@ impl Tab {
             SetWindowPos(
                 self.container.0,
                 Some(HWND_TOP),
-                px(x),
+                left,
                 px(y),
                 width,
                 height,
@@ -590,6 +661,14 @@ impl Tab {
                 self.child.0,
                 allowed && !self.failed.get(),
             );
+        }
+    }
+    /// Gives the keyboard to a page the user just clicked, never taken from another application.
+    pub fn follow_click(&self) {
+        unsafe {
+            if self.canvas.get().is_some_and(|c| c.focus && !c.parked) && GetForegroundWindow() == self.parent {
+                let _ = self.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            }
         }
     }
     /// Trusted backend only. Never expose this primitive as a Tauri command.
