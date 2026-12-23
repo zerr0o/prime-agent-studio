@@ -205,14 +205,11 @@ export function createSettings({
   function showDocked() {
     if (!dock || !dock.visible || dialog.open) return dialog.open;
     suppressObserverOnce = true;
-    try {
-      // Non-modal only: no inert page, no focus trap. Nested child dialogs keep
-      // real showModal() and stack above this surface.
-      dialog.show();
-    } catch {
-      suppressObserverOnce = false;
-    }
-    return dialog.open;
+    // Non-modal only: no inert page, no focus trap. Nested child dialogs keep
+    // real showModal() and stack above this surface. Not show(): it would take
+    // the focus away from what the user is typing.
+    dialog.open = true;
+    return true;
   }
   function applyGating() {
     const context = getContext();
@@ -1272,12 +1269,7 @@ export function createSettings({
     // Real (re)open while visible: the observer is suppressed for this one
     // programmatic show; opened() runs explicitly for full gating + refresh.
     suppressObserverOnce = true;
-    try {
-      dialog.show();
-    } catch {
-      suppressObserverOnce = false;
-      return;
-    }
+    dialog.open = true;
     opened();
   }
   // Main entry is ALWAYS a modal popup, even when docked. One live node:
