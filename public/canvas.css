@@ -107,6 +107,46 @@
 .canvas:is(.is-panning, .is-dragging) {
   cursor: grabbing;
 }
+/* Control held: a ring where it was pressed, which aims, and a knob under the pointer. */
+.canvas:has(> .canvas-joystick) {
+  cursor: none;
+}
+.canvas:has(> .canvas-joystick) > .canvas-world {
+  pointer-events: none;
+}
+.canvas-joystick {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+.canvas-joystick > * {
+  position: absolute;
+}
+.canvas-joystick > i {
+  width: 48px;
+  height: 48px;
+  margin: -24px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: radial-gradient(var(--accent) 4px, color-mix(in srgb, var(--accent-bg) 55%, transparent) 5px);
+}
+.canvas-joystick > b {
+  top: -1px;
+  width: var(--length);
+  height: 2px;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  rotate: var(--angle);
+}
+.canvas-joystick > b::after {
+  content: '';
+  position: absolute;
+  inset: -8px -9px auto auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+}
 .canvas-world {
   --canvas-text: 1;
   position: absolute;

@@ -1,5 +1,6 @@
 import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
 import { placeViewportMenu } from './file-links.js';
+import { createJoystick } from './canvas-joystick.js';
 import {
   CANVAS_VERSION,
   WINDOW_SIZE,
@@ -316,9 +317,14 @@ export function createCanvas({
       sessionId ? item.sessionId === sessionId : nonce && item.nonce === nonce,
     );
 
+  // New windows hold whole in the surface at 100 %, message box included.
+  const newSize = () => ({
+    w: Math.min(WINDOW_SIZE.w, view.w - 64),
+    h: Math.min(WINDOW_SIZE.h, view.h - 64),
+  });
   /** Adds a conversation, at `at` (world point) or in a free place of its project. */
   function place({ cwd, sessionId = null, nonce = null, execCwd = null, gen = null, title = '' }, at = null) {
-    const size = WINDOW_SIZE;
+    const size = newSize();
     let group = groups.get(pathKey(cwd));
     if (!group) {
       let origin = at;
@@ -575,26 +581,27 @@ export function createCanvas({
   // A window can become real under a wheel that is still zooming: the notches
   // that follow go on zooming, until the pointer moves or the wheel pauses.
   let wheeling = { until: 0, x: 0, y: 0 };
-  host.addEventListener(
-    'wheel',
-    (event) => {
-      const pinch = event.ctrlKey || event.metaKey;
-      const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
-      const ongoing = same && performance.now() < wheeling.until;
-      if (!pinch && !ongoing && event.target.closest(LIVE)) return;
-      event.preventDefault();
-      if (!event.deltaY || gesture) return;
-      wheeling = { until: performance.now() + 500, x: event.clientX, y: event.clientY };
-      const step = Math.max(-240, Math.min(240, event.deltaY * (event.deltaMode ? 16 : 1)));
-      // A pinch sends small steps with Control held; a wheel sends whole notches.
-      const from = flight ? camera.z : (zooming?.z ?? camera.z);
-      const factor = Math.exp(-step * (pinch && Math.abs(step) < 50 ? 0.01 : 0.0018));
-      flight = null;
-      zooming = { x: event.clientX - view.left, y: event.clientY - view.top, z: clampZoom(from * factor) };
-      request();
-    },
-    { passive: false },
-  );
+  function wheel(event) {
+    const pinch = event.ctrlKey || event.metaKey;
+    const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
+    const ongoing = same && performance.now() < wheeling.until;
+    if (!pinch && !ongoing && event.target.closest(LIVE)) return;
+    event.preventDefault();
+    // The joystick goes on while zooming, around the point it aims at.
+    const aim = gesture ? gesture.aim : { x: event.clientX, y: event.clientY };
+    if (!event.deltaY || !aim) return;
+    wheeling = { until: performance.now() + 500, x: event.clientX, y: event.clientY };
+    const step = Math.max(-240, Math.min(240, event.deltaY * (event.deltaMode ? 16 : 1)));
+    // A pinch sends small steps with Control held; a wheel sends whole notches.
+    const from = flight ? camera.z : (zooming?.z ?? camera.z);
+    const factor = Math.exp(-step * (pinch && Math.abs(step) < 50 ? 0.01 : 0.0018));
+    flight = null;
+    zooming = { x: aim.x - view.left, y: aim.y - view.top, z: clampZoom(from * factor) };
+    request();
+  }
+  host.addEventListener('wheel', wheel, { passive: false });
+  // The pointer of the joystick can leave the surface, where the page would zoom.
+  const wheelBeside = (event) => host.contains(event.target) || wheel(event);
   host.addEventListener(
     'pointerdown',
     (event) => {
@@ -697,6 +704,40 @@ export function createCanvas({
     if (mine(event)) gesture.end(true);
   });
   window.addEventListener('blur', () => gesture?.end(true));
+  const joystick = createJoystick(host, {
+    isFree: () => active && !gesture,
+    start(aim) {
+      flight = null;
+      window.addEventListener('wheel', wheelBeside, { passive: false });
+      gesture = {
+        aim,
+        moved: true,
+        running: true,
+        step(elapsed) {
+          const by = joystick.travel(elapsed);
+          camera = { x: camera.x - by.x, y: camera.y - by.y, z: camera.z };
+        },
+        end: () => joystick.release(),
+      };
+      request();
+    },
+    stop(aim) {
+      window.removeEventListener('wheel', wheelBeside);
+      gesture = null;
+      request();
+      if (aim) land(aim);
+    },
+  });
+  // Letting go with the ring over a conversation opens it, as a double-click would.
+  function land({ x, y }) {
+    const under = document.elementFromPoint(x, y);
+    if (!host.contains(under) || under.closest('.canvas-tools')) return;
+    const point = { ...toWorld(camera, x - view.left, y - view.top), w: 0, h: 0 };
+    const item = [...items.values()].findLast((entry) => overlaps(rectOf(entry), point));
+    if (!item) return;
+    select(item);
+    toggleClose(item);
+  }
   // Chrome starts its own scrolling on a middle press.
   host.addEventListener('mousedown', (event) => event.button === 1 && event.preventDefault());
 
@@ -915,7 +956,7 @@ export function createCanvas({
     clientY <= view.top + view.h;
   const dropPoint = ({ clientX, clientY }) => {
     const point = toWorld(camera, clientX - view.left, clientY - view.top);
-    return { x: Math.round(point.x - WINDOW_SIZE.w / 2), y: Math.round(point.y - 24) };
+    return { x: Math.round(point.x - newSize().w / 2), y: Math.round(point.y - 24) };
   };
   const cancelDrop = () => ghost.remove();
   // Runs the usual ways to open a conversation, its window landing at one point.
@@ -1166,7 +1207,7 @@ export function createCanvas({
         cancelDrop();
         return false;
       }
-      lay(ghost, { ...dropPoint(point), ...WINDOW_SIZE });
+      lay(ghost, { ...dropPoint(point), ...newSize() });
       world.append(ghost);
       return true;
     },
