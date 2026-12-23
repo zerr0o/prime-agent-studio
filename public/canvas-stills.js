@@ -1,5 +1,5 @@
-// Still pictures of the conversations of the canvas: the messages in view and the
-// message box, without their behavior. A window shows its picture from afar, and
+// Still pictures of the windows of the canvas: the messages in view and the message
+// box of a conversation, or a whole tool, without their behavior. A window shows its picture from afar, and
 // at once when the user comes closer, until the real conversation is ready.
 // Kept in memory only, and only for the closest windows.
 import { drawnScale } from './conversation-window.js';
@@ -8,17 +8,23 @@ export const MAX_STILLS = 80;
 const idle = (run) =>
   window.requestIdleCallback ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 50);
 
-/** Copies nodes with what the user typed or chose in them, but no identity. */
+/** Copies a node as it looks: what was typed, drawn or scrolled, but no identity. */
 function copy(node) {
   const clone = node.cloneNode(true);
-  const fields = 'textarea, select, input';
-  const typed = node.querySelectorAll(fields);
-  clone.querySelectorAll(fields).forEach((field, index) => {
-    field.value = typed[index].value;
-    field.checked = typed[index].checked;
+  for (const each of [clone, ...clone.querySelectorAll('[id], [name]')]) {
+    each.removeAttribute('id');
+    // Two groups of the same name would share one choice.
+    each.removeAttribute('name');
+  }
+  const [from, to] = [node, clone].map((root) => [...root.querySelectorAll('*')]);
+  from.forEach((source, index) => {
+    const target = to[index];
+    if (source.matches('textarea, select, input:not([type="file"], [type="password"])')) {
+      target.value = source.value;
+      target.checked = source.checked;
+    } else if (source.matches('canvas')) target.getContext('2d').drawImage(source, 0, 0);
+    if (source.scrollTop || source.scrollLeft) target.scrollBack = [source.scrollLeft, source.scrollTop];
   });
-  for (const named of clone.querySelectorAll('[id]')) named.removeAttribute('id');
-  clone.removeAttribute('id');
   return clone;
 }
 
@@ -49,12 +55,16 @@ export function createStills({ load, render, box, isFree }) {
   let queue = [];
   let working = 0;
 
-  /** `parts` replaces the ones of an empty conversation, `below` is the gap under the last one. */
-  function compose(foot, parts, below = 0) {
+  function blank() {
     const still = document.createElement('div');
     still.className = 'canvas-window-still';
     still.inert = true;
     still.setAttribute('aria-hidden', 'true');
+    return still;
+  }
+  /** `parts` replaces the ones of an empty conversation, `below` is the gap under the last one. */
+  function compose(foot, parts, below = 0) {
+    const still = blank();
     still.innerHTML = `<div class="cvw-shell dock-panel"><div class="cvw-bg"><div class="cvw-scroller conversation-scroll">
       <div class="cvw-messages messages"></div><div class="cvw-questions questions"></div></div></div></div>`;
     if (parts) {
@@ -71,6 +81,7 @@ export function createStills({ load, render, box, isFree }) {
     item.pictured = version;
     item.node.append(still);
     replaceLists(still, (list, plain) => list.replaceWith(plain));
+    for (const node of still.querySelectorAll('*')) if (node.scrollBack) node.scrollTo(...node.scrollBack);
   }
   // Only what can be seen is kept: a picture stays light, whatever the history.
   function inView(scroller, parts) {
@@ -81,8 +92,13 @@ export function createStills({ load, render, box, isFree }) {
     });
   }
 
-  /** Takes the picture of a real conversation, as the reader leaves it. */
+  /** Takes the picture of the real thing, as the user leaves it. */
   function capture(item) {
+    if (item.tool) {
+      const still = blank();
+      still.append(copy(item.body.firstElementChild));
+      return show(item, still, item.version);
+    }
     const scroller = item.body.querySelector('.conversation-scroll');
     const messages = scroller.querySelector('.messages');
     const rows = inView(scroller, messages.children);

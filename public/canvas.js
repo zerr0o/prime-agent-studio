@@ -190,6 +190,7 @@ export function createCanvas({
     // Tools tied to no conversation: a group of its own, without a frame.
     floating = makeGroup('', { x: 0, y: 0 });
     floating.frame.remove();
+    floating.node.classList.add('is-floating');
     // Never lost behind the frame of a project.
     floating.node.style.zIndex = 1e9;
     for (const project of saved?.projects || []) makeGroup(project.cwd, project);
@@ -248,7 +249,7 @@ export function createCanvas({
   }
   function makeItem(data) {
     const group = groups.get(pathKey(data.cwd));
-    const node = el('article', 'canvas-window');
+    const node = el('article', data.tool ? 'canvas-window is-tool' : 'canvas-window');
     node.tabIndex = 0;
     const bar = el('header', 'canvas-window-bar');
     const title = el('span', 'canvas-window-title');
@@ -583,19 +584,13 @@ export function createCanvas({
     const ranked = closest(all.map(rectOf), viewRect());
     const shown = level === 'near' ? ranked.filter((entry) => entry.shown).slice(0, MAX_LIVE) : [];
     const wanted = shown.map(({ index }) => all[index]);
+    for (const item of wanted) item.posing = false;
     // The one the user goes to first.
     const coming = wanted.filter((item) => !item.pane).sort((a, b) => (b === typeIn) - (a === typeIn));
     // The window being typed in stays real, even just out of view.
     const typing = (item) => level === 'near' && item.body.contains(document.activeElement);
-    const leaving = live().filter((item) => !wanted.includes(item) && !typing(item));
-    const jobs = [
-      ...coming.map((item) => () => mount(item)),
-      ...leaving.map((item) => () => {
-        const { pane } = item;
-        unmount(item);
-        onChange([pane]);
-      }),
-    ];
+    const leaving = live().filter((item) => !wanted.includes(item) && !typing(item) && !item.posing);
+    const jobs = [...coming.map((item) => () => mount(item)), ...leaving.map((item) => () => takeBack(item))];
     // One per turn: never a long block.
     const next = () => {
       jobs.shift()?.();
@@ -604,13 +599,54 @@ export function createCanvas({
         typeIn = null;
       }
       if (jobs.length) mountTimer = setTimeout(next, 0);
-      else
+      else {
+        const sorted = ranked.map(({ index }) => all[index]);
         stills.keep(
-          ranked.map(({ index }) => all[index]).filter((item) => !item.tool),
+          sorted.filter((item) => !item.tool),
           level === 'near' ? 1 : 2,
         );
+        pose(sorted.filter((item) => item.tool));
+      }
     };
     next();
+  }
+  function takeBack(item) {
+    const { pane } = item;
+    unmount(item);
+    onChange([pane]);
+  }
+  // Only a tool knows how to draw itself: it is lent to its window for the time of
+  // a picture, one tool at a time.
+  function pose(tools) {
+    if (tools.some((item) => item.posing)) return;
+    const next = tools.find((item) => !item.pane && item.pictured !== item.version);
+    if (!next) return;
+    next.posing = true;
+    mount(next);
+  }
+  /** A tool loads its content by itself: it is drawn once nothing changes any more. */
+  function watch(item) {
+    const { body } = item;
+    const limit = performance.now() + 4000;
+    let timer = 0;
+    const observer = new MutationObserver(wait);
+    function wait() {
+      clearTimeout(timer);
+      timer = setTimeout(done, performance.now() < limit ? 250 : 0);
+    }
+    function done() {
+      if (moving && item.body === body) return (timer = setTimeout(done, 250));
+      observer.disconnect();
+      if (item.body !== body) return;
+      item.settled = true;
+      if (!item.posing) return;
+      item.posing = false;
+      takeBack(item);
+      reconcile();
+    }
+    item.settled = false;
+    observer.observe(body, { childList: true, subtree: true, characterData: true });
+    wait();
   }
   const stills = createStills({
     load: (item) => panes.lastMessages(entryOf(item)),
@@ -629,10 +665,11 @@ export function createCanvas({
     item.body = body;
     onChange([pane.id]);
     panes.shown(pane.id);
-    // The picture stays in front until the conversation is drawn behind it.
+    if (item.tool) watch(item);
+    // The picture stays in front until the real thing is drawn behind it.
     const uncover = () => {
       if (item.pane !== pane.id) return;
-      if (!panes.isDrawn(pane.id)) return requestAnimationFrame(uncover);
+      if (!(item.tool ? item.settled : panes.isDrawn(pane.id))) return requestAnimationFrame(uncover);
       item.node.dataset.live = '';
       item.still?.remove();
       item.still = item.pictured = null;
@@ -642,7 +679,7 @@ export function createCanvas({
   function unmount(item) {
     if (item.body.contains(document.activeElement)) item.node.focus({ preventScroll: true });
     for (const text of item.body.querySelectorAll('.canvas-list-text')) text.remove();
-    if (!item.tool) stills.capture(item);
+    if (!item.tool || item.settled) stills.capture(item);
     panes.close(item.pane);
     item.body.remove();
     item.pane = item.body = null;

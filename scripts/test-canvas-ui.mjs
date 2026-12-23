@@ -377,8 +377,10 @@ try {
           const flight = start.call(document, update);
           flight.ready.then(
             () => {
-              const moves = document.getAnimations().filter((move) => move.effect.pseudoElement);
-              const names = moves.map((move) => move.effect.pseudoElement);
+              const moves = document
+                .getAnimations()
+                .filter((move) => move.effect.pseudoElement?.startsWith('::view-transition'));
+              const names = moves.map((move) => move.effect.pseudoElement?.startsWith('::view-transition'));
               const begin = performance.now();
               flight.finished.then(() => done({ names, ms: performance.now() - begin }));
             },
@@ -411,7 +413,11 @@ try {
   await toggle.click();
   assert.equal(await page.locator('#canvas:not(.is-away)').count(), 1);
   assert.equal(
-    await page.evaluate(() => document.getAnimations().filter((move) => move.effect.pseudoElement).length),
+    await page.evaluate(
+      () =>
+        document.getAnimations().filter((move) => move.effect.pseudoElement?.startsWith('::view-transition'))
+          .length,
+    ),
     0,
   );
   await page.emulateMedia({ reducedMotion: 'no-preference' });

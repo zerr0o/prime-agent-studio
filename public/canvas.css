@@ -254,6 +254,8 @@
 }
 
 .canvas-window {
+  /* How far the header goes over the conversation, see below. */
+  --over: calc(max(40px, 27.6px * var(--canvas-text)) - 40px);
   /* Its header hides what does not fit, against its own text size. */
   container: canvas-window / inline-size;
   contain: layout paint style;
@@ -554,12 +556,23 @@
   display: none;
 }
 
+[data-level='mid'] .canvas-window-live {
+  pointer-events: none;
+}
+/* The end of a conversation matters, but the top of a tool. */
+[data-level='mid'] .is-tool > :is(.canvas-window-still, .canvas-window-live) {
+  translate: 0 var(--over);
+}
 /* From afar: the project speaks for its windows, faded behind its name. */
 [data-level='far'] .canvas-window {
   pointer-events: none;
 }
 [data-level='far'] .canvas-window-bar {
   display: none;
+}
+/* No frame fades the ones that belong to no project. */
+[data-level='far'] .is-floating .canvas-window {
+  opacity: 0.45;
 }
 [data-level='far']
   .canvas-window:is([data-status='running'], [data-status='question'], [data-status='error']) {

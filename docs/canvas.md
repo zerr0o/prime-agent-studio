@@ -48,7 +48,7 @@ Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 
 ## Ce qui s’affiche selon le zoom
 
 - **De près**, à partir de 60 % environ : les vraies conversations. On lit, on écrit et on répond aux questions sur place, comme dans un onglet. Au-delà de 40 fenêtres visibles, les plus éloignées du centre restent des miniatures.
-- **Entre les deux** : une miniature de chaque conversation, avec son titre, ses tags et un point de couleur pour son état.
+- **Entre les deux** : une miniature de chaque conversation, avec son titre, ses tags et un point de couleur pour son état. Les outils ont aussi leur miniature.
 - **De loin**, sous 20 % environ : le nom du projet, avec le nombre d’agents actifs, de questions en attente et d’erreurs.
 
 Quatre agents au plus sont suivis en continu, celui de la conversation active d’abord. Au-delà, les autres se mettent à jour par à-coups. Les agents eux-mêmes ne sont jamais ralentis ni interrompus.
