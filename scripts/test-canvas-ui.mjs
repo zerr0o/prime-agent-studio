@@ -380,7 +380,7 @@ try {
               const moves = document
                 .getAnimations()
                 .filter((move) => move.effect.pseudoElement?.startsWith('::view-transition'));
-              const names = moves.map((move) => move.effect.pseudoElement?.startsWith('::view-transition'));
+              const names = moves.map((move) => move.effect.pseudoElement);
               const begin = performance.now();
               flight.finished.then(() => done({ names, ms: performance.now() - begin }));
             },
