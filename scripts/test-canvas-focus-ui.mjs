@@ -113,6 +113,27 @@ try {
     await box(id).fill('');
     assert.equal((await camera()).z, small);
   }
+  // All the way out, under the names of the projects, and back.
+  await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height - 20);
+  await page.keyboard.type('Avant ');
+  for (const [delta, level] of [
+    [240, 'far'],
+    [-240, 'near'],
+  ]) {
+    for (let step = 0; step < 6; step++) {
+      await page.mouse.wheel(0, delta);
+      await page.waitForTimeout(150);
+    }
+    await settle();
+    assert.equal((await page.locator('.canvas-world').getAttribute('data-level')) === 'far', level === 'far');
+    await page.keyboard.type(level === 'far' ? 'de loin ' : 'puis de près');
+  }
+  assert.equal(await box('demo-1-3').inputValue(), 'Avant de loin puis de près');
+  await box('demo-1-3').fill('');
+  await wider();
+  await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height - 20);
+  await page.mouse.wheel(0, 240);
+  await settle();
   await page.mouse.move(...(await spot('demo-1-3', 200, 200)));
   await page.mouse.wheel(0, 60);
   await settle();
@@ -252,6 +273,94 @@ try {
     await box(id).fill('');
   }
   ok('Typing is never interrupted by the tools around.');
+
+  // One click after the other, before the camera is there: the last one wins.
+  await page.addInitScript(() => {
+    const saved = JSON.parse(localStorage.getItem('prime-studio.canvas'));
+    if (!saved.items.some((item) => item.tool)) return;
+    saved.items.forEach((item, index) => {
+      const tied = item.type === 'conversation';
+      const at = { x: tied ? index * 640 : (index % 4) * 640, y: tied ? 0 : 700 + Math.floor(index / 4) * 560 };
+      Object.assign(item, at, { w: 600, h: 520 });
+    });
+    localStorage.setItem('prime-studio.canvas', JSON.stringify(saved));
+  });
+  await page.reload();
+  await page.locator('.session-row').first().waitFor();
+  await page.waitForTimeout(2500);
+  await page.click('#canvas-fit');
+  await settle();
+  const all = await page.locator('.canvas-window').evaluateAll((nodes) => nodes.map((node) => node.dataset.item));
+  const place = (id) =>
+    page.evaluate((id) => {
+      const node = document.querySelector(`[data-item="${id}"]`);
+      const [box, view] = [node, document.querySelector('#canvas')].map((one) => one.getBoundingClientRect());
+      for (const [x, y] of [
+        [0.5, 0.5],
+        [0.3, 0.3],
+        [0.7, 0.3],
+        [0.5, 0.75],
+        [0.2, 0.6],
+        [0.85, 0.6],
+      ]) {
+        const at = [box.x + box.width * x, box.y + box.height * y];
+        const inside = at[0] > view.x + 20 && at[0] < view.right - 200 && at[1] > 70 && at[1] < view.bottom - 90;
+        const hit = inside ? document.elementFromPoint(...at) : null;
+        if (hit?.closest('.canvas-window') === node && !hit.closest('button, a, input, select, textarea, label'))
+          return at;
+      }
+    }, id);
+  // What was really under the pointer: the windows are moving.
+  await page.evaluate(() =>
+    window.addEventListener(
+      'pointerdown',
+      ({ target }) => (window.__pressed = target.closest?.('.canvas-window')?.dataset.item || ''),
+      true,
+    ),
+  );
+  let rounds = 0;
+  for (let turn = 0; turn < 24; turn++) {
+    await page.click('#canvas-fit');
+    await settle();
+    const order = [0, 1, 2].map((step) => all[(turn * 3 + step * 4 + 1) % all.length]);
+    let last = null;
+    for (const [step, id] of order.entries()) {
+      const at = id !== last && (await place(id));
+      if (!at) continue;
+      await page.mouse.move(...at);
+      await page.mouse.down();
+      await page.waitForTimeout(30);
+      // A quick click slips a little.
+      await page.mouse.move(at[0] + 9, at[1] - 5);
+      await page.waitForTimeout(30);
+      await page.mouse.up();
+      last = await page.evaluate(() => window.__pressed);
+      if (step < 2) await page.waitForTimeout([40, 130, 230][turn % 3]);
+    }
+    if (!last) continue;
+    rounds++;
+    await page.waitForTimeout(1500);
+    const [at, owner, active] = await page.evaluate((id) => {
+      const [box, view] = [document.querySelector(`[data-item="${id}"]`), document.querySelector('#canvas')].map(
+        (one) => one.getBoundingClientRect(),
+      );
+      return [
+        [box.x + box.width / 2 - view.x - view.width / 2, box.y + box.height / 2 - view.y - view.height / 2],
+        document.activeElement.closest('.canvas-window')?.dataset.item,
+        document.querySelector('.canvas-window.is-active')?.dataset.item,
+      ];
+    }, last);
+    const said = JSON.stringify({ turn, order, last, at, owner, active });
+    assert.equal(owner, last, `cursor: ${said}`);
+    assert.ok(Math.hypot(...at) < 3, `centred: ${said}`);
+    if (!last.startsWith('demo')) continue;
+    assert.equal(active, last, `active: ${said}`);
+    await page.keyboard.type('Ok');
+    assert.equal(await box(last).inputValue(), 'Ok', `typed: ${said}`);
+    await box(last).fill('');
+  }
+  assert.ok(rounds > 12, `${rounds} rounds`);
+  ok('Clicking quickly from window to window, the last click always wins.');
 
   // Search in the conversation, with Preferences and the others open around it.
   await page.click('#canvas-zoom');

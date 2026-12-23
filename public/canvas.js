@@ -34,6 +34,11 @@ import {
 } from './canvas-layout.js';
 
 const DRAG_START = 4;
+// A quick click often slips a little: short and brief, it is not a drag.
+const isClick = (from, to, ms) => {
+  const slip = Math.hypot(to.x - from.x, to.y - from.y);
+  return slip < DRAG_START || (slip < 24 && ms < 250);
+};
 const FLIGHT = 280;
 const EDGE = 40;
 const el = (tag, cls = '', text) => {
@@ -594,8 +599,9 @@ export function createCanvas({
     for (const item of wanted) item.posing = false;
     // The one the user goes to first.
     const coming = wanted.filter((item) => !item.pane).sort((a, b) => (b === typeIn) - (a === typeIn));
-    // The window being typed in stays real, even just out of view.
-    const typing = (item) => level !== 'far' && item.body.contains(document.activeElement);
+    // The window being typed in stays real, out of view or far away: the cursor is
+    // still there on the way back.
+    const typing = (item) => item.body.contains(document.activeElement);
     const leaving = live().filter((item) => !wanted.includes(item) && !typing(item) && !item.posing);
     const jobs = [...coming.map((item) => () => mount(item)), ...leaving.map((item) => () => takeBack(item))];
     // One per turn: never a long block.
@@ -764,6 +770,7 @@ export function createCanvas({
     // From a middle distance, it is ready before the camera leaves.
     reconcile();
     openUp(item, camera);
+    if (!arrival) typeIn = null;
     return true;
   }
   function reveal(item) {
@@ -814,6 +821,7 @@ export function createCanvas({
       const item = middle ? null : edges ? resized : target.closest('.canvas-window')?.canvasItem;
       const group = middle || item ? null : target.closest('.canvas-frame-title')?.canvasGroup;
       const start = { x: event.clientX, y: event.clientY };
+      const since = performance.now();
       const at = { ...start };
       const from = { ...camera };
       const owner = item || group;
@@ -829,7 +837,7 @@ export function createCanvas({
           at.x = next.clientX;
           at.y = next.clientY;
           if (!gesture.moved) {
-            if (Math.hypot(at.x - start.x, at.y - start.y) < DRAG_START) return;
+            if (isClick(start, at, performance.now() - since)) return;
             gesture.moved = true;
             gesture.running = !!owner;
             host.classList.add(edges ? 'is-resizing' : owner ? 'is-dragging' : 'is-panning');
@@ -976,8 +984,7 @@ export function createCanvas({
   let press = null;
   let clicked = null;
   let second = false;
-  const sameSpot = (event, point) =>
-    Math.hypot(event.clientX - point.x, event.clientY - point.y) < DRAG_START;
+  const sameSpot = (event, point, ms = 0) => isClick(point, { x: event.clientX, y: event.clientY }, ms);
   window.addEventListener(
     'pointerdown',
     (event) => {
@@ -991,11 +998,20 @@ export function createCanvas({
         openUp(first.item, first.camera);
         return;
       }
+      // The last press wins: the camera stops there, and the window clicked just
+      // before neither takes the cursor back nor becomes the active one afterwards.
+      const cut = !!flight;
+      halt();
+      typeIn = arrival = null;
       const item = event.target.closest('.canvas-window')?.canvasItem;
+      if (item && !item.tool && event.target.closest(LIVE)) {
+        clearTimeout(selecting);
+        chosen = null;
+      }
       if (item)
         press = {
           item,
-          changes: !item.node.matches(item.tool ? ':focus-within' : '.is-active'),
+          changes: cut || !item.node.matches(item.tool ? ':focus-within' : '.is-active'),
           time: performance.now(),
           x: event.clientX,
           y: event.clientY,
@@ -1014,25 +1030,37 @@ export function createCanvas({
       true,
     );
   window.addEventListener('pointerup', () => second && setTimeout(() => (second = false)), true);
-  host.addEventListener('click', (event) => {
-    if (!press || !sameSpot(event, press) || !active || !items.has(press.item.id)) return;
-    const { item, changes, time, x, y } = press;
-    const control = event.target.closest('button, a, input, textarea, select, summary, label');
-    press = null;
-    // Ready to type first, so that no letter is lost while the window comes.
-    if (!item.tool && !control && getSelection().isCollapsed) {
-      typeIn = item;
-      if (!item.pane) reconcile();
-      else {
-        panes.focus(item.pane);
-        typeIn = null;
-      }
-    }
+  // Seen first, whoever keeps the click for itself. The camera waits until it is
+  // done: it may already lead elsewhere.
+  window.addEventListener(
+    'click',
+    (event) => {
+      const from = press;
+      press = null;
+      if (!from || !sameSpot(event, from, performance.now() - from.time)) return;
+      // The letter or two that a slip selects on the way were not wanted.
+      if (from.changes) getSelection().removeAllRanges();
+      if (!active || !items.has(from.item.id)) return;
+      const control = event.target.closest('button, a, input, textarea, select, summary, label');
+      if (!from.item.tool && !control && getSelection().isCollapsed) writeIn(from.item);
+      setTimeout(follow, 0, from, control);
+    },
+    true,
+  );
+  /** Ready to type, so that no letter is lost while the window comes. */
+  function writeIn(item) {
+    typeIn = item;
+    if (!item.pane) return reconcile();
+    panes.focus(item.pane);
+    typeIn = null;
+  }
+  function follow({ item, changes, time, x, y }, control) {
+    if (!active || !items.has(item.id)) return;
     // A list stays under its open choices; what was clicked may lead elsewhere.
     if (!changes || control?.matches('select, .canvas-window-bar *') || flight?.start > time) return;
     clicked = { item, x, y, camera: { ...camera }, until: control ? 0 : performance.now() + DOUBLE_CLICK_MS };
     flyTo(centerOn(rectOf(item), view, camera.z), { remember: false });
-  });
+  }
   const entryOf = (item) => ({
     tool: item.tool,
     cwd: item.group.cwd,
