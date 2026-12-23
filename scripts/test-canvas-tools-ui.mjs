@@ -200,6 +200,89 @@ try {
   await page.screenshot({ path: join(captures, 'tool-roadmap.png') });
   ok('A command opens its tool on the canvas, tied to the conversation, once.');
 
+  // Pictures of the tools, at every distance, as for the conversations
+  await page.click('#canvas-fit');
+  await settle();
+  const free = await empty();
+  await page.mouse.click(free.x, free.y, { button: 'right' });
+  await menu.locator('button', { hasText: 'Préférences' }).click();
+  await settle();
+  const prefs = tool('preferences');
+  await prefs.locator('.canvas-window-title').dblclick();
+  await settle();
+  const reasoning = prefs.locator('.canvas-window-live input[type="radio"]');
+  const chosen = () => reasoning.evaluateAll((all) => all.findIndex((input) => input.checked));
+  const mode = await chosen();
+  assert.ok(mode >= 0);
+  const watchTools = () =>
+    page.evaluate(() => {
+      const seen = (window.__seen = { frames: 0, bare: [] });
+      const look = () => {
+        seen.frames++;
+        for (const node of document.querySelectorAll(
+          '.canvas-window.is-tool:not(:has([data-dock-type="browser"]))',
+        )) {
+          const shown = node.querySelector('.canvas-window-still, .canvas-window-live');
+          if (!shown || shown.querySelectorAll('*').length < 8)
+            seen.bare.push(node.querySelector('.canvas-window-title').textContent);
+        }
+        window.__look = requestAnimationFrame(look);
+      };
+      look();
+    });
+  await watchTools();
+  for (const step of [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]) {
+    await page.keyboard.down('Control');
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, 200 * step);
+    await page.keyboard.up('Control');
+    await page.waitForTimeout(450);
+  }
+  assert.equal(await page.locator('.canvas-world').getAttribute('data-level'), 'far');
+  await page.waitForTimeout(3000);
+  await page.screenshot({ path: join(captures, 'tools-far.png') });
+  await page.click('#canvas-fit');
+  await settle();
+  await page.screenshot({ path: join(captures, 'tools-mid.png') });
+  const seen = await page.evaluate(() => {
+    cancelAnimationFrame(window.__look);
+    return window.__seen;
+  });
+  assert.ok(seen.frames > 100);
+  assert.deepEqual([...new Set(seen.bare)], [], 'a tool is never empty');
+  const stills = await page.locator('.is-tool .canvas-window-still').evaluateAll((all) =>
+    all.map((still) => ({
+      inert: still.inert,
+      named: still.querySelectorAll('[id], [name], select').length,
+      nodes: still.querySelectorAll('*').length,
+    })),
+  );
+  assert.ok(
+    stills.length >= 3 && stills.every((still) => still.inert && !still.named),
+    JSON.stringify(stills),
+  );
+  await prefs.locator('.canvas-window-title').dblclick();
+  await settle();
+  assert.equal(await chosen(), mode, 'the picture never takes a choice from the real tool');
+  // A floating tool seen from a distance follows the active conversation
+  await page.click('#canvas-fit');
+  await settle();
+  await row('demo-1-1').click();
+  await page.click('#canvas-fit');
+  await page.waitForFunction(
+    () => {
+      const node = document.querySelector(
+        '.canvas-window:has(.canvas-window-icon[data-dock-type="session"])',
+      );
+      return node.querySelector('.canvas-window-still')?.textContent.includes('demo-1-1');
+    },
+    null,
+    { timeout: 15000 },
+  );
+  ok('Tools have their picture too: never empty while zooming, light, and up to date from afar.');
+  await prefs.hover();
+  await prefs.locator('.canvas-window-action[aria-label^="Fermer"]').click();
+
   // The browser is a surface of Windows: a card that leads to it
   await page.click('#canvas-fit');
   await settle();
@@ -218,7 +301,15 @@ try {
   now = await doc();
   assert.deepEqual(now.items, saved.items);
   assert.equal((await lines()).length, 2);
-  ok('Places, sizes and ties come back after a reload.');
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll('.is-tool:not(:has([data-dock-type="browser"]))')].every((node) =>
+        node.querySelector('.canvas-window-still'),
+      ),
+    null,
+    { timeout: 10000 },
+  );
+  ok('Places, sizes and ties come back after a reload, and the pictures are drawn again.');
 
   // Removing the conversation frees its tools; closing a tool ends it
   await first.hover();

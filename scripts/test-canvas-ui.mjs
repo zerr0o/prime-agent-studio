@@ -377,7 +377,9 @@ try {
           const flight = start.call(document, update);
           flight.ready.then(
             () => {
-              const moves = document.getAnimations().filter((move) => move.effect.pseudoElement);
+              const moves = document
+                .getAnimations()
+                .filter((move) => move.effect.pseudoElement?.startsWith('::view-transition'));
               const names = moves.map((move) => move.effect.pseudoElement);
               const begin = performance.now();
               flight.finished.then(() => done({ names, ms: performance.now() - begin }));
@@ -413,7 +415,8 @@ try {
   assert.equal(
     await page.evaluate(
       () =>
-        document.getAnimations().filter((move) => move.effect.pseudoElement?.startsWith('::view-transition')).length,
+        document.getAnimations().filter((move) => move.effect.pseudoElement?.startsWith('::view-transition'))
+          .length,
     ),
     0,
   );

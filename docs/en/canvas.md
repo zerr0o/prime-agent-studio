@@ -48,7 +48,7 @@ From the keyboard: arrows to move, **+** and **-** to zoom, **0** for 100%, **1*
 ## What each zoom level shows
 
 - **Up close**, from about 60%: the real conversations. Read, write and answer questions in place, as in a tab. Beyond 40 visible windows, the ones furthest from the center stay as thumbnails.
-- **In between**: a thumbnail of each conversation, with its title, its tags and a colored dot for its state.
+- **In between**: a thumbnail of each conversation, with its title, its tags and a colored dot for its state. Tools have their thumbnail too.
 - **From afar**, below about 20%: the name of the project, with the number of active agents, questions waiting and errors.
 
 At most four agents are followed continuously, starting with the active conversation. Beyond that, the others update in steps. The agents themselves are never slowed down or interrupted.

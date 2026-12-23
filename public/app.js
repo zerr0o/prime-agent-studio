@@ -7092,7 +7092,8 @@ function syncWorkspace(moved = null) {
   const { active } = dockingUI;
   const visiblePanels = dockingUI.visiblePanels();
   const panes = moved || visiblePanels;
-  if (!moved || moved.some((id) => toolKindOf(id))) syncDockingState();
+  const tools = !moved || moved.some((id) => toolKindOf(id));
+  if (tools) syncDockingState();
   const modeChanged = convViews && convViews.isDocked() !== active;
   convViews?.setDocked(active, visiblePanels, moved);
   if (active && convViews) {
@@ -7105,7 +7106,7 @@ function syncWorkspace(moved = null) {
   // Split inspector tabs live outside #details-panel while docked; the empty
   // classic home stays hidden until undock restores it via prefs.details.
   if (active) $('details-panel').hidden = true;
-  if (!moved) applyPreferences();
+  if (tools) applyPreferences();
   if (active && state.initialized) {
     hydrateVisibleSessionViews(panes);
     if (panes.includes(PRIMARY_VIEW_ID)) renderHostPrimary();
@@ -7187,7 +7188,6 @@ const canvasPanes = {
     return entry.id;
   },
   isDrawn(id) {
-    if (toolKindOf(id)) return true;
     const view = convViews.byId(id);
     if (view.loading || view.scheduled) return false;
     return !view.sessionId || view.unavailable || !!view.history.length || !!view.viewRunId;
@@ -7330,6 +7330,7 @@ function canvasTool(id) {
     tags: [],
     owner: locked ? { sessionId: context.sessionId, nonce: context.view?.nonce } : null,
     lock: toolLockState(id),
+    version: `${context.projectCwd} ${context.sessionId} ${context.session?.updatedAt} ${roadmapSummaries.get(normalizedPath(context.projectCwd))?.revision}`,
     // A Windows surface of its own, above the page: it cannot follow a zoom.
     elsewhere: kind === 'browser' ? () => {
       canvasUI.setOpen(false);
