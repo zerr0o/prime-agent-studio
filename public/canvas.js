@@ -854,7 +854,8 @@ export function createCanvas({
           at.x = next.clientX;
           at.y = next.clientY;
           if (!gesture.moved) {
-            if (isClick(start, at, performance.now() - since)) return;
+            // The background has nothing to click: it follows at once.
+            if (isClick(start, at, owner ? performance.now() - since : Infinity)) return;
             gesture.moved = true;
             gesture.running = !!owner;
             host.classList.add(edges ? 'is-resizing' : owner ? 'is-dragging' : 'is-panning');
