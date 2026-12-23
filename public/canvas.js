@@ -312,9 +312,14 @@ export function createCanvas({
       sessionId ? item.sessionId === sessionId : nonce && item.nonce === nonce,
     );
 
+  // New windows hold whole in the surface at 100 %, message box included.
+  const newSize = () => ({
+    w: Math.min(WINDOW_SIZE.w, view.w - 64),
+    h: Math.min(WINDOW_SIZE.h, view.h - 64),
+  });
   /** Adds a conversation, at `at` (world point) or in a free place of its project. */
   function place({ cwd, sessionId = null, nonce = null, execCwd = null, gen = null, title = '' }, at = null) {
-    const size = WINDOW_SIZE;
+    const size = newSize();
     let group = groups.get(pathKey(cwd));
     if (!group) {
       let origin = at;
@@ -944,7 +949,7 @@ export function createCanvas({
     clientY <= view.top + view.h;
   const dropPoint = ({ clientX, clientY }) => {
     const point = toWorld(camera, clientX - view.left, clientY - view.top);
-    return { x: Math.round(point.x - WINDOW_SIZE.w / 2), y: Math.round(point.y - 24) };
+    return { x: Math.round(point.x - newSize().w / 2), y: Math.round(point.y - 24) };
   };
   const cancelDrop = () => ghost.remove();
   // Runs the usual ways to open a conversation, its window landing at one point.
@@ -1164,7 +1169,7 @@ export function createCanvas({
         cancelDrop();
         return false;
       }
-      lay(ghost, { ...dropPoint(point), ...WINDOW_SIZE });
+      lay(ghost, { ...dropPoint(point), ...newSize() });
       world.append(ghost);
       return true;
     },

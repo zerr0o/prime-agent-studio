@@ -3,8 +3,7 @@
 export const CANVAS_VERSION = 1;
 export const MIN_ZOOM = 0.04;
 export const MAX_ZOOM = 2;
-// Leaves the neighbours visible on both sides of a window centred at 100 %.
-export const WINDOW_SIZE = { w: 720, h: 700 };
+export const WINDOW_SIZE = { w: 864, h: 1050 };
 // Real windows on screen at once, the closest to the centre. The others stay cards.
 export const MAX_LIVE = 40;
 export const MIN_WINDOW = { w: 380, h: 320 };
