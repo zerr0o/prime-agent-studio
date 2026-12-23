@@ -37,7 +37,8 @@ The frame of a project follows its windows. Right-click its title, or the header
 | Wheel in the active conversation, or in a tool you clicked | Scrolls its content |
 | **Ctrl** + wheel, or pinch | Zooms everywhere |
 | Hold **Ctrl** and move the mouse | Joystick: the view travels that way, faster as the mouse moves away. Let go with the ring over a conversation to open it |
-| Click another conversation | Makes it active and centers it, at the same zoom |
+| Click another conversation or a tool | Centers it, at the same zoom. The conversation becomes active |
+| **Ctrl + F** | Searches the active conversation. The view joins it if it is too far |
 | Double-click a window | Centers it at 100%, or slightly less if it is larger than the screen. A second double-click goes back to the previous view |
 | Double-click a project | Frames its windows |
 
@@ -45,7 +46,7 @@ At the bottom right: zoom, actual size, **Show everything** and previous view.
 
 From the keyboard: arrows to move, **+** and **-** to zoom, **0** for 100%, **1** to show everything, **Esc** to go back. On a window: **Enter** opens it, **Shift** + arrows moves it, **Delete** removes it, **Shift + F10** opens the menu.
 
-A click in a conversation also puts the cursor in its message box.
+A click in a conversation also puts the cursor in its message box, even while it is still a thumbnail.
 
 Faint dots in the background make moves visible and give way around the pointer. The graphics card draws them. To hide them: **Preferences → Appearance → Dots behind the Canvas**.
 

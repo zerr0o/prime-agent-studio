@@ -214,6 +214,15 @@ try {
   const chosen = () => reasoning.evaluateAll((all) => all.findIndex((input) => input.checked));
   const mode = await chosen();
   assert.ok(mode >= 0);
+  const reading = (place) =>
+    prefs.locator('.canvas-window-live').evaluate((body, place) => {
+      const scroller = [...body.querySelectorAll('*')].find(
+        (node) => node.scrollHeight > node.clientHeight + 100 && getComputedStyle(node).overflowY === 'auto',
+      );
+      if (place) scroller.scrollTop = place;
+      return scroller.scrollTop;
+    }, place);
+  assert.equal(await reading(90), 90);
   const watchTools = () =>
     page.evaluate(() => {
       const seen = (window.__seen = { frames: 0, bare: [] });
@@ -264,6 +273,7 @@ try {
   await prefs.locator('.canvas-window-title').dblclick();
   await settle();
   assert.equal(await chosen(), mode, 'the picture never takes a choice from the real tool');
+  assert.equal(await reading(), 90, 'the real tool comes back where it was left');
   // A floating tool seen from a distance follows the active conversation
   await page.click('#canvas-fit');
   await settle();

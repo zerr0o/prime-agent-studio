@@ -1,6 +1,7 @@
 // Still pictures of the windows of the canvas: the messages in view and the message
-// box of a conversation, or a whole tool, without their behavior. A window shows its picture from afar, and
-// at once when the user comes closer, until the real conversation is ready.
+// box of a conversation, or a whole tool, without their behavior. A window shows its
+// picture from afar, and at once when the user comes closer, until the real thing is
+// ready.
 // Kept in memory only, and only for the closest windows.
 import { drawnScale } from './conversation-window.js';
 
@@ -23,9 +24,17 @@ function copy(node) {
       target.value = source.value;
       target.checked = source.checked;
     } else if (source.matches('canvas')) target.getContext('2d').drawImage(source, 0, 0);
-    if (source.scrollTop || source.scrollLeft) target.scrollBack = [source.scrollLeft, source.scrollTop];
+    // A node taken out of the page forgets it as well.
+    source.place = target.place = (source.scrollTop || source.scrollLeft) && [
+      source.scrollLeft,
+      source.scrollTop,
+    ];
   });
   return clone;
+}
+
+export function scrollBack(root) {
+  for (const node of root.querySelectorAll('*')) if (node.place) node.scrollTo(...node.place);
 }
 
 /**
@@ -87,7 +96,7 @@ export function createStills({ load, render, box, isFree }) {
     item.pictured = version;
     item.node.append(still);
     replaceLists(still, (list, plain) => list.replaceWith(plain));
-    for (const node of still.querySelectorAll('*')) if (node.scrollBack) node.scrollTo(...node.scrollBack);
+    scrollBack(still);
   }
   // Only what can be seen is kept: a picture stays light, whatever the history.
   function inView(scroller, parts) {
