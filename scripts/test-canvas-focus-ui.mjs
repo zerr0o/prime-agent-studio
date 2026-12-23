@@ -141,6 +141,17 @@ try {
   await wider();
   await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
   await settle();
+  // Slipping into a field while the button is down: the browser sends no click then.
+  const field = await box('demo-1-4').boundingBox();
+  await page.mouse.move(field.x - 7, field.y + 12);
+  await page.mouse.down();
+  await page.waitForTimeout(30);
+  await page.mouse.move(field.x + 6, field.y + 12);
+  await page.mouse.up();
+  await settle();
+  assert.ok((await offset('demo-1-4')) < 3, 'slipped into its field');
+  await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
+  await settle();
   ok('A click in a conversation is enough to type in it, near or far.');
 
   let before = await camera();

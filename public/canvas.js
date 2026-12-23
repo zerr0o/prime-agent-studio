@@ -1036,6 +1036,7 @@ export function createCanvas({
           item,
           // The picture of a page only answers once its window comes in full view.
           page: !!event.target.closest('.browser-frame'),
+          control: event.target.closest('button, a, input, textarea, select, summary, label'),
           changes: cut || !item.node.matches(item.tool ? ':focus-within' : '.is-active'),
           // When it happened: a busy page may only hear of it later.
           time: event.timeStamp,
@@ -1056,10 +1057,11 @@ export function createCanvas({
       true,
     );
   window.addEventListener('pointerup', () => second && setTimeout(() => (second = false)), true);
-  // Seen first, whoever keeps the click for itself. The camera waits until it is
+  // The release and not the click: none is sent when the pointer slips into a field,
+  // and some elements keep it for themselves. The camera waits until the click is
   // done: it may already lead elsewhere.
   window.addEventListener(
-    'click',
+    'pointerup',
     (event) => {
       const from = press;
       press = null;
@@ -1067,9 +1069,8 @@ export function createCanvas({
       // The letter or two that a slip selects on the way were not wanted.
       if (from.changes) getSelection().removeAllRanges();
       if (!active || !items.has(from.item.id)) return;
-      const control = event.target.closest('button, a, input, textarea, select, summary, label');
-      if (!from.item.tool && !control && getSelection().isCollapsed) writeIn(from.item);
-      following = setTimeout(follow, 0, from, control);
+      if (!from.item.tool && !from.control && getSelection().isCollapsed) writeIn(from.item);
+      following = setTimeout(follow, 0, from);
     },
     true,
   );
@@ -1080,7 +1081,7 @@ export function createCanvas({
     panes.focus(item.pane);
     typeIn = null;
   }
-  function follow({ item, page, changes, time, x, y }, control) {
+  function follow({ item, control, page, changes, time, x, y }) {
     if (!active || !items.has(item.id)) return;
     if (page) front(item);
     // A list stays under its open choices; what was clicked may lead elsewhere.
