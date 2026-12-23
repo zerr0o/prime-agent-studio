@@ -720,10 +720,18 @@ export function createCanvas({
   const closeUp = (item) => fitRect(rectOf(item), view, { margin: 12, top: 12 });
   // A second double-click on the same window goes back to the wider framing.
   function toggleClose(item) {
+    if (previous && sameCamera(goal(), closeUp(item))) return goBack();
+    openUp(item, flight ? null : camera);
+  }
+  /** Close to a window; `from` is the framing to come back to. */
+  function openUp(item, from) {
     const to = closeUp(item);
-    if (previous && sameCamera(goal(), to)) return goBack();
+    if (from && !sameCamera(from, to)) {
+      previous = { ...from };
+      backButton.disabled = false;
+    }
     typeIn = item;
-    flyTo(to);
+    flyTo(to, { remember: false });
     if (!item.missing && !item.tool) panes.prepare(entryOf(item));
   }
   function reveal(item) {
@@ -929,28 +937,50 @@ export function createCanvas({
       holding = false;
     }
   }
-  // A click that changes conversation brings its window to the centre, at the same
-  // zoom. Never during a drag or a text selection, and late enough to leave the
-  // window in place for the second half of a double-click.
-  let centring = 0;
+  // A click that changes conversation brings its window to the centre at once, at the
+  // same zoom, never after a drag or a text selection. The window then leaves the
+  // pointer: a second press there is still a double-click on it, whatever came under.
+  const DOUBLE_CLICK_MS = 500;
   let press = null;
-  host.addEventListener(
+  let clicked = null;
+  let second = false;
+  const sameSpot = (event, point) => Math.hypot(event.clientX - point.x, event.clientY - point.y) < DRAG_START;
+  window.addEventListener(
     'pointerdown',
     (event) => {
-      clearTimeout(centring);
+      const first = clicked;
+      clicked = press = null;
+      if (event.button !== 0 || !host.contains(event.target)) return;
+      if (first && performance.now() < first.until && sameSpot(event, first) && items.has(first.item.id)) {
+        second = true;
+        event.stopImmediatePropagation();
+        select(first.item);
+        openUp(first.item, first.camera);
+        return;
+      }
       const item = event.target.closest('.canvas-window')?.canvasItem;
-      const changes = event.button === 0 && item && !item.tool && !item.node.classList.contains('is-active');
-      press = changes ? { item, x: event.clientX, y: event.clientY } : null;
+      if (item && !item.tool && !item.node.classList.contains('is-active'))
+        press = { item, x: event.clientX, y: event.clientY };
     },
     true,
   );
+  for (const type of ['mousedown', 'mouseup', 'click', 'dblclick'])
+    window.addEventListener(
+      type,
+      (event) => {
+        if (!second) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },
+      true,
+    );
+  window.addEventListener('pointerup', () => second && setTimeout(() => (second = false)), true);
   host.addEventListener('click', (event) => {
-    if (!press || Math.hypot(event.clientX - press.x, event.clientY - press.y) >= DRAG_START) return;
-    const { item } = press;
-    centring = setTimeout(() => {
-      if (!active || gesture || !items.has(item.id)) return;
-      flyTo(centerOn(rectOf(item), view, camera.z), { remember: false });
-    }, 300);
+    if (!press || !sameSpot(event, press) || !active || !items.has(press.item.id)) return;
+    const until = event.target.closest('button, a') ? 0 : performance.now() + DOUBLE_CLICK_MS;
+    clicked = { ...press, until, camera: { ...camera } };
+    press = null;
+    flyTo(centerOn(rectOf(clicked.item), view, camera.z), { remember: false });
   });
   const entryOf = (item) => ({
     tool: item.tool,

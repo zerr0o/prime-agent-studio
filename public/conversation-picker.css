@@ -20,7 +20,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.conv-picker-search {
+.conv-picker > input.conv-picker-search {
   margin: 14px 22px 6px;
   width: calc(100% - 44px);
 }
