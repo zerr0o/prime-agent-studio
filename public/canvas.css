@@ -1,7 +1,7 @@
 /* Canvas mode: conversations placed freely on one transformed surface. Every
    size below .canvas-world is in surface units. --canvas-text grows when the
    zoom shrinks, so that names and states stay readable at every distance. */
-.workspace.is-canvas {
+.workspace.has-canvas {
   position: relative;
 }
 /* The header keeps its place above the surface, and only what must stay there:
@@ -99,6 +99,10 @@
   cursor: grab;
   user-select: none;
   touch-action: none;
+}
+.canvas.is-away {
+  visibility: hidden;
+  content-visibility: hidden;
 }
 .canvas:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);

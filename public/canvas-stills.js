@@ -46,6 +46,7 @@ export function createStills({ load, render, box, isFree }) {
     return still;
   }
   function show(item, still, version) {
+    for (const node of still.querySelectorAll('[hidden], .sr-only, option:not(:checked)')) node.remove();
     item.still?.remove();
     item.still = still;
     item.pictured = version;

@@ -189,7 +189,7 @@ try {
     await settle();
   };
   await roadmap();
-  assert.equal(await page.locator('#canvas').count(), 1, 'still on the canvas');
+  assert.equal(await page.locator('#canvas:not(.is-away)').count(), 1, 'still on the canvas');
   assert.equal(await tool('roadmap').count(), 1);
   assert.equal((await lines()).length, 2);
   assert.ok(await tool('roadmap').locator('.rm-content').isVisible());

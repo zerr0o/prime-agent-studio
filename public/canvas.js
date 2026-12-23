@@ -610,7 +610,7 @@ export function createCanvas({
     load: (item) => panes.lastMessages(entryOf(item)),
     render: (root, messages, item) => panes.draw(root, messages, entryOf(item)),
     box: (item) => panes.box(entryOf(item)),
-    isFree: () => !moving,
+    isFree: () => active && !moving,
   });
   function mount(item) {
     const pane = panes.open(entryOf(item));
@@ -1215,7 +1215,11 @@ export function createCanvas({
   function open() {
     active = true;
     workspace.classList.add('is-canvas');
-    workspace.append(host);
+    host.classList.remove('is-away');
+    if (!host.isConnected) {
+      workspace.classList.add('has-canvas');
+      workspace.append(host);
+    }
     measure();
     load();
     empty.hidden = items.size > 0;
@@ -1247,7 +1251,8 @@ export function createCanvas({
     active = false;
     cancelDrop();
     closeMenu();
-    host.remove();
+    // Kept in the page, out of sight: coming back lays nothing out again.
+    host.classList.add('is-away');
     workspace.classList.remove('is-canvas');
     if (!docking.suspend(false)) onChange();
     onClose();
