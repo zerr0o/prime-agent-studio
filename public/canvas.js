@@ -704,15 +704,26 @@ export function createCanvas({
           const by = joystick.travel(elapsed);
           camera = { x: camera.x - by.x, y: camera.y - by.y, z: camera.z };
         },
-        end: joystick.release,
+        end: () => joystick.release(),
       };
       request();
     },
-    stop() {
+    stop(at) {
       gesture = null;
       request();
+      if (at) land(at);
     },
   });
+  // Letting go over a conversation opens it, as a double-click would.
+  function land({ x, y }) {
+    const under = document.elementFromPoint(x, y);
+    if (!host.contains(under) || under.closest('.canvas-tools')) return;
+    const point = { ...toWorld(camera, x - view.left, y - view.top), w: 0, h: 0 };
+    const item = [...items.values()].findLast((entry) => overlaps(rectOf(entry), point));
+    if (!item) return;
+    select(item);
+    toggleClose(item);
+  }
   // Chrome starts its own scrolling on a middle press.
   host.addEventListener('mousedown', (event) => event.button === 1 && event.preventDefault());
 

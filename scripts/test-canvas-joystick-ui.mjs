@@ -38,6 +38,11 @@ try {
     await page.mouse.move(middle.x, middle.y);
     await page.waitForTimeout(250);
   };
+  const interrupt = async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    assert.equal(await knob.count(), 0);
+    await page.keyboard.up('Control');
+  };
   // Travel over the same time, once the pointer has stopped.
   const travel = async (dx, dy) => {
     await home();
@@ -50,8 +55,7 @@ try {
     const to = await camera();
     const seconds = (Date.now() - start) / 1000;
     await page.screenshot({ path: resolve('.local/canvas-ui/joystick.png') });
-    await page.keyboard.up('Control');
-    assert.equal(await knob.count(), 0);
+    await interrupt();
     return { x: (to.x - from.x) / seconds, y: (to.y - from.y) / seconds, z: to.z - from.z };
   };
 
@@ -64,13 +68,62 @@ try {
   ok('The camera follows the pointer, faster when it is further.');
 
   await page.waitForTimeout(500);
-  const rest = await camera();
+  let rest = await camera();
   await page.mouse.move(middle.x + 200, middle.y + 100, { steps: 5 });
   await page.waitForTimeout(200);
   assert.deepEqual(await camera(), rest);
-  ok('It stops with the key.');
+  ok('It stops when interrupted, without opening anything.');
+
+  // Let go at any zoom: over a conversation, and beside every one of them.
+  const steer = async (from, to) => {
+    await page.mouse.move(from.x, from.y);
+    await page.waitForTimeout(250);
+    await page.keyboard.down('Control');
+    await page.waitForTimeout(200);
+    await page.mouse.move(to.x, to.y, { steps: 4 });
+    await knob.waitFor();
+    await page.keyboard.up('Control');
+    await page.waitForTimeout(900);
+  };
+  for (const id of ['demo-1-2', 'demo-1-4']) {
+    await page.locator(`.session-row[data-session-id="${id}"] .session-select`).click();
+    await page.waitForTimeout(900);
+  }
+  for (const zoom of [0.5, 0.15]) {
+    await page.click('#canvas-fit');
+    await page.waitForTimeout(700);
+    await page.mouse.move(surface.x + 40, surface.y + surface.height - 40);
+    while ((await camera()).z > zoom) {
+      await page.mouse.wheel(0, 240);
+      await page.waitForTimeout(250);
+    }
+    await page.waitForTimeout(500);
+    const before = await camera();
+    const target = page.locator('.canvas-window').first();
+    const box = await target.boundingBox();
+    const over = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await steer({ x: over.x + 30, y: over.y }, over);
+    const opened = await camera();
+    const shown = await target.boundingBox();
+    assert.equal(opened.z, 1);
+    assert.ok(Math.abs(shown.x + shown.width / 2 - middle.x) < 3, JSON.stringify(shown));
+    assert.ok(await target.evaluate((node) => node.classList.contains('is-active')));
+    assert.ok(await target.locator('.composer-form textarea').evaluate((node) => node === document.activeElement));
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(700);
+    assert.ok(Math.abs((await camera()).z - before.z) < 0.01, 'Escape goes back to the wider view');
+  }
+  await page.mouse.move(middle.x, surface.y + surface.height - 120);
+  const wide = await camera();
+  await steer({ x: middle.x, y: surface.y + surface.height - 60 }, { x: middle.x, y: surface.y + surface.height - 20 });
+  assert.equal((await camera()).z, wide.z);
+  ok('Let go over a conversation, it opens it as a double-click would; elsewhere the camera stays.');
+  await page.keyboard.press('0');
+  await page.waitForTimeout(600);
 
   await home();
+  rest = await camera();
   await page.keyboard.down('Control');
   await page.waitForTimeout(200);
   await page.keyboard.press('c');
@@ -95,9 +148,7 @@ try {
   assert.deepEqual(await camera(), zoomed);
   await page.mouse.move(middle.x + 300, middle.y, { steps: 4 });
   await knob.waitFor();
-  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-  assert.equal(await knob.count(), 0);
-  await page.keyboard.up('Control');
+  await interrupt();
   ok('Control and wheel still zooms, the joystick starts again from there, and leaving the window stops it.');
 
   await page.mouse.move(100, 500);

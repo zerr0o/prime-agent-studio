@@ -12,7 +12,10 @@ export function joystickSpeed(dx, dy) {
   return { x: dx * gain, y: dy * gain };
 }
 
-/** `start` and `stop` bracket the travel; the canvas reads `travel` once per frame. */
+/**
+ * `start` and `stop` bracket the travel; the canvas reads `travel` once per frame.
+ * `stop` receives the pointer when the key was let go, nothing when interrupted.
+ */
 export function createJoystick(host, { isFree, start, stop }) {
   const node = document.createElement('div');
   node.className = 'canvas-joystick';
@@ -26,12 +29,12 @@ export function createJoystick(host, { isFree, start, stop }) {
     anchor = pointer;
     pressed = performance.now();
   }
-  function release() {
+  function release(at = null) {
     anchor = null;
     if (!steering) return;
     steering = false;
     node.remove();
-    stop();
+    stop(at);
   }
   window.addEventListener('pointermove', (event) => {
     pointer = { x: event.clientX, y: event.clientY };
@@ -56,9 +59,9 @@ export function createJoystick(host, { isFree, start, stop }) {
     },
     true,
   );
-  window.addEventListener('keyup', (event) => event.key === 'Control' && release(), true);
-  window.addEventListener('blur', release);
-  window.addEventListener('pointerdown', release, true);
+  window.addEventListener('keyup', (event) => event.key === 'Control' && release(pointer), true);
+  window.addEventListener('blur', () => release());
+  window.addEventListener('pointerdown', () => release(), true);
   // Control and wheel still zooms: the joystick starts again from there.
   window.addEventListener(
     'wheel',
