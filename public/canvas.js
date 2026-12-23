@@ -696,8 +696,10 @@ export function createCanvas({
     const pinch = event.ctrlKey || event.metaKey;
     const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
     const ongoing = same && performance.now() < wheeling.until;
-    // Only the active window scrolls: beside it, even over another one, the wheel zooms.
-    if (!pinch && !ongoing && event.target.closest(`.is-active > ${LIVE}`)) return;
+    // Only the window in use scrolls, the active conversation or a tool clicked last:
+    // everywhere else, even over another window, the wheel zooms.
+    const inside = event.target.closest(LIVE)?.closest('.canvas-window');
+    if (inside?.matches('.is-active, :focus-within') && !pinch && !ongoing) return;
     event.preventDefault();
     // The joystick goes on while zooming, around the point it aims at.
     const aim = gesture ? gesture.aim : { x: event.clientX, y: event.clientY };
@@ -893,7 +895,7 @@ export function createCanvas({
     (event) => {
       clearTimeout(centring);
       const item = event.target.closest('.canvas-window')?.canvasItem;
-      const changes = event.button === 0 && item && !item.node.classList.contains('is-active');
+      const changes = event.button === 0 && item && !item.tool && !item.node.classList.contains('is-active');
       press = changes ? { item, x: event.clientX, y: event.clientY } : null;
     },
     true,

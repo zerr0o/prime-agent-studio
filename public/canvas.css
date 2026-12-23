@@ -282,6 +282,10 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 calc(1px * var(--canvas-text)) var(--accent);
 }
+/* A tool in use, which the wheel scrolls. */
+.canvas-window:focus-within {
+  border-color: var(--accent);
+}
 .canvas-window:focus-visible {
   outline: calc(2px * var(--canvas-text)) solid var(--accent);
   outline-offset: calc(2px * var(--canvas-text));
