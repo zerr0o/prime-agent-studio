@@ -305,13 +305,15 @@ try {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.locator('#model-picker-button').click();
   await expect(page.locator('#model-search')).toHaveCSS('font-size', '16px');
-  const landscapeDialog = await page.locator('#model-dialog').boundingBox(),
-    landscapeFavorite = await page.locator('#model-list .model-favorite[aria-pressed="true"]').boundingBox();
+  const landscapeDialog = await page.locator('#model-dialog').boundingBox();
   expect(landscapeDialog.x).toBeGreaterThanOrEqual(0);
   expect(landscapeDialog.x + landscapeDialog.width).toBeLessThanOrEqual(844);
   expect(landscapeDialog.y + landscapeDialog.height).toBeLessThanOrEqual(390);
-  expect(landscapeFavorite.width).toBeGreaterThanOrEqual(44);
-  expect(landscapeFavorite.height).toBeGreaterThanOrEqual(44);
+  // Opening refreshes the catalog, which rebuilds the rows: measure one that stays.
+  await expect(async () => {
+    const favorite = await page.locator('#model-list .model-favorite[aria-pressed="true"]').boundingBox();
+    expect(Math.min(favorite.width, favorite.height)).toBeGreaterThanOrEqual(44);
+  }).toPass({ timeout: 5000 });
   await page.locator('#model-dialog [data-close-dialog]').click();
   await page.setViewportSize({ width: 390, height: 844 });
   checks.push('Sélecteur tactile utilisable en orientation paysage');
