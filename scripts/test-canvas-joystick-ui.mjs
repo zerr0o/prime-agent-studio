@@ -74,7 +74,7 @@ try {
   assert.deepEqual(await camera(), rest);
   ok('It stops when interrupted, without opening anything.');
 
-  // Let go at any zoom: over a conversation, and beside every one of them.
+  // Let go at any zoom: the ring aims, wherever the pointer is.
   const steer = async (from, to) => {
     await page.mouse.move(from.x, from.y);
     await page.waitForTimeout(250);
@@ -101,8 +101,14 @@ try {
     const before = await camera();
     const target = page.locator('.canvas-window').first();
     const box = await target.boundingBox();
-    const over = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    await steer({ x: over.x + 30, y: over.y }, over);
+    const inside = { x: box.x + 16, y: box.y + box.height / 2 };
+    const outside = { x: box.x - 16, y: inside.y };
+    if (zoom === 0.5) {
+      await steer(outside, { x: outside.x + 24, y: outside.y });
+      assert.equal((await camera()).z, before.z, 'the pointer alone opens nothing');
+      await page.mouse.move(inside.x, inside.y);
+    }
+    await steer(inside, { x: inside.x - 24, y: inside.y });
     const opened = await camera();
     const shown = await target.boundingBox();
     assert.equal(opened.z, 1);
@@ -118,7 +124,7 @@ try {
   const wide = await camera();
   await steer({ x: middle.x, y: surface.y + surface.height - 60 }, { x: middle.x, y: surface.y + surface.height - 20 });
   assert.equal((await camera()).z, wide.z);
-  ok('Let go over a conversation, it opens it as a double-click would; elsewhere the camera stays.');
+  ok('Let go with the ring over a conversation, it opens it as a double-click would; elsewhere the camera stays.');
   await page.keyboard.press('0');
   await page.waitForTimeout(600);
 

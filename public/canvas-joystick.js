@@ -14,7 +14,8 @@ export function joystickSpeed(dx, dy) {
 
 /**
  * `start` and `stop` bracket the travel; the canvas reads `travel` once per frame.
- * `stop` receives the pointer when the key was let go, nothing when interrupted.
+ * `stop` receives the point aimed at, the centre of the ring, when the key was let
+ * go, and nothing when interrupted.
  */
 export function createJoystick(host, { isFree, start, stop }) {
   const node = document.createElement('div');
@@ -29,7 +30,8 @@ export function createJoystick(host, { isFree, start, stop }) {
     anchor = pointer;
     pressed = performance.now();
   }
-  function release(at = null) {
+  function release(aimed = false) {
+    const at = aimed ? anchor : null;
     anchor = null;
     if (!steering) return;
     steering = false;
@@ -59,7 +61,7 @@ export function createJoystick(host, { isFree, start, stop }) {
     },
     true,
   );
-  window.addEventListener('keyup', (event) => event.key === 'Control' && release(pointer), true);
+  window.addEventListener('keyup', (event) => event.key === 'Control' && release(true), true);
   window.addEventListener('blur', () => release());
   window.addEventListener('pointerdown', () => release(), true);
   // Control and wheel still zooms: the joystick starts again from there.

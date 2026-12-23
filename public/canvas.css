@@ -74,7 +74,7 @@
 .canvas:is(.is-panning, .is-dragging) {
   cursor: grabbing;
 }
-/* Control held: a ring where it was pressed, a knob under the pointer. */
+/* Control held: a ring where it was pressed, which aims, and a knob under the pointer. */
 .canvas:has(> .canvas-joystick) {
   cursor: none;
 }
@@ -95,7 +95,7 @@
   margin: -24px;
   border: 2px solid var(--accent);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--accent-bg) 55%, transparent);
+  background: radial-gradient(var(--accent) 4px, color-mix(in srgb, var(--accent-bg) 55%, transparent) 5px);
 }
 .canvas-joystick > b {
   top: -1px;

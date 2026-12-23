@@ -714,7 +714,7 @@ export function createCanvas({
       if (at) land(at);
     },
   });
-  // Letting go over a conversation opens it, as a double-click would.
+  // Letting go with the ring over a conversation opens it, as a double-click would.
   function land({ x, y }) {
     const under = document.elementFromPoint(x, y);
     if (!host.contains(under) || under.closest('.canvas-tools')) return;
