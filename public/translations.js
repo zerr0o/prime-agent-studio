@@ -1608,6 +1608,11 @@ export const messages = {
     fr: 'Les blocs de code sont colorés après l’affichage, sans ralentir la frappe ni le streaming.',
     en: 'Code blocks are highlighted after display, without slowing typing or streaming.',
   },
+  'settings.canvas_dots': { fr: 'Points en arrière-plan du Canvas', en: 'Dots behind the Canvas' },
+  'settings.canvas_dots_note': {
+    fr: 'Rendent les déplacements visibles et s’écartent autour de la souris.',
+    en: 'Make moves visible, and give way around the pointer.',
+  },
   'settings.models': { fr: 'Modèles et agents', en: 'Models & agents' },
   'settings.tools': { fr: 'Outils', en: 'Tools' },
   'settings.remote': { fr: 'Accès distant', en: 'Remote access' },

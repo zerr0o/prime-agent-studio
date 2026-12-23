@@ -45,6 +45,10 @@ En bas à droite : zoom, taille réelle, **Tout afficher** et cadrage précéden
 
 Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 100 %, **1** pour tout afficher, **Échap** pour revenir. Sur une fenêtre : **Entrée** l’ouvre, **Maj** + flèches la déplace, **Suppr** la retire, **Maj + F10** ouvre le menu.
 
+Un clic dans une conversation place aussi le curseur dans son champ de message.
+
+Des points discrets en arrière-plan rendent les déplacements visibles et s’écartent autour de la souris. Ils sont dessinés par la carte graphique. Pour les masquer : **Préférences → Apparence → Points en arrière-plan du Canvas**.
+
 ## Ce qui s’affiche selon le zoom
 
 - **De près**, à partir de 60 % environ : les vraies conversations. On lit, on écrit et on répond aux questions sur place, comme dans un onglet. Au-delà de 40 fenêtres visibles, les plus éloignées du centre restent des miniatures.

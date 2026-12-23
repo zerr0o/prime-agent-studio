@@ -1649,6 +1649,9 @@ function applyPreferences() {
     input.checked = prefs.enterToSend;
   for (const input of document.querySelectorAll('#code-highlight, [data-panel-id="code-highlight"]'))
     input.checked = prefs.codeHighlight !== false;
+  for (const input of document.querySelectorAll('#canvas-dots, [data-panel-id="canvas-dots"]'))
+    input.checked = prefs.canvasDots !== false;
+  canvasUI?.showGrid(prefs.canvasDots !== false);
   document
     .querySelectorAll('[name="reasoning-mode"], [data-panel-name="reasoning-mode"]')
     .forEach((input) => {
@@ -6610,6 +6613,10 @@ function bindComposerPreferences(own) {
     savePreferences({ enterToSend: event.target.checked });
     applyPreferences();
   };
+  own('canvas-dots').onchange = (event) => {
+    savePreferences({ canvasDots: event.target.checked });
+    applyPreferences();
+  };
   own('code-highlight').onchange = (event) => {
     savePreferences({ codeHighlight: event.target.checked });
     applyPreferences();
@@ -6667,6 +6674,7 @@ function refreshToolPreferences(entry) {
   const context = toolContext(entry.id);
   own('enter-to-send').checked = prefs.enterToSend;
   own('code-highlight').checked = prefs.codeHighlight !== false;
+  own('canvas-dots').checked = prefs.canvasDots !== false;
   own('enter-to-send').closest('.settings-row').hidden = context.readOnly;
   own('model-config-settings').hidden = context.readOnly;
   own('remote-access-settings').hidden = context.readOnly;
