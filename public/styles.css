@@ -628,6 +628,16 @@ kbd {
   background: var(--accent-bg);
   color: var(--accent-text);
 }
+.session-revealed {
+  scroll-margin-block: 90px;
+  animation: session-revealed 1.2s ease-out;
+}
+@keyframes session-revealed {
+  0%,
+  40% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
 .session-select {
   display: flex;
   align-items: center;

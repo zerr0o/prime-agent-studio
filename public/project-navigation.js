@@ -3,6 +3,8 @@ import { t, bindAttribute, getLanguage } from './i18n.js';
 import { appendTags, categoryGroups, sectionHeading } from './tags.js';
 
 const PAGE_SIZE = 5;
+// Matches the session-revealed animation: renders in the meantime resume both.
+const REVEAL_MS = 1200;
 const pathKey = (value) =>
   String(value || '')
     .replaceAll('\\', '/')
@@ -134,6 +136,7 @@ export function createProjectNavigation({
   openSessionMenu,
   addProject,
   reorder = true,
+  follow = false,
   idPrefix = '',
   ranks = { startup: new Map(), sent: new Map(), revision: 0 },
   onRendered,
@@ -146,15 +149,39 @@ export function createProjectNavigation({
   const rank = (mode, key) => (mode === 'sent' && sent.get(key)) || (mode !== 'manual' && startup.get(key)) || 0;
   const limits = new Map();
   let signature = '',
-    current;
+    current,
+    followed,
+    clicked,
+    // Deadline of the current reveal, Infinity until the selected row is listed.
+    revealing = 0;
   const setExpanded = (cwd, value) => {
     expanded[pathKey(cwd)] = value;
     write('project-disclosures', expanded);
   };
+  // A conversation selected anywhere else is brought into view, whatever is folded.
+  function followSelection({ projects, projectCwd, sessionId, viewRunId }) {
+    const selection = sessionId || viewRunId;
+    if (!follow || selection === followed) return;
+    followed = selection;
+    revealing = selection && selection !== clicked ? Infinity : 0;
+    clicked = null;
+    const project = revealing && projects.find((p) => pathKey(p.cwd) === pathKey(projectCwd));
+    if (!project) return;
+    setExpanded(project.cwd, true);
+    const section = project.pinned ? 'pinned' : 'unpinned';
+    if (project.category) {
+      categoryClosed[project.category] = false;
+      write('category-disclosures', categoryClosed);
+    } else {
+      sectionOpen[section] = true;
+      write(`${section}-projects-open`, true);
+    }
+  }
   const text = (tag, className, key, params) => el(tag, className, () => t(key, params));
   function render(context = current) {
     if (!context) return;
     current = context;
+    followSelection(context);
     const { projects, projectCwd, sessionId, viewRunId, archived, query, readOnly, runs, unreadIds, sync } =
       context;
     const { projectOrder = 'manual', sessionOrder = 'manual', tags = [], categories = [] } = context;
@@ -434,10 +461,10 @@ export function createProjectNavigation({
             if (folderTint) sessionPin.style.color = folderTint;
             button.append(sessionPin);
           }
-          button.onclick = () =>
-            s.runId && !s.id
-              ? selectRun(projectRuns.find((r) => r.id === s.runId))
-              : selectSession(s.id, s.cwd);
+          button.onclick = () => {
+            clicked = s.id || s.runId;
+            return s.id ? selectSession(s.id, s.cwd) : selectRun(projectRuns.find((r) => r.id === s.runId));
+          };
           item.append(button);
           if (reorder && !readOnly && sessionOrder === 'manual' && s.id && !needle && visible.length > 1) {
             const handle = el('button', 'session-drag-handle');
@@ -511,6 +538,19 @@ export function createProjectNavigation({
       root.append(empty);
     }
     scroller.scrollTop = scroll;
+    const row = revealing && root.querySelector('.session-row.active');
+    if (row) {
+      const now = performance.now();
+      revealing = Math.min(revealing, now + REVEAL_MS);
+      if (now < revealing) {
+        row.classList.add('session-revealed');
+        row.style.animationDelay = `${revealing - now - REVEAL_MS}ms`;
+        row.scrollIntoView({
+          block: 'nearest',
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        });
+      } else revealing = 0;
+    }
     if (focused)
       [...root.querySelectorAll('[data-navigation-key]')]
         .find((node) => node.dataset.navigationKey === focused)
