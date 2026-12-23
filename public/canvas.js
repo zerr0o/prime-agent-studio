@@ -1,4 +1,5 @@
 import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
+import { placeViewportMenu } from './file-links.js';
 import {
   CANVAS_VERSION,
   WINDOW_SIZE,
@@ -18,6 +19,8 @@ import {
   boundsOf,
   frameOf,
   freeSlot,
+  pickLive,
+  resizeRect,
   validateCanvas,
 } from './canvas-layout.js';
 
@@ -36,7 +39,9 @@ const freshId = () => `i${Date.now().toString(36)}${Math.floor(Math.random() * 1
  * Second display mode of the workspace: conversations placed freely on an
  * infinite surface, grouped by project. This controller owns the camera, the
  * layout and the gestures. Conversations stay the ones of app.js: `describe`
- * reads their state, `onSelect` makes one active.
+ * reads their state, `onSelect` makes one active, `panes` lends their real view
+ * (open, prepare, close, focus) to the windows close enough to be used, and
+ * `adding` opens new ones from the menu.
  */
 export function createCanvas({
   docking,
@@ -46,9 +51,12 @@ export function createCanvas({
   describe,
   seed,
   isActive,
+  panes,
+  adding,
   onSelect,
   onItemMenu,
   onProjectMenu,
+  onResize,
   onChange,
   onClose,
 }) {
@@ -72,7 +80,6 @@ export function createCanvas({
   bindAttribute(host, 'aria-label', () => tr('canvas.title'));
   const world = el('div', 'canvas-world');
   const ghost = el('div', 'canvas-ghost');
-  ghost.hidden = true;
   const empty = el('div', 'canvas-empty');
   empty.append(
     icon('canvas'),
@@ -178,7 +185,6 @@ export function createCanvas({
 
   // ------------------------------------------------------------------ places
   const rectOf = (item) => ({ x: item.group.x + item.x, y: item.group.y + item.y, w: item.w, h: item.h });
-  const localRects = (group, except) => group.items.filter((item) => item !== except);
   const frameIn = (group, rects = group.items) => {
     const frame = frameOf(rects);
     return frame && { ...frame, x: frame.x + group.x, y: frame.y + group.y };
@@ -198,7 +204,9 @@ export function createCanvas({
     const counts = el('span', 'canvas-frame-counts');
     title.append(name, counts);
     frame.append(title);
-    node.append(frame);
+    // Windows are stacked among themselves, never above the name of the project.
+    const stack = el('div', 'canvas-stack');
+    node.append(frame, stack);
     world.append(node);
     const group = {
       cwd,
@@ -207,6 +215,7 @@ export function createCanvas({
       y: at.y,
       items: [],
       node,
+      stack,
       frame,
       title,
       name,
@@ -215,7 +224,7 @@ export function createCanvas({
     };
     title.canvasGroup = frame.canvasGroup = group;
     groups.set(group.key, group);
-    moveGroup(group);
+    redraw(group);
     return group;
   }
   function makeItem(data) {
@@ -224,6 +233,7 @@ export function createCanvas({
     node.tabIndex = 0;
     const bar = el('header', 'canvas-window-bar');
     const title = el('span', 'canvas-window-title');
+    const state = el('span', 'canvas-window-state');
     const action = (glyph, key, run) => {
       const button = el('button', 'canvas-window-action');
       button.type = 'button';
@@ -241,7 +251,7 @@ export function createCanvas({
       }),
       action('x', 'canvas.remove', () => remove(item)),
     );
-    bar.append(icon('chat', 'canvas-window-icon'), title, actions);
+    bar.append(icon('chat', 'canvas-window-icon'), title, state, actions);
     const card = el('div', 'canvas-card');
     const status = el('span', 'canvas-card-status');
     const model = el('span', 'canvas-card-model');
@@ -250,34 +260,51 @@ export function createCanvas({
     progress.append(el('i'));
     card.append(status, model, meta, progress);
     node.append(bar, card);
-    group.node.append(node);
-    const item = { ...data, group, node, parts: { title, status, model, meta, progress }, signature: '' };
+    group.stack.append(node);
+    const item = {
+      ...data,
+      group,
+      node,
+      parts: { title, state, status, model, meta, progress },
+      signature: '',
+    };
     delete item.cwd;
     node.canvasItem = item;
+    node.dataset.item = item.id;
     items.set(item.id, item);
     group.items.push(item);
-    moveItem(item);
-    sizeItem(item);
-    shapeFrame(group);
+    redraw(item);
     return item;
   }
-  function moveGroup(group) {
-    group.node.style.transform = `translate(${group.x}px, ${group.y}px)`;
+  function lay({ style }, rect) {
+    style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+    if (!rect.w) return;
+    style.width = `${rect.w}px`;
+    style.height = `${rect.h}px`;
   }
-  function moveItem(item) {
-    item.node.style.transform = `translate(${item.x}px, ${item.y}px)`;
+  /** Draws an item, with the frame around it, or a whole group at its place. */
+  function redraw(owner) {
+    lay(owner.node, owner);
+    if (owner.group) lay(owner.group.frame, frameOf(owner.group.items));
+    if (resized === owner) lay(resizer, owner);
   }
-  function sizeItem(item) {
-    item.node.style.width = `${item.w}px`;
-    item.node.style.height = `${item.h}px`;
+  // One set of handles, around the window under the pointer. They lie outside
+  // it: the scrollbar of the conversation keeps its own edge.
+  const resizer = el('div', 'canvas-resizer');
+  for (const edges of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
+    const handle = el('i');
+    handle.dataset.edges = edges;
+    resizer.append(handle);
   }
-  function shapeFrame(group) {
-    const frame = frameOf(group.items);
-    if (!frame) return;
-    const style = group.frame.style;
-    style.transform = `translate(${frame.x}px, ${frame.y}px)`;
-    style.width = `${frame.w}px`;
-    style.height = `${frame.h}px`;
+  let resized = null;
+  function showResizer(item) {
+    resized = item;
+    lay(resizer, item);
+    item.group.node.append(resizer);
+  }
+  function hideResizer() {
+    resized = null;
+    resizer.remove();
   }
   const find = ({ sessionId, nonce }) =>
     [...items.values()].find((item) =>
@@ -300,12 +327,11 @@ export function createCanvas({
     let slot = at && { x: at.x - group.x, y: at.y - group.y };
     if (!slot) {
       const others = frames(group);
-      const rects = localRects(group);
-      const reaches = (candidate) => {
-        const frame = frameIn(group, [...rects, candidate]);
+      const blocked = (candidate) => {
+        const frame = frameIn(group, [...group.items, candidate]);
         return others.some((other) => overlaps(frame, other, GAP));
       };
-      slot = freeSlot(rects, size, { blocked: others.length ? reaches : null });
+      slot = freeSlot(group.items, size, { blocked: others.length ? blocked : null });
     }
     const item = makeItem({
       id: freshId(),
@@ -325,25 +351,30 @@ export function createCanvas({
     return item;
   }
   function remove(item) {
+    if (unmount(item)) onChange([]);
     items.delete(item.id);
     item.node.remove();
     item.group.items.splice(item.group.items.indexOf(item), 1);
-    if (item.group.items.length) shapeFrame(item.group);
+    if (item.group.items.length) redraw(item.group.items[0]);
     else {
       item.group.node.remove();
       groups.delete(item.group.key);
     }
     empty.hidden = items.size > 0;
+    hideResizer();
     host.focus({ preventScroll: true });
     refreshNow();
+    reconcile();
     save();
   }
+  // The saved order is the stacking order.
   let layer = 0;
-  function front(item) {
-    item.node.style.zIndex = ++layer;
-    // The saved order is the stacking order.
-    items.delete(item.id);
-    items.set(item.id, item);
+  function front(owner) {
+    const [map, key] = owner.group ? [items, owner.id] : [groups, owner.key];
+    owner.node.style.zIndex = ++layer;
+    map.delete(key);
+    map.set(key, owner);
+    if (owner.group) front(owner.group);
   }
 
   // ------------------------------------------------------------------ camera
@@ -359,6 +390,12 @@ export function createCanvas({
   let frameTime = 0;
   let settleTimer = 0;
   let moving = false;
+  const viewRect = () => ({
+    x: -camera.x / camera.z,
+    y: -camera.y / camera.z,
+    w: view.w / camera.z,
+    h: view.h / camera.z,
+  });
   const goal = () => flight?.to || (zooming ? { ...camera, z: zooming.z } : camera);
 
   function measure() {
@@ -378,7 +415,9 @@ export function createCanvas({
   }
   // One write per frame, whatever the number of windows or input events.
   function tick(now) {
-    const elapsed = Math.min(64, now - frameTime);
+    const elapsed = Math.min(34, now - frameTime);
+    // A flight lands on purpose; after a wheel notch, another one may follow.
+    const pause = flight ? 0 : zooming ? 220 : 140;
     frameTime = now;
     frameId = 0;
     if (flight) {
@@ -395,19 +434,20 @@ export function createCanvas({
     gesture?.step?.(elapsed);
     paintCamera();
     if (flight || zooming || gesture?.running) request();
-    else rest();
+    else rest(pause);
   }
   function request() {
     if (!moving) {
       moving = true;
+      closeMenu();
+      clearTimeout(mountTimer);
       host.classList.add('is-moving');
+      frameTime = performance.now();
     }
     clearTimeout(settleTimer);
-    if (frameId) return;
-    if (!frameTime || performance.now() - frameTime > 100) frameTime = performance.now();
-    frameId = requestAnimationFrame(tick);
+    frameId ||= requestAnimationFrame(tick);
   }
-  function rest() {
+  function rest(delay) {
     clearTimeout(settleTimer);
     settleTimer = setTimeout(() => {
       if (gesture?.moved) return;
@@ -417,8 +457,69 @@ export function createCanvas({
       paintCamera();
       host.classList.remove('is-moving');
       if (stale) refreshNow();
+      reconcile();
       save();
-    }, 140);
+      // Lists opened from a composer follow it to its new place.
+      window.visualViewport?.dispatchEvent(new Event('scroll'));
+    }, delay);
+  }
+
+  // ------------------------------------------------------------ real windows
+  let mountTimer = 0;
+  let typeIn = null;
+  const live = () => [...items.values()].filter((item) => item.pane);
+  /** Lends real conversations to the closest windows, takes the others back. */
+  function reconcile() {
+    clearTimeout(mountTimer);
+    if (!active || !ready || moving) return;
+    const all = [...items.values()].filter((item) => !item.missing);
+    const wanted = level === 'near' ? pickLive(all.map(rectOf), viewRect()).map((index) => all[index]) : [];
+    let changed = false;
+    for (const item of live()) {
+      // The window being typed in stays real, even just out of view.
+      const typing = level === 'near' && item.body.contains(document.activeElement);
+      if (!wanted.includes(item) && !typing) changed = unmount(item) || changed;
+    }
+    if (changed) onChange([]);
+    const queue = wanted.filter((item) => !item.pane);
+    // The one the user goes to first, then one per turn: never a long block.
+    queue.sort((a, b) => (b === typeIn) - (a === typeIn));
+    const next = () => {
+      const item = queue.shift();
+      if (item) {
+        mount(item);
+        mountTimer = setTimeout(next, 0);
+      }
+      if (typeIn?.pane) {
+        panes.focus(typeIn.pane);
+        typeIn = null;
+      }
+    };
+    next();
+  }
+  function mount(item) {
+    const pane = panes.open(entryOf(item));
+    const body = el('div', 'canvas-window-live');
+    body.append(pane.root);
+    pane.root.hidden = false;
+    pane.root.classList.add('dock-panel');
+    item.node.append(body);
+    item.node.dataset.live = '';
+    item.pane = pane.id;
+    item.body = body;
+    onChange([pane.id]);
+    panes.shown(pane.id);
+  }
+  function unmount(item) {
+    if (!item.pane) return false;
+    const id = item.pane;
+    if (item.body.contains(document.activeElement)) item.node.focus({ preventScroll: true });
+    item.pane = null;
+    panes.close(id);
+    item.body.remove();
+    item.body = null;
+    delete item.node.dataset.live;
+    return true;
   }
   const halt = () => {
     flight = zooming = null;
@@ -449,28 +550,37 @@ export function createCanvas({
     flyTo(zoomAt(from, view.w / 2, view.h / 2, z), { remember: false });
   }
   const everything = () => boundsOf(frames());
-  const fitAll = (options) => flyTo(fitRect(everything(), view), options);
+  const fitAll = () => flyTo(fitRect(everything(), view));
   const fitGroup = (group) => flyTo(fitRect(frameIn(group), view));
   // A second double-click on the same window goes back to the wider framing.
   function toggleClose(item) {
     const to = centerOn(rectOf(item), view, 1);
-    if (previous && sameCamera(goal(), to)) goBack();
-    else flyTo(to);
+    if (previous && sameCamera(goal(), to)) return goBack();
+    typeIn = item;
+    flyTo(to);
+    if (!item.missing) panes.prepare(entryOf(item));
   }
   function reveal(item) {
-    flyTo(centerOn(rectOf(item), view, camera.z >= 0.7 ? camera.z : 1));
+    if (!item.sessionId) typeIn = item;
+    flyTo(centerOn(rectOf(item), view, level === 'near' ? camera.z : 1));
   }
 
   // ---------------------------------------------------------------- gestures
+  const LIVE = '.canvas-window-live';
+  // A window can become real under a wheel that is still zooming: the notches
+  // that follow go on zooming, until the pointer moves or the wheel pauses.
+  let wheeling = { until: 0, x: 0, y: 0 };
   host.addEventListener(
     'wheel',
     (event) => {
       const pinch = event.ctrlKey || event.metaKey;
-      if (!pinch && event.target.closest('.canvas-window-live')) return;
+      const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
+      const ongoing = same && performance.now() < wheeling.until;
+      if (!pinch && !ongoing && event.target.closest(LIVE)) return;
       event.preventDefault();
       if (!event.deltaY || gesture) return;
-      const lines = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.h : 1;
-      const step = Math.max(-240, Math.min(240, event.deltaY * lines));
+      wheeling = { until: performance.now() + 500, x: event.clientX, y: event.clientY };
+      const step = Math.max(-240, Math.min(240, event.deltaY * (event.deltaMode ? 16 : 1)));
       // A pinch sends small steps with Control held; a wheel sends whole notches.
       const from = flight ? camera.z : (zooming?.z ?? camera.z);
       const factor = Math.exp(-step * (pinch && Math.abs(step) < 50 ? 0.01 : 0.0018));
@@ -480,7 +590,6 @@ export function createCanvas({
     },
     { passive: false },
   );
-  const LIVE = '.canvas-window-live';
   host.addEventListener(
     'pointerdown',
     (event) => {
@@ -490,13 +599,15 @@ export function createCanvas({
       const middle = event.button === 1;
       if (!middle && (target.closest('button, a, input, textarea, select') || target.closest(LIVE))) return;
       halt();
-      const item = middle ? null : target.closest('.canvas-window')?.canvasItem;
+      typeIn = null;
+      const edges = middle ? '' : target.dataset.edges || '';
+      const item = middle ? null : edges ? resized : target.closest('.canvas-window')?.canvasItem;
       const group = middle || item ? null : target.closest('.canvas-frame-title')?.canvasGroup;
       const start = { x: event.clientX, y: event.clientY };
       const at = { ...start };
       const from = { ...camera };
       const owner = item || group;
-      const origin = owner && { x: owner.x, y: owner.y };
+      const origin = owner && { x: owner.x, y: owner.y, w: owner.w, h: owner.h };
       const grab = owner && toWorld(camera, start.x, start.y);
       gesture = {
         id: event.pointerId,
@@ -511,11 +622,10 @@ export function createCanvas({
             if (Math.hypot(at.x - start.x, at.y - start.y) < DRAG_START) return;
             gesture.moved = true;
             gesture.running = !!owner;
-            host.classList.add(owner ? 'is-dragging' : 'is-panning');
+            host.classList.add(edges ? 'is-resizing' : owner ? 'is-dragging' : 'is-panning');
             if (owner) {
               owner.node.classList.add('is-dragged');
-              if (item) front(item);
-              else group.node.style.zIndex = ++layer;
+              front(owner);
             }
           }
           request();
@@ -536,17 +646,18 @@ export function createCanvas({
             camera = { x: camera.x + dx * speed, y: camera.y + dy * speed, z: camera.z };
           }
           const here = toWorld(camera, at.x, at.y);
-          owner.x = origin.x + here.x - grab.x;
-          owner.y = origin.y + here.y - grab.y;
-          if (item) {
-            moveItem(item);
-            shapeFrame(item.group);
-          } else moveGroup(group);
+          const by = { x: here.x - grab.x, y: here.y - grab.y };
+          if (edges) Object.assign(item, resizeRect(origin, edges, by.x, by.y));
+          else {
+            owner.x = origin.x + by.x;
+            owner.y = origin.y + by.y;
+          }
+          redraw(owner);
         },
         end(cancelled) {
           const moved = gesture.moved;
           gesture = null;
-          host.classList.remove('is-dragging', 'is-panning');
+          host.classList.remove('is-dragging', 'is-panning', 'is-resizing');
           owner?.node.classList.remove('is-dragged');
           if (!moved) {
             if (item && !cancelled) select(item);
@@ -554,11 +665,9 @@ export function createCanvas({
           }
           if (cancelled && owner) {
             Object.assign(owner, origin);
-            if (item) {
-              moveItem(item);
-              shapeFrame(item.group);
-            } else moveGroup(group);
+            redraw(owner);
           }
+          if (edges && item.pane) onResize();
           request();
         },
       };
@@ -625,6 +734,11 @@ export function createCanvas({
     for (const item of items.values())
       item.node.classList.toggle('is-active', chosen ? chosen === item : isActive(item));
   }
+  host.addEventListener('pointerover', (event) => {
+    if (gesture || moving || event.pointerType === 'touch') return;
+    const item = event.target.closest('.canvas-window')?.canvasItem;
+    if (item && item !== resized) showResizer(item);
+  });
   host.addEventListener('dblclick', (event) => {
     if (event.target.closest('button, .canvas-tools') || event.target.closest(LIVE)) return;
     const item = event.target.closest('.canvas-window')?.canvasItem;
@@ -633,31 +747,28 @@ export function createCanvas({
     if (group) fitGroup(group);
   });
   host.addEventListener('contextmenu', (event) => {
-    if (event.target.closest(LIVE)) return;
-    const item = event.target.closest('.canvas-window')?.canvasItem;
-    const group = event.target.closest('.canvas-frame-title')?.canvasGroup;
-    if (!item && !group) return;
+    if (event.target.closest(`${LIVE}, .canvas-tools`)) return;
     event.preventDefault();
+    if (performance.now() < keyMenuUntil) return;
+    showMenu(event.target, event.clientX, event.clientY);
+  });
+  // The keyboard opens it beside the focused window, or at the centre.
+  let keyMenuUntil = 0;
+  function showMenu(target, x, y) {
+    const item = target.closest('.canvas-window')?.canvasItem;
+    const group = target.closest('.canvas-frame-title')?.canvasGroup;
+    if (!item && !group) return openAddMenu(x, y, target.closest('.canvas-frame')?.canvasGroup);
     // Studio menus open below an anchor: give them the pointer itself.
-    const anchor = {
-      getBoundingClientRect: () => new DOMRect(event.clientX, event.clientY, 0, 0),
-      setAttribute() {},
-      focus() {},
-    };
+    const anchor = { getBoundingClientRect: () => new DOMRect(x, y, 0, 0), setAttribute() {}, focus() {} };
     if (item) onItemMenu(item, anchor);
     else onProjectMenu(group.cwd, anchor);
-  });
+  }
   host.addEventListener('focusin', (event) => {
     const node = event.target;
     if (!node.matches?.('.canvas-window, .canvas-frame-title') || !node.matches(':focus-visible')) return;
     const rect = node.canvasItem ? rectOf(node.canvasItem) : frameIn(node.canvasGroup);
-    const shown = {
-      x: -camera.x / camera.z,
-      y: -camera.y / camera.z,
-      w: view.w / camera.z,
-      h: view.h / camera.z,
-    };
-    if (!overlaps(rect, shown, -80 / camera.z)) flyTo(centerOn(rect, view, camera.z), { remember: false });
+    if (!overlaps(rect, viewRect(), -80 / camera.z))
+      flyTo(centerOn(rect, view, camera.z), { remember: false });
   });
   host.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -666,18 +777,25 @@ export function createCanvas({
       return gesture.end(true);
     }
     const node = event.target;
+    // Out of the conversation first, then back to the wider view.
+    if (event.key === 'Escape' && node.closest(LIVE)) return node.closest('.canvas-window').focus();
     if (node !== host && !node.matches('.canvas-window, .canvas-frame-title')) return;
     const item = node.canvasItem;
     const group = node.canvasGroup;
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault();
+      // Windows sends its own menu event after the key.
+      keyMenuUntil = performance.now() + 600;
+      const rect = node.getBoundingClientRect();
+      if (node === host) return showMenu(node, rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return showMenu(node, Math.max(rect.x, view.left) + 24, Math.max(rect.y, view.top) + 24);
+    }
     const arrows = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
     if (arrows && event.shiftKey && (item || group)) {
       const owner = item || group;
       owner.x -= arrows[0] * 20;
       owner.y -= arrows[1] * 20;
-      if (item) {
-        moveItem(item);
-        shapeFrame(item.group);
-      } else moveGroup(group);
+      redraw(owner);
       save();
     } else if (arrows) {
       const from = goal();
@@ -712,7 +830,10 @@ export function createCanvas({
   function refreshNow() {
     stale = false;
     const state = describe();
-    ready = state.ready;
+    if (ready !== state.ready) {
+      ready = state.ready;
+      setTimeout(reconcile, 0);
+    }
     for (const group of groups.values()) group.tally = { running: 0, question: 0, error: 0 };
     for (const item of [...items.values()]) {
       const info = state.item(item);
@@ -728,6 +849,9 @@ export function createCanvas({
         save();
       }
       if (info.title) item.title = info.title;
+      // Settings chosen before the first message live in the view until then.
+      if (!item.sessionId && info.gen) item.gen = info.gen;
+      item.missing = info.missing;
       if (item.group.tally && info.status in item.group.tally) item.group.tally[info.status]++;
       paintItem(item, info);
     }
@@ -735,7 +859,7 @@ export function createCanvas({
     markActive();
   }
   function paintItem(item, info) {
-    const { title, status, model, meta, progress } = item.parts;
+    const { title, state, status, model, meta, progress } = item.parts;
     const signature = JSON.stringify([info, item.title]);
     if (signature === item.signature) return;
     item.signature = signature;
@@ -743,6 +867,7 @@ export function createCanvas({
     const name = () => item.title || tr('conversation_view.new_conversation');
     bindText(title, name);
     status.textContent = info.statusText;
+    state.textContent = info.status === 'idle' ? '' : info.statusText;
     model.textContent = info.model;
     meta.textContent = info.meta;
     bindAttribute(item.node, 'aria-label', () => `${name()} · ${info.statusText}`);
@@ -785,9 +910,106 @@ export function createCanvas({
     const point = toWorld(camera, clientX - view.left, clientY - view.top);
     return { x: Math.round(point.x - WINDOW_SIZE.w / 2), y: Math.round(point.y - 24) };
   };
-  function cancelDrop() {
-    ghost.hidden = true;
-    ghost.remove();
+  const cancelDrop = () => ghost.remove();
+  // Runs the usual ways to open a conversation, its window landing at one point.
+  let landing = null;
+  function landAt(at, run) {
+    landing = at;
+    try {
+      run();
+    } finally {
+      landing = null;
+    }
+  }
+
+  // --------------------------------------------------------- right-click menu
+  const popups = [];
+  function closeMenu(depth = 0) {
+    for (const popup of popups.splice(depth)) popup.remove();
+  }
+  /** Entries: { label, icon, run } or { label, items } for a submenu; null draws a line. */
+  function openMenu(entries, x, y, depth = 0) {
+    closeMenu(depth);
+    const popup = el('div', 'dock-menu canvas-menu');
+    popup.setAttribute('role', 'menu');
+    bindAttribute(popup, 'aria-label', () => tr('canvas.add'));
+    for (const entry of entries) {
+      if (!entry) {
+        popup.append(el('hr'));
+        continue;
+      }
+      const item = el('button', entry.items ? 'dock-menu-submenu' : '');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitem');
+      item.tabIndex = -1;
+      item.append(icon(entry.icon), el('span', '', entry.label));
+      const expand = () => {
+        const rect = item.getBoundingClientRect();
+        openMenu(entry.items, rect.right + 4, rect.top, depth + 1);
+      };
+      if (entry.items) item.setAttribute('aria-haspopup', 'menu');
+      item.onpointerenter = () => (entry.items ? expand() : closeMenu(depth + 1));
+      item.onclick = () => {
+        if (entry.items) return expand();
+        closeMenu();
+        entry.run();
+      };
+      popup.append(item);
+    }
+    popup.onkeydown = (event) => {
+      const all = [...popup.querySelectorAll('button')];
+      const at = all.indexOf(document.activeElement);
+      const to = { ArrowDown: at + 1, ArrowUp: at - 1 + all.length, Home: 0, End: all.length - 1 }[event.key];
+      if (to !== undefined) all[to % all.length].focus();
+      else if (event.key === 'ArrowRight' && all[at]?.ariaHasPopup) all[at].click();
+      else if ((event.key === 'ArrowLeft' && depth) || event.key === 'Escape' || event.key === 'Tab') {
+        closeMenu(event.key === 'ArrowLeft' ? depth : 0);
+        (popups.at(-1)?.querySelector('[aria-haspopup]') || host).focus({ preventScroll: true });
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    document.body.append(popup);
+    popups.push(popup);
+    placeViewportMenu(popup, x, y);
+    popup.querySelector('button').focus({ preventScroll: true });
+  }
+  document.addEventListener('pointerdown', (event) => event.target.closest?.('.canvas-menu') || closeMenu());
+  /** What can be added at a point of the surface, in a project or beside them. */
+  function openAddMenu(x, y, group) {
+    const point = toWorld(camera, x - view.left, y - view.top);
+    const at = { x: Math.round(point.x), y: Math.round(point.y) };
+    const create = (cwd) => () => landAt(at, () => adding.create(cwd));
+    const projects = adding.projects();
+    const current = group ? projects.find((project) => pathKey(project.cwd) === group.key) : projects[0];
+    if (!current) return;
+    const entries = [
+      {
+        icon: 'plus',
+        label: () => tr(group ? 'docking.new_conversation' : 'canvas.new_in', { name: current.name }),
+        run: create(current.cwd),
+      },
+      ...(group || projects.length < 2
+        ? []
+        : [
+            {
+              icon: 'folder',
+              label: () => tr('canvas.new_elsewhere'),
+              items: projects
+                .slice(1)
+                .map(({ cwd, name }) => ({ icon: 'folder', label: () => name, run: create(cwd) })),
+            },
+          ]),
+      {
+        icon: 'chat',
+        label: () => tr('conversation_picker.title'),
+        run: async () => {
+          const open = await adding.choose(group?.cwd);
+          if (open && active) landAt(at, open);
+        },
+      },
+    ];
+    openMenu(entries, x, y);
   }
 
   // -------------------------------------------------------------------- mode
@@ -803,8 +1025,9 @@ export function createCanvas({
     backButton.disabled = !previous;
     // Docking releases its panels first; both modes never own the same node.
     if (!docking.suspend(true)) onChange();
-    refreshNow();
     paintCamera();
+    refreshNow();
+    reconcile();
     paintToggle();
   }
   function close() {
@@ -815,12 +1038,16 @@ export function createCanvas({
     clearTimeout(selecting);
     frameId = 0;
     moving = false;
-    chosen = null;
+    chosen = typeIn = null;
+    clearTimeout(mountTimer);
+    hideResizer();
+    for (const item of live()) unmount(item);
     host.classList.remove('is-moving');
     framing = { camera: centerOf(camera), back: centerOf(previous) };
     persist();
     active = false;
     cancelDrop();
+    closeMenu();
     host.remove();
     workspace.classList.remove('is-canvas');
     if (!docking.suspend(false)) onChange();
@@ -859,6 +1086,7 @@ export function createCanvas({
     camera = cameraFrom(center);
     previous = cameraFrom(back);
     paintCamera();
+    rest(140);
   }).observe(host);
   window.addEventListener('beforeunload', () => active && persist());
   onLanguageChange(paintToggle);
@@ -871,15 +1099,25 @@ export function createCanvas({
     update,
     refresh,
     setOpen,
-    visiblePanels: () => [],
-    find,
+    visiblePanels: () => live().map((item) => item.pane),
     /** Shows a conversation: the camera joins it, once added if it was absent. */
     show(entry) {
       if (!active || !ready) return;
-      const item = find(entry) || place(entry);
+      let item = find(entry);
+      if (item && holding) return;
+      if (item && landing) {
+        item.x = landing.x - item.group.x;
+        item.y = landing.y - item.group.y;
+        redraw(item);
+      }
+      const there = landing;
+      item ||= place(entry, landing);
       refresh();
       front(item);
-      if (!holding) reveal(item);
+      if (!there) return reveal(item);
+      // Added where the user is looking: the camera stays.
+      if (!item.sessionId) typeIn = item;
+      rest(0);
     },
     showProject(cwd) {
       const group = groups.get(pathKey(cwd));
@@ -890,31 +1128,14 @@ export function createCanvas({
         cancelDrop();
         return false;
       }
-      const at = dropPoint(point);
-      ghost.style.transform = `translate(${at.x}px, ${at.y}px)`;
-      ghost.style.width = `${WINDOW_SIZE.w}px`;
-      ghost.style.height = `${WINDOW_SIZE.h}px`;
-      if (!ghost.isConnected) world.append(ghost);
-      ghost.hidden = false;
+      lay(ghost, { ...dropPoint(point), ...WINDOW_SIZE });
+      world.append(ghost);
       return true;
     },
     cancelDrop,
-    drop(entry, point) {
+    drop(point, run) {
       cancelDrop();
-      if (!overHost(point)) return null;
-      const at = dropPoint(point);
-      let item = find(entry);
-      if (item) {
-        item.x = at.x - item.group.x;
-        item.y = at.y - item.group.y;
-        moveItem(item);
-        shapeFrame(item.group);
-        front(item);
-        save();
-      } else item = place(entry, at);
-      refresh();
-      select(item, 0);
-      return item;
+      if (overHost(point)) landAt(dropPoint(point), run);
     },
   };
 }

@@ -1,4 +1,5 @@
 import { t as tr } from './i18n.js';
+import { drawnScale } from './conversation-window.js';
 
 // One transient search per workspace. Never inspect another pane's DOM.
 export function installConversationFind({ getTarget, older, messages, reveal, icon, stringify, showReasoning }) {
@@ -135,10 +136,11 @@ export function installConversationFind({ getTarget, older, messages, reveal, ic
       range.setEnd(last, end - b);
       if (globalThis.Highlight) CSS.highlights.set('conversation-find', new Highlight(range));
       if (section && row.scrollHeight > row.clientHeight)
-        row.scrollTop += range.getBoundingClientRect().top - row.getBoundingClientRect().top - row.clientHeight / 2;
+        row.scrollTop +=
+          (range.getBoundingClientRect().top - row.getBoundingClientRect().top) / drawnScale(row) - row.clientHeight / 2;
       const box = range.getBoundingClientRect(),
         bounds = root.getBoundingClientRect();
-      if (box.height) root.scrollTop += box.top - bounds.top - bounds.height / 2;
+      if (box.height) root.scrollTop += (box.top - bounds.top - bounds.height / 2) / drawnScale(root);
     }
     async function search(seq) {
       const term = input.value.trim().toLowerCase();

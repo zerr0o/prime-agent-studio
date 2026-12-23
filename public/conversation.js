@@ -13,6 +13,7 @@ import {
   computeWindow,
   bottomWindow,
   shouldAutoLoad,
+  drawnScale,
 } from './conversation-window.js';
 import { goalNotice } from './goal-command.js';
 // Presentation only: native messages and streaming events remain unchanged.
@@ -549,7 +550,7 @@ export function createConversationRenderer({
   // Full occupied height including inter-row margins (real .message
   // margin-bottom:30px). Windowed mode runs in real browsers only.
   const measureNode = (node) => {
-    let h = node.getBoundingClientRect().height;
+    let h = node.getBoundingClientRect().height / drawnScale(node);
     if (!h) return 0;
     const cs = getComputedStyle(node);
     h += (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
@@ -1076,7 +1077,7 @@ export function createConversationRenderer({
         const best = leaves[0] || visible[0] || null;
         if (best) {
           anchorMsgId = best.el.dataset?.messageId || best.el.getAttribute?.('data-message-id') || null;
-          anchorOldOff = best.r.top - sRect.top;
+          anchorOldOff = (best.r.top - sRect.top) / drawnScale(scroller);
           if (anchorMsgId) {
             anchorOldBlockIdx = prevBlocks.findIndex((b) => (b.ids || []).includes(anchorMsgId));
             anchorNewIdx = blocks.findIndex((b) => (b.ids || []).includes(anchorMsgId));
@@ -1159,7 +1160,7 @@ export function createConversationRenderer({
         if (targetNode) {
           const sRect = scroller.getBoundingClientRect();
           const nRect = targetNode.getBoundingClientRect();
-          const newOff = nRect.top - sRect.top;
+          const newOff = (nRect.top - sRect.top) / drawnScale(scroller);
           const delta = newOff - anchorOldOff;
           if (Number.isFinite(delta)) {
             // A shorter interim window can clamp scrollTop during layout.

@@ -1182,7 +1182,11 @@ export function createConversationViews(deps) {
     const view = views.get(id);
     if (!view?.canvas || id === focusedId) return false;
     views.delete(id);
+    // Answers still on their way see that they come too late.
     view.token += 1;
+    view.renderer.destroy();
+    for (const unit of [view.units?.images, view.units?.live, view.units?.commands]) unit?.destroy();
+    view.units = null;
     view.shell.root.remove();
     return true;
   }
@@ -1277,7 +1281,8 @@ export function createConversationViews(deps) {
     }
   }
 
-  function setDocked(active, visible) {
+  /** `moved` limits the repaint to the panes that changed place, all by default. */
+  function setDocked(active, visible, moved = null) {
     markFocusedShell();
     const wasDocked = dockedActive;
     dockedActive = !!active;
@@ -1301,7 +1306,7 @@ export function createConversationViews(deps) {
         }
         const shown = visibleIds.includes(view.id);
         view.shell.bg.hidden = !shown;
-        if (shown) renderBg(view);
+        if (shown && (!moved || moved.includes(view.id))) renderBg(view);
       }
     } else {
       if (host.parentNode !== hostHome.parentNode || host.previousSibling !== hostHome) {

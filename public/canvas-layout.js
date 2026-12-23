@@ -3,7 +3,10 @@
 export const CANVAS_VERSION = 1;
 export const MIN_ZOOM = 0.04;
 export const MAX_ZOOM = 2;
-export const WINDOW_SIZE = { w: 640, h: 640 };
+// Wide enough for the full message box: it folds under 640 px.
+export const WINDOW_SIZE = { w: 720, h: 700 };
+// Real windows on screen at once, the closest to the centre. The others stay cards.
+export const MAX_LIVE = 40;
 export const MIN_WINDOW = { w: 380, h: 320 };
 export const MAX_WINDOW = { w: 1800, h: 1600 };
 export const GAP = 28;
@@ -22,7 +25,6 @@ export const pathKey = (value) =>
 
 // The camera is the transform of the world: screen = world * z + { x, y }.
 export const toWorld = (camera, x, y) => ({ x: (x - camera.x) / camera.z, y: (y - camera.y) / camera.z });
-export const toScreen = (camera, x, y) => ({ x: x * camera.z + camera.x, y: y * camera.z + camera.y });
 export function zoomAt(camera, x, y, z) {
   const next = clampZoom(z);
   const point = toWorld(camera, x, y);
@@ -56,7 +58,7 @@ export const sameCamera = (a, b) =>
 // near: real windows. mid: cards. far: one summary per project. A level is only
 // left once its limit is passed by 8 %, so the display never flickers.
 const LEVELS = ['far', 'mid', 'near'];
-const LIMITS = [0.2, 0.55];
+const LIMITS = [0.2, 0.6];
 export function levelFor(z, previous) {
   let index = LIMITS.filter((limit) => z >= limit).length;
   const before = LEVELS.indexOf(previous);
@@ -71,6 +73,34 @@ export function textScale(z, previous) {
   const ideal = Math.max(0, 2 * Math.log2(1 / z));
   const before = previous ? 2 * Math.log2(previous) : NaN;
   return Math.abs(ideal - before) < 0.65 ? previous : 2 ** (Math.round(ideal) / 2);
+}
+
+/** Resizes from any edge or corner: `edges` is a mix of n, s, e and w. */
+export function resizeRect(rect, edges, dx, dy) {
+  const west = edges.includes('w');
+  const north = edges.includes('n');
+  const w =
+    west || edges.includes('e') ? clamp(rect.w + (west ? -dx : dx), MIN_WINDOW.w, MAX_WINDOW.w) : rect.w;
+  const h =
+    north || edges.includes('s') ? clamp(rect.h + (north ? -dy : dy), MIN_WINDOW.h, MAX_WINDOW.h) : rect.h;
+  return { x: west ? rect.x + rect.w - w : rect.x, y: north ? rect.y + rect.h - h : rect.y, w, h };
+}
+
+/** Which windows deserve a real conversation: in view, closest first. */
+export function pickLive(rects, view, max = MAX_LIVE) {
+  const x = view.x + view.w / 2;
+  const y = view.y + view.h / 2;
+  const away = (rect) => {
+    const dx = Math.max(rect.x - x, 0, x - rect.x - rect.w);
+    const dy = Math.max(rect.y - y, 0, y - rect.y - rect.h);
+    return Math.hypot(dx, dy);
+  };
+  return rects
+    .map((rect, index) => ({ index, away: away(rect), shown: overlaps(rect, view) }))
+    .filter((entry) => entry.shown)
+    .sort((a, b) => a.away - b.away)
+    .slice(0, max)
+    .map((entry) => entry.index);
 }
 
 export const overlaps = (a, b, gap = 0) =>

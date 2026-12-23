@@ -36,6 +36,18 @@ try {
   const tabs = () =>
     page.locator('[data-dock-tab]').evaluateAll((nodes) => nodes.map((node) => node.dataset.dockTab));
   const row = (id) => page.locator(`.session-row[data-session-id="${id}"] .session-select`);
+  const shown = async (id) => {
+    for (let turn = 0; turn < 30 && !(await row(id).count()); turn++)
+      await page
+        .locator('.project-show-more', { hasText: 'Afficher plus' })
+        .nth(turn % 3)
+        .click({ timeout: 500 })
+        .catch(() => {});
+  };
+  const pick = async (id) => {
+    await shown(id);
+    await row(id).click();
+  };
   const card = (title) => page.locator('.canvas-window', { hasText: title });
   const place = (saved, id) => {
     const item = saved.items.find((entry) => entry.sessionId === id);
@@ -51,8 +63,8 @@ try {
   assert.equal((await toggle.innerText()).trim(), 'Canvas');
   assert.ok(await toggle.getAttribute('title'));
   // Two tabs open before the first visit: the canvas starts with them only.
-  await row('demo-1-10').click();
-  await row('demo-1-7').click();
+  await pick('demo-1-10');
+  await pick('demo-1-7');
   await page.waitForFunction(() => document.querySelectorAll('.dock-tab.is-conversation').length === 3);
   const layoutBefore = await tabs();
   await toggle.click();
@@ -68,7 +80,7 @@ try {
   ok('First visit: the open tabs, one project frame, the sidebar still there.');
 
   const first = await doc();
-  await row('demo-1-8').click();
+  await pick('demo-1-8');
   await settle();
   let saved = await doc();
   assert.equal(saved.items.length, 3);
@@ -85,7 +97,7 @@ try {
   assert.ok((await centered(third)) < 3);
   assert.equal(await page.locator('.session-row.active').getAttribute('data-session-id'), 'demo-1-8');
   ok('A sidebar click adds the conversation, moves no other window, and the camera joins it.');
-  await row('demo-1-10').click();
+  await pick('demo-1-10');
   await settle();
   assert.equal((await doc()).items.length, 3);
   assert.ok((await centered(page.locator('.canvas-window.is-active'))) < 3);
@@ -94,6 +106,8 @@ try {
   await page.click('#canvas-fit');
   await settle();
   const surface = await page.locator('#canvas').boundingBox();
+  await shown('demo-2-5');
+  await row('demo-2-5').scrollIntoViewIfNeeded();
   const source = await row('demo-2-5').boundingBox();
   await page.mouse.move(source.x + 40, source.y + 10);
   await page.mouse.down();
@@ -109,7 +123,8 @@ try {
   assert.equal(await page.locator('.canvas-ghost').count(), 0);
   ok('Dragging from the sidebar places the conversation under the pointer, in its own project.');
 
-  const under = { x: surface.x + 500, y: surface.y + 420 };
+  // On the background: inside a real window the wheel scrolls it.
+  const under = { x: surface.x + 14, y: surface.y + 420 };
   const worldAt = () =>
     page.evaluate(({ x, y }) => {
       const world = document.querySelector('.canvas-world');
@@ -138,14 +153,15 @@ try {
   ]) {
     await page.click('#canvas-fit');
     await settle();
-    await page.mouse.move(under.x, under.y);
+    const bar = await card('Corriger une erreur dans le panier (suite)').boundingBox();
+    await page.mouse.move(bar.x + 40, bar.y + 10);
     for (let index = 0; index < 3; index++) await page.mouse.wheel(0, wheel / 3);
     await settle();
     const z = await zoom();
     if ((await page.locator('.canvas-world').getAttribute('data-level')) !== 'far') {
       const from = place(await doc(), 'demo-1-7');
       const box = await card('Corriger une erreur dans le panier (suite)').boundingBox();
-      const grab = { x: Math.max(box.x, surface.x) + 60, y: Math.max(box.y, surface.y + 70) + 16 };
+      const grab = { x: box.x + 60, y: box.y + 14 };
       await page.mouse.move(grab.x, grab.y);
       await page.mouse.down();
       await page.mouse.move(grab.x + 60, grab.y + 45, { steps: 5 });
@@ -161,6 +177,129 @@ try {
   await page.click('#canvas-fit');
   await settle();
   ok('A window follows the pointer exactly, whatever the zoom.');
+
+  // From afar the name of a project stays in front of its windows, moved or not.
+  await page.mouse.move(under.x, under.y);
+  while ((await page.locator('.canvas-world').getAttribute('data-level')) !== 'far') {
+    await page.mouse.wheel(0, 240);
+    await page.waitForTimeout(300);
+  }
+  await settle();
+  const nameInFront = () =>
+    page.locator('.canvas-frame-title', { hasText: 'Boutique en ligne' }).evaluate((node) => {
+      const { x, y, width, height } = node.querySelector('.canvas-frame-name').getBoundingClientRect();
+      const windows = [...document.querySelectorAll('.canvas-window')];
+      // Windows ignore the pointer from afar: let them answer for this test.
+      for (const each of windows) each.style.pointerEvents = 'auto';
+      const top = document.elementFromPoint(x + width / 2, y + height / 2);
+      for (const each of windows) each.style.pointerEvents = '';
+      return !!top?.closest('.canvas-frame-title');
+    });
+  assert.ok(await nameInFront());
+  await page.reload();
+  await page.locator('.canvas-window').first().waitFor();
+  await settle();
+  assert.ok(await nameInFront());
+  await page.click('#canvas-fit');
+  await settle();
+  ok('The name of a project stays in front of a window that was moved, also after a reload.');
+
+  // Right-click: the corner of the new window is the clicked point.
+  const corner = async (locator) => {
+    const box = await locator.boundingBox();
+    return { x: box.x, y: box.y };
+  };
+  const menu = page.locator('.canvas-menu');
+  let frozen = await doc();
+  const inFrame = await page.evaluate(() => {
+    const frame = document.querySelector('.canvas-frame').getBoundingClientRect();
+    const view = document.querySelector('#canvas').getBoundingClientRect();
+    for (let x = frame.right - 30; x > frame.left; x -= 25)
+      for (let y = frame.bottom - 30; y > frame.top + 60; y -= 25) {
+        const hit = document.elementFromPoint(x, y);
+        if (x < view.right - 40 && hit?.className === 'canvas-frame')
+          return { x, y, cwd: hit.canvasGroup.cwd };
+      }
+  });
+  await page.mouse.click(inFrame.x, inFrame.y, { button: 'right' });
+  await menu.waitFor();
+  assert.deepEqual(await menu.locator('button').allInnerTexts(), [
+    'Nouvelle conversation',
+    'Choisir une conversation',
+  ]);
+  await page.screenshot({ path: join(captures, 'menu.png') });
+  await menu.locator('button').first().click();
+  await settle();
+  let now = await doc();
+  const added = now.items.find((item) => item.nonce);
+  assert.equal(added.cwd, inFrame.cwd);
+  let spotted = await corner(page.locator('.canvas-window.is-active'));
+  assert.ok(
+    Math.hypot(spotted.x - inFrame.x, spotted.y - inFrame.y) < 2,
+    JSON.stringify({ spotted, inFrame }),
+  );
+  for (const item of frozen.items)
+    assert.deepEqual(
+      now.items.find((entry) => entry.id === item.id),
+      item,
+    );
+  ok(
+    'Right-click in a project frame: a new conversation there, its corner at the click, nothing else moved.',
+  );
+
+  for (const zoomOut of [0, 700]) {
+    if (zoomOut) {
+      await page.mouse.move(under.x, under.y);
+      await page.mouse.wheel(0, 240);
+      await page.mouse.wheel(0, 240);
+      await settle();
+    }
+    const empty = await page.evaluate(() => {
+      const view = document.querySelector('#canvas').getBoundingClientRect();
+      for (let y = view.bottom - 120; y > view.top + 90; y -= 30)
+        for (let x = view.left + 30; x < view.right - 60; x += 30)
+          if (document.elementFromPoint(x, y)?.id === 'canvas') return { x, y };
+    });
+    await page.mouse.click(empty.x, empty.y, { button: 'right' });
+    await menu.waitFor();
+    assert.match(await menu.locator('button').first().innerText(), /^Nouvelle conversation · /);
+    if (zoomOut) {
+      await menu.locator('button', { hasText: 'Dans un autre projet' }).hover();
+      await menu.nth(1).locator('button', { hasText: 'Domotique' }).click();
+    } else {
+      // An existing conversation, already placed: it moves to the click.
+      frozen = await doc();
+      await menu.locator('button', { hasText: 'Choisir une conversation' }).click();
+      const picker = page.locator('#conversation-picker[open]');
+      await picker.locator('button', { hasText: 'Boutique en ligne' }).click();
+      await picker.locator('button', { hasText: 'Corriger une erreur dans le panier (suite)' }).click();
+    }
+    await settle();
+    spotted = await corner(page.locator('.canvas-window.is-active'));
+    assert.ok(Math.hypot(spotted.x - empty.x, spotted.y - empty.y) < 2, JSON.stringify({ spotted, empty }));
+    now = await doc();
+    if (zoomOut) assert.ok(now.projects.some((project) => project.cwd.endsWith('Domotique')));
+    else assert.equal(now.items.length, frozen.items.length);
+  }
+  ok(
+    'Right-click beside the projects: active project, another one, or an existing conversation, at any zoom.',
+  );
+  await page.locator('#canvas').focus();
+  await page.keyboard.press('Shift+F10');
+  await menu.waitFor();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await menu.count(), 2);
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await menu.count(), 1);
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'canvas');
+  ok('The menu works from the keyboard and closes with Escape.');
+  for (const item of (await doc()).items.filter((entry) => entry.nonce))
+    await page.locator(`[data-item="${item.id}"] .canvas-window-action`).last().dispatchEvent('click');
+  await page.click('#canvas-fit');
+  await settle();
 
   let from = await doc();
   const title = page.locator('.canvas-frame-title', { hasText: 'Boutique en ligne' });
@@ -201,7 +340,7 @@ try {
   assert.equal(saved.items.filter((item) => item.nonce).length, 1);
   ok('A new conversation is placed on the canvas.');
 
-  await row('demo-1-8').click();
+  await pick('demo-1-8');
   await settle();
   saved = await doc();
   await page.reload();
@@ -234,6 +373,7 @@ try {
   await settle();
   assert.equal((await doc()).items.length, saved.items.length - 1);
   ok('Removing a window keeps the conversation in the sidebar.');
+  await shown('demo-1-8');
   assert.equal(await row('demo-1-8').count(), 1);
 
   await fetch(`${sandbox.url}/api/sessions`, {

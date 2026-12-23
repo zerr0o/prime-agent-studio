@@ -70,10 +70,8 @@
 .canvas:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
-.canvas.is-panning,
-.canvas.is-dragging,
-.canvas.is-panning *,
-.canvas.is-dragging * {
+/* The surface captures the pointer during a gesture: its cursor is enough. */
+.canvas:is(.is-panning, .is-dragging) {
   cursor: grabbing;
 }
 .canvas-world {
@@ -98,6 +96,12 @@
   --project: var(--muted);
   width: 0;
   height: 0;
+}
+
+.canvas-stack {
+  position: absolute;
+  z-index: 0;
+  isolation: isolate;
 }
 
 /* One frame per project, in its color, like a comment around its windows. */
@@ -164,6 +168,7 @@
   display: flex;
   flex-direction: column;
   contain: layout paint style;
+  overflow: clip;
   border: calc(1px * var(--canvas-text)) solid var(--line);
   border-radius: 12px;
   background: var(--surface);
@@ -221,6 +226,15 @@
   overflow-wrap: anywhere;
   font-weight: 550;
 }
+/* A real conversation has no card: its bar says what the card would. */
+.canvas-window-state {
+  display: none;
+  flex: none;
+  font-size: 0.92em;
+}
+.canvas-window[data-live] .canvas-window-state {
+  display: block;
+}
 .canvas-window-actions {
   display: flex;
   flex: none;
@@ -250,6 +264,89 @@
   width: 1.25em;
   height: 1.25em;
 }
+/* Up close, the bar and the border keep their size while the zoom changes: a
+   text step must not lay out every transcript again. */
+[data-level='near'] .canvas-window,
+.canvas-window[data-live] {
+  border-width: 1px;
+}
+[data-level='near'] .canvas-window-bar,
+.canvas-window[data-live] > .canvas-window-bar {
+  align-items: center;
+  height: 40px;
+  padding: 0 10px 0 14px;
+}
+/* The real conversation. Same container name as a tab: its narrow layouts
+   answer to the width of the window. */
+.canvas-window-live {
+  /* Zoom steps stop here: a whole transcript must not be restyled by them. */
+  --canvas-text: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  container: dock-panel / inline-size;
+  background: var(--bg);
+  font-size: 14px;
+  line-height: normal;
+  cursor: auto;
+  user-select: text;
+}
+.canvas-window[data-live] > .canvas-card {
+  display: none;
+}
+.canvas-resizer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.canvas-resizer i {
+  --grip: calc(10px * var(--canvas-text));
+  position: absolute;
+  inset: calc(-1 * var(--grip));
+  pointer-events: auto;
+}
+.canvas-resizer [data-edges='n'] {
+  bottom: 100%;
+  cursor: ns-resize;
+}
+.canvas-resizer [data-edges='s'] {
+  top: 100%;
+  cursor: ns-resize;
+}
+.canvas-resizer [data-edges='w'] {
+  right: 100%;
+  cursor: ew-resize;
+}
+.canvas-resizer [data-edges='e'] {
+  left: 100%;
+  cursor: ew-resize;
+}
+.canvas-resizer [data-edges='nw'] {
+  right: calc(100% - 4px);
+  bottom: calc(100% - 4px);
+  cursor: nwse-resize;
+}
+.canvas-resizer [data-edges='se'] {
+  left: calc(100% - 4px);
+  top: calc(100% - 4px);
+  cursor: nwse-resize;
+}
+.canvas-resizer [data-edges='ne'] {
+  left: calc(100% - 4px);
+  bottom: calc(100% - 4px);
+  cursor: nesw-resize;
+}
+.canvas-resizer [data-edges='sw'] {
+  right: calc(100% - 4px);
+  top: calc(100% - 4px);
+  cursor: nesw-resize;
+}
+[data-level='far'] .canvas-resizer {
+  display: none;
+}
+
 .canvas-card {
   display: flex;
   flex: 1;
@@ -267,7 +364,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.canvas-card-status::before {
+:is(.canvas-card-status, .canvas-window-state:not(:empty))::before {
   content: '';
   display: inline-block;
   width: 0.5em;
@@ -280,16 +377,16 @@
 .canvas-window[data-status='idle'] .canvas-card-status::before {
   background: var(--faint);
 }
-[data-status='running'] > .canvas-card > .canvas-card-status {
+[data-status='running'] > * > :is(.canvas-card-status, .canvas-window-state) {
   color: var(--green);
 }
-[data-status='question'] > .canvas-card > .canvas-card-status {
+[data-status='question'] > * > :is(.canvas-card-status, .canvas-window-state) {
   color: var(--amber);
 }
-[data-status='error'] > .canvas-card > .canvas-card-status {
+[data-status='error'] > * > :is(.canvas-card-status, .canvas-window-state) {
   color: var(--red);
 }
-[data-status='unread'] > .canvas-card > .canvas-card-status {
+[data-status='unread'] > * > :is(.canvas-card-status, .canvas-window-state) {
   color: var(--blue);
 }
 .canvas-card-meta {
@@ -330,7 +427,7 @@
 [data-level='far'] .canvas-window {
   pointer-events: none;
 }
-[data-level='far'] .canvas-window > * {
+[data-level='far'] .canvas-window > :not(.canvas-window-live) {
   display: none;
 }
 [data-level='far'] .canvas-window {
@@ -346,6 +443,7 @@
   background: color-mix(in srgb, var(--red) 55%, var(--surface));
 }
 [data-level='far'] .canvas-frame {
+  /* Above every window of the project, moved or not. */
   z-index: 1;
   background: none;
 }
@@ -384,6 +482,23 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--accent-bg) 55%, transparent);
   pointer-events: none;
+}
+.canvas-menu button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.canvas-menu button > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.canvas-menu svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.canvas-menu .dock-menu-submenu::after {
+  margin-left: auto;
 }
 .canvas-empty {
   position: absolute;

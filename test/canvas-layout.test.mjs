@@ -6,7 +6,6 @@ import {
   MIN_WINDOW,
   GAP,
   toWorld,
-  toScreen,
   zoomAt,
   fitRect,
   centerOn,
@@ -17,9 +16,12 @@ import {
   boundsOf,
   frameOf,
   freeSlot,
+  pickLive,
+  resizeRect,
   validateCanvas,
 } from '../public/canvas-layout.js';
 
+const toScreen = (camera, x, y) => ({ x: x * camera.z + camera.x, y: y * camera.z + camera.y });
 const near = (a, b, delta = 1e-6) => assert.ok(Math.abs(a - b) <= delta, `${a} is not ${b}`);
 
 test('zoom keeps the point under the pointer, at every scale', () => {
@@ -36,8 +38,7 @@ test('zoom keeps the point under the pointer, at every scale', () => {
       near(before.y, after.y, 1e-6);
       assert.ok(next.z >= 0.04 && next.z <= 2);
     }
-  const point = toScreen({ x: 10, y: 20, z: 0.5 }, 100, 200);
-  assert.deepEqual(point, { x: 60, y: 120 });
+  assert.deepEqual(toWorld({ x: 10, y: 20, z: 0.5 }, 60, 120), { x: 100, y: 200 });
 });
 
 test('fitting shows the whole rectangle, below the mode button, and never enlarges', () => {
@@ -75,7 +76,7 @@ test('levels and text sizes do not flicker around their limits', () => {
   assert.equal(levelFor(0.1), 'far');
   let level = 'near';
   const seen = [];
-  for (const z of [0.56, 0.54, 0.56, 0.53, 0.5, 0.54, 0.57, 0.6]) seen.push((level = levelFor(z, level)));
+  for (const z of [0.61, 0.59, 0.61, 0.57, 0.54, 0.59, 0.62, 0.66]) seen.push((level = levelFor(z, level)));
   assert.deepEqual(seen, ['near', 'near', 'near', 'near', 'mid', 'mid', 'mid', 'near']);
   assert.equal(levelFor(1, 'far'), 'near');
   let scale = 0;
@@ -123,6 +124,28 @@ test('a slot avoids the neighbour project, even with an unusual layout', () => {
   assert.ok(!overlaps({ ...slot, ...WINDOW_SIZE }, rects[0]));
   // Walled in on every side, the window is still placed.
   assert.ok(freeSlot(rects, WINDOW_SIZE, { blocked: () => true }));
+});
+
+test('real windows go to the closest ones in view', () => {
+  const rects = [
+    { x: 0, y: 0, w: 640, h: 640 },
+    { x: 700, y: 0, w: 640, h: 640 },
+    { x: 1400, y: 0, w: 640, h: 640 },
+    { x: 9000, y: 0, w: 640, h: 640 },
+  ];
+  const view = { x: 600, y: 0, w: 1300, h: 900 };
+  assert.deepEqual(pickLive(rects, view), [1, 2, 0]);
+  assert.deepEqual(pickLive(rects, view, 2), [1, 2]);
+  assert.deepEqual(pickLive([], view), []);
+});
+
+test('resizing keeps the opposite edge still, even at the smallest size', () => {
+  const rect = { x: 100, y: 100, w: 640, h: 640 };
+  assert.deepEqual(resizeRect(rect, 'se', 50, -40), { x: 100, y: 100, w: 690, h: 600 });
+  assert.deepEqual(resizeRect(rect, 'nw', 50, -40), { x: 150, y: 60, w: 590, h: 680 });
+  assert.deepEqual(resizeRect(rect, 'e', 30, 99), { x: 100, y: 100, w: 670, h: 640 });
+  const small = resizeRect(rect, 'nw', 5000, 5000);
+  assert.deepEqual(small, { x: 740 - MIN_WINDOW.w, y: 740 - MIN_WINDOW.h, ...MIN_WINDOW });
 });
 
 test('the saved document drops what makes no sense and keeps the rest', () => {

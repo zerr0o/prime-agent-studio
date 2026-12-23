@@ -14,6 +14,7 @@ import { createConversationRenderer } from './conversation.js';
 import { findLatestResumableId } from './response-status.js';
 import { createContextDetails } from './context-details.js';
 import { historyPageUrl, fetchRecentHistory, prependHistoryPage } from './history-pages.js';
+import { drawnScale } from './conversation-window.js';
 import { reasoningMode } from './reasoning.js';
 import { createModelAutosave, customFieldError } from './model-autosave.js';
 import { createPresetCards, createPresetEditor } from './presets.js';
@@ -143,23 +144,44 @@ function currentHistoryEntry() {
 function historyScroller(view) {
   return view?.id === PRIMARY_VIEW_ID || !dockingUI?.active ? $('conversation-scroll') : view?.shell?.scroller;
 }
+// Where the reader is: the anchor row counts more than the pixels, which only
+// hold for the pages loaded so far. Null while the view is off screen.
+function readingPosition(view) {
+  const scroller = historyScroller(view);
+  if (!scroller?.clientHeight) return null;
+  const top = scroller.getBoundingClientRect().top;
+  const row = !view.follow && [...scroller.querySelectorAll('[data-message-id]')]
+    .find((el) => el.getBoundingClientRect().bottom > top + 1);
+  return {
+    scrollTop: Math.max(0, Number(view.scrollTop) || 0),
+    follow: view.follow !== false,
+    anchor: row ? { id: row.dataset.messageId, offset: (row.getBoundingClientRect().top - top) / drawnScale(scroller), depth: view.history.length } : null,
+  };
+}
+// Loads older pages again until the anchor row can exist.
+async function loadBackTo(view, reading, current) {
+  while (!reading.follow && current() && view.history.length < reading.anchor?.depth && historyPageFor(view)?.meta?.hasBefore) {
+    const count = view.history.length;
+    await loadOlderViewHistory(view);
+    if (view.history.length <= count) break;
+  }
+}
+// Rows mounted above in the next frames replace estimated heights: hold the
+// anchor in place meanwhile.
+function alignReading(view, anchor, frames = 0) {
+  const scroller = historyScroller(view);
+  const row = [...(scroller?.querySelectorAll('[data-message-id]') || [])].find((el) => el.dataset.messageId === anchor.id);
+  if (row) scroller.scrollTop += (row.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / drawnScale(scroller) - anchor.offset;
+  if (frames) requestAnimationFrame(() => alignReading(view, anchor, frames - 1));
+}
 function captureCurrentHistoryScroll() {
   try {
     convViews?.captureFocusedScroll?.();
     const view = convViews?.focused?.() || null;
-    if (!view) return;
-    const scroller = historyScroller(view);
     // Docking can notify focus again after hiding the previous panel.
     // Keep the last visible anchor rather than replacing it with a hidden one.
-    if (!scroller?.clientHeight) return;
-    const top = scroller.getBoundingClientRect().top;
-    const row = !view.follow && [...scroller.querySelectorAll('[data-message-id]')]
-      .find((el) => el.getBoundingClientRect().bottom > top + 1);
-    navHistory.currentScrollPatch({
-      scrollTop: Math.max(0, Number(view.scrollTop) || 0),
-      follow: view.follow !== false,
-      anchor: row ? { id: row.dataset.messageId, offset: row.getBoundingClientRect().top - top, depth: view.history.length } : null,
-    });
+    const reading = view && readingPosition(view);
+    if (reading) navHistory.currentScrollPatch(reading);
   } catch {}
 }
 function pushUserSelection() {
@@ -230,12 +252,7 @@ async function doHistoryNavigate(entry, seq) {
       // Scroll coordinates belong to the previously loaded range. On return
       // the short first page alone may clamp a detached reader to the bottom.
       const view = convViews?.focused();
-      while (ok && !entry.follow && navHistory.isCurrent(seq) && view?.sessionId === entry.sessionId &&
-             view.history.length < entry.anchor?.depth && historyPageFor(view)?.meta?.hasBefore) {
-        const count = view.history.length;
-        await loadOlderViewHistory(view);
-        if (view.history.length <= count) break;
-      }
+      if (ok) await loadBackTo(view, entry, () => navHistory.isCurrent(seq) && view?.sessionId === entry.sessionId);
     } else if (entry.kind === 'run' && entry.runId) {
       const run = state.runs.get(entry.runId) || null;
       const mounted = convViews?.byRun?.(entry.runId) || null;
@@ -315,11 +332,7 @@ async function doHistoryNavigate(entry, seq) {
     // its estimated scroll coordinate. Never move a newer navigation.
     requestAnimationFrame(() => {
       const view = convViews?.focused();
-      if (!navHistory.isCurrent(seq) || view?.sessionId !== entry.sessionId) return;
-      const scroller = historyScroller(view);
-      if (!scroller) return;
-      const row = [...scroller.querySelectorAll('[data-message-id]')].find((el) => el.dataset.messageId === entry.anchor.id);
-      if (row) scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - entry.anchor.offset;
+      if (navHistory.isCurrent(seq) && view?.sessionId === entry.sessionId) alignReading(view, entry.anchor);
     });
   }
   try { closeSidebar(); } catch {}
@@ -585,7 +598,7 @@ function openConversationView({ projectCwd, sessionId = null, viewId = null } = 
       return null;
     }
     const existing = convViews.bySession(sessionId);
-    if (existing) return existing.id;
+    if (existing) return convViews.adoptCanvasView(existing) ? existing.id : null;
     const sessOwner =
       owner ||
       state.projects.find((proj) => (proj.sessions || []).some((s) => s.id === sessionId))?.cwd ||
@@ -620,7 +633,7 @@ function openConversationView({ projectCwd, sessionId = null, viewId = null } = 
 // Picker failures throw to the caller's explicit error toast below — never a
 // silent null that could mask a broken chooser, and never a fallback blank
 // view in a default project. User-cancelled close resolves null (silent).
-async function runConversationPicker() {
+async function runConversationPicker(cwd) {
   if (!conversationPicker) {
     conversationPicker = createConversationPicker({
       getProjects: () => state.projects,
@@ -636,7 +649,7 @@ async function runConversationPicker() {
       isReadOnly: () => state.readOnly,
     });
   }
-  return conversationPicker.open();
+  return conversationPicker.open(cwd);
 }
 let archivesUI;
 let worktreesUI;
@@ -852,13 +865,18 @@ const toTime = (v) => {
   const n = typeof v === 'number' ? v : Date.parse(v);
   return Number.isFinite(n) ? n : 0;
 };
+// Building a formatter costs far more than using it: one per language and shape.
+const dateFormats = new Map();
 const dateLabel = (v) => {
   const time = toTime(v);
   if (!time) return '—';
   const d = new Date(time);
-  return new Date().toDateString() === d.toDateString()
-    ? d.toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit' })
-    : d.toLocaleDateString(getLanguage(), { day: 'numeric', month: 'short' });
+  const today = new Date().toDateString() === d.toDateString();
+  const key = `${getLanguage()}:${today}`;
+  if (!dateFormats.has(key))
+    dateFormats.set(key, new Intl.DateTimeFormat(getLanguage(),
+      today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }));
+  return dateFormats.get(key).format(d);
 };
 const normalizeModelSearch = (value) =>
   String(value || '')
@@ -3055,9 +3073,9 @@ function markVisibleSessionRead(view = null) {
   if (pane && target.shell?.bg?.hidden) return;
   if (!scroller?.getClientRects().length || scroller.clientHeight <= 0 || scroller.clientWidth <= 0) return;
   if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight >= (pane ? 3 : 110)) return;
-  if (document.querySelector('dialog:modal, #sidebar.mobile-open, #details-panel.mobile-open')) return;
   const run = runForView(target);
   if (isRunning(run)) return;
+  if (document.querySelector('dialog:modal, #sidebar.mobile-open, #details-panel.mobile-open')) return;
   const msgs = run && run.initialized ? [...(run.base || []), ...(run.messages || [])] : target.history || [];
   // An optimistic/live run has a newer answer than the pre-run page receipt.
   const fetchedPage = run?.initialized ? null : historyPageFor(target);
@@ -3106,9 +3124,9 @@ function conversationVisible() {
   if (convViews) return convViews.hostVisible();
   return !dockingUI?.active || dockingUI.visiblePanels().includes('conversation');
 }
-function resizeDockedConversation() {
+function resizeDockedConversation(panes = dockingUI?.visiblePanels()) {
   if (dockingUI?.active) {
-    for (const id of dockingUI.visiblePanels()) {
+    for (const id of panes) {
       const view = convViews?.byId(id);
       if (view?.units) resizeComposer(view.units.nodes.textarea, view);
     }
@@ -4011,19 +4029,19 @@ function afterViewFocused(opts = {}) {
   }
 }
 
-function hydrateVisibleSessionViews() {
+function hydrateVisibleSessionViews(panes = dockingUI?.visiblePanels()) {
   if (!state.initialized || !dockingUI?.active || !convViews) return;
-  for (const id of dockingUI.visiblePanels()) {
-    const view = convViews.byId(id);
-    if (
-      view?.sessionId &&
-      !view.loading &&
-      !view.unavailable &&
-      (view.dirty || (!view.historyMeta && !view.history.length))
-    ) {
-      view.dirty = false;
-      void loadSessionIntoView(view);
-    }
+  for (const id of panes) hydrateView(convViews.byId(id));
+}
+function hydrateView(view) {
+  if (
+    view?.sessionId &&
+    !view.loading &&
+    !view.unavailable &&
+    (view.dirty || (!view.historyMeta && !view.history.length))
+  ) {
+    view.dirty = false;
+    void loadSessionIntoView(view);
   }
 }
 
@@ -4072,7 +4090,8 @@ function highlightDockedConversation(id) {
     };
   });
 }
-function showDocked(view, anchor) {
+function showDocked(view, anchor = dockAnchor()) {
+  if (!dockingUI.canvas) convViews.adoptCanvasView(view);
   if (!anchor.mounted.includes(view.id)) dockingUI.openPanel(view.id, anchor.groupId, anchor.index);
   convViews.focusView(view.id, { reveal: true });
   highlightDockedConversation(view.id);
@@ -4187,6 +4206,24 @@ async function viewsSelectRun(run, opts = {}) {
   return true;
 }
 
+// Conversations freed by the canvas while the user was reading further up.
+const canvasReadings = new Map();
+async function restoreCanvasReading(view) {
+  const id = view.sessionId, { token } = view;
+  const reading = canvasReadings.get(id);
+  canvasReadings.delete(id);
+  const current = () => historyBindingCurrent(view, id, token);
+  const show = () => {
+    view.follow = false;
+    view.scrollTop = reading.scrollTop;
+    convViews.renderViewNow(view.id);
+  };
+  show();
+  await loadBackTo(view, reading, current);
+  if (!current()) return;
+  show();
+  if (reading.anchor) requestAnimationFrame(() => current() && alignReading(view, reading.anchor, 6));
+}
 async function loadSessionIntoView(view) {
   const originId = view.id;
   const sessionId = view.sessionId;
@@ -4267,6 +4304,7 @@ async function loadSessionIntoView(view) {
       convViews.refreshView(originId);
     }
     convViews.refreshTitles();
+    if (canvasReadings.has(sessionId)) void restoreCanvasReading(current);
   } catch (e) {
     const current = convViews.byId(originId);
     if (!current || current.token !== myToken || current.sessionId !== sessionId) return;
@@ -4594,8 +4632,31 @@ function applyRunEvent(run, e) {
     scheduleMessages();
   }
 }
-function subscribe(run) {
+// A page has six connections to the server, and the canvas can show more agents
+// at work: four are followed at once, the active one always. Beyond four, the
+// last place turns between the others, which catch up on what they missed.
+const CANVAS_STREAMS = 4;
+function canvasStreams() {
+  const ids = new Set([convViews.focusedId(), ...dockingUI.visiblePanels()]);
+  const runs = [...ids].map((id) => runForView(convViews.byId(id))).filter(isRunning);
+  const others = runs.splice(CANVAS_STREAMS - 1);
+  return new Set([...runs, ...others.slice(Math.floor(Date.now() / 1500) % (others.length || 1)).slice(0, 1)]);
+}
+function syncCanvasStreams(followed = canvasStreams()) {
+  for (const run of state.runs.values())
+    if (run.source && !followed.has(run)) {
+      run.source.close();
+      run.source = null;
+    }
+  for (const run of followed) if (!run.source) subscribe(run, followed);
+}
+function subscribe(run, followed = null) {
   if (run.source || run.replayedDone) return;
+  if (dockingUI?.canvas && !followed) {
+    const next = canvasStreams();
+    if (next.has(run)) syncCanvasStreams(next);
+    return;
+  }
   if (!run.initialized) initializeRun(run, []);
   const source = new EventSource(`/api/runs/${encodeURIComponent(run.id)}/events?after=${run.lastSeq || 0}`);
   run.source = source;
@@ -5037,6 +5098,7 @@ function adoptVisibleRuns() {
     }
   }
   hydrateVisibleSessionViews();
+  if (dockingUI?.canvas) syncCanvasStreams();
 }
 function modelConfigNumber(value) {
   return new Intl.NumberFormat('fr-FR').format(value || 0);
@@ -6989,18 +7051,20 @@ const windowsUI = createDocking({
       if (dockingUI?.active && host && node?.contains?.(host)) convViews?.captureFocusedScroll?.();
     } catch {}
   },
-  onChange: syncWorkspace,
-  onResize: resizeDockedConversation,
+  onChange: () => syncWorkspace(),
+  onResize: () => resizeDockedConversation(),
 });
-// The panes on screen changed, in the tabs or on the canvas.
-function syncWorkspace() {
+// The panes on screen changed, in the tabs or on the canvas. The canvas adds
+// and frees its windows one by one: `moved` spares the ones that stay in place.
+function syncWorkspace(moved = null) {
   const { active } = dockingUI;
   const visiblePanels = dockingUI.visiblePanels();
-  syncDockingState();
+  const panes = moved || visiblePanels;
+  if (!moved) syncDockingState();
   const modeChanged = convViews && convViews.isDocked() !== active;
-  convViews?.setDocked(active, visiblePanels);
+  convViews?.setDocked(active, visiblePanels, moved);
   if (active && convViews) {
-    for (const id of visiblePanels) {
+    for (const id of panes) {
       const pane = convViews.byId(id);
       if (pane) ensureViewUnits(pane);
     }
@@ -7009,13 +7073,14 @@ function syncWorkspace() {
   // Split inspector tabs live outside #details-panel while docked; the empty
   // classic home stays hidden until undock restores it via prefs.details.
   if (active) $('details-panel').hidden = true;
-  applyPreferences();
+  if (!moved) applyPreferences();
   if (active && state.initialized) {
-    hydrateVisibleSessionViews();
-    if (visiblePanels.includes(PRIMARY_VIEW_ID)) renderHostPrimary();
+    hydrateVisibleSessionViews(panes);
+    if (panes.includes(PRIMARY_VIEW_ID)) renderHostPrimary();
   }
-  syncBrowserPanels();
-  resizeDockedConversation();
+  if (!moved) syncBrowserPanels();
+  resizeDockedConversation(panes);
+  if (dockingUI.canvas && state.initialized) syncCanvasStreams();
 }
 // Canvas mode. It shows the same views and sessions as the tabs: only their
 // place on screen and its own saved layout belong to it.
@@ -7034,15 +7099,71 @@ const canvasEntry = (id) => {
 const canvasView = ({ sessionId, nonce }) =>
   sessionId ? convViews.bySession(sessionId) : [...convViews.views.values()].find((view) => view.nonce === nonce);
 function openCanvasEntry(entry) {
-  const { cwd, sessionId, nonce, execCwd, gen } = entry;
-  if (sessionId) {
-    if (session(sessionId)) void selectSession(sessionId, cwd);
+  if (entry.sessionId) {
+    if (session(entry.sessionId)) void selectSession(entry.sessionId, entry.cwd);
     return;
   }
-  const view =
-    canvasView(entry) || convViews.createView({ kind: 'new', nonce, projectCwd: cwd, execCwd: execCwd || cwd, gen });
-  convViews.focusView(view.id, { reveal: false });
+  convViews.focusView(openCanvasView(entry).id, { reveal: false });
   afterViewFocused();
+}
+function openCanvasView(entry) {
+  const { cwd, sessionId, nonce, execCwd, gen } = entry;
+  const view = canvasView(entry) || convViews.createView({
+    kind: sessionId ? 'session' : 'new',
+    sessionId,
+    nonce,
+    projectCwd: cwd,
+    execCwd: session(sessionId)?.cwd || execCwd || cwd,
+    gen,
+  });
+  view.usedAt = performance.now();
+  return view;
+}
+// Real conversations lent to the windows of the canvas, close to the user only.
+const canvasPanes = {
+  prepare: (entry) => hydrateView(openCanvasView(entry)),
+  open(entry) {
+    const view = openCanvasView(entry);
+    return { id: view.id, root: view.shell.root };
+  },
+  shown(id) {
+    // The shared column loses its scroll position each time it moves.
+    const view = convViews.byId(id);
+    if (id === PRIMARY_VIEW_ID) restoreHostScrollState({ top: view.scrollTop, follow: view.follow });
+    if (!view.follow && view.reading?.anchor) alignReading(view, view.reading.anchor, 6);
+  },
+  close(id) {
+    const view = convViews.byId(id);
+    view.reading = readingPosition(view);
+    view.usedAt = performance.now();
+    view.shell.root.classList.remove('dock-panel');
+    $('cvw-park').append(view.shell.root);
+    freeCanvasViews(4);
+  },
+  focus(id) {
+    const view = convViews.byId(id);
+    if (!state.readOnly) view?.units?.nodes.textarea.focus({ preventScroll: true });
+  },
+};
+// Keeps the few most recent views ready, frees the others. What they hold is
+// stored by conversation: draft, attachments, reading position, execution.
+function freeCanvasViews(keep) {
+  const visible = dockingUI.visiblePanels();
+  const idle = [...convViews.views.values()]
+    .filter((view) => view.canvas && view.id !== convViews.focusedId() && !visible.includes(view.id))
+    .sort((a, b) => (b.usedAt || 0) - (a.usedAt || 0));
+  for (const view of idle.slice(keep)) {
+    const run = runForView(view);
+    const images = imageComposer?.peek(convViews.draftKeyFor(view));
+    // A send, an upload or an answer being written still needs its view.
+    if (state.sendingViewId === view.id || hasPendingQuestion(run) || (run && !view.sessionId) || images?.pending) {
+      // Leaving the canvas, it becomes an ordinary closed tab.
+      if (!dockingUI.canvas) convViews.adoptCanvasView(view);
+      continue;
+    }
+    if (view.sessionId && view.reading && !view.reading.follow) canvasReadings.set(view.sessionId, view.reading);
+    convViews.releaseCanvasView(view.id);
+  }
 }
 // One reading of the shared state per pass, for all the cards.
 function canvasState() {
@@ -7078,6 +7199,8 @@ function canvasState() {
         run?.model || row?.generationSettings?.model || row?.model || (sessionId ? '' : (view?.gen || item.gen)?.model);
       return {
         sessionId,
+        missing,
+        gen: sessionId ? null : view?.gen || null,
         title: row?.title || '',
         status,
         statusText,
@@ -7106,7 +7229,10 @@ function leaveCanvas() {
     if (sessionId) void selectSession(sessionId, projectCwd, { replace: true });
     else convViews.bindFocused({ kind, viewRunId, projectCwd, execCwd, gen, nonce, keepNonce: true });
   }
-  for (const id of [...convViews.views.keys()]) convViews.releaseCanvasView(id);
+  freeCanvasViews(0);
+  const primary = convViews.byId(PRIMARY_VIEW_ID);
+  if (dockingUI.visiblePanels().includes(PRIMARY_VIEW_ID))
+    restoreHostScrollState({ top: primary.scrollTop, follow: primary.follow });
 }
 canvasUI = createCanvas({
   docking: windowsUI,
@@ -7126,6 +7252,24 @@ canvasUI = createCanvas({
     return sessionId ? view.sessionId === sessionId : view.nonce === nonce;
   },
   onSelect: openCanvasEntry,
+  panes: canvasPanes,
+  adding: {
+    // The project of the active conversation first.
+    projects: () =>
+      state.readOnly
+        ? []
+        : [...state.projects].sort((a, b) => samePath(b.cwd, state.projectCwd) - samePath(a.cwd, state.projectCwd)),
+    create: (cwd) => newSession(cwd, cwd),
+    async choose(cwd) {
+      const choice = await runConversationPicker(cwd);
+      if (!choice) return null;
+      const { projectCwd, sessionId, viewId } = choice;
+      if (sessionId) return () => void selectSession(sessionId, projectCwd);
+      if (viewId) return () => showDocked(convViews.byId(viewId));
+      return () => newSession(projectCwd, projectCwd);
+    },
+  },
+  onResize: () => resizeDockedConversation(),
   onItemMenu: ({ sessionId }, anchor) => openSessionMenu(sessionId, anchor),
   onProjectMenu: openProjectMenu,
   onChange: syncWorkspace,
@@ -7369,10 +7513,7 @@ sessionSorting = createSessionSorting({
     preview: ({ clientX, clientY }) => dockingUI?.previewConversationDrop?.({ clientX, clientY }),
     drop: ({ sessionId, projectCwd, clientX, clientY }) =>
       dockingUI?.canvas
-        ? canvasUI.drop(
-            { sessionId, cwd: state.projects.find((p) => samePath(p.cwd, projectCwd))?.cwd || projectCwd },
-            { clientX, clientY },
-          )
+        ? canvasUI.drop({ clientX, clientY }, () => void selectSession(sessionId, projectCwd))
         : dockingUI?.dropConversation?.({ sessionId, projectCwd, clientX, clientY }),
     cancel: () => dockingUI?.cancelConversationDrop?.(),
   },
@@ -7763,6 +7904,9 @@ setInterval(() => {
 setInterval(() => {
   if (state.initialized && !document.hidden) void refreshOverview();
 }, 10000);
+setInterval(() => {
+  if (dockingUI?.canvas && state.initialized && !document.hidden) syncCanvasStreams();
+}, 1500);
 const mcpSettingsUI = createMcpSettings({ api, toast });
 const providerSettingsUI = createProviderSettings({
   api,

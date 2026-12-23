@@ -282,15 +282,16 @@ export function createConversationPicker({ getProjects, getViews, getCurrentProj
     items[next]?.focus({ preventScroll: true });
   };
 
-  function open() {
+  /** `cwd` skips the first step: the conversations of that project. */
+  function open(cwd = null) {
     if (pending) return pending.promise;
     let resolve;
     const promise = new Promise((res) => {
       resolve = res;
     });
     pending = { promise, resolve, opener: document.activeElement };
-    step = 'project';
-    projectCwd = null;
+    step = cwd ? 'session' : 'project';
+    projectCwd = cwd;
     query = '';
     search.value = '';
     shown = PAGE;

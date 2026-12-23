@@ -11,6 +11,13 @@ export const WINDOW_DEFAULTS = {
   estimateHeight: 140,
 };
 
+// Inside a zoomed surface, client rectangles are scaled and scroll positions are
+// not. Divide a distance measured on screen by this to use it for scrolling.
+export function drawnScale(node) {
+  const scale = node?.offsetWidth ? node.getBoundingClientRect().width / node.offsetWidth : 1;
+  return Math.abs(scale - 1) < 0.01 ? 1 : scale;
+}
+
 export function buildBlocks(messages, { isEmpty, isTechnical, idOf }) {
   const filtered = [];
   for (let i = 0; i < messages.length; i += 1) {
