@@ -14,8 +14,8 @@ export function joystickSpeed(dx, dy) {
 
 /**
  * `start` and `stop` bracket the travel; the canvas reads `travel` once per frame.
- * `stop` receives the point aimed at, the centre of the ring, when the key was let
- * go, and nothing when interrupted.
+ * Both receive the point aimed at, the centre of the ring; `stop` receives nothing
+ * when interrupted instead of let go.
  */
 export function createJoystick(host, { isFree, start, stop }) {
   const node = document.createElement('div');
@@ -26,10 +26,6 @@ export function createJoystick(host, { isFree, start, stop }) {
   let pressed = 0;
   let steering = false;
 
-  function press() {
-    anchor = pointer;
-    pressed = performance.now();
-  }
   function release(aimed = false) {
     const at = aimed ? anchor : null;
     anchor = null;
@@ -49,7 +45,7 @@ export function createJoystick(host, { isFree, start, stop }) {
     const surface = host.getBoundingClientRect();
     node.style.translate = `${anchor.x - surface.left}px ${anchor.y - surface.top}px`;
     host.append(node);
-    start();
+    start(anchor);
   });
   window.addEventListener(
     'keydown',
@@ -57,23 +53,15 @@ export function createJoystick(host, { isFree, start, stop }) {
       // Any other key makes it a shortcut, AltGr included: wait for the next press.
       if (event.key !== 'Control') return release();
       if (event.repeat || event.altKey || event.shiftKey || event.metaKey || !pointer || !isFree()) return;
-      if (host.contains(document.elementFromPoint(pointer.x, pointer.y))) press();
+      if (!host.contains(document.elementFromPoint(pointer.x, pointer.y))) return;
+      anchor = pointer;
+      pressed = performance.now();
     },
     true,
   );
   window.addEventListener('keyup', (event) => event.key === 'Control' && release(true), true);
   window.addEventListener('blur', () => release());
   window.addEventListener('pointerdown', () => release(), true);
-  // Control and wheel still zooms: the joystick starts again from there.
-  window.addEventListener(
-    'wheel',
-    () => {
-      if (!anchor) return;
-      release();
-      press();
-    },
-    { capture: true, passive: true },
-  );
 
   return {
     release,

@@ -571,26 +571,27 @@ export function createCanvas({
   // A window can become real under a wheel that is still zooming: the notches
   // that follow go on zooming, until the pointer moves or the wheel pauses.
   let wheeling = { until: 0, x: 0, y: 0 };
-  host.addEventListener(
-    'wheel',
-    (event) => {
-      const pinch = event.ctrlKey || event.metaKey;
-      const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
-      const ongoing = same && performance.now() < wheeling.until;
-      if (!pinch && !ongoing && event.target.closest(LIVE)) return;
-      event.preventDefault();
-      if (!event.deltaY || gesture) return;
-      wheeling = { until: performance.now() + 500, x: event.clientX, y: event.clientY };
-      const step = Math.max(-240, Math.min(240, event.deltaY * (event.deltaMode ? 16 : 1)));
-      // A pinch sends small steps with Control held; a wheel sends whole notches.
-      const from = flight ? camera.z : (zooming?.z ?? camera.z);
-      const factor = Math.exp(-step * (pinch && Math.abs(step) < 50 ? 0.01 : 0.0018));
-      flight = null;
-      zooming = { x: event.clientX - view.left, y: event.clientY - view.top, z: clampZoom(from * factor) };
-      request();
-    },
-    { passive: false },
-  );
+  function wheel(event) {
+    const pinch = event.ctrlKey || event.metaKey;
+    const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
+    const ongoing = same && performance.now() < wheeling.until;
+    if (!pinch && !ongoing && event.target.closest(LIVE)) return;
+    event.preventDefault();
+    // The joystick goes on while zooming, around the point it aims at.
+    const aim = gesture ? gesture.aim : { x: event.clientX, y: event.clientY };
+    if (!event.deltaY || !aim) return;
+    wheeling = { until: performance.now() + 500, x: event.clientX, y: event.clientY };
+    const step = Math.max(-240, Math.min(240, event.deltaY * (event.deltaMode ? 16 : 1)));
+    // A pinch sends small steps with Control held; a wheel sends whole notches.
+    const from = flight ? camera.z : (zooming?.z ?? camera.z);
+    const factor = Math.exp(-step * (pinch && Math.abs(step) < 50 ? 0.01 : 0.0018));
+    flight = null;
+    zooming = { x: aim.x - view.left, y: aim.y - view.top, z: clampZoom(from * factor) };
+    request();
+  }
+  host.addEventListener('wheel', wheel, { passive: false });
+  // The pointer of the joystick can leave the surface, where the page would zoom.
+  const wheelBeside = (event) => host.contains(event.target) || wheel(event);
   host.addEventListener(
     'pointerdown',
     (event) => {
@@ -695,9 +696,11 @@ export function createCanvas({
   window.addEventListener('blur', () => gesture?.end(true));
   const joystick = createJoystick(host, {
     isFree: () => active && !gesture,
-    start() {
-      halt();
+    start(aim) {
+      flight = null;
+      window.addEventListener('wheel', wheelBeside, { passive: false });
       gesture = {
+        aim,
         moved: true,
         running: true,
         step(elapsed) {
@@ -708,10 +711,11 @@ export function createCanvas({
       };
       request();
     },
-    stop(at) {
+    stop(aim) {
+      window.removeEventListener('wheel', wheelBeside);
       gesture = null;
       request();
-      if (at) land(at);
+      if (aim) land(aim);
     },
   });
   // Letting go with the ring over a conversation opens it, as a double-click would.

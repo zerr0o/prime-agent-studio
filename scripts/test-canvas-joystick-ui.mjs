@@ -146,16 +146,33 @@ try {
   await page.mouse.move(middle.x + 150, middle.y, { steps: 4 });
   await knob.waitFor();
   await page.mouse.wheel(0, 240);
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(400);
   const zoomed = await camera();
   assert.ok(zoomed.z < rest.z * 0.8);
-  assert.equal(await knob.count(), 0);
-  await page.waitForTimeout(300);
-  assert.deepEqual(await camera(), zoomed);
-  await page.mouse.move(middle.x + 300, middle.y, { steps: 4 });
-  await knob.waitFor();
+  assert.equal(await knob.count(), 1);
+  await page.waitForTimeout(200);
+  assert.ok((await camera()).x < zoomed.x - 60, 'still travelling');
+  // Back on the ring, nothing travels: what it aims at stays under it.
+  await page.mouse.move(middle.x + 4, middle.y, { steps: 4 });
+  await page.waitForTimeout(100);
+  const aimed = async () => {
+    const { x, y, z } = await camera();
+    return { x: (middle.x - surface.x - x) / z, y: (middle.y - surface.y - y) / z, z };
+  };
+  const target = await aimed();
+  await page.mouse.wheel(0, -240);
+  await page.waitForTimeout(400);
+  const closer = await aimed();
+  assert.ok(closer.z > target.z * 1.2);
+  assert.ok(Math.hypot(closer.x - target.x, closer.y - target.y) < 3, JSON.stringify({ target, closer }));
+  // Over the sidebar too: the page itself never zooms.
+  await page.mouse.move(100, middle.y, { steps: 4 });
+  await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(400);
+  assert.ok((await camera()).z < closer.z * 0.8);
+  assert.equal(await page.evaluate(() => window.devicePixelRatio), 1);
   await interrupt();
-  ok('Control and wheel still zooms, the joystick starts again from there, and leaving the window stops it.');
+  ok('The wheel zooms around the ring without leaving the joystick, even beside the surface.');
 
   await page.mouse.move(100, 500);
   await page.keyboard.down('Control');
