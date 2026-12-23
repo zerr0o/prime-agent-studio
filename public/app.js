@@ -6398,6 +6398,7 @@ document.addEventListener('click', event => {
   openChatMedia(button, ref && JSON.parse(ref)[2], () => button.onclick(event));
 }, true);
 const syncFind = installConversationFind({
+  approach: (then) => !!dockingUI?.canvas && canvasUI.approach(then),
   getTarget() {
     const view = convViews?.focused() || state;
     const pane = dockingUI?.active && view.id !== PRIMARY_VIEW_ID;

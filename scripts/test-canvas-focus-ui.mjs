@@ -252,6 +252,46 @@ try {
     await box(id).fill('');
   }
   ok('Typing is never interrupted by the tools around.');
+
+  // Search in the conversation, with Preferences and the others open around it.
+  await page.click('#canvas-zoom');
+  await page.locator('#session-list .session-row[data-session-id="demo-1-3"] .session-select').click();
+  await page.waitForTimeout(1500);
+  const search = win('demo-1-3').locator('.conversation-find input');
+  for (const [name, leave] of [
+    ['close', async () => {}],
+    ['middle distance', () => page.click('#canvas-fit')],
+    [
+      'far away',
+      async () => {
+        await page.mouse.move(surface.x + 5, surface.y + 5);
+        for (let step = 0; step < 6; step++) await page.mouse.wheel(0, 240);
+      },
+    ],
+    [
+      'out of view',
+      async () => {
+        for (let step = 0; step < 14; step++) await page.keyboard.press('ArrowRight');
+      },
+    ],
+  ]) {
+    await page.evaluate(() => document.querySelector('#canvas').focus());
+    await leave();
+    await settle();
+    await page.keyboard.press('Control+f');
+    await page.waitForTimeout(1200);
+    assert.equal(await search.count(), 1, name);
+    assert.ok(await search.evaluate((node) => node === document.activeElement), `${name}: ready to type`);
+    const [bar, z] = [await search.boundingBox(), (await camera()).z];
+    assert.ok(z >= 0.6 && bar.y > surface.y && bar.x + bar.width < surface.x + surface.width, name);
+    await page.keyboard.type('point');
+    await page.waitForFunction(() =>
+      /1\/\d/.test(document.querySelector('.conversation-find output')?.textContent || ''),
+    );
+    await page.keyboard.press('Escape');
+    assert.equal(await search.count(), 0);
+  }
+  ok('Control and F searches the active conversation, wherever the camera is.');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
