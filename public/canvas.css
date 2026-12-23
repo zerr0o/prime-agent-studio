@@ -453,7 +453,7 @@
   flex: none;
   align-items: center;
   justify-content: space-between;
-  padding-right: 6px;
+  padding-right: 4.5px;
   white-space: nowrap;
 }
 .canvas.is-moving .canvas-window-live select:has(+ .canvas-list-text) {
@@ -466,9 +466,9 @@
   content: '';
   width: 5px;
   height: 5px;
-  margin-bottom: 3px;
+  margin-bottom: 2.5px;
   border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
+  border-width: 0 1.8px 1.8px 0;
   rotate: 45deg;
 }
 /* A tool from a distance, or a conversation that is gone. */

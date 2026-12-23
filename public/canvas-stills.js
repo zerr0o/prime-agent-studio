@@ -35,8 +35,14 @@ function copy(node) {
 export function replaceLists(root, put) {
   const lists = [...root.querySelectorAll('select')].filter((list) => list.offsetWidth);
   const looks = lists.map((list) => {
-    const { font, color, paddingLeft } = getComputedStyle(list);
-    return { font, color, paddingLeft, width: `${list.offsetWidth}px`, height: `${list.offsetHeight}px` };
+    const { font, color, background, border, borderRadius, margin, paddingLeft } = getComputedStyle(list);
+    return {
+      ...{ font, color, background, border, borderRadius, margin },
+      // Chrome keeps the text of a list 4px away from its padding.
+      paddingLeft: `calc(${paddingLeft} + 4px)`,
+      width: `${list.offsetWidth}px`,
+      height: `${list.offsetHeight}px`,
+    };
   });
   lists.forEach((list, index) => {
     const plain = document.createElement('span');
