@@ -76,7 +76,7 @@ The model and thinking selectors beside the message field belong to the current 
 
 You can change thinking while the agent is working. The engine applies the supported level to subsequent model calls, without interrupting the current call or tool. A message confirms acceptance; if it fails, the selector returns to its previous value. Choose the model between runs.
 
-Open **Preferences → Models & agents → Configure** on the PC. The first area chooses the main agent’s default model with the conversation selector, its integrated search and shared favorites. Selections are saved immediately. The status at the top of the window shows when saving finishes. This area writes only the native `defaultProvider` and `defaultModel` fields in `~/.prime/agent/settings.json`, as in Prime Agent 0.9.1. The choice applies to Studio’s selector and future launches. **Prime Agent automatic selection** removes these two fields. **New session**, **Ctrl+N** and opening an empty conversation use this default model even if a different model was selected in the previous conversation. An unsent draft keeps its explicit model choice when you switch panes or reload Studio. Existing conversations restore the model from their history.
+Open **Preferences → Models & agents → Configure** on the PC. The first area sets the main agent of new sessions: its thinking level, its [skills](#skills-visible-to-the-agent) and its model, with the conversation selector, its integrated search and shared favorites. Selections are saved immediately. The status at the top of the window shows when saving finishes. The model and thinking level write only the native `defaultProvider`, `defaultModel` and `defaultThinkingLevel` fields in `~/.prime/agent/settings.json`, as in Prime Agent 0.9.1. The choice applies to Studio’s selector and future launches. **Prime Agent automatic selection** removes the two model fields; **Default effort** removes the thinking field. **New session**, **Ctrl+N** and opening an empty conversation use this default model even if a different model was selected in the previous conversation. An unsent draft keeps its explicit model choice when you switch panes or reload Studio. Existing conversations restore the model from their history.
 
 The **Subagents** area, verified with Prime Agent **0.9.7**, defines the default model and reasoning level for all projects. The model button opens the same selector as conversations: identical catalog, integrated search by name, provider or ID, and shared favorites. Available levels depend on the selected model. **Engine default** uses the native default model, or the parent model when none is set. **Parent level** preserves reasoning-level inheritance.
 
@@ -104,13 +104,13 @@ On the first server startup after upgrading, Studio automatically removes the re
 
 ### Skills visible to the agent
 
-Each installed skill adds its name, description and path to the starting context, even when it is not used. In an empty conversation, the **All skills** button opens the list: check the ones the agent must see. The displayed weight is an estimate. Without a choice, all skills stay visible.
+Each installed skill adds its name, description and path to the starting context, even when it is not used. In an empty conversation, the **All skills** button opens the list: check the ones the agent must see. The displayed weight is an estimate. Without a choice, the conversation follows the default skills of the main agent, set in **Configure models** next to its model and thinking level. This default is “All skills” until you change it.
 
 - An unchecked skill stays installed and available with `/skill:name`.
 - The skills built into the engine (`edit`, `compact`, `agent-message`…) always stay visible and are not in the list.
 - The choice is fixed at the first message. Changing it later would send the whole cached context again.
 
-A preset, the global subagent settings and the **Agents** tab offer the same list. By default, level 2 inherits from the main agent and level 3 inherits from level 2. If a subagent sees fewer skills than its parent, the parent is told and can give it the file to read. A subagent that already exists keeps its list.
+A preset, the global subagent settings and the **Agents** tab offer the same list. In a preset, the main agent follows this default unless you choose otherwise. By default, level 2 inherits from the main agent and level 3 inherits from level 2. If a subagent sees fewer skills than its parent, the parent is told and can give it the file to read. A subagent that already exists keeps its list.
 
 Studio versions before 4.6.4-beta.2 hide presets that contain a skill selection.
 

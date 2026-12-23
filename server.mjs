@@ -798,6 +798,13 @@ export function createApp(options = {}) {
     return { ...configuration, catalog: await models() };
   }
   async function setDefaultModel(body) {
+    if (body && Object.keys(body).join() === 'thinking') {
+      const catalog = await models(),
+        levels = catalog.models?.find((model) => model.id === catalog.default?.model)?.thinkingLevels;
+      if (body.thinking && levels && !levels.includes(body.thinking))
+        throw new HttpError(400, tr('server.ce_niveau_de_reflexion_n_est_pas_compatible_avec_le_modele_chois'));
+      return configuredModels(modelDefaults.setThinking(body.thinking));
+    }
     if (
       !body ||
       Object.keys(body).some((key) => key !== 'model') ||
@@ -1309,7 +1316,7 @@ export function createApp(options = {}) {
     // Chosen for a new conversation, then fixed: a change would rewrite its cached prompt.
     if (body.skills !== undefined && (existing || !validSkills(body.skills)))
       throw new HttpError(400, tr('server.demande_invalide'));
-    const skills = body.skills ?? settings?.skills;
+    const skills = body.skills ?? (existing ? settings?.skills : globals?.defaultSkills);
     if (body.browser !== undefined && typeof body.browser !== 'boolean') throw new HttpError(400, 'Invalid browser flag.');
     if (body.computerUse !== undefined && typeof body.computerUse !== 'boolean')
       throw new HttpError(400, 'Invalid computerUse flag. Send true to enable desktop control for this run.');

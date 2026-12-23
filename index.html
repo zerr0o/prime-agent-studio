@@ -2832,12 +2832,12 @@
                 <span class="model-config-kicker" data-i18n="ui.comportement_natif_prime_agent"
                   >COMPORTEMENT NATIF PRIME AGENT</span
                 >
-                <h3 data-i18n="ui.modeles_par_defaut">Modèles par défaut</h3>
+                <h3 data-i18n="ui.agent_principal">Agent principal</h3>
               </div>
             </div>
             <div class="model-defaults-grid subagent-controls">
               <div class="subagent-model-field">
-                <label for="default-main-model" data-i18n="ui.agent_principal">Agent principal</label>
+                <label for="default-main-model" data-i18n="ui.modele">Modèle</label>
                 <button
                   id="default-main-model"
                   class="model-picker-button"
@@ -2857,13 +2857,24 @@
                   <span class="model-picker-chevron" data-icon="chevron"></span>
                 </button>
               </div>
+              <div class="subagent-thinking-field">
+                <label for="default-main-thinking" data-i18n="ui.reflexion_3">Réflexion</label>
+                <select id="default-main-thinking"></select>
+              </div>
+              <div class="skills-field">
+                <label for="default-main-skills" data-i18n="skills.title">Skills</label>
+                <button id="default-main-skills" class="model-picker-button" type="button" aria-haspopup="dialog" aria-controls="skills-dialog">
+                  <span class="subagent-model-icon"></span>
+                  <span class="model-picker-selection"><span class="model-picker-name"></span></span>
+                  <span class="model-picker-chevron"></span>
+                </button>
+              </div>
             </div>
             <p
               class="model-defaults-note"
               data-i18n="ui.le_modele_principal_s_applique_aux_nouvelles_sessions_les_session"
             >
-              Le modèle principal s’applique aux nouvelles sessions. Les sessions en cours conservent leur
-              modèle.
+              Ces réglages s’appliquent aux nouvelles sessions. Les sessions en cours conservent les leurs.
             </p>
           </article>
           <article id="subagent-settings" class="model-defaults-card subagent-settings"></article>

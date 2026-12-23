@@ -17,8 +17,8 @@ import { historyPageUrl, fetchRecentHistory, prependHistoryPage } from './histor
 import { reasoningMode } from './reasoning.js';
 import { createModelAutosave, customFieldError } from './model-autosave.js';
 import { createPresetCards, createPresetEditor } from './presets.js';
-import { createSkillPicker, skillsLabel } from './skill-picker.js';
-import { createSubagentSettings } from './subagent-settings.js';
+import { createSkillPicker, setupSkillsField, skillsLabel } from './skill-picker.js';
+import { createSubagentSettings, paintThinking } from './subagent-settings.js';
 import { createRemoteAccessSettings } from './remote-access.js';
 import { createSettings } from './settings.js';
 import { positionMenu } from './sidebar-menu.js';
@@ -3738,7 +3738,7 @@ function tripleForView(view) {
     thinking: state.modelCatalogThinking || '',
     allowQuestions: state.studioPreferences?.allowQuestionsByDefault !== false,
     sharedMemories: false,
-    skills: 'all',
+    skills: state.studioPreferences?.defaultSkills ?? 'all',
   };
   // Draft picks belong to unbound new chats only; a stale gen must never
   // override a bound session (cleared on bind, guarded here regardless).
@@ -4783,7 +4783,7 @@ async function sendMessage(event, action = null) {
         ...(sessionId ? { sessionId } : {}),
         ...(computerUse ? { computerUse: true } : {}),
         ...(!sessionId && !action && origin?.gen?.browser === true ? { browser: true } : {}),
-        ...(!sessionId && origin?.gen?.skills ? { skills: origin.gen.skills } : {}),
+        ...(!sessionId && originTriple?.skills ? { skills: originTriple.skills } : {}),
         model: effectiveModel,
         thinking: origin ? originTriple?.thinking ?? '' : $('thinking-select').value || state.modelCatalogThinking || '',
         allowQuestions: origin ? !!originTriple?.allowQuestions : $('allow-questions').checked,
@@ -5042,6 +5042,15 @@ function updateModelsAfterConfiguration(data, removedId = '') {
 }
 function renderModelDefaults() {
   selectDefaultModel(state.modelDefaults?.mainModel || '');
+  paintDefaultSkills();
+}
+function paintDefaultThinking(id = state.modelDefaults?.mainModel) {
+  paintThinking(
+    $('default-main-thinking'),
+    { thinking: state.modelDefaults?.mainThinking || '' },
+    state.models.find((item) => item.id === id),
+    'ui.effort_par_defaut',
+  );
 }
 function selectDefaultModel(id) {
   const button = $('default-main-model'),
@@ -5057,6 +5066,7 @@ function selectDefaultModel(id) {
   bindAttribute(button, 'aria-label', () =>
     tr('ui.modele_principal_par_defaut', { value1: name, value2: model ? ', ' + model.id : '' }),
   );
+  paintDefaultThinking(id);
 }
 function renderModelConfig() {
   const configuration = state.modelConfig || { models: [] },
@@ -5199,10 +5209,25 @@ function saveDefaultModel(model) {
   return modelAutosave.schedule(async () => {
     try {
       const data = await api('/api/model-defaults', { method: 'POST', body: { model } });
-      state.modelDefaults = { mainModel: data.mainModel, subagents: data.subagents };
+      state.modelDefaults = data;
       if (data.catalog) populateModels(data.catalog);
     } finally {
       picker.disabled = false;
+      renderModelDefaults();
+    }
+  });
+}
+function saveDefaultThinking(thinking) {
+  if (state.readOnly) return;
+  const select = $('default-main-thinking');
+  select.disabled = true;
+  return modelAutosave.schedule(async () => {
+    try {
+      const data = await api('/api/model-defaults', { method: 'POST', body: { thinking } });
+      state.modelDefaults = data;
+      if (data.catalog) populateModels(data.catalog);
+    } finally {
+      select.disabled = false;
       renderModelDefaults();
     }
   });
@@ -7252,6 +7277,25 @@ function openViewSkills(view) {
 // Global settings have no project of their own: list the skills of the current one.
 const skillsCwd = () => state.projectCwd || state.projects?.[0]?.cwd;
 const presetEditor = createPresetEditor({ $, state, api, openModelPicker, icon, autosave: modelAutosave, applyStudioPreferences, skillPicker, skillsCwd });
+const paintDefaultSkills = setupSkillsField($('default-main-skills'), {
+  icon,
+  picker: skillPicker,
+  title: () => tr('presets.main'),
+  cwd: skillsCwd,
+  get: () => state.studioPreferences?.defaultSkills ?? 'all',
+  set(defaultSkills) {
+    if (state.readOnly) return;
+    modelAutosave.schedule(async () => {
+      try {
+        const saved = await api('/api/studio-preferences', { method: 'PATCH', body: { defaultSkills } });
+        presetEditor.rebase(saved);
+        applyStudioPreferences(saved);
+      } finally {
+        paintDefaultSkills();
+      }
+    });
+  },
+});
 presetCards = createPresetCards({ api, state, icon, toast, updateComposer, refresh: refreshPresetCards, modelName: modelDisplayName,
   current: (view) => ({ main: tripleForView(view), cwd: view ? view.projectCwd : state.projectCwd }),
   openEditor() {
@@ -7282,6 +7326,7 @@ const subagentSettings = createSubagentSettings({
   toast,
 });
 $('open-model-config').onclick = () => void openModelConfig();
+$('default-main-thinking').onchange = (event) => void saveDefaultThinking(event.target.value);
 $('default-main-model').onclick = () => {
   openModelPicker({
     button: $('default-main-model'),

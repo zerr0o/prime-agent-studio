@@ -74,3 +74,16 @@ test('rejects invalid selections and refuses to overwrite broken settings', asyn
   await assert.rejects(separate.store.set({ provider: 'fixture', id: 'model' }), /JSON invalide/);
   assert.equal(await readFile(join(separate.agentHome, 'settings.json'), 'utf8'), broken);
 });
+
+test('stores the native default thinking level beside the model', async (t) => {
+  const { agentHome, store } = await fixture(t, JSON.stringify({ theme: 'dark', defaultThinkingLevel: 'max' }));
+  assert.equal((await store.get()).mainThinking, 'max');
+  await store.set({ provider: 'fixture', id: 'model' });
+  assert.equal((await store.setThinking('low')).mainThinking, 'low');
+  const read = async () => JSON.parse(await readFile(join(agentHome, 'settings.json'), 'utf8'));
+  assert.deepEqual([(await read()).defaultModel, (await read()).defaultThinkingLevel, (await read()).theme], ['model', 'low', 'dark']);
+  assert.equal('mainThinking' in (await store.setThinking('')), false);
+  assert.equal('defaultThinkingLevel' in (await read()), false);
+  for (const level of ['huge', null, undefined, 3])
+    await assert.rejects(store.setThinking(level), (error) => error.status === 400);
+});

@@ -101,11 +101,10 @@ export function createPresetEditor({ $, api, state, icon, openModelPicker, apply
       paint(true);
       sel.onchange = () => { item.thinking = sel.value; changed(); };
       setupSkillsField($(`preset-${id}-skills`), { icon, picker: skillPicker, title: () => tr(title), cwd: skillsCwd,
-        inherit: { level2: 'skills.inherit_main', level3: 'agents.inherit_level2' }[id],
+        inherit: { main: 'presets.default', level2: 'skills.inherit_main', level3: 'agents.inherit_level2' }[id],
         get: () => item.skills,
         set(value) {
-          // Main agents have nothing to inherit: 'all' is their default.
-          if (value === undefined || (id === 'main' && value === 'all')) delete item.skills;
+          if (value === undefined) delete item.skills;
           else item.skills = value;
           changed();
         } });
@@ -116,14 +115,18 @@ export function createPresetEditor({ $, api, state, icon, openModelPicker, apply
     form.onsubmit = (e) => { e.preventDefault(); void autosave.flush(); };
   }
   add.onclick = () => editPreset(snapshot?.presets?.length || 0);
-  return { show };
+  // Another setting of the same document was saved here: keep the presets being edited valid.
+  function rebase(next) {
+    if (JSON.stringify(next.presets) === JSON.stringify(snapshot?.presets)) snapshot = next;
+  }
+  return { show, rebase };
 }
 
 export function createPresetCards({ api, state, icon, toast, openEditor, refresh, updateComposer, setMain, current, modelName }) {
   const cache = new Map(), pending = new Set(), signatures = new WeakMap();
   const endpoint = (cwd) => `/api/project-subagent-defaults?cwd=${encodeURIComponent(cwd)}`;
-  const defaults = () => ({ model: state.modelCatalogDefault || '', thinking: state.modelCatalogThinking || '', skills: 'all' });
-  const mainFor = (p) => ({ model: p?.main.model || defaults().model, thinking: p ? p.main.thinking : defaults().thinking, skills: p?.main.skills ?? 'all' });
+  const defaults = () => ({ model: state.modelCatalogDefault || '', thinking: state.modelCatalogThinking || '', skills: state.studioPreferences?.defaultSkills ?? 'all' });
+  const mainFor = (p) => ({ model: p?.main.model || defaults().model, thinking: p ? p.main.thinking : defaults().thinking, skills: p?.main.skills ?? defaults().skills });
   function invalidate(event) {
     const cwd = event.detail?.cwd;
     if (cwd) cache.delete(cwd); else cache.clear();

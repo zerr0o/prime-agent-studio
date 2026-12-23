@@ -4205,13 +4205,9 @@ export const messages = {
     fr: 'COMPORTEMENT NATIF PRIME AGENT',
     en: 'NATIVE PRIME AGENT BEHAVIOR',
   },
-  'ui.modeles_par_defaut': {
-    fr: 'Modèles par défaut',
-    en: 'Default models',
-  },
   'ui.le_modele_principal_s_applique_aux_nouvelles_sessions_les_session': {
-    fr: 'Le modèle principal s’applique aux nouvelles sessions. Les sessions en cours conservent leur modèle.',
-    en: 'The main model applies to new sessions. Running sessions keep their model.',
+    fr: 'Ces réglages s’appliquent aux nouvelles sessions. Les sessions en cours conservent les leurs.',
+    en: 'These settings apply to new sessions. Running sessions keep theirs.',
   },
   'ui.vos_modeles_personnalises': {
     fr: 'Vos modèles personnalisés',

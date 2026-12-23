@@ -1,7 +1,7 @@
 // Real UI, disposable project, inert runtime. No credentials or paid requests.
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createDefaultLayout } from '../public/docking-layout.js';
 import { createIsolatedApp } from './fixtures/isolated-app.mjs';
@@ -9,13 +9,20 @@ import { launchStudioBrowser } from './fixtures/browser.mjs';
 
 const model = { id: 'fixture/main', name: 'Analyse', provider: 'fixture', availability: 'available', reasoning: true, thinkingLevels: ['low', 'medium', 'high'] };
 const starts = [];
+let agentHome;
+// Same source as the engine catalogue: the native settings file.
+const defaultThinking = () => readFile(join(agentHome, 'settings.json'), 'utf8')
+  .then((raw) => JSON.parse(raw).defaultThinkingLevel, () => undefined).then((level) => level || 'medium');
 const f = await createIsolatedApp({ prefix: 'studio-skills-ui-',
   runtime: { async getStatus() { return { available: true, version: 'fixture' }; },
-    async getModels() { return { models: [model], configuredProviders: ['fixture'], default: { model: model.id, thinking: 'medium' } }; },
+    async getModels() { return { models: [model], configuredProviders: ['fixture'], default: { model: model.id, thinking: await defaultThinking() } }; },
     async start(input) { starts.push(input); return { done: new Promise(() => {}), async cancel() {} }; }, async close() {} },
-  seed: ({ dataDir }) => writeFile(join(dataDir, 'subagent-defaults.json'), JSON.stringify({
-    version: 1, revision: '', projects: {}, global: { model: model.id, thinking: 'medium' },
-  })),
+  seed: (paths) => {
+    agentHome = paths.agentHome;
+    return writeFile(join(paths.dataDir, 'subagent-defaults.json'), JSON.stringify({
+      version: 1, revision: '', projects: {}, global: { model: model.id, thinking: 'medium' },
+    }));
+  },
 });
 await f.app.store.project({ cwd: f.cwd }, true);
 const skill = (name, description, extra = {}) => ({ name: `skill:${name}`, description, source: 'skill', supported: true, explicitOnly: false, builtin: false,
@@ -80,11 +87,37 @@ try {
   await button.click(); await page.locator('#skills-check-all').click(); await apply();
   await expect(button).toHaveText('Tous les skills');
 
+  // Defaults of the main agent: model, thinking level and skills.
+  await page.locator('#welcome [data-preset="create"]').click();
+  await expect(page.locator('#default-main-skills')).toHaveText('Tous les skills');
+  await page.locator('#default-main-skills').click();
+  await box('supabase').uncheck(); await apply();
+  await expect(page.locator('#default-main-skills')).toHaveText('5 skills');
+  await page.locator('#default-main-thinking').selectOption('high');
+  await expect(page.locator('#default-main-thinking')).toBeEnabled();
+  await expect(page.locator('#default-main-thinking')).toHaveValue('high');
+  await page.locator('#default-main-model').scrollIntoViewIfNeeded();
+  await shot('defaults');
+  // The skill list of a preset can follow this default.
+  await page.locator('#preset-add').click();
+  await expect(page.locator('#preset-main-skills')).toHaveText('Par défaut');
+  await page.locator('#preset-form .preset-actions button').click();
+  await page.locator('#model-config-dialog [data-close-dialog]').click();
+  await page.locator('#settings-dialog .settings-actions [data-close-dialog]').click();
+  // An explicit choice made before wins over the new default, until Default is applied.
+  await expect(button).toHaveText('Tous les skills');
+  await page.locator('#welcome [data-preset="default"]').click();
+  await expect(button).toHaveText('5 skills');
+  await expect(page.locator('#thinking-select')).toHaveValue('high');
+  await expect(page.locator('#welcome [data-preset="default"]')).toHaveAttribute('aria-pressed', 'true');
+
   // Presets: one selection per level.
   await page.locator('#welcome [data-preset="create"]').click();
   await page.locator('#preset-add').click();
   await page.locator('#preset-name').fill('Léger');
   await page.locator('#preset-main-skills').click();
+  await expect(page.locator('#skills-inherit')).toBeChecked();
+  await page.locator('#skills-inherit').uncheck();
   await page.locator('#skills-check-none').click(); await box('ponytail').check(); await apply();
   await expect(page.locator('#preset-main-skills')).toHaveText('1 skill');
   await expect(page.locator('#preset-level2-skills')).toHaveText('Hériter de l’agent principal');

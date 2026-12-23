@@ -72,4 +72,12 @@ test('the server validates the choice of a new conversation and passes it to the
   assert.deepEqual(starts[0].skills, ['a']);
   assert.ok((await post({})).ok);
   assert.equal(starts[1].skills, undefined);
+  // The default covers conversations started without the page: API, Roadmap, other agents.
+  const prefs = (body) => fetch(`${f.url}/api/studio-preferences`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Origin: f.url }, body: JSON.stringify(body) });
+  assert.equal((await prefs({ defaultSkills: 'some' })).status, 400);
+  assert.deepEqual((await (await prefs({ defaultSkills: ['b'] })).json()).defaultSkills, ['b']);
+  assert.ok((await post({})).ok);
+  assert.ok((await post({ skills: 'all' })).ok);
+  assert.deepEqual(starts.slice(2).map((input) => input.skills), [['b'], 'all'], 'an explicit choice wins');
+  assert.equal('defaultSkills' in (await (await prefs({ defaultSkills: 'all' })).json()), false);
 });
