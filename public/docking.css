@@ -369,24 +369,24 @@
   font-size: 11px;
   text-align: center;
 }
-#dock-workspace #details-panel,
-#dock-workspace [data-panel-id='details-panel'] {
+:is(#dock-workspace, .canvas-window-live) #details-panel,
+:is(#dock-workspace, .canvas-window-live) [data-panel-id='details-panel'] {
   width: 100%;
   border: 0;
 }
-#dock-workspace .inspector-heading {
+:is(#dock-workspace, .canvas-window-live) .inspector-heading {
   display: none;
 }
-#dock-workspace .inspector-tabs {
+:is(#dock-workspace, .canvas-window-live) .inspector-tabs {
   padding: 8px 10px;
 }
-#dock-workspace .inspector-tabs button {
+:is(#dock-workspace, .canvas-window-live) .inspector-tabs button {
   min-height: 32px;
   border-radius: 5px;
 }
-#dock-workspace #roadmap-panel,
-#dock-workspace [data-panel-id='roadmap-panel'],
-#dock-workspace .roadmap-panel {
+:is(#dock-workspace, .canvas-window-live) #roadmap-panel,
+:is(#dock-workspace, .canvas-window-live) [data-panel-id='roadmap-panel'],
+:is(#dock-workspace, .canvas-window-live) .roadmap-panel {
   position: static;
   inset: auto;
   width: 100%;
@@ -395,28 +395,28 @@
   border: 0;
   z-index: auto;
 }
-#dock-workspace .rm-header {
+:is(#dock-workspace, .canvas-window-live) .rm-header {
   padding: 16px 18px 12px;
   gap: 10px;
 }
-#dock-workspace .rm-header h2 {
+:is(#dock-workspace, .canvas-window-live) .rm-header h2 {
   font-size: 15px;
 }
-#dock-workspace .rm-header-actions {
+:is(#dock-workspace, .canvas-window-live) .rm-header-actions {
   display: none;
 }
-#dock-workspace .rm-overall,
-#dock-workspace .rm-tabs,
-#dock-workspace .rm-status,
-#dock-workspace .rm-content,
-#dock-workspace .rm-footer {
+:is(#dock-workspace, .canvas-window-live) .rm-overall,
+:is(#dock-workspace, .canvas-window-live) .rm-tabs,
+:is(#dock-workspace, .canvas-window-live) .rm-status,
+:is(#dock-workspace, .canvas-window-live) .rm-content,
+:is(#dock-workspace, .canvas-window-live) .rm-footer {
   padding-left: 18px;
   padding-right: 18px;
 }
-#dock-workspace .rm-tabs {
+:is(#dock-workspace, .canvas-window-live) .rm-tabs {
   flex-wrap: wrap;
 }
-#dock-workspace .rm-content {
+:is(#dock-workspace, .canvas-window-live) .rm-content {
   min-height: 0;
 }
 .docking-settings {
@@ -611,7 +611,7 @@
 }
 /* The same Preferences dialog becomes a non-modal region in its dock frame.
    Scoped clones match by data-panel-id or .settings-modal class. */
-#dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) {
+:is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) {
   position: static;
   inset: auto;
   margin: 0;
@@ -623,19 +623,19 @@
   border-radius: 0;
   box-shadow: none;
 }
-#dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) > .modal-heading,
-#dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) > .settings-actions {
+:is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) > .modal-heading,
+:is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) > .settings-actions {
   display: none;
 }
-#dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-layout {
+:is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-layout {
   min-width: 0;
 }
 @container dock-panel (max-width: 700px) {
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-layout {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-layout {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav {
     flex-direction: row;
     overflow-x: auto;
     border-right: 0;
@@ -643,7 +643,7 @@
     padding: 7px;
     gap: 3px;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav button {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav button {
     flex: 0 0 auto;
     min-height: 34px;
     padding: 7px 9px;
@@ -651,34 +651,34 @@
     gap: 6px;
     white-space: nowrap;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav button svg {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav button svg {
     width: 15px;
     height: 15px;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-panel {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-panel {
     padding: 20px 16px;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-row {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-row {
     flex-wrap: wrap;
     gap: 12px;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-row > div:first-child {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-row > div:first-child {
     flex: 1 1 160px;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-resource-actions {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-resource-actions {
     flex-wrap: wrap;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-section-heading h3 {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-section-heading h3 {
     font-size: 18px;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-endpoint {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-endpoint {
     flex-wrap: wrap;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-token-head {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-token-head {
     flex-direction: column;
     gap: 4px;
   }
-  #dock-workspace :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-expiry {
+  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-expiry {
     white-space: normal;
   }
 }

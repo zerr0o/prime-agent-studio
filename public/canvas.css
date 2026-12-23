@@ -177,6 +177,18 @@
   isolation: isolate;
 }
 
+/* From a tool to its conversation, in the color of the project. */
+.canvas-links {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+.canvas-links line {
+  stroke: color-mix(in srgb, var(--project) 65%, var(--text));
+  stroke-width: calc(2px * var(--canvas-text));
+}
 /* One frame per project, in its color, like a comment around its windows. */
 .canvas-frame {
   container-type: size;
@@ -335,15 +347,15 @@
   border-radius: 50%;
   background: currentColor;
 }
+/* No room kept for them: the name has it until the window is pointed at. */
 .canvas-window-actions {
-  display: flex;
+  display: none;
   flex: none;
   gap: 0.2em;
-  opacity: 0;
 }
 .canvas-window:hover .canvas-window-actions,
 .canvas-window:focus-within .canvas-window-actions {
-  opacity: 1;
+  display: flex;
 }
 .canvas-window-action {
   display: grid;
@@ -421,12 +433,42 @@
 .canvas-window-still .conversation-scroll > :last-child {
   margin-bottom: auto;
 }
+/* A tool from a distance, or a conversation that is gone. */
 .canvas-window-note {
   position: absolute;
   inset: 40px 0 0;
   display: grid;
   place-content: center;
+  justify-items: center;
+  gap: 0.5em;
+  padding: 1em;
   color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.canvas-window-note strong {
+  color: var(--text);
+  font-size: 1.15em;
+  font-weight: 550;
+}
+.canvas-window-note .dock-tab-icon {
+  width: 2.2em;
+  height: 2.2em;
+  color: color-mix(in srgb, var(--project) 80%, var(--text));
+}
+.canvas-window-note button {
+  font-size: 1em;
+}
+.canvas-window-icon.dock-tab-icon {
+  width: 1.3em;
+  height: 1.3em;
+}
+.canvas-window-lock .dock-lock-icon {
+  width: 1.25em;
+  height: 1.25em;
+}
+.canvas-window-lock[aria-pressed='true'] {
+  color: var(--accent-text);
 }
 .canvas-resizer {
   position: absolute;

@@ -223,7 +223,7 @@ try {
   });
   await page.mouse.click(inFrame.x, inFrame.y, { button: 'right' });
   await menu.waitFor();
-  assert.deepEqual(await menu.locator('button').allInnerTexts(), [
+  assert.deepEqual((await menu.locator('button').allInnerTexts()).slice(0, 2), [
     'Nouvelle conversation',
     'Choisir une conversation',
   ]);

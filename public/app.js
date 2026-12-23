@@ -6059,6 +6059,7 @@ function openSessionMenu(id, anchor) {
     const button = menu.querySelector(`[data-action="${action}"]`);
     if (button) button.disabled = $('session-order').value !== 'manual' || !siblings[index + direction] || Boolean($('session-search').value.trim());
   }
+  menu.querySelector('[data-action="tool"]').hidden = !dockingUI?.canvas;
   menu.hidden = false;
   positionMenu(menu, anchor);
   anchor.setAttribute('aria-expanded', 'true');
@@ -6072,6 +6073,11 @@ async function menuAction(action) {
   if (state.readOnly && action !== 'export') return;
   const id = state.menuSessionId,
     s = session(id);
+  if (action === 'tool') {
+    const place = $('session-menu').getBoundingClientRect();
+    closeSessionMenu();
+    return canvasUI.openToolMenu({ sessionId: id }, place.left, place.top);
+  }
   closeSessionMenu();
   if (!s) return;
   try {
@@ -6323,9 +6329,18 @@ function renderToolSession(entry) {
     $('active-runs').append(button);
   }
 }
+function pinTool(entry, view, run) {
+  entry.locked = true;
+  entry.target = captureToolTarget(view, run);
+  toolViews.persist();
+}
 function toolForContext(kind, context) {
   if (context.unavailable || !context.projectCwd) return;
-  const matches = (entry) => entry.kind === kind && sameToolContext(toolContext(entry.id), context);
+  // The tools of the canvas and those of the tabs are never the same ones.
+  const { canvas } = dockingUI;
+  const placed = canvasUI.tools();
+  const matches = (entry) => entry.kind === kind && placed.includes(entry.id) === canvas &&
+    sameToolContext(toolContext(entry.id), context);
   let entry = [...toolViews.entries.values()].find(matches);
   if (!entry) {
     entry = toolViews.createView(kind);
@@ -6335,22 +6350,15 @@ function toolForContext(kind, context) {
       toast(() => tr('docking.registry_full'), true);
       return;
     }
-    if (!entry.locked && !sameToolContext(resolveToolTarget(null, toolSnapshot()), context)) {
-      entry.locked = true;
-      entry.target = captureToolTarget(
-        context.view || {
-          projectCwd: context.projectCwd,
-          execCwd: context.execCwd,
-          sessionId: context.sessionId,
-        },
-        context.run,
-      );
-      toolViews.persist();
+    if (!entry.locked && (canvas || !sameToolContext(resolveToolTarget(null, toolSnapshot()), context))) {
+      const { projectCwd, execCwd, sessionId } = context;
+      pinTool(entry, context.view || { projectCwd, execCwd, sessionId }, context.run);
     }
   }
   entry = toolViews.ensure(entry.id);
   if (!entry) return;
-  dockingUI.registerPanel(entry.id, entry.root);
+  if (canvas) canvasUI.showTool(entry.id, { sessionId: context.sessionId, nonce: context.view?.nonce });
+  else dockingUI.registerPanel(entry.id, entry.root);
   syncDockingState();
   return entry;
 }
@@ -6417,7 +6425,8 @@ function toolSnapshot() {
     views: convViews ? [...convViews.views.values()] : [],
     projects: state.projects,
     runs: [...state.runs.values()],
-    panelIds: dockingUI ? groupsOf(dockingUI.getLayout()).flatMap((group) => group.panels) : [],
+    // In use, in the tabs or on the canvas: never lent to someone else.
+    panelIds: dockingUI ? [...groupsOf(dockingUI.getLayout()).flatMap((group) => group.panels), ...canvasUI.tools()] : [],
     ready: state.initialized,
   };
 }
@@ -6996,10 +7005,12 @@ const windowsUI = createDocking({
     }
   },
   onRestoreTool: (id) => toolViews.ensure(id, { restored: true })?.root || null,
-  toolIdsOf: (kind) =>
-    [...toolViews.entries.values()]
-      .filter((entry) => entry.kind === kind && entry.id.startsWith('tool:'))
-      .map((entry) => entry.id),
+  toolIdsOf: (kind) => {
+    const placed = canvasUI?.tools() || [];
+    return [...toolViews.entries.values()]
+      .filter((entry) => entry.kind === kind && entry.id.startsWith('tool:') && !placed.includes(entry.id))
+      .map((entry) => entry.id);
+  },
   isFocusedPanel: (id) => !!convViews?.isFocused(id),
   // Tab glyph color: the owning project's folder color for conversation tabs,
   // '' when none (dock validates/falls back). Registry-sourced per view, so a
@@ -7081,7 +7092,7 @@ function syncWorkspace(moved = null) {
   const { active } = dockingUI;
   const visiblePanels = dockingUI.visiblePanels();
   const panes = moved || visiblePanels;
-  if (!moved) syncDockingState();
+  if (!moved || moved.some((id) => toolKindOf(id))) syncDockingState();
   const modeChanged = convViews && convViews.isDocked() !== active;
   convViews?.setDocked(active, visiblePanels, moved);
   if (active && convViews) {
@@ -7160,7 +7171,23 @@ const stillRenderer = createConversationRenderer({
 let messageBox = null;
 // Real conversations lent to the windows of the canvas, close to the user only.
 const canvasPanes = {
+  toggleLock: (id) => toolViews.toggleLock(id),
+  discard: (id) => toolViews.remove(id),
+  /** A new tool that follows the active conversation, or stays with `owner`. */
+  createTool(kind, owner) {
+    const entry = toolViews.createView(kind);
+    if (!entry) {
+      toast(() => tr('docking.registry_full'), true);
+      return null;
+    }
+    if (owner) {
+      const view = openCanvasView(owner);
+      pinTool(entry, view, runForView(view));
+    } else if (entry.locked) toolViews.toggleLock(entry.id);
+    return entry.id;
+  },
   isDrawn(id) {
+    if (toolKindOf(id)) return true;
     const view = convViews.byId(id);
     if (view.loading || view.scheduled) return false;
     return !view.sessionId || view.unavailable || !!view.history.length || !!view.viewRunId;
@@ -7193,16 +7220,25 @@ const canvasPanes = {
   },
   prepare: (entry) => hydrateView(openCanvasView(entry)),
   open(entry) {
+    if (entry.tool) return toolViews.ensure(entry.tool, { restored: true });
     const view = openCanvasView(entry);
     return { id: view.id, root: view.shell.root };
   },
   shown(id) {
+    if (toolKindOf(id)) return;
     // The shared column loses its scroll position each time it moves.
     const view = convViews.byId(id);
     if (id === PRIMARY_VIEW_ID) restoreHostScrollState({ top: view.scrollTop, follow: view.follow });
     if (!view.follow && view.reading?.anchor) alignReading(view, view.reading.anchor, 6);
   },
   close(id) {
+    if (toolKindOf(id)) {
+      const { root } = toolViews.entries.get(id);
+      root.classList.remove('dock-panel');
+      root.hidden = true;
+      $('cvw-park').append(root);
+      return;
+    }
     const view = convViews.byId(id);
     view.reading = readingPosition(view);
     view.usedAt = performance.now();
@@ -7246,6 +7282,7 @@ function canvasState() {
       return { name: owner?.name || cwd.split(/[\\/]/).filter(Boolean).pop() || cwd, color: projectFolderColor(owner) };
     },
     item(item) {
+      if (item.tool) return canvasTool(item.tool);
       const view = canvasView(item);
       const sessionId = item.sessionId || view?.sessionId || null;
       const row = rows.get(sessionId);
@@ -7279,6 +7316,25 @@ function canvasState() {
         version: `${row?.updatedAt} ${row?.messageCount}`,
       };
     },
+  };
+}
+function canvasTool(id) {
+  const kind = toolKindOf(id);
+  const { locked } = toolViews.entries.get(id) || {};
+  const context = toolContext(id);
+  return {
+    title: tr(`docking.${kind}`),
+    status: 'idle',
+    statusText: kind === 'explorer' ? '' : toolTargetLabel(context),
+    quiet: true,
+    tags: [],
+    owner: locked ? { sessionId: context.sessionId, nonce: context.view?.nonce } : null,
+    lock: toolLockState(id),
+    // A Windows surface of its own, above the page: it cannot follow a zoom.
+    elsewhere: kind === 'browser' ? () => {
+      canvasUI.setOpen(false);
+      windowsUI.openPanel('browser');
+    } : null,
   };
 }
 // Back to the tabs: the active conversation comes along, the other views opened
@@ -7356,7 +7412,11 @@ canvasUI = createCanvas({
   onChange: syncWorkspace,
   onClose: leaveCanvas,
 });
-dockingUI = withCanvas(windowsUI, canvasUI, { entryOf: canvasEntry, isConversation: isConversationPanel });
+dockingUI = withCanvas(windowsUI, canvasUI, {
+  entryOf: canvasEntry,
+  isConversation: isConversationPanel,
+  openTool: (kind) => toolForContext(kind, resolveToolTarget(null, toolSnapshot())),
+});
 dockingUI.updateViewport();
 for (const id of ['open-roadmap', 'project-roadmap'])
   $(id).onclick = (event) => showToolRoadmapFor(resolveToolTarget(null, toolSnapshot()), event.currentTarget);

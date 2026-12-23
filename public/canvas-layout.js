@@ -1,5 +1,7 @@
 // Pure geometry of the Canvas mode: camera, zoom levels, project frames, free
 // slots and the saved document. No DOM here; the controller is canvas.js.
+import { isToolPanel } from './docking-layout.js';
+
 export const CANVAS_VERSION = 1;
 export const MIN_ZOOM = 0.04;
 export const MAX_ZOOM = 2;
@@ -11,8 +13,12 @@ export const MAX_WINDOW = { w: 1800, h: 1600 };
 export const GAP = 28;
 export const FRAME = { pad: 32, head: 64, gap: 120 };
 export const MAX_ITEMS = 400;
-// Tools join the canvas in a later step, optionally tied to an item by `link`.
-export const ITEM_TYPES = ['conversation'];
+const TOOL_SIZES = {
+  preferences: { w: 860, h: 740 },
+  files: { w: 800, h: 740 },
+  explorer: { w: 380, h: 740 },
+};
+export const toolSize = (kind) => TOOL_SIZES[kind] || { w: 560, h: 740 };
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export const clampZoom = (z) => clamp(z, MIN_ZOOM, MAX_ZOOM);
@@ -167,6 +173,20 @@ function lower(a, b) {
   return false;
 }
 
+/** Place for a tool next to its conversation, on the first free side. */
+export function sideSlot(rect, size, rects) {
+  const sides = [
+    { x: rect.x + rect.w + GAP, y: rect.y },
+    { x: rect.x - size.w - GAP, y: rect.y },
+    { x: rect.x, y: rect.y + rect.h + GAP },
+    { x: rect.x, y: rect.y - size.h - GAP },
+  ];
+  return (
+    sides.find((side) => !rects.some((other) => overlaps({ ...side, ...size }, other))) ||
+    freeSlot(rects, size)
+  );
+}
+
 const finite = (value, limit = 1e6) => typeof value === 'number' && Math.abs(value) <= limit;
 const text = (value, max = 500) => (typeof value === 'string' && value.length <= max ? value : null);
 function validCamera(value) {
@@ -191,28 +211,28 @@ export function validateCanvas(input) {
   const ids = new Set();
   const owned = new Set();
   for (const raw of input.items.slice(0, MAX_ITEMS)) {
-    if (!raw || !ITEM_TYPES.includes(raw.type)) continue;
+    if (!raw || !['conversation', 'tool'].includes(raw.type)) continue;
     const id = text(raw.id, 100);
-    const sessionId = text(raw.sessionId);
-    const nonce = text(raw.nonce, 64);
-    const owner = sessionId
-      ? `s:${sessionId}`
-      : nonce && /^[A-Za-z0-9_-]+$/.test(nonce)
-        ? `n:${nonce}`
-        : null;
-    if (!id || ids.has(id) || !owner || owned.has(owner) || !projects.has(pathKey(raw.cwd))) continue;
+    const tool = raw.type === 'tool' && isToolPanel(raw.tool) ? raw.tool : null;
+    const sessionId = tool ? null : text(raw.sessionId);
+    const nonce = tool ? null : text(raw.nonce, 64);
+    const owner =
+      tool || (sessionId ? `s:${sessionId}` : nonce && /^[A-Za-z0-9_-]+$/.test(nonce) ? `n:${nonce}` : null);
+    if (!id || ids.has(id) || !owner || owned.has(owner)) continue;
+    // Only a floating tool lives outside the projects.
+    if (!projects.has(pathKey(raw.cwd)) && !(tool && !raw.cwd)) continue;
     if (![raw.x, raw.y, raw.w, raw.h].every((value) => finite(value))) continue;
     ids.add(id);
     owned.add(owner);
     items.push({
       id,
       type: raw.type,
-      cwd: projects.get(pathKey(raw.cwd)).cwd,
+      tool,
+      cwd: projects.get(pathKey(raw.cwd))?.cwd || '',
       sessionId,
       nonce: sessionId ? null : nonce,
       execCwd: text(raw.execCwd),
       gen: raw.gen && typeof raw.gen === 'object' && !Array.isArray(raw.gen) ? raw.gen : null,
-      link: text(raw.link, 100),
       title: text(raw.title) || '',
       x: raw.x,
       y: raw.y,
