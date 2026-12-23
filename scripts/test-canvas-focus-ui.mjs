@@ -82,6 +82,24 @@ try {
   assert.ok(await win('demo-1-3').evaluate((node) => node.classList.contains('is-active')));
   ok('One click on another conversation centres it, at the same zoom.');
 
+  // Ready to type, whatever was clicked but a control: header, messages, active or not.
+  const box = (id) => win(id).locator('.composer-form textarea');
+  for (const [id, y] of [
+    ['demo-1-4', 12],
+    ['demo-1-3', 330],
+    ['demo-1-3', 12],
+    ['demo-1-3', 330],
+  ]) {
+    await box(id).fill('');
+    await page.evaluate(() => document.activeElement.blur());
+    await page.mouse.click(...(await spot(id, 250, y * z)));
+    await page.keyboard.type('Ok');
+    await settle();
+    assert.equal(await box(id).inputValue(), 'Ok', `${id} at ${y}`);
+    await box(id).fill('');
+  }
+  ok('A click in a conversation is enough to type in it.');
+
   let before = await camera();
   await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
   await settle();
