@@ -718,7 +718,10 @@ try {
     const paneTools = docked.locator('.cv-composer-form .composer-toolbar:visible').first();
     const paneModel = paneTools.locator('.model-picker-button');
     await expect(paneModel).toBeVisible();
-    assert.ok((await paneModel.locator('.model-picker-name').boundingBox()).width >= 80, 'docked model name is readable');
+    assert.ok(
+      await paneModel.locator('.model-picker-name').evaluate((name) => name.scrollWidth <= name.clientWidth),
+      'docked model name is whole',
+    );
     await paneModel.click();
     await expect(docked.locator('#model-dialog')).toBeVisible();
     await docked.keyboard.press('Escape');
