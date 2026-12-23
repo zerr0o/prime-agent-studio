@@ -45,21 +45,9 @@ const line = (value) => `${JSON.stringify(value)}\n`;
 
 async function seedSession(sessionDir, cwd, id, title, turns, updatedAt) {
   let parentId = null;
-  let raw = line({
-    type: 'session',
-    id,
-    cwd,
-    version: 3,
-    timestamp: new Date(updatedAt - 3600000).toISOString(),
-  });
+  let raw = line({ type: 'session', id, cwd, version: 3, timestamp: new Date(updatedAt - 3600000).toISOString() });
   const add = (message) => {
-    const entry = {
-      type: 'message',
-      id: randomUUID(),
-      parentId,
-      timestamp: new Date(updatedAt).toISOString(),
-      message,
-    };
+    const entry = { type: 'message', id: randomUUID(), parentId, timestamp: new Date(updatedAt).toISOString(), message };
     parentId = entry.id;
     raw += line(entry);
   };
@@ -102,24 +90,12 @@ function createScriptedRuntime(sessionDir) {
       if (!input.sessionFile)
         await writeFile(
           file,
-          line({
-            type: 'session',
-            id: sessionId,
-            cwd: input.cwd,
-            version: 3,
-            timestamp: new Date().toISOString(),
-          }),
+          line({ type: 'session', id: sessionId, cwd: input.cwd, version: 3, timestamp: new Date().toISOString() }),
         );
       const last = (await readFile(file, 'utf8')).trim().split('\n').at(-1);
       let parentId = JSON.parse(last).type === 'message' ? JSON.parse(last).id : null;
       const save = async (message) => {
-        const entry = {
-          type: 'message',
-          id: randomUUID(),
-          parentId,
-          timestamp: new Date().toISOString(),
-          message,
-        };
+        const entry = { type: 'message', id: randomUUID(), parentId, timestamp: new Date().toISOString(), message };
         parentId = entry.id;
         await appendFile(file, line(entry));
       };
@@ -152,20 +128,14 @@ function createScriptedRuntime(sessionDir) {
           answer = null;
           emit({
             kind: 'interaction',
-            request: {
-              ...request,
-              status: response?.value ? 'answered' : 'cancelled',
-              answer: response?.value,
-            },
+            request: { ...request, status: response?.value ? 'answered' : 'cancelled', answer: response?.value },
           });
         }
         const paragraphs = /long/i.test(input.message) ? 24 : 3;
         let text = '';
         emit({ kind: 'message_start', role: 'assistant' });
         for (let index = 0; index < paragraphs && !stopped; index++) {
-          for (const word of `${PARAGRAPHS[(index + sessionId.length) % PARAGRAPHS.length]}\n\n`.split(
-            /(?<=\s)/,
-          )) {
+          for (const word of `${PARAGRAPHS[(index + sessionId.length) % PARAGRAPHS.length]}\n\n`.split(/(?<=\s)/)) {
             if (stopped) break;
             text += word;
             emit({ kind: 'text', delta: word });
@@ -176,18 +146,13 @@ function createScriptedRuntime(sessionDir) {
         const message = {
           role: 'assistant',
           provider: 'simulation',
-          model: String(input.model || 'demo')
-            .split('/')
-            .at(-1),
+          model: String(input.model || 'demo').split('/').at(-1),
           stopReason: stopped ? 'aborted' : 'stop',
           content: [{ type: 'text', text }],
           timestamp: Date.now(),
         };
         await save(message);
-        emit({
-          kind: 'message',
-          message: { role: 'assistant', text, tools: [], stopReason: message.stopReason },
-        });
+        emit({ kind: 'message', message: { role: 'assistant', text, tools: [], stopReason: message.stopReason } });
         const status = stopped ? 'stopped' : fails ? 'failed' : 'completed';
         const result = {
           kind: 'done',
@@ -234,11 +199,7 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0 }) {
     await writeFile(join(agentHome, 'auth.json'), '{}');
     await writeFile(
       join(agentHome, 'settings.json'),
-      JSON.stringify({
-        defaultProvider: 'simulation',
-        defaultModel: 'demo',
-        telemetry: { enabled: false, noticeShown: true },
-      }),
+      JSON.stringify({ defaultProvider: 'simulation', defaultModel: 'demo', telemetry: { enabled: false, noticeShown: true } }),
     );
     await writeFile(
       join(agentHome, 'models.json'),
@@ -248,24 +209,14 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0 }) {
             api: 'openai-completions',
             baseUrl: 'http://127.0.0.1:9/v1',
             apiKey: 'simulation-only',
-            models: MODELS.map((model) => ({
-              ...model,
-              input: ['text'],
-              contextWindow: 131072,
-              maxTokens: 4096,
-            })),
+            models: MODELS.map((model) => ({ ...model, input: ['text'], contextWindow: 131072, maxTokens: 4096 })),
           },
         },
       }),
     );
     await writeFile(
       join(dataDir, 'subagent-defaults.json'),
-      JSON.stringify({
-        version: 1,
-        revision: 'sandbox',
-        global: { model: 'simulation/demo', thinking: '' },
-        projects: {},
-      }),
+      JSON.stringify({ version: 1, revision: 'sandbox', global: { model: 'simulation/demo', thinking: '' }, projects: {} }),
     );
   }
   let age = 0;
@@ -304,8 +255,7 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0 }) {
   const keepBusy = async ({ sessionId, cwd }, rank) => {
     await wait(1500 + rank * 4000);
     for (let turn = 0; !closed; turn++) {
-      const message =
-        rank === 3 && !turn ? 'Pose une question avant de continuer.' : 'Fais une analyse longue.';
+      const message = rank === 3 && !turn ? 'Pose une question avant de continuer.' : 'Fais une analyse longue.';
       const started = await fetch(`${url}/api/runs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

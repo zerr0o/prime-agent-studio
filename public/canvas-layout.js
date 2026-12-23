@@ -3,7 +3,7 @@
 export const CANVAS_VERSION = 1;
 export const MIN_ZOOM = 0.04;
 export const MAX_ZOOM = 2;
-// Wide enough for the full message box: it folds under 640 px.
+// Leaves the neighbours visible on both sides of a window centred at 100 %.
 export const WINDOW_SIZE = { w: 720, h: 700 };
 // Real windows on screen at once, the closest to the centre. The others stay cards.
 export const MAX_LIVE = 40;
