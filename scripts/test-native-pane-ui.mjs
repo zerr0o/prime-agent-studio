@@ -83,7 +83,12 @@ async function checkCanvas(page) {
   assert.deepEqual(flat.filter(e=>e.type!=='mouseMoved').map(e=>[e.type,e.x,e.y,e.button,e.buttons,e.clickCount]).slice(0,2),[['mousePressed',200,100,'left',1,1],['mouseReleased',625,130,'left',0,1]]);
   assert.ok(flat.some(e=>e.type==='mouseMoved' && e.button==='left' && e.x===625));
   assert.equal(flat.filter(e=>e.type==='mouseWheel').reduce((sum,e)=>sum+e.deltaY,0),150);
-  assert.ok(given.length<flat.length);assert.equal(await page.evaluate(()=>zooms.splice(0).filter(([,,,ctrl])=>ctrl).length),1);
+  assert.ok(given.length<flat.length);
+  // The middle button moves the canvas: nothing of it reaches the page.
+  await page.mouse.move(275,130);await page.waitForTimeout(120);await page.evaluate(()=>{mouse.length=0;});
+  await page.mouse.down({button:'middle'});await page.mouse.move(300,150);await page.mouse.move(340,170);await page.mouse.up({button:'middle'});await page.waitForTimeout(150);
+  assert.deepEqual(await page.evaluate(()=>mouse.flat()),[]);
+  assert.equal(await page.evaluate(()=>zooms.splice(0).filter(([,,,ctrl])=>ctrl).length),1);
   await page.evaluate(()=>document.querySelector('.dock-menu').remove());await used();
   // A new document keeps the page there; a choice of element disables its input.
   const shown=await page.evaluate(()=>{const n=layouts().length;show({generation:2});return n;});

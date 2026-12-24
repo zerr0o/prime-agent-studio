@@ -293,6 +293,8 @@ export function createCanvasPage({
   async function forward(event) {
     const { type, button, buttons, deltaMode, target } = event;
     if (!used() || target !== frame || button > 2 || (type === 'wheel' && event.ctrlKey)) return;
+    // The middle button moves the canvas from here too.
+    if (event.isTrusted && (button === 1 || buttons & 4)) return;
     event.preventDefault();
     const { left, top, width } = stage.getBoundingClientRect();
     const zoom = width / stage.offsetWidth;
