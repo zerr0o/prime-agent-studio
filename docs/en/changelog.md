@@ -4,6 +4,22 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 5.0.0
+
+- **Canvas mode**: the **Canvas** button, next to **Roadmap**, lays your conversations and tools out on one large surface, grouped by project. Zoom to go from the overview to a conversation, then read and write in place. The Windows mode keeps its own layout. See [Canvas mode](canvas.md).
+- **One rule on the canvas**: a click selects a window, at any zoom; clicks, wheel and typing then go to what it holds. Everywhere else, the wheel zooms. Hold **Ctrl** and move the mouse to travel.
+- **Everything stays live**: the windows of the canvas are not loaded again when you zoom, move away or change mode, and all the agents are written live there.
+- **Canvas on phones and tablets**: it works with your fingers in the PWA. The layout is shared by every device that opens this Studio.
+- **Browser**: on the canvas, web pages are drawn continuously, videos included. An **independent browser**, tied to no conversation, keeps music, a video or a page in sight; the Browser tools of the agents cannot reach it.
+- **Goals**: click **Goal** below the message, or type `/goal`, and the agent keeps going on its own until the goal is reached. After a pause, a stop or an error, nothing restarts without you. See [Goals](commands.md#goals).
+- **Skills per agent**: the **All skills** button of a new conversation chooses the ones the agent sees, with their estimated weight in tokens. The same choice exists in presets and for subagents. An unchecked skill still works with `/skill:name`.
+- **Main agent**: **Configure models** also sets the thinking level and the skills of new conversations.
+- **Message box**: the options are always icons, with the model and thinking level beside them. Skills and commands appear as capsules in the text.
+- **Full screen**: **F11**, in the Windows application.
+- **Sidebar**: it scrolls to the active conversation and highlights it.
+- **Fixes**: an update is no longer refused when Preferences are open in two places. A message sent just after a stop is no longer refused while a Python computation ends. Ctrl+F searches the conversation again when Preferences are open in a tab.
+- **Good to know**: on the canvas, a protected video (Netflix, for example) goes black while the view moves. If you go back to an older version, do not edit your presets: the ones that contain a skill selection are hidden there and could be lost.
+
 ## 4.6.3
 
 - **Claude Opus 5.6 and Claude Sonnet 5.6**: both models are added to the Anthropic catalogue (text and images, 1 million token context, 128,000 output tokens). Thinking is always on for these models, so the “off” level is not offered.

@@ -4,6 +4,22 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 5.0.0
+
+- **Mode Canvas** : le bouton **Canvas**, à côté de **Roadmap**, pose vos conversations et vos outils sur une grande surface, groupés par projet. Zoomez pour passer de la vue d’ensemble à une conversation, puis lisez et écrivez sur place. Le mode Fenêtres garde sa propre disposition. Voir [Mode Canvas](canvas.md).
+- **Une seule règle sur le Canvas** : un clic sélectionne une fenêtre, à tous les zooms ; ensuite les clics, la molette et la frappe vont dedans. Partout ailleurs, la molette zoome. Maintenez **Ctrl** et bougez la souris pour vous déplacer.
+- **Tout reste vivant** : les fenêtres du Canvas ne se rechargent pas quand vous zoomez, vous éloignez ou changez de mode, et tous les agents s’y écrivent en direct.
+- **Canvas sur téléphone et tablette** : il fonctionne au doigt dans la PWA. La disposition est commune à tous les appareils qui ouvrent ce Studio.
+- **Navigateur** : sur le Canvas, les pages web sont dessinées en continu, vidéos comprises. Un **Navigateur indépendant**, lié à aucune conversation, garde de la musique, une vidéo ou une page sous les yeux ; les outils Navigateur des agents n’y ont pas accès.
+- **Objectifs** : cliquez sur **Objectif** sous le message, ou tapez `/goal`, et l’agent continue seul jusqu’à ce que l’objectif soit atteint. Après une pause, un arrêt ou une erreur, rien ne repart sans vous. Voir [Objectifs](commands.md#objectifs).
+- **Skills par agent** : le bouton **Tous les skills** d’une nouvelle conversation choisit ceux que l’agent voit, avec leur poids estimé en tokens. Le même choix existe dans les presets et pour les sous-agents. Un skill décoché fonctionne toujours avec `/skill:nom`.
+- **Agent principal** : **Configurer les modèles** règle aussi la réflexion et les skills des nouvelles conversations.
+- **Champ de message** : les options sont toujours des icônes, avec le modèle et la réflexion à côté. Les skills et commandes s’affichent en capsules dans le texte.
+- **Plein écran** : **F11**, dans l’application Windows.
+- **Barre latérale** : elle défile jusqu’à la conversation active et la met en évidence.
+- **Corrections** : une mise à jour n’est plus refusée quand les Préférences sont ouvertes à deux endroits. Un message envoyé juste après un arrêt n’est plus refusé pendant la fin d’un calcul Python. Ctrl+F cherche de nouveau dans la conversation quand les Préférences sont ouvertes dans un onglet.
+- **À savoir** : sur le Canvas, une vidéo protégée (Netflix, par exemple) devient noire pendant un mouvement. Si vous revenez à une version plus ancienne, ne modifiez pas vos presets : ceux qui contiennent un choix de skills y sont masqués et pourraient être perdus.
+
 ## 4.6.3
 
 - **Claude Opus 5.6 et Claude Sonnet 5.6** : les deux modèles sont ajoutés au catalogue Anthropic (texte et images, contexte de 1 million de tokens, 128 000 tokens de sortie). La réflexion est toujours active pour ces modèles : le niveau « désactivée » n’est pas proposé.

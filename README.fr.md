@@ -44,6 +44,8 @@ Organisez jusqu’à **16 conversations et 16 panneaux d’outils** avec des ong
 
 Chaque conversation conserve son brouillon, ses pièces jointes et sa position de lecture. Fermer un onglet n’arrête pas son agent et ne supprime pas la conversation ; le serveur doit rester actif.
 
+**Prenez du recul avec le Canvas.** Un bouton pose vos conversations et vos outils sur une grande surface, groupés par projet. Zoomez de la vue d’ensemble à une conversation, puis lisez et écrivez sur place. Tout y reste vivant, et vous retrouvez la même disposition sur téléphone et tablette. [Mode Canvas](docs/canvas.md)
+
 ## De la demande au travail terminé
 
 - <a id="vos-modèles-à-portée-de-main"></a>**Choisissez vos agents.** Connectez les comptes fournisseurs ou les clés API pris en charge, puis réglez le modèle et le niveau de raisonnement de l’agent principal et de ses sous-agents de niveau 2 et 3. Enregistrez jusqu’à quatre **presets** nommés, gardez des valeurs par défaut propres à chaque projet et suivez en direct les quotas de vos abonnements Claude et OpenAI sous le champ de message.

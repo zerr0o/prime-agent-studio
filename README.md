@@ -44,6 +44,8 @@ Arrange up to **16 conversations and 16 tool panels** with drag-and-drop tabs an
 
 Each conversation keeps its draft, attachments and reading position. Closing a tab does not stop its agent or delete the conversation; the server must stay running.
 
+**Step back with the canvas.** One button lays your conversations and tools out on a large surface, grouped by project. Zoom from the overview to a conversation, then read and write in place. Everything stays live there, and the same layout follows you to your phone and tablet. [Canvas mode](docs/en/canvas.md)
+
 ## From request to finished work
 
 - <a id="your-models-within-reach"></a>**Choose your agents.** Connect supported provider accounts or API keys, then set the model and reasoning level of the main agent and of its level-2 and level-3 subagents. Save up to four named **presets**, keep project-specific defaults, and read your live Claude and OpenAI subscription quotas under the message field.
