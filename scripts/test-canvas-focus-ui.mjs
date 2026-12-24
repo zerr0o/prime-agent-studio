@@ -1,5 +1,5 @@
-// Which window of the canvas is in use: a click centres another conversation, and
-// the wheel scrolls that window only, zooming everywhere else.
+// The one rule of the canvas: a click takes a window in use, near or far, and from then
+// on the pointer and the wheel go to what it holds. Everywhere else, the wheel zooms.
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -36,232 +36,218 @@ try {
       return { x: matrix.e, y: matrix.f, z: matrix.a };
     });
   const surface = await page.locator('#canvas').boundingBox();
-  const offset = async (id) => {
-    const box = await win(id).boundingBox();
-    return Math.hypot(
-      box.x + box.width / 2 - surface.x - surface.width / 2,
-      box.y + box.height / 2 - surface.y - surface.height / 2,
-    );
-  };
   const spot = async (id, dx, dy) => {
     const box = await win(id).boundingBox();
-    return [Math.max(box.x, surface.x) + dx, box.y + dy];
+    return [box.x + box.width * dx, box.y + box.height * dy];
   };
-  // Both at once, real, at a zoom where one is not centred.
-  await page.click('#canvas-fit');
+  const box = (id) => win(id).locator('.composer-form textarea');
+  const inUse = () => page.locator('.is-used').evaluateAll((nodes) => nodes.map((node) => node.dataset.item));
+  const empty = [surface.x + surface.width / 2, surface.y + surface.height - 12];
   await win('demo-1-3').and(page.locator('[data-live]')).waitFor();
   await win('demo-1-4').and(page.locator('[data-live]')).waitFor();
+  // A tool under both conversations, long enough to scroll.
+  await page.click('#canvas-fit');
   await settle();
-  const wider = async () => {
+  await page.mouse.click(surface.x + 30, surface.y + surface.height - 60, { button: 'right' });
+  await page.locator('.canvas-menu button', { hasText: 'Préférences' }).click();
+  await settle();
+  await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('prime-studio.canvas'));
+    Object.assign(saved.items.find((item) => item.tool), { id: 'tool', x: 1600, y: 60, w: 700, h: 800 });
+    addEventListener('beforeunload', () => localStorage.setItem('prime-studio.canvas', JSON.stringify(saved)));
+  });
+  await page.reload();
+  await win('tool').and(page.locator('[data-live]')).waitFor();
+  await page.waitForTimeout(1500);
+
+  // Where a window is scrolled: its largest area that can be.
+  const scrolled = (id) =>
+    win(id).evaluate((node) => {
+      const areas = [...node.querySelectorAll('.canvas-window-live *')].filter(
+        (one) => one.scrollHeight > one.clientHeight + 40 && one.clientHeight > 150,
+      );
+      return areas.reduce((sum, one) => sum + one.scrollTop, 0);
+    });
+  // The start of a line of text that can be seen.
+  const line = (id) =>
+    win(id).evaluate((node) => {
+      for (const text of node.querySelectorAll('.message-body p')) {
+        const box = text.getBoundingClientRect();
+        const at = [box.x + 5, box.y + Math.min(8, box.height / 2)];
+        if (text.textContent.length > 20 && document.elementFromPoint(...at) === text) return at;
+      }
+    });
+  const zoomTo = async (level) => {
     await page.click('#canvas-fit');
     await settle();
-    await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height - 20);
-    await page.mouse.wheel(0, 120);
-    await settle();
-  };
-  await wider();
-  const { z } = await camera();
-  assert.ok(z > 0.7 && z < 0.9, String(z));
-
-  await page.evaluate(() => {
-    const world = document.querySelector('.canvas-world');
-    addEventListener('click', () => (window.__clicked = performance.now()), true);
-    new MutationObserver(() => (window.__moved ??= performance.now())).observe(world, {
-      attributeFilter: ['style'],
-    });
-  });
-  await page.mouse.click(...(await spot('demo-1-4', 200, 12)));
-  await settle();
-  const wait = await page.evaluate(() => window.__moved - window.__clicked);
-  assert.ok(wait < 60, `moves after ${wait} ms`);
-  assert.ok((await offset('demo-1-4')) < 3 && (await camera()).z === z, 'by its header');
-  await page.mouse.click(...(await spot('demo-1-3', 60, 760 * z)));
-  await page.keyboard.type('Bonjour');
-  await settle();
-  assert.ok((await offset('demo-1-3')) < 3 && (await camera()).z === z, 'by its message box');
-  assert.ok(await win('demo-1-3').evaluate((node) => node.classList.contains('is-active')));
-  ok('One click on another conversation centres it, at the same zoom.');
-
-  // Ready to type, whatever was clicked but a control: header, messages, active or not.
-  const box = (id) => win(id).locator('.composer-form textarea');
-  for (const [id, y] of [
-    ['demo-1-4', 12],
-    ['demo-1-3', 330],
-    ['demo-1-3', 12],
-    ['demo-1-3', 330],
-  ]) {
-    await box(id).fill('');
-    await page.evaluate(() => document.activeElement.blur());
-    await page.mouse.click(...(await spot(id, 250, y * z)));
-    await page.keyboard.type('Ok');
-    await settle();
-    assert.equal(await box(id).inputValue(), 'Ok', `${id} at ${y}`);
-    await box(id).fill('');
-  }
-  // Also from further away, where the windows are pictures; the wheel still zooms there.
-  await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height - 20);
-  await page.mouse.wheel(0, 240);
-  await settle();
-  const small = (await camera()).z;
-  assert.ok(small > 0.4 && small < 0.55, String(small));
-  for (const id of ['demo-1-4', 'demo-1-3', 'demo-1-3']) {
-    await page.mouse.click(...(await spot(id, 200, 200)));
-    await page.waitForTimeout(120);
-    await page.keyboard.type('Ok');
-    assert.equal(await box(id).inputValue(), 'Ok', `${id} from afar`);
-    await settle();
-    await box(id).fill('');
-    assert.equal((await camera()).z, small);
-  }
-  // All the way out, under the names of the projects, and back.
-  await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height - 20);
-  await page.keyboard.type('Avant ');
-  for (const [delta, level] of [
-    [240, 'far'],
-    [-240, 'near'],
-  ]) {
-    for (let step = 0; step < 6; step++) {
-      await page.mouse.wheel(0, delta);
-      await page.waitForTimeout(150);
+    await page.mouse.click(...empty);
+    for (let turn = 0; turn < 30 && Math.abs((await camera()).z / level - 1) > 0.02; turn++) {
+      const step = Math.log((await camera()).z / level) / 0.0018;
+      await page.mouse.wheel(0, Math.max(-240, Math.min(240, step)));
+      await page.waitForTimeout(350);
     }
     await settle();
-    assert.equal((await page.locator('.canvas-world').getAttribute('data-level')) === 'far', level === 'far');
-    await page.keyboard.type(level === 'far' ? 'de loin ' : 'puis de près');
+    return (await camera()).z;
+  };
+
+  // The one rule: same thing for a conversation and for a tool, at any zoom.
+  for (const level of [0.1, 0.3, 0.51, 0.8]) {
+    for (const [id, from] of [
+      ['demo-1-3', 0.5],
+      ['tool', 0.5],
+      ['demo-1-4', 0.02],
+      ['tool', 0.02],
+    ]) {
+      const z = await zoomTo(level);
+      const said = `${id} at ${level}, from ${from}`;
+      const { x, y } = await camera();
+      // From afar, clear of the name of the project.
+      const [left, top] = await spot(id, 0.4, level < 0.2 && from === 0.5 ? 0.12 : from);
+      await page.mouse.move(left, top);
+      if (level > 0.2) assert.ok(await win(id).isVisible(), said);
+      const before = await scrolled(id);
+      // Not in use: the wheel zooms over it, and a click takes it in use without moving it.
+      await page.mouse.down();
+      await page.mouse.up();
+      assert.deepEqual(await inUse(), [id], said);
+      await page.mouse.move(...(await spot(id, 0.55, level < 0.2 ? 0.14 : 0.45)));
+      await page.mouse.wheel(0, before > 100 ? -150 : 150);
+      await page.waitForTimeout(250);
+      assert.notEqual(await scrolled(id), before, `scrolls ${said}`);
+      const after = await camera();
+      assert.ok(after.z === z, `never zooms ${said}`);
+      if (level < 0.6) assert.ok(Math.hypot(after.x - x, after.y - y) < 2, `stays ${said}`);
+      if (id !== 'tool') {
+        await page.keyboard.type('Ok');
+        assert.equal(await box(id).inputValue(), 'Ok', `types ${said}`);
+        await box(id).fill('');
+      }
+    }
   }
-  assert.equal(await box('demo-1-3').inputValue(), 'Avant de loin puis de près');
-  await box('demo-1-3').fill('');
-  await wider();
-  await page.mouse.move(surface.x + surface.width / 2, surface.y + surface.height - 20);
-  await page.mouse.wheel(0, 240);
-  await settle();
-  await page.mouse.move(...(await spot('demo-1-3', 200, 200)));
-  await page.mouse.wheel(0, 60);
-  await settle();
-  assert.ok((await camera()).z < small);
-  await wider();
-  await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
-  await settle();
-  // Slipping into a field while the button is down: the browser sends no click then.
-  const field = await box('demo-1-4').boundingBox();
-  await page.mouse.move(field.x - 7, field.y + 12);
-  await page.mouse.down();
-  await page.waitForTimeout(30);
-  await page.mouse.move(field.x + 6, field.y + 12);
-  await page.mouse.up();
-  await settle();
-  assert.ok((await offset('demo-1-4')) < 3, 'slipped into its field');
-  await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
-  await settle();
-  ok('A click in a conversation is enough to type in it, near or far.');
+  ok('One click takes any window in use, near or far, by its bar or not: it scrolls and types at once.');
 
-  let before = await camera();
-  await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
+  // The first click does nothing else; the next one is for what it holds.
+  for (const level of [0.51, 0.8]) {
+    await zoomTo(level);
+    // A tab of the preferences that is not the open one.
+    const state = () =>
+      win('tool').evaluate((node) => [...node.querySelectorAll('.settings-panel')].map((panel) => panel.checkVisibility()).join());
+    const tab = await win('tool').locator('.settings-nav button:not(.active, [aria-selected="true"], [aria-current="true"])').nth(level < 0.6 ? 1 : 2).boundingBox();
+    const at = [tab.x + tab.width / 2, tab.y + tab.height / 2];
+    const initial = await state();
+    await page.mouse.click(...at);
+    await page.waitForTimeout(400);
+    assert.equal(await state(), initial, 'only taken in use');
+    await page.mouse.click(...at);
+    await page.waitForTimeout(400);
+    assert.notEqual(await state(), initial, 'then answers at once');
+  }
+  ok('The first click only takes the window in use, the next one goes to what it holds.');
+
+  // Beside the windows: none in use, and the wheel zooms everywhere again.
+  let z = await zoomTo(0.51);
+  await page.mouse.click(...(await spot('demo-1-3', 0.5, 0.5)));
+  await page.mouse.move(...(await spot('demo-1-4', 0.5, 0.5)));
+  await page.mouse.wheel(0, 100);
   await settle();
-  assert.deepEqual(await camera(), before, 'already active');
-  const text = await win('demo-1-4').locator('.message-body p').last().boundingBox();
-  await page.mouse.move(text.x + 5, text.y + 8);
+  assert.ok((await camera()).z < z, 'over another window');
+  await page.mouse.move(...empty);
   await page.mouse.down();
-  await page.mouse.move(text.x + 120, text.y + 8, { steps: 6 });
+  await page.mouse.move(empty[0] + 60, empty[1] - 30, { steps: 5 });
   await page.mouse.up();
   await settle();
-  assert.deepEqual(await camera(), before, 'a selection');
+  assert.deepEqual(await inUse(), ['demo-1-3'], 'moving the surface changes nothing');
+  await page.mouse.click(...empty);
+  assert.deepEqual(await inUse(), []);
+  z = (await camera()).z;
+  await page.mouse.move(...(await spot('demo-1-3', 0.5, 0.5)));
+  await page.mouse.wheel(0, 100);
+  await settle();
+  assert.ok((await camera()).z < z);
+  ok('Everywhere else the wheel zooms; a click beside the windows leaves the one in use.');
+
+  // Partly hidden, it comes whole, just enough: the pointer is still over it.
+  await zoomTo(0.8);
+  await page.mouse.click(...(await spot('demo-1-3', 0.5, 0.5)));
+  let hidden = await win('demo-1-3').boundingBox();
+  await page.keyboard.press('Escape');
+  for (let turn = 0; turn < 12 && hidden.x > surface.x - 200; turn++) {
+    await page.keyboard.press('ArrowRight');
+    await settle();
+    hidden = await win('demo-1-3').boundingBox();
+  }
+  assert.ok(hidden.x < surface.x - 100 && hidden.x + hidden.width > surface.x + 100, JSON.stringify(hidden));
+  await page.mouse.click(empty[0], surface.y + 8);
+  const edge = [surface.x + 30, hidden.y + hidden.height / 2];
+  await page.mouse.click(...edge);
+  await settle();
+  const whole = await win('demo-1-3').boundingBox();
+  assert.ok(Math.abs(whole.x - surface.x - 12) < 2 && Math.abs(whole.y - hidden.y) < 14, JSON.stringify(whole));
+  assert.ok(edge[0] > whole.x && edge[0] < whole.x + whole.width);
+  ok('A window partly out of view comes back whole under the pointer.');
+
+  // A drag moves a window that is not in use, and selects text in the one that is.
+  await zoomTo(0.51);
+  const [from, to] = [await win('demo-1-4').boundingBox(), 40];
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + to, from.y + from.height / 2, { steps: 6 });
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await settle();
+  assert.ok(Math.abs((await win('demo-1-4').boundingBox()).x - from.x - to) < 2);
+  assert.deepEqual(await inUse(), []);
+  await page.mouse.click(...(await spot('demo-1-4', 0.5, 0.5)));
+  const still = await camera();
+  const [textX, textY] = await line('demo-1-4');
+  await page.mouse.move(textX, textY);
+  await page.mouse.down();
+  await page.mouse.move(textX + 60, textY, { steps: 6 });
+  await page.mouse.up();
+  await settle();
   assert.ok((await page.evaluate(() => getSelection().toString())).length > 3);
-  ok('The active one stays where it is, and so does the surface during a text selection.');
+  assert.deepEqual(await camera(), still);
+  ok('A drag moves a window, and selects text in the one in use.');
 
-  await page.mouse.dblclick(...(await spot('demo-1-3', 200, 12)));
-  await settle();
-  assert.ok((await camera()).z >= 0.99 && (await offset('demo-1-3')) < 3);
-  await wider();
-  // From inside another conversation too, the second press landing on what came under.
-  for (const pause of [40, 350]) {
-    await wider();
-    before = await camera();
-    const [x, y] = await spot('demo-1-4', 300, 300);
+  // A double-click opens, wherever it lands on a window that was not in use, or on its bar.
+  for (const [id, part, pause] of [
+    ['demo-1-3', 0.4, 40],
+    ['tool', 0.5, 200],
+    ['demo-1-4', 0.02, 40],
+  ]) {
+    const wide = await zoomTo(0.51);
+    const [x, y] = await spot(id, 0.4, part);
     await page.mouse.click(x, y);
     await page.waitForTimeout(pause);
     await page.mouse.down({ clickCount: 2 });
     await page.mouse.up({ clickCount: 2 });
     await settle();
-    assert.ok((await camera()).z >= 0.99 && (await offset('demo-1-4')) < 3, `second press after ${pause} ms`);
-    assert.ok(await win('demo-1-4').evaluate((node) => node.classList.contains('is-active')));
+    const opened = await win(id).boundingBox();
+    assert.ok((await camera()).z >= 0.99, id);
+    assert.ok(Math.abs(opened.x + opened.width / 2 - surface.x - surface.width / 2) < 3, id);
+    assert.deepEqual(await inUse(), [id]);
     assert.equal(await page.evaluate(() => getSelection().toString()), '');
     await page.click('#canvas-back');
     await settle();
-    assert.ok(Math.abs((await camera()).z - before.z) < 0.001, 'back to the wider view');
-    await page.mouse.click(...(await spot('demo-1-3', 200, 12)));
-    await settle();
+    assert.ok(Math.abs((await camera()).z - wide) < 0.001, 'back to the wider view');
   }
-  // In the active one, a double-click selects a word, as everywhere.
-  before = await camera();
-  const word = await win('demo-1-3').locator('.message-body p').last().boundingBox();
-  await page.mouse.dblclick(word.x + 20, word.y + 8);
+  // In use, a double-click selects a word, as everywhere.
+  await zoomTo(0.8);
+  await page.mouse.click(...(await spot('demo-1-3', 0.5, 0.5)));
+  await settle();
+  const before = await camera();
+  const [wordX, wordY] = await line('demo-1-3');
+  await page.mouse.dblclick(wordX + 10, wordY);
   await settle();
   assert.deepEqual(await camera(), before);
   assert.ok((await page.evaluate(() => getSelection().toString())).length > 0);
-  await wider();
-  ok('A double-click goes to 100 %, by the header or from inside another conversation.');
-
-  // demo-1-3 is active: it scrolls, its neighbour does not.
-  before = await camera();
-  const scrolled = (id) =>
-    win(id).evaluate((node) => {
-      const [scroller] = [...node.querySelectorAll('.conversation-scroll')].filter((one) => one.clientHeight);
-      return scroller.scrollTop;
-    });
-  const top = await scrolled('demo-1-3');
-  await page.mouse.move(...(await spot('demo-1-3', 200, 300)));
-  await page.mouse.wheel(0, -200);
-  await settle();
-  assert.ok((await scrolled('demo-1-3')) < top);
-  assert.deepEqual(await camera(), before);
-  await page.mouse.move(...(await spot('demo-1-4', 200, 300)));
-  await page.mouse.wheel(0, 200);
-  await settle();
-  assert.ok((await camera()).z < before.z * 0.9, 'zoom over the neighbour');
-  ok('The wheel scrolls the active conversation and zooms over another one.');
-
-  // A tool: the wheel zooms until it is clicked.
-  await wider();
-  const corner = [surface.x + 30, surface.y + surface.height - 50];
-  await page.mouse.click(...corner, { button: 'right' });
-  await page.locator('.canvas-menu button', { hasText: 'Préférences' }).click();
-  await settle();
-  await page.mouse.dblclick(corner[0] + 120, corner[1] + 12);
-  await page.waitForTimeout(1500);
-  const tool = page.locator('.canvas-window:has([data-dock-type="preferences"])');
-  const center = async () => {
-    const box = await tool.boundingBox();
-    return [box.x + box.width / 2, box.y + box.height / 2];
-  };
-  await page.mouse.click(...corner);
-  await settle();
-  before = await camera();
-  await page.mouse.move(...(await center()));
-  await page.mouse.wheel(0, 100);
-  await settle();
-  const smaller = await camera();
-  assert.ok(smaller.z < before.z, 'a tool nobody clicked');
-  await page.keyboard.press('ArrowRight');
-  await settle();
-  await page.mouse.click(...(await center()));
-  await settle();
-  const [x, y] = await center();
-  const middle = [surface.x + surface.width / 2, surface.y + surface.height / 2];
-  assert.ok(Math.hypot(x - middle[0], y - middle[1]) < 3 && (await camera()).z === smaller.z, 'centred too');
-  before = await camera();
-  await page.mouse.wheel(0, 100);
-  await settle();
-  assert.deepEqual(await camera(), before, 'a tool in use');
-  await page.mouse.click(x + 5, y + 5);
-  await settle();
-  assert.deepEqual(await camera(), before, 'already in use');
-  ok('A tool is centred by a click like a conversation, and scrolls from then on.');
+  ok('A double-click opens a window at 100 %; in the one in use it selects a word.');
 
   // Tools draw their pictures behind: they take neither the text nor the camera.
   for (const [index, kind] of ['Roadmap', 'Session', 'Agents', 'Fichiers', 'Performance', 'Explorateur', 'Média'].entries()) {
     await page.click('#canvas-fit');
     await settle();
-    await page.mouse.click(corner[0] + index * 3, corner[1] + 20, { button: 'right' });
+    await page.mouse.click(surface.x + 30 + index * 3, surface.y + surface.height - 30, { button: 'right' });
     await page.locator('.canvas-menu button', { hasText: kind }).click();
     await page.waitForTimeout(400);
   }
@@ -274,9 +260,9 @@ try {
     await box(id).fill('');
     await page.locator(`#session-list .session-row[data-session-id="${id}"] .session-select`).click();
     await settle();
-    await page.mouse.click(middle[0], middle[1] - 60);
+    await page.mouse.click(...(await spot(id, 0.5, 0.4)));
     await page.waitForTimeout(400);
-    before = await camera();
+    const before = await camera();
     const text = 'Un texte assez long pour laisser les miniatures se faire.';
     await page.keyboard.type(text, { delay: 70 });
     assert.equal(await box(id).inputValue(), text, 'every letter');
@@ -351,19 +337,14 @@ try {
     if (!last) continue;
     rounds++;
     await page.waitForTimeout(1500);
-    const [at, owner, active] = await page.evaluate((id) => {
-      const [box, view] = [document.querySelector(`[data-item="${id}"]`), document.querySelector('#canvas')].map(
-        (one) => one.getBoundingClientRect(),
-      );
-      return [
-        [box.x + box.width / 2 - view.x - view.width / 2, box.y + box.height / 2 - view.y - view.height / 2],
-        document.activeElement.closest('.canvas-window')?.dataset.item,
-        document.querySelector('.canvas-window.is-active')?.dataset.item,
-      ];
-    }, last);
-    const said = JSON.stringify({ turn, order, last, at, owner, active });
+    const [taken, owner, active] = await page.evaluate(() => [
+      document.querySelector('.canvas-window.is-used')?.dataset.item,
+      document.activeElement.closest('.canvas-window')?.dataset.item,
+      document.querySelector('.canvas-window.is-active')?.dataset.item,
+    ]);
+    const said = JSON.stringify({ turn, order, last, taken, owner, active });
+    assert.equal(taken, last, `in use: ${said}`);
     assert.equal(owner, last, `cursor: ${said}`);
-    assert.ok(Math.hypot(...at) < 3, `centred: ${said}`);
     if (!last.startsWith('demo')) continue;
     assert.equal(active, last, `active: ${said}`);
     await page.keyboard.type('Ok');

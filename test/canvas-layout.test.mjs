@@ -9,6 +9,7 @@ import {
   zoomAt,
   fitRect,
   centerOn,
+  bring,
   mixCamera,
   levelFor,
   textScale,
@@ -55,6 +56,18 @@ test('fitting shows the whole rectangle, below the mode button, and never enlarg
   const centered = centerOn({ x: 100, y: 100, w: 640, h: 640 }, view, 1);
   assert.deepEqual(toScreen(centered, 420, 420), { x: 650, y: 450 });
 });
+test('a window is brought in view by the least movement', () => {
+  const view = { w: 1000, h: 800 };
+  const rect = { x: 0, y: 0, w: 400, h: 400 };
+  const at = (x, y, size = rect) => bring(size, view, { x, y, z: 1 });
+  assert.deepEqual(at(100, 200), { x: 100, y: 200, z: 1 }, 'already whole');
+  assert.deepEqual(at(-150, 700), { x: 12, y: 388, z: 1 });
+  // Larger than the view: it fills it, wherever it was.
+  const large = { x: 0, y: 0, w: 400, h: 2000 };
+  assert.deepEqual(at(100, -500, large), { x: 100, y: -500, z: 1 });
+  assert.deepEqual(at(100, 300, large), { x: 100, y: 12, z: 1 });
+});
+
 
 test('a flight starts and ends exactly, around one still point', () => {
   const from = { x: -200, y: 50, z: 0.2 };

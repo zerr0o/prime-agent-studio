@@ -31,7 +31,7 @@ try {
       const matrix = new DOMMatrix(getComputedStyle(document.querySelector('.canvas-world')).transform);
       return { x: matrix.e, y: matrix.f, z: matrix.a };
     });
-  const knob = page.locator('.canvas-joystick > i');
+  const knob = page.locator('.canvas-joystick > i:visible');
   const surface = await page.locator('#canvas').boundingBox();
   const middle = { x: surface.x + surface.width / 2, y: surface.y + surface.height / 2 };
   const home = async () => {
@@ -43,12 +43,13 @@ try {
     assert.equal(await knob.count(), 0);
     await page.keyboard.up('Control');
   };
-  // Travel over the same time, once the pointer has stopped.
+  // Travel over the same time, once the pointer has stopped and the view stepped back.
   const travel = async (dx, dy) => {
     await home();
     await page.keyboard.down('Control');
     await page.waitForTimeout(200);
     await page.mouse.move(middle.x + dx, middle.y + dy, { steps: 4 });
+    await page.waitForTimeout(900);
     const from = await camera();
     const start = Date.now();
     await page.waitForTimeout(400);
@@ -56,12 +57,16 @@ try {
     const seconds = (Date.now() - start) / 1000;
     await page.screenshot({ path: resolve('.local/canvas-ui/joystick.png') });
     await interrupt();
+    await page.waitForTimeout(500);
     return { x: (to.x - from.x) / seconds, y: (to.y - from.y) / seconds, z: to.z - from.z };
   };
 
+  const close = (await camera()).z;
+  assert.ok(close > 0.5);
   const slow = await travel(110, 0);
+  assert.ok(Math.abs((await camera()).z - close) < 0.001, 'interrupted, the zoom comes back');
   const fast = await travel(310, 0);
-  assert.ok(slow.x < -250 && Math.abs(slow.y) < 5 && slow.z === 0, JSON.stringify(slow));
+  assert.ok(slow.x < -250 && Math.abs(slow.y) < 5 && Math.abs(slow.z) < 0.001, JSON.stringify(slow));
   assert.ok(fast.x / slow.x > 2.2 && fast.x / slow.x < 3.8, JSON.stringify({ slow, fast }));
   const up = await travel(-120, -160);
   assert.ok(up.x > 0 && up.y > 0 && Math.abs(up.x / up.y - 0.75) < 0.1, JSON.stringify(up));
@@ -101,11 +106,12 @@ try {
     const before = await camera();
     const target = page.locator('.canvas-window').first();
     const box = await target.boundingBox();
+    // The ring stays over the same point: the view steps back around it.
     const inside = { x: box.x + 16, y: box.y + box.height / 2 };
     const outside = { x: box.x - 16, y: inside.y };
     if (zoom === 0.5) {
       await steer(outside, { x: outside.x + 24, y: outside.y });
-      assert.equal((await camera()).z, before.z, 'the pointer alone opens nothing');
+      assert.ok(Math.abs((await camera()).z - before.z) < 0.001, 'the pointer alone opens nothing');
       await page.mouse.move(inside.x, inside.y);
     }
     await steer(inside, { x: inside.x - 24, y: inside.y });
@@ -123,8 +129,8 @@ try {
   await page.mouse.move(middle.x, surface.y + surface.height - 120);
   const wide = await camera();
   await steer({ x: middle.x, y: surface.y + surface.height - 60 }, { x: middle.x, y: surface.y + surface.height - 20 });
-  assert.equal((await camera()).z, wide.z);
-  ok('Let go with the ring over a conversation, it opens it as a double-click would; elsewhere the camera stays.');
+  assert.ok(Math.abs((await camera()).z - wide.z) < 0.001);
+  ok('Let go with the ring over a conversation, it opens it as a double-click would; elsewhere the zoom comes back.');
   await page.keyboard.press('0');
   await page.waitForTimeout(600);
 
@@ -145,10 +151,12 @@ try {
   await page.waitForTimeout(200);
   await page.mouse.move(middle.x + 150, middle.y, { steps: 4 });
   await knob.waitFor();
+  await page.waitForTimeout(900);
+  assert.ok(Math.abs((await camera()).z - 0.4) < 0.005, 'far enough to see where to go');
   await page.mouse.wheel(0, 240);
   await page.waitForTimeout(400);
   const zoomed = await camera();
-  assert.ok(zoomed.z < rest.z * 0.8);
+  assert.ok(zoomed.z < 0.32);
   assert.equal(await knob.count(), 1);
   await page.waitForTimeout(200);
   assert.ok((await camera()).x < zoomed.x - 60, 'still travelling');
@@ -171,7 +179,10 @@ try {
   await page.waitForTimeout(400);
   assert.ok((await camera()).z < closer.z * 0.8);
   assert.equal(await page.evaluate(() => window.devicePixelRatio), 1);
+  const chosen = await camera();
   await interrupt();
+  await page.waitForTimeout(500);
+  assert.equal((await camera()).z, chosen.z, 'a zoom chosen on the way is kept');
   ok('The wheel zooms around the ring without leaving the joystick, even beside the surface.');
 
   await page.mouse.move(100, 500);

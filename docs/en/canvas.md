@@ -33,28 +33,29 @@ The frame of a project follows its windows. Right-click its title, or the header
 | Action | Effect |
 | --- | --- |
 | Drag the background, or the middle button anywhere | Moves the view |
-| Wheel | Zooms around the pointer |
-| Wheel in the active conversation, or in a tool you clicked | Scrolls its content |
+| Click a window, anywhere on it | Selects it: its outline lights up. A conversation becomes active, ready to type |
+| Click, wheel or text selection in the selected window | Acts directly inside |
+| Wheel everywhere else | Zooms around the pointer |
+| Click beside the windows | Leaves none selected |
 | **Ctrl** + wheel, or pinch | Zooms everywhere |
-| Hold **Ctrl** and move the mouse | Joystick: the view travels that way, faster as the mouse moves away. Let go with the ring over a conversation to open it |
-| Click another conversation or a tool | Centers it, at the same zoom. The conversation becomes active |
+| Hold **Ctrl** and move the mouse | Joystick: the view steps back to 40% and travels that way, faster as the mouse moves away. Let go with the ring over a window to open it; otherwise the previous zoom comes back |
 | **Ctrl + F** | Searches the active conversation. The view joins it if it is too far |
-| Double-click a window | Centers it at 100%, or slightly less if it is larger than the screen. A second double-click goes back to the previous view |
+| Double-click another window, or a header | Centers it at 100%, or slightly less if it is larger than the screen. A second double-click goes back to the previous view |
 | Double-click a project | Frames its windows |
 
 At the bottom right: zoom, actual size, **Show everything** and previous view.
 
 From the keyboard: arrows to move, **+** and **-** to zoom, **0** for 100%, **1** to show everything, **Esc** to go back. On a window: **Enter** opens it, **Shift** + arrows moves it, **Delete** removes it, **Shift + F10** opens the menu.
 
-A click in a conversation also puts the cursor in its message box, even seen from afar.
+These rules are the same for every window and at every zoom. The click that selects does nothing else: no button is pressed by mistake. The view only moves if the window reaches out of the screen, just enough to show it whole. Dragging a window that is not selected moves it; after that, take it by its header.
 
 Faint dots in the background make moves visible and give way around the pointer. The graphics card draws them. To hide them: **Preferences → Appearance → Dots behind the Canvas**.
 
 ## What each zoom level shows
 
-- **Up close**, from about 60%: the real conversations. Read, write and answer questions in place, as in a tab.
-- **In between**: the same windows, to look at only, with their title, their tags and a colored dot for their state.
-- **From afar**, below about 20%: the name of the project, with the number of active agents, questions waiting and errors.
+- **Up close**, from about 60%: the conversations and the tools, as in a tab.
+- **In between**: the same windows, with a larger header: title, tags and a colored dot for the state.
+- **From afar**, below about 20%: the name of the project, with the number of active agents, questions waiting and errors. A drag always moves the view.
 
 **Everything stays live.** Near or far, on screen or not, and even while you are in the Windows mode, a window is neither closed nor loaded again: you find it as you left it. The answers of all the agents are written live; while the view moves, the display waits until it stops. Beyond 60 conversations, the furthest ones become thumbnails.
 

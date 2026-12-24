@@ -33,28 +33,29 @@ Le cadre d’un projet suit ses fenêtres. Le clic droit sur son titre, ou sur l
 | Action | Effet |
 | --- | --- |
 | Glisser le fond, ou bouton central partout | Déplace la vue |
-| Molette | Zoome autour du pointeur |
-| Molette dans la conversation active, ou dans un outil déjà cliqué | Fait défiler son contenu |
+| Clic sur une fenêtre, n’importe où | La sélectionne : son contour s’allume. Une conversation devient active, prête à écrire |
+| Clic, molette ou sélection de texte dans la fenêtre sélectionnée | Agit directement dedans |
+| Molette partout ailleurs | Zoome autour du pointeur |
+| Clic à côté des fenêtres | N’en laisse aucune sélectionnée |
 | **Ctrl** + molette, ou pincement | Zoome partout |
-| **Ctrl** maintenu en bougeant la souris | Joystick : la vue avance dans cette direction, plus vite quand la souris s’éloigne. Relâcher avec l’anneau sur une conversation l’ouvre |
-| Clic sur une autre conversation ou un outil | Le centre, au même zoom. La conversation devient active |
+| **Ctrl** maintenu en bougeant la souris | Joystick : la vue recule à 40 % et avance dans cette direction, plus vite quand la souris s’éloigne. Relâcher avec l’anneau sur une fenêtre l’ouvre ; sinon, le zoom d’avant revient |
 | **Ctrl + F** | Cherche dans la conversation active. La vue la rejoint si elle est trop loin |
-| Double-clic sur une fenêtre | La centre à 100 %, ou un peu moins si elle dépasse l’écran. Un second double-clic revient à la vue précédente |
+| Double-clic sur une autre fenêtre, ou sur l’en-tête | La centre à 100 %, ou un peu moins si elle dépasse l’écran. Un second double-clic revient à la vue précédente |
 | Double-clic sur un projet | Cadre ses fenêtres |
 
 En bas à droite : zoom, taille réelle, **Tout afficher** et cadrage précédent.
 
 Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 100 %, **1** pour tout afficher, **Échap** pour revenir. Sur une fenêtre : **Entrée** l’ouvre, **Maj** + flèches la déplace, **Suppr** la retire, **Maj + F10** ouvre le menu.
 
-Un clic dans une conversation place aussi le curseur dans son champ de message, même vue de loin.
+Ces règles sont les mêmes pour toutes les fenêtres et à tous les zooms. Le clic qui sélectionne ne fait rien d’autre : aucun bouton n’est activé par erreur. La vue bouge seulement si la fenêtre dépasse de l’écran, juste assez pour la montrer entière. Glisser une fenêtre non sélectionnée la déplace ; ensuite, prenez-la par son en-tête.
 
 Des points discrets en arrière-plan rendent les déplacements visibles et s’écartent autour de la souris. Ils sont dessinés par la carte graphique. Pour les masquer : **Préférences → Apparence → Points en arrière-plan du Canvas**.
 
 ## Ce qui s’affiche selon le zoom
 
-- **De près**, à partir de 60 % environ : les vraies conversations. On lit, on écrit et on répond aux questions sur place, comme dans un onglet.
-- **Entre les deux** : les mêmes fenêtres, à regarder seulement, avec leur titre, leurs tags et un point de couleur pour leur état.
-- **De loin**, sous 20 % environ : le nom du projet, avec le nombre d’agents actifs, de questions en attente et d’erreurs.
+- **De près**, à partir de 60 % environ : les conversations et les outils, comme dans un onglet.
+- **Entre les deux** : les mêmes fenêtres, avec un en-tête agrandi : titre, tags et point de couleur pour l’état.
+- **De loin**, sous 20 % environ : le nom du projet, avec le nombre d’agents actifs, de questions en attente et d’erreurs. Glisser déplace toujours la vue.
 
 **Tout reste vivant.** Près ou loin, à l’écran ou non, et même pendant que vous êtes en mode Fenêtres, une fenêtre n’est ni fermée ni rechargée : vous la retrouvez comme vous l’avez laissée. Toutes les réponses des agents s’écrivent en direct ; pendant un déplacement, l’affichage attend l’arrêt. Au-delà de 60 conversations, les plus éloignées deviennent des miniatures.
 

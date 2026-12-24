@@ -19,6 +19,7 @@ import {
   zoomAt,
   fitRect,
   centerOn,
+  bring,
   mixCamera,
   sameCamera,
   levelFor,
@@ -43,6 +44,8 @@ const isClick = (from, to, ms) => {
 };
 const FLIGHT = 280;
 const EDGE = 40;
+// While Control drives the camera: far enough to see where to go.
+const TRAVEL_ZOOM = 0.4;
 const el = (tag, cls = '', text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -462,6 +465,7 @@ export function createCanvas({
       tie(tied, null);
     }
     if (item.tool) panes.discard(item.tool);
+    if (used === item) use(null);
     items.delete(item.id);
     item.node.remove();
     item.group.items.splice(item.group.items.indexOf(item), 1);
@@ -545,7 +549,7 @@ export function createCanvas({
     } else if (zooming) {
       const left = Math.log(zooming.z / camera.z);
       const done = Math.abs(left) < 0.002 || still.matches;
-      const z = done ? zooming.z : camera.z * Math.exp(left * (1 - Math.exp(-elapsed / 45)));
+      const z = done ? zooming.z : camera.z * Math.exp(left * (1 - Math.exp(-elapsed / (zooming.ms || 45))));
       camera = zoomAt(camera, zooming.x, zooming.y, z);
       if (done) zooming = null;
     }
@@ -627,7 +631,7 @@ export function createCanvas({
     for (const { item, shown } of ranked)
       jobs.push({
         shown: true,
-        run: () => calm(item, !(shown && level === 'near') && 'live' in item.node.dataset),
+        run: () => calm(item, item !== used && !(shown && level === 'near') && 'live' in item.node.dataset),
       });
     // Never a long block; out of view, the page breathes in between.
     const next = () => {
@@ -685,6 +689,7 @@ export function createCanvas({
   function mount(item) {
     const pane = panes.open(entryOf(item));
     const body = el('div', 'canvas-window-live');
+    body.tabIndex = -1;
     body.append(pane.root);
     pane.root.hidden = false;
     pane.root.classList.add('dock-panel');
@@ -763,6 +768,7 @@ export function createCanvas({
       previous = { ...from };
       backButton.disabled = false;
     }
+    use(item);
     typeIn = item;
     flyTo(to, { remember: false });
     if (!item.missing && !item.tool) panes.prepare(entryOf(item));
@@ -792,32 +798,34 @@ export function createCanvas({
 
   // ---------------------------------------------------------------- gestures
   const LIVE = '.canvas-window-live';
-  // From afar, the windows are only a picture of their project.
-  const itemOf = (target) => (level === 'far' ? null : target.closest('.canvas-window')?.canvasItem);
-  // A window can become real under a wheel that is still zooming: the notches
-  // that follow go on zooming, until the pointer moves or the wheel pauses.
-  let wheeling = { until: 0, x: 0, y: 0 };
+  const itemOf = (target) => target.closest('.canvas-window')?.canvasItem;
+  // One window at a time is in use. A click anywhere on another one takes it in use, near
+  // or far; from then on the pointer and the wheel go straight to what it holds.
+  let used = null;
+  function use(item) {
+    if (used === item) return;
+    used?.node.classList.remove('is-used');
+    used = item;
+    if (!item) return;
+    item.node.classList.add('is-used');
+    calm(item, false);
+  }
+  host.addEventListener('focusin', ({ target }) => itemOf(target) && use(itemOf(target)));
   function wheel(event) {
     const pinch = event.ctrlKey || event.metaKey;
-    const same = Math.hypot(event.clientX - wheeling.x, event.clientY - wheeling.y) < 6;
-    const ongoing = same && performance.now() < wheeling.until;
-    // Only the window in use scrolls, the active conversation or a tool clicked last:
-    // everywhere else, even over another window, or too far to read, the wheel zooms.
-    const inside = event.target.closest(LIVE)?.closest('.canvas-window');
-    // The picture of a page has nothing to scroll; the real one never gets here.
-    const used = inside?.matches('.is-active, :focus-within') && !event.target.closest('.browser-frame');
-    if (level === 'near' && used && !pinch && !ongoing) return;
+    // Over the window in use, the wheel scrolls it. Everywhere else, it zooms.
+    if (!pinch && !gesture && used?.body?.contains(event.target)) return;
     event.preventDefault();
     // The joystick goes on while zooming, around the point it aims at.
     const aim = gesture ? gesture.aim : { x: event.clientX, y: event.clientY };
     if (!event.deltaY || !aim) return;
-    wheeling = { until: performance.now() + 500, x: event.clientX, y: event.clientY };
     const step = Math.max(-240, Math.min(240, event.deltaY * (event.deltaMode ? 16 : 1)));
     // A pinch sends small steps with Control held; a wheel sends whole notches.
     const from = flight ? camera.z : (zooming?.z ?? camera.z);
     const factor = Math.exp(-step * (pinch && Math.abs(step) < 50 ? 0.01 : 0.0018));
     flight = null;
     zooming = { x: aim.x - view.left, y: aim.y - view.top, z: clampZoom(from * factor) };
+    if (gesture) gesture.zoomed = true;
     request();
   }
   host.addEventListener('wheel', wheel, { passive: false });
@@ -830,17 +838,19 @@ export function createCanvas({
       const target = event.target;
       if (target.closest('.canvas-tools')) return;
       const middle = event.button === 1;
-      if (!middle && (target.closest('button, a, input, textarea, select') || target.closest(LIVE))) return;
+      // The last press wins: the camera stops there.
       halt();
-      typeIn = null;
+      typeIn = arrival = null;
+      if (!middle && target.closest(`button, ${LIVE}`)) return;
       const edges = middle ? '' : target.dataset.edges || '';
       const item = middle ? null : edges ? resized : itemOf(target);
       const group = middle || item ? null : target.closest('.canvas-frame-title')?.canvasGroup;
+      // From afar the windows leave no room between them: a drag moves the surface.
+      const owner = level === 'far' ? group : item || group;
       const start = { x: event.clientX, y: event.clientY };
       const since = event.timeStamp;
       const at = { ...start };
       const from = { ...camera };
-      const owner = item || group;
       const origin = owner && { x: owner.x, y: owner.y, w: owner.w, h: owner.h };
       const grab = owner && toWorld(camera, start.x, start.y);
       gesture = {
@@ -854,7 +864,7 @@ export function createCanvas({
           at.y = next.clientY;
           if (!gesture.moved) {
             // The background has nothing to click: it follows at once.
-            if (isClick(start, at, owner ? next.timeStamp - since : Infinity)) return;
+            if (isClick(start, at, owner || item ? next.timeStamp - since : Infinity)) return;
             gesture.moved = true;
             gesture.running = !!owner;
             host.classList.add(edges ? 'is-resizing' : owner ? 'is-dragging' : 'is-panning');
@@ -895,7 +905,12 @@ export function createCanvas({
           host.classList.remove('is-dragging', 'is-panning', 'is-resizing');
           owner?.node.classList.remove('is-dragged');
           if (!moved) {
-            if (item && !cancelled) select(item);
+            if (cancelled || middle || edges) return;
+            if (item) take(item, start);
+            else {
+              if (!group) use(null);
+              (group?.title || host).focus({ preventScroll: true });
+            }
             return;
           }
           if (cancelled && owner) {
@@ -932,10 +947,14 @@ export function createCanvas({
   const joystick = createJoystick(host, {
     isFree: () => active && !gesture,
     start(aim) {
+      const from = { ...camera };
       flight = null;
+      // The wheel can change it on the way.
+      zooming = { x: aim.x - view.left, y: aim.y - view.top, z: TRAVEL_ZOOM, ms: 140 };
       window.addEventListener('wheel', wheelBeside, { passive: false });
       gesture = {
         aim,
+        from,
         moved: true,
         running: true,
         step(elapsed) {
@@ -948,23 +967,36 @@ export function createCanvas({
     },
     stop(aim) {
       window.removeEventListener('wheel', wheelBeside);
+      const { from, zoomed, aim: ring } = gesture;
       gesture = null;
       request();
-      if (aim) land(aim);
+      if ((aim && land(aim, from)) || zoomed) return;
+      flyTo(zoomAt(camera, ring.x - view.left, ring.y - view.top, from.z), { remember: false });
     },
   });
-  // Letting go with the ring over a conversation opens it, as a double-click would.
-  function land({ x, y }) {
+  // Letting go with the ring over a window opens it, as a double-click would.
+  function land({ x, y }, from) {
     const under = document.elementFromPoint(x, y);
-    if (!host.contains(under) || under.closest('.canvas-tools')) return;
+    if (!host.contains(under) || under.closest('.canvas-tools')) return false;
     const point = { ...toWorld(camera, x - view.left, y - view.top), w: 0, h: 0 };
     const item = [...items.values()].findLast((entry) => overlaps(rectOf(entry), point));
-    if (!item) return;
-    select(item);
-    toggleClose(item);
+    if (!item) return false;
+    take(item);
+    openUp(item, from);
+    return true;
   }
-  // Chrome starts its own scrolling on a middle press.
-  host.addEventListener('mousedown', (event) => event.button === 1 && event.preventDefault());
+  // A click in the conversation in use, but on something that has its own answer or to
+  // select text, leads back to its message box.
+  host.addEventListener('click', ({ target }) => {
+    if (!used || used.tool || !used.body?.contains(target)) return;
+    if (target.closest('button, a, input, textarea, select, summary, label') || !getSelection().isCollapsed) return;
+    panes.focus(used.pane);
+  });
+  // Only what a window in use holds, and the buttons, answer to the press itself. For the
+  // rest it may be the start of a drag: the focus stays where it is until the release.
+  host.addEventListener('mousedown', (event) => {
+    if (event.button === 1 || !event.target.closest(`${LIVE}, button`)) event.preventDefault();
+  });
 
   // The outline answers at once; the application follows once the click is
   // known not to be the first half of a double-click.
@@ -996,52 +1028,46 @@ export function createCanvas({
       holding = false;
     }
   }
-  // A click that changes conversation brings its window to the centre at once, at the
-  // same zoom, never after a drag or a text selection. The window then leaves the
-  // pointer: a second press there is still a double-click on it, whatever came under.
-  const DOUBLE_CLICK_MS = 500;
-  let press = null;
-  let clicked = null;
-  let following = 0;
+  // A click on a window that was not in use: it is, at once, and comes in full view if a
+  // part of it was hidden. A second press at the same place opens it.
+  const DOUBLE_CLICK_MS = 300;
+  let taken = null;
   let second = false;
-  const sameSpot = (event, point, ms = 0) => isClick(point, { x: event.clientX, y: event.clientY }, ms);
+  function take(item, at = null) {
+    const changes = used !== item;
+    const from = { ...camera };
+    select(item);
+    use(item);
+    if (item.tool) item.body?.focus({ preventScroll: true });
+    else {
+      typeIn = item;
+      if (!item.pane) reconcile();
+      else {
+        panes.focus(item.pane);
+        typeIn = null;
+      }
+    }
+    if (!at || !changes) return;
+    taken = { ...at, item, camera: from, until: performance.now() + DOUBLE_CLICK_MS };
+    const rect = rectOf(item);
+    // The real page of a browser only shows whole, and clear of the buttons of the surface.
+    const page = item.tool && toolKindOf(item.tool) === 'browser';
+    const large = page && Math.max((rect.w * camera.z) / (view.w - 136), (rect.h * camera.z) / (view.h - 136)) > 1;
+    const to = large
+      ? fitRect(rect, view, { margin: 68, max: camera.z })
+      : bring(rect, view, camera, page ? 68 : undefined);
+    if (!sameCamera(camera, to)) flyTo(to, { remember: false });
+  }
   window.addEventListener(
     'pointerdown',
     (event) => {
-      const first = clicked;
-      clicked = press = null;
-      if (event.button !== 0 || !host.contains(event.target)) return;
-      if (first && performance.now() < first.until && sameSpot(event, first) && items.has(first.item.id)) {
-        second = true;
-        event.stopImmediatePropagation();
-        select(first.item);
-        openUp(first.item, first.camera);
-        return;
-      }
-      // The last press wins: the camera stops there, and the window clicked just
-      // before neither takes the cursor back nor becomes the active one afterwards.
-      const cut = !!flight;
-      halt();
-      clearTimeout(following);
-      typeIn = arrival = null;
-      const item = itemOf(event.target);
-      if (item && !item.tool && event.target.closest(LIVE)) {
-        clearTimeout(selecting);
-        chosen = null;
-        markActive();
-      }
-      if (item)
-        press = {
-          item,
-          // The picture of a page only answers once its window comes in full view.
-          page: !!event.target.closest('.browser-frame'),
-          control: event.target.closest('button, a, input, textarea, select, summary, label'),
-          changes: cut || !item.node.matches(item.tool ? ':focus-within' : '.is-active'),
-          // When it happened: a busy page may only hear of it later.
-          time: event.timeStamp,
-          x: event.clientX,
-          y: event.clientY,
-        };
+      const first = taken;
+      taken = null;
+      if (!first || event.button !== 0 || performance.now() > first.until || !items.has(first.item.id)) return;
+      if (!host.contains(event.target) || !isClick(first, { x: event.clientX, y: event.clientY }, 0)) return;
+      second = true;
+      event.stopImmediatePropagation();
+      openUp(first.item, first.camera);
     },
     true,
   );
@@ -1056,50 +1082,6 @@ export function createCanvas({
       true,
     );
   window.addEventListener('pointerup', () => second && setTimeout(() => (second = false)), true);
-  // The release and not the click: none is sent when the pointer slips into a field,
-  // and some elements keep it for themselves. The camera waits until the click is
-  // done: it may already lead elsewhere.
-  window.addEventListener(
-    'pointerup',
-    (event) => {
-      const from = press;
-      press = null;
-      if (!from) return;
-      if (!sameSpot(event, from, event.timeStamp - from.time)) {
-        // A drag over the picture of a page is not a click in it: keep the one that comes.
-        if (from.page) {
-          second = true;
-          setTimeout(() => (second = false));
-        }
-        return;
-      }
-      // The letter or two that a slip selects on the way were not wanted.
-      if (from.changes) getSelection().removeAllRanges();
-      if (!active || !items.has(from.item.id)) return;
-      if (!from.item.tool && !from.control && getSelection().isCollapsed) writeIn(from.item);
-      following = setTimeout(follow, 0, from);
-    },
-    true,
-  );
-  /** Ready to type, so that no letter is lost while the window comes. */
-  function writeIn(item) {
-    typeIn = item;
-    if (!item.pane) return reconcile();
-    panes.focus(item.pane);
-    typeIn = null;
-  }
-  function follow({ item, control, page, changes, time, x, y }) {
-    if (!active || !items.has(item.id)) return;
-    if (page) front(item);
-    // A list stays under its open choices; what was clicked may lead elsewhere.
-    if (!(changes || page) || control?.matches('select, .canvas-window-bar *') || flight?.start > time) return;
-    clicked = { item, x, y, camera: { ...camera }, until: control ? 0 : performance.now() + DOUBLE_CLICK_MS };
-    // Clear of the buttons above the surface, for a page.
-    const to = page
-      ? fitRect(rectOf(item), view, { margin: 68, max: camera.z })
-      : centerOn(rectOf(item), view, camera.z);
-    if (!sameCamera(camera, to)) flyTo(to, { remember: false });
-  }
   const entryOf = (item) => ({
     tool: item.tool,
     cwd: item.group.cwd,
@@ -1455,6 +1437,7 @@ export function createCanvas({
     if (!docking.suspend(true)) onChange();
     paintCamera();
     refreshNow();
+    use([...items.values()].find((item) => !item.tool && isActive(item)) || null);
     reconcile();
     paintToggle();
   }
@@ -1585,6 +1568,7 @@ export function createCanvas({
       item ||= place(entry, landing);
       refresh();
       front(item);
+      use(item);
       if (!there) return reveal(item);
       // Added where the user is looking: the camera stays.
       if (!item.sessionId) typeIn = item;
@@ -1598,7 +1582,10 @@ export function createCanvas({
         placeTool(tool, (entry && find(entry)) || null);
       refreshNow();
       front(item);
-      if (!beside) return reveal(item);
+      if (!beside) {
+        use(item);
+        return reveal(item);
+      }
       const both = boundsOf([rectOf(item), rectOf(item.owner || item)]);
       const { x, y, w, h } = viewRect();
       const whole = both.x >= x && both.y >= y && both.x + both.w <= x + w && both.y + both.h <= y + h;
