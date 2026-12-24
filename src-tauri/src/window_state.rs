@@ -213,10 +213,23 @@ pub fn take_pending_maximize(app: &tauri::AppHandle) -> bool {
         .is_some_and(|tracker| tracker.pending_maximize.swap(false, Ordering::SeqCst))
 }
 
+/// F11, pressed in the interface or in a web page. From another thread: the key is still
+/// being handled by the window that is about to change.
+pub fn toggle_fullscreen(window: WebviewWindow) {
+    std::thread::spawn(move || {
+        let on = window.is_fullscreen().unwrap_or(false);
+        let _ = window.set_fullscreen(!on);
+    });
+}
+
 /// Records the main window bounds after a move or resize; writes are debounced.
 pub fn track(window: &tauri::Window) {
     // Hidden windows do not move, and Windows parks minimized ones at -32000.
     if !window.is_visible().unwrap_or(false) || window.is_minimized().unwrap_or(true) {
+        return;
+    }
+    // Full screen lasts until F11 or the end: the next start has the usual window.
+    if window.is_fullscreen().unwrap_or(false) {
         return;
     }
     let Some(tracker) = window.try_state::<Tracker>() else {

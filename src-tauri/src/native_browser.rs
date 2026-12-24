@@ -154,6 +154,7 @@ fn key_action(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static s
         (9, true, true, false) | (0x21, true, false, false) => "prevTab",
         (84, true, false, false) => "new", (87, true, false, false) => "close",
         (76, true, false, false) => "address", (116, false, false, false) => "reload",
+        (0x7A, false, false, false) => "fullscreen",
         _ => return None,
     })
 }
@@ -165,6 +166,8 @@ fn page_shortcut_modifiers_are_exact() {
     assert_eq!(key_action(0x22, true, false, false), Some("nextTab"));
     assert_eq!(key_action(0x25, false, false, true), Some("back"));
     assert_eq!(key_action(0xA7, false, false, false), Some("forward"));
+    assert_eq!(key_action(0x7A, false, false, false), Some("fullscreen"));
+    assert_eq!(key_action(0x7A, true, false, false), None);
     assert_eq!(key_action(9, false, false, false), None);
     assert_eq!(key_action(0x25, true, false, true), None);
 }

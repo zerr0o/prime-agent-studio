@@ -392,6 +392,7 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
     let popup = gate.clone();
     let resource = gate.clone();
     let shortcut = gate.clone();
+    let screen = window.clone();
     let visibility = gate.clone();
     let hint = gate.clone();
     let zoom = gate.clone();
@@ -429,6 +430,9 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
             }
         }),
         Box::new(move |action| {
+            if action == "fullscreen" {
+                return super::window_state::toggle_fullscreen(screen.clone());
+            }
             if let Some(e) = shortcut.upgrade().filter(|e| active(e) && e.human() && e.shown.get()) {
                 e.event("shortcut", json!({"action":action}), None);
             }
