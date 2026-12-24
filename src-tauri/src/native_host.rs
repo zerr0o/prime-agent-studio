@@ -747,9 +747,14 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
             }
             "cdp" => {
                 let name = method(d)?;
-                let args = &d["params"];
-                if !args.is_object() || !allowed_method(name, args) {
+                let mut args = d["params"].clone();
+                if !args.is_object() || !allowed_method(name, &args) {
                     return Err("denied");
+                }
+                if name == "Input.dispatchMouseEvent" {
+                    for at in ["x", "y"] {
+                        args[at] = json!(args[at].as_f64().ok_or("invalid")? * v.shown());
+                    }
                 }
                 if matches!(name, "Input.dispatchKeyEvent" | "Input.dispatchMouseEvent") && (!active(&e) || !v.surface_visible()) {
                     return Err("hidden");

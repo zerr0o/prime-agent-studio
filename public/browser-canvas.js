@@ -33,7 +33,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   let animated = false;
   let live = false;
   let passive = true;
-  // What the page is laid out for: its size on screen, and the zoom.
+  // The size of the page, which no movement changes, and the zoom it is drawn for.
   let size = [stage.offsetWidth, stage.offsetHeight, 1];
   let spot = null;
   let inPage = false;
@@ -60,7 +60,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
     // Never under a button still held: that click belongs to the interface.
     passive = !focus && (held || !used());
     spot = rect;
-    return place(rect, { zoom: size[2], parked: false, passive, focus });
+    return place([rect[0], rect[1], size[0], size[1]], { zoom: size[2], parked: false, passive, focus });
   }
 
   /** Where the real page belongs now, or null when its picture must do. */
@@ -157,9 +157,9 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
       if (!taking) plan();
     }));
   }
+  const sizeAt = (width) => [stage.offsetWidth, stage.offsetHeight, width / stage.offsetWidth];
   async function raise(rect) {
-    const next = [rect[2], rect[3], rect[2] / stage.offsetWidth];
-    await park(next);
+    await park(sizeAt(rect[2]));
     // Drawn at its new size out of sight, it then lands on its own picture.
     await taking;
     await take();
@@ -185,7 +185,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
     try {
       const rect = wanted();
       if (live) {
-        const same = !dropping && rect && String([rect[2], rect[3]]) === String(size.slice(0, 2));
+        const same = !dropping && rect && String(sizeAt(rect[2])) === String(size);
         if (same) await show(rect);
         else await drop();
       }

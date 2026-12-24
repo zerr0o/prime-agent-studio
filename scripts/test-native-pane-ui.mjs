@@ -7,6 +7,22 @@ import {launchStudioBrowser} from './fixtures/browser.mjs';
 const modules=new Map();
 for (const file of ['browser-address.js','browser-operation-error.js','browser-native.js','browser-canvas.js','browser-session-menu.js','browser.js','i18n.js','i18n-core.js','translations.js'])
   modules.set('/'+file,await readFile(new URL('../public/'+file,import.meta.url)));
+// A site that scrolls screen by screen, such as short videos, goes to the next one at the
+// least change of size: whatever the canvas does, its page must notice nothing at all.
+// What the application asks of WebView2 is asked here of the same engine.
+async function checkScroll(page,sizes) {
+  assert.equal(new Set(sizes.map(String)).size,1);
+  const site=await browser.newPage(), cdp=await site.context().newCDPSession(site);
+  const [width,height]=sizes[0], draw=scale=>cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:0,mobile:false,scale,dontSetVisibleSize:true});
+  await draw(1);
+  await site.setContent(`<style>body{margin:0}#b{height:100vh;overflow-y:scroll;scroll-snap-type:y mandatory}section{height:100vh;scroll-snap-align:start;scroll-snap-stop:always}</style>
+    <div id="b">${'<section></section>'.repeat(9)}</div>`);
+  await site.evaluate(async()=>{b.scrollTop=innerHeight*4;await new Promise(r=>setTimeout(r,200));window.seen=[];
+    for(const type of ['resize','scroll','wheel','keydown','blur','visibilitychange'])addEventListener(type,()=>seen.push(type),true);window.now=()=>[innerWidth,innerHeight,devicePixelRatio,b.scrollTop].join();window.before=now();});
+  for(const scale of [.8,.51,.3,.04,.45,1.3,2,1]){await draw(scale);await site.evaluate(async()=>{for(let i=0;i<3;i++)await new Promise(requestAnimationFrame);if(now()!==before)seen.push(now());});}
+  assert.deepEqual(await site.evaluate(()=>seen),[]);
+  await site.close();
+}
 // The canvas: at rest the page is shown, for the mouse to go through it outside the window in
 // use. During a movement, or covered, it is parked and its picture shown.
 async function checkCanvas(page) {
@@ -35,7 +51,7 @@ async function checkCanvas(page) {
   // Drawn out of sight at its size, captured, then only shown at its place, without input.
   await passive();
   const steps=await page.evaluate(()=>calls.map(c=>c==='capture'?c:[c.rect.map(Math.round),c.canvas.parked]));
-  assert.deepEqual(steps.filter((step,i)=>JSON.stringify(step)!==JSON.stringify(steps[i-1])).slice(0,3),[[[0,0,400,320],true],'capture',[[40,30,400,320],false]]);
+  assert.deepEqual(steps.filter((step,i)=>JSON.stringify(step)!==JSON.stringify(steps[i-1])).slice(0,3),[[[0,0,500,400],true],'capture',[[40,30,500,400],false]]);
   assert.deepEqual(await page.evaluate(()=>[last().canvas.zoom,last().visible,pane.blocked,!!pane.picture,jpeg]),[.8,true,true,true,false]);
   // In use once clicked, not under a button still held: a slow click belongs to the interface.
   await page.mouse.move(200,200);await page.mouse.down();await page.waitForTimeout(300);
@@ -91,6 +107,7 @@ async function checkCanvas(page) {
   // Out of sight, never.
   await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(-900px,30px)';host.classList.remove('is-moving');});
   await page.waitForTimeout(300);assert.equal(await rate(),0);
+  await checkScroll(page,await page.evaluate(()=>layouts().map(c=>c.rect.slice(2))));
   await page.evaluate(()=>pane.release());
   assert.deepEqual(await page.evaluate(()=>[last().visible,!!frame.querySelector('.browser-still'),frame.hasAttribute('tabindex'),liftPages(),failures]),[false,false,false,true,0]);
   await page.close();

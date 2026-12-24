@@ -74,7 +74,7 @@ unsafe extern "system" fn page_message(code: i32, wp: WPARAM, lp: LPARAM) -> LRE
                 let mut rect = RECT::default();
                 let mut zoom = 1.;
                 if GetClientRect(t.container.0, &mut rect).is_ok() && t.controller.ZoomFactor(&mut zoom).is_ok() {
-                    let scale = t.raster.get() * zoom;
+                    let scale = GetDpiForWindow(t.parent) as f64 / 96. * t.shown() * zoom;
                     if scale > 0. && x >= 0 && y >= 0 && x < rect.right && y < rect.bottom {
                         (t.on_disabled_click)(x as f64 / scale, y as f64 / scale);
                     }
@@ -213,30 +213,25 @@ pub struct Canvas {
     #[serde(default)]
     passive: bool,
 }
-// Limits of the canvas. WebView2 draws nothing below half a pixel per unit.
 const CANVAS_ZOOM: std::ops::RangeInclusive<f64> = 0.04..=2.;
-const SMALLEST_RASTER: f64 = 0.5;
 const SS_NOTIFY: WINDOW_STYLE = WINDOW_STYLE(0x100);
-/// Pixels and drawing scale of a page seen at `zoom`. Its layout stays the one it has at
-/// 100 %, scrollbars included: `ZoomFactor` would leave them at their size on screen.
+/// Pixels on screen of a page of `w` by `h` seen at `zoom`, and how much it is drawn smaller.
 fn zoomed(w: f64, h: f64, zoom: f64, scale: f64) -> (i32, i32, f64) {
-    let width = (w * scale).round();
-    let raster = width / (w / zoom).round();
-    // Rounded up, a fraction of a pixel would add one to the page.
-    (width as i32, ((h / zoom).round() * raster + 0.001) as i32, raster)
+    let width = (w * zoom * scale).round();
+    let shown = width / (w * scale);
+    (width as i32, (h * scale * shown).round() as i32, shown)
 }
 
 #[cfg(test)]
 #[test]
-fn a_zoomed_page_keeps_its_own_viewport() {
+fn a_zoomed_page_fills_its_window_exactly() {
     for scale in [1., 1.25, 1.5] {
-        for zoom in [0.55, 0.6, 0.67, 0.8, 1., 1.37, 2.] {
+        for zoom in [0.04, 0.3, 0.51, 0.67, 0.8, 1., 1.37, 2.] {
             for (w, h) in [(560., 640.), (381., 299.), (1799., 1511.)] {
-                let (width, height, raster) = zoomed(w * zoom, h * zoom, zoom, scale);
-                assert!((width as f64 / raster - w).abs() < 1e-6);
-                let left = h - height as f64 / raster;
-                assert!(left > -0.01 && left < 1. / raster, "{scale} {zoom} {left}");
-                assert!((raster / (scale * zoom) - 1.).abs() < 0.003);
+                let (width, height, shown) = zoomed(w, h, zoom, scale);
+                assert!((w * scale * shown - width as f64).abs() < 1e-6);
+                assert!((h * scale * shown - height as f64).abs() <= 0.5);
+                assert!((width as f64 - w * zoom * scale).abs() <= 0.5);
             }
         }
     }
@@ -259,7 +254,8 @@ pub struct Tab {
     rect: Cell<[f64; 4]>,
     visible: Cell<bool>,
     canvas: Cell<Option<Canvas>>,
-    raster: Cell<f64>,
+    /// Size of the page on the canvas, whatever its window, and how much smaller it is drawn.
+    drawn: Cell<Option<[f64; 3]>>,
     on_visibility: Box<dyn Fn(bool)>,
     on_disabled_click: Box<dyn Fn(f64, f64)>,
     on_zoom: Box<dyn Fn(f64, f64, i16)>,
@@ -333,7 +329,7 @@ impl Tab {
                                 rect: Cell::default(),
                                 visible: Cell::new(false),
                                 canvas: Cell::new(None),
-                                raster: Cell::new(1.),
+                                drawn: Cell::new(None),
                                 surface: Cell::new(false),
                                 on_visibility,
                                 failed: Rc::new(Cell::new(false)),
@@ -564,10 +560,7 @@ impl Tab {
         if !rect
             .iter()
             .all(|n| n.is_finite() && *n >= 0. && *n <= 32768.)
-            || canvas.is_some_and(|c| {
-                let scale = unsafe { GetDpiForWindow(self.parent) } as f64 / 96.;
-                !CANVAS_ZOOM.contains(&c.zoom) || c.zoom * scale < SMALLEST_RASTER
-            })
+            || canvas.is_some_and(|c| !CANVAS_ZOOM.contains(&c.zoom))
         {
             self.visible.set(false);
             self.refresh()?;
@@ -593,9 +586,10 @@ impl Tab {
             }
             let scale = GetDpiForWindow(self.parent) as f64 / 96.;
             let px = |n: f64| (n * scale).round() as i32;
-            let (left, width, height, raster) = if let Some(Canvas { zoom, parked, .. }) = self.canvas.get() {
-                let (width, height, raster) = zoomed(w, h, zoom, scale);
-                (if parked { -width } else { px(x) }, width, height, raster)
+            let (left, width, height) = if let Some(Canvas { zoom, parked, .. }) = self.canvas.get() {
+                let (width, height, shown) = zoomed(w, h, zoom, scale);
+                self.draw(Some([w, h, shown]))?;
+                (if parked { -width } else { px(x) }, width, height)
             } else {
                 let mut area = RECT::default();
                 GetClientRect(self.parent, &mut area)?;
@@ -603,23 +597,23 @@ impl Tab {
                     px(x),
                     (px(x + w).min(area.right) - px(x)).max(0),
                     (px(y + h).min(area.bottom) - px(y)).max(0),
-                    scale,
                 )
             };
-            self.raster.set(raster);
             // Without this style, Windows looks for what is underneath instead.
             let style = GetWindowLongPtrW(self.container.0, GWL_STYLE) & !(SS_NOTIFY.0 as isize);
             let notify = if self.passive() { 0 } else { SS_NOTIFY.0 as isize };
             SetWindowLongPtrW(self.container.0, GWL_STYLE, style | notify);
             self.controller
                 .cast::<ICoreWebView2Controller3>()?
-                .SetRasterizationScale(raster)?;
+                .SetRasterizationScale(scale)?;
             self.controller.SetBounds(RECT {
                 left: 0,
                 top: 0,
                 right: width,
                 bottom: height,
             })?;
+            // Back in the tabs, the page takes the size of its window again, once it has it.
+            if self.canvas.get().is_none() { self.draw(None)?; }
             MoveWindow(self.child.0, 0, 0, width, height, false)?;
             SetWindowPos(
                 self.container.0,
@@ -633,6 +627,22 @@ impl Tab {
             self.controller.NotifyParentWindowPositionChanged()?;
             self.show_surface(width > 0 && height > 0)
         }
+    }
+    /// On the canvas the page never changes size nor resolution, only its image does: a site
+    /// may take a new size for a scroll, and go to its next video.
+    unsafe fn draw(&self, next: Option<[f64; 3]>) -> Result<()> {
+        if self.drawn.replace(next) == next { return Ok(()); }
+        let (method, params) = match next {
+            Some([w, h, shown]) => (w!("Emulation.setDeviceMetricsOverride"), format!(
+                r#"{{"width":{w},"height":{h},"deviceScaleFactor":0,"mobile":false,"scale":{shown},"dontSetVisibleSize":true}}"#)),
+            None => (w!("Emulation.clearDeviceMetricsOverride"), "{}".into()),
+        };
+        self.view.CallDevToolsProtocolMethod(method, &HSTRING::from(params),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))))
+    }
+    /// How much smaller the page is drawn; its mouse input through CDP is, too.
+    pub fn shown(&self) -> f64 {
+        self.drawn.get().map_or(1., |[_, _, shown]| shown)
     }
     unsafe fn show_surface(&self, visible: bool) -> Result<()> {
         self.controller.SetIsVisible(visible)?;
