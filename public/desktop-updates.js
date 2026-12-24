@@ -640,12 +640,25 @@ export function createDesktopUpdates({
         render();
       };
       const installChannel = versionChannel ?? includePrereleases === true;
-      await core.invoke('desktop_update_install', {
-        version,
-        onEvent,
-        restartServer: true,
-        includePrereleases: installChannel,
-      });
+      const install = () =>
+        core.invoke('desktop_update_install', {
+          version,
+          onEvent,
+          restartServer: true,
+          includePrereleases: installChannel,
+        });
+      try {
+        await install();
+      } catch (error) {
+        // The application only remembers its last check. Another Preferences panel may have
+        // made it since, and found something else: look again, then install that.
+        if (!['check_required', 'update_channel_changed'].includes(codeOf(error))) throw error;
+        const update = await core.invoke('desktop_update_check', { includePrereleases: installChannel });
+        if (epoch !== localEpoch) return;
+        if (!update?.available) throw error;
+        version = update.version;
+        await install();
+      }
     } catch (error) {
       if (epoch === undefined || epoch === localEpoch) failure(error);
     } finally {

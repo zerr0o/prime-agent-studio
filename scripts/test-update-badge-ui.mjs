@@ -98,6 +98,51 @@ try {
   assert.deepEqual(errors, []);
   console.log('ok - failed automatic check stays silent');
   await context.close();
+
+  // 5. The application only remembers its last check. Made by another panel, it must not
+  // leave this one with a version it refuses for ever.
+  for (const [name, other] of [
+    ['a newer version', { version: '2.9.5', includePrereleases: true }],
+    ['the other channel', { version: '2.9.4', includePrereleases: false }],
+  ]) {
+    ({ context, page, errors } = await open({ beta: true }));
+    await page.evaluate(() => {
+      const invoke = window.__TAURI__.core.invoke;
+      window.published = '2.9.4';
+      window.installs = [];
+      window.__TAURI__.core.invoke = async (command, args) => {
+        if (command === 'desktop_update_install') {
+          const { version, includePrereleases } = args;
+          const known = window.remembered;
+          const code =
+            known.includePrereleases !== includePrereleases
+              ? 'update_channel_changed'
+              : known.version !== version && 'check_required';
+          window.installs.push([version, code || 'ok']);
+          if (code) throw code;
+        }
+        const result = await invoke(command, args);
+        if (command !== 'desktop_update_check') return result;
+        return (window.remembered = { ...result, version: window.published });
+      };
+    });
+    await page.clock.runFor(10_000);
+    await badge(page).click();
+    await page.evaluate((next) => {
+      window.remembered = { available: true, ...next };
+      window.published = next.version;
+    }, other);
+    await page.locator('#studio-update-install').click();
+    await page.locator('#studio-update-proceed').click();
+    await expect(page.locator('#studio-update-progress')).toBeVisible();
+    await expect(page.locator('#studio-update-error')).toBeHidden();
+    const installs = await page.evaluate(() => window.installs);
+    assert.equal(installs.length, 2, JSON.stringify(installs));
+    assert.deepEqual(installs[1], [other.version, 'ok']);
+    assert.deepEqual(errors, []);
+    console.log(`ok - installs even if another panel found ${name} meanwhile`);
+    await context.close();
+  }
   console.log('PASS update badge UI');
 } finally {
   await browser.close();
