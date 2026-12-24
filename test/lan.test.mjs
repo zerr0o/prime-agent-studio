@@ -702,6 +702,17 @@ test('LAN SSE streams promptly, resumes with Last-Event-ID, and disconnect prese
     headers: { Cookie: cookie, 'Last-Event-ID': '1' },
   });
   assert.equal(replay.status, 200);
+  // The canvas reads them all on one connection.
+  const shared = await new Promise((done, reject) => {
+    const path = `/api/runs/events?runs=${runId}:1`;
+    request({ hostname: '127.0.0.1', port, path, headers: { Cookie: cookie } }, (response) => {
+      response.destroy();
+      done(response.statusCode);
+    })
+      .on('error', reject)
+      .end();
+  });
+  assert.equal(shared, 200);
   const events = replay.text
     .split('\n')
     .filter((line) => line.startsWith('data: '))

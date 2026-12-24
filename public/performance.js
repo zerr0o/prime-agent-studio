@@ -53,6 +53,8 @@ export function createPerformance({ api, getContext }) {
   root.append(heading, subtitle, toolbar, status, retry, body);
   let visible = false, key = '', generation = 0, controller = null, timer = null;
   let data = null, state = '', sort = 'cost', chart = 'cost';
+  // Something ended while the panel was hidden, or before its figures came.
+  let late = false;
   const number = (n) => new Intl.NumberFormat(getLanguage(), { maximumFractionDigits: 1 }).format(n);
   const money = (row) => row.costKnown ? new Intl.NumberFormat(getLanguage(), {
     style: 'currency', currency: 'USD', maximumFractionDigits: 4,
@@ -217,19 +219,23 @@ export function createPerformance({ api, getContext }) {
     const context = getContext();
     return JSON.stringify([scope.value, period.value, scope.value === 'all' ? '' : context?.project?.metricsId, scope.value === 'project' && context?.unavailable]);
   }
-  async function refresh() {
+  /** `quiet` leaves the figures on screen until the new ones come. */
+  async function refresh(quiet = false) {
     if (!visible || document.hidden) return;
     clearTimeout(timer);
     controller?.abort();
     const token = ++generation;
     controller = new AbortController();
-    key = contextKey();
-    data = null;
+    const next = contextKey();
+    quiet &&= key === next && !!data;
+    key = next;
+    late = true;
+    if (!quiet) data = null;
     const context = getContext();
     if (scope.value === 'project' && (!context?.project?.metricsId || context.unavailable)) {
       state = 'unavailable'; render(); return;
     }
-    state = 'loading'; render();
+    if (!quiet) { state = 'loading'; render(); }
     const to = new Date().toISOString().slice(0, 10);
     const from = new Date(Date.parse(to) - (Number(period.value) - 1) * 86400000).toISOString().slice(0, 10);
     const query = new URLSearchParams({ from, to });
@@ -238,6 +244,7 @@ export function createPerformance({ api, getContext }) {
       const groups = scope.value === 'all' ? ['day', 'model', 'project'] : ['day', 'model'];
       const values = await Promise.all(groups.map((groupBy) => api(`/api/metrics/summary?${query}&groupBy=${groupBy}`, { signal: controller.signal })));
       if (token !== generation || !visible) return;
+      late = false;
       data = Object.fromEntries(groups.map((group, i) => [group, values[i]]));
       state = values.some((v) => v.backfilling) ? 'backfilling' : values.some((v) => v.truncated) ? 'truncated' : values.some((v) => !v.complete) ? 'incomplete' : !hasMeasurements(data.day.totals) && !data.model.feedback?.length ? 'empty' : 'ready';
       render();
@@ -251,7 +258,7 @@ export function createPerformance({ api, getContext }) {
   }
   scope.onchange = period.onchange = refreshButton.onclick = retry.onclick = () => void refresh();
   const stopLanguage = onLanguageChange(render);
-  const onVisible = () => { if (visible && !document.hidden) void refresh(); };
+  const onVisible = () => { if (visible && !document.hidden) void refresh(true); };
   document.addEventListener('visibilitychange', onVisible);
   document.addEventListener('answer-vote-saved', onVisible);
   return {
@@ -261,13 +268,14 @@ export function createPerformance({ api, getContext }) {
       visible = next?.visible === true;
       root.hidden = !visible;
       if (!visible) { generation++; controller?.abort(); clearTimeout(timer); }
-      else if (!wasVisible) void refresh();
+      else if (!wasVisible && late) void refresh(true);
       else update();
     },
     runDone() {
+      late = true;
       if (!visible || document.hidden) return;
       clearTimeout(timer);
-      timer = setTimeout(() => void refresh(), 1100);
+      timer = setTimeout(() => void refresh(true), 1100);
     },
     destroy() {
       generation++; controller?.abort(); clearTimeout(timer);

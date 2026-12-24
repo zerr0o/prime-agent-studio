@@ -374,6 +374,7 @@ export function createConversationViews(deps) {
     if (!view.shell || !view.shell.messages.isConnected) return;
     if (dockedActive && (view.id === PRIMARY_VIEW_ID || !visibleIds.includes(view.id))) return;
     if (force) view.follow = true;
+    view.stale = false;
     // Visible-pane chrome sync (model options, control triples, unit updates).
     // Classic-parked shells never reach here with paintable visibility.
     if (dockedActive && view.shell.bg && view.shell.bg.hidden === false) {
@@ -398,7 +399,11 @@ export function createConversationViews(deps) {
   }
 
   function scheduleBg(view) {
-    if (view.scheduled || !dockedActive || !visibleIds.includes(view.id)) return;
+    if (view.scheduled) return;
+    if (!dockedActive || !visibleIds.includes(view.id)) {
+      view.stale = true;
+      return;
+    }
     view.scheduled = true;
     requestAnimationFrame(() => {
       view.scheduled = false;
@@ -1150,6 +1155,7 @@ export function createConversationViews(deps) {
     if (registrySize() >= REGISTRY_HARD_CAP) evictOldestClosed();
     if (registrySize() >= REGISTRY_HARD_CAP) return false;
     view.canvas = false;
+    park.append(view.shell.root); // Out of its window on the canvas.
     getDocking()?.registerPanel?.(view.id, view.shell.root);
     persist();
     return true;
@@ -1283,7 +1289,8 @@ export function createConversationViews(deps) {
         }
         const shown = visibleIds.includes(view.id);
         view.shell.bg.hidden = !shown;
-        if (shown && (!moved || moved.includes(view.id))) renderBg(view);
+        // A window of the canvas stays drawn while the tabs are shown.
+        if (shown && (moved ? moved.includes(view.id) : !view.canvas || view.stale)) renderBg(view);
       }
     } else {
       if (host.parentNode !== hostHome.parentNode || host.previousSibling !== hostHome) {

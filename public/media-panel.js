@@ -50,6 +50,9 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
     timer,
     observer,
     busy = false,
+    // Changed while hidden; being replaced by a newer list.
+    stale = false,
+    renewing = false,
     category = 'gallery',
     filter = 'all',
     items = [],
@@ -143,10 +146,7 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
   }
   async function more() {
     if (busy || root.hidden || !feed) return;
-    if (
-      items.filter(matches)
-        .length > limit
-    ) {
+    if (!renewing && items.filter(matches).length > limit) {
       limit += Math.max(1, Math.floor(grid.clientWidth / 136));
       render(true);
       return;
@@ -159,8 +159,11 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
       if (feed !== source) return;
       const available = await Promise.all(batch.map(check));
       if (feed === source) {
+        const renewed = renewing;
+        if (renewed) items = [];
+        renewing = false;
         items.push(...batch.filter((_, i) => available[i]));
-        render(true);
+        render(!renewed);
       }
     } catch {
       if (feed !== source) return;
@@ -184,10 +187,15 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
       { sessionId: id, run, cwd } = context;
     const next = JSON.stringify([id, run?.id, cwd, context.unavailable, context.online]);
     title.textContent = context.session?.title || tr('docking.media');
-    if (!force && key === next) return;
-    reset();
+    const same = key === next;
+    if (!force && !stale && same) return;
+    // The same conversation: what is shown stays there until the new list comes.
+    const kept = same && items.length > 0;
+    stale = false;
+    if (kept) stop();
+    else reset();
     key = next;
-    grid.scrollTop = 0;
+    if (!kept) grid.scrollTop = 0;
     if (!createMediaFeed) {
       try {
         const [thumbs, history] = await Promise.all([
@@ -212,19 +220,22 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
       isCurrent: () => feed === source,
     });
     feed = source;
-    render();
+    renewing = kept;
+    if (!kept) render();
     void more();
   }
-  function reset() {
+  function stop() {
     feed = null;
-    items = [];
-    limit = 0;
     busy = false;
     sentinel.disconnect();
-
+    clearTimeout(timer);
+  }
+  function reset() {
+    stop();
+    items = [];
+    limit = 0;
     key = null;
     observer?.disconnect();
-    clearTimeout(timer);
     clearTimeout(searchTimer);
     query = fold(search.value.trim());
     grid.replaceChildren();
@@ -235,11 +246,11 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
     dispose: reset,
     setDocked(next) {
       root.hidden = !next?.visible;
-      if (root.hidden) reset();
-      else void update();
+      if (!root.hidden) void update();
     },
     runDone(run) {
-      if (root.hidden || getContext().sessionId !== run.sessionId) return;
+      if (getContext().sessionId !== run.sessionId) return;
+      if (root.hidden) return (stale = true);
       clearTimeout(timer);
       timer = setTimeout(() => update(true), 500);
     },

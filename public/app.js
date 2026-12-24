@@ -526,9 +526,9 @@ function refreshSubscriptions(force = false) {
     document.dispatchEvent(new Event('studio:quotas'));
   });
 }
-function refreshComposerGauges() {
+function refreshComposerGauges(only = null) {
   if (!state.initialized || document.hidden) return;
-  const targets = dockingUI?.active && convViews
+  const targets = only ? [only] : dockingUI?.active && convViews
     ? dockingUI.visiblePanels().map((id) => convViews.byId(id)).filter(Boolean)
     : [convViews?.focused() || null];
   for (const view of targets) {
@@ -545,8 +545,16 @@ function refreshComposerGauges() {
       renderViewGauge(element, null, view);
       continue;
     }
+    const run = view ? runForView(view) : activeRun();
+    const fallback = lastRequestMetrics(view);
+    const running = isRunning(run);
     let entry = composerMetrics.get(key);
     if (!entry) {
+      // Idle conversations ask for nothing: they must not push out the ones at work.
+      if (!running) {
+        renderViewGauge(element, fallback, view);
+        continue;
+      }
       entry = { data: null, dataKey: null, requestKey: null, timer: null };
       composerMetrics.set(key, entry);
       if (composerMetrics.size > 30) {
@@ -555,9 +563,6 @@ function refreshComposerGauges() {
         composerMetrics.delete(oldest);
       }
     }
-    const run = view ? runForView(view) : activeRun();
-    const fallback = lastRequestMetrics(view);
-    const running = isRunning(run);
     const requestKey = `${run?.id || ''}:${run?.contextRevision || 0}`;
     renderViewGauge(element, running && entry.dataKey === requestKey ? entry.data : fallback, view);
     if (!running || !state.inspectorAvailable) continue;
@@ -1852,7 +1857,7 @@ const goalUI = createGoalUI({ el, icon, act: (name, context) => void goalAction(
 function updateComposer(view = null) {
   syncBrowserPanels();
   contextDetailsUI?.update();
-  refreshComposerGauges();
+  refreshComposerGauges(dockingUI?.canvas ? view : null);
   const target = view || convViews?.focused();
   // The focused view uses its live editor: its pane while docked, the host otherwise.
   const units = (target && convViews?.isFocused(target.id) ? convViews.liveUnits(target) : target?.units) || null;
@@ -4638,57 +4643,93 @@ function applyRunEvent(run, e) {
     scheduleMessages();
   }
 }
-// A page has six connections to the server, and the canvas can show more agents
-// at work: four are followed at once, the active one always. Beyond four, the
-// last place turns between the others, which catch up on what they missed.
-const CANVAS_STREAMS = 4;
-function canvasStreams() {
+// A page has six connections to the server: on the canvas, every agent at work is
+// followed on a single one. It is opened again when another agent starts, from
+// where each of them was.
+let canvasFeed = null;
+function closeCanvasFeed() {
+  if (!canvasFeed) return;
+  canvasFeed.connection.close();
+  for (const run of state.runs.values()) if (run.source === canvasFeed) run.source = null;
+  canvasFeed = null;
+}
+function syncCanvasStreams() {
   const ids = new Set([convViews.focusedId(), ...dockingUI.visiblePanels()]);
-  const runs = [...ids].map((id) => runForView(convViews.byId(id))).filter(isRunning);
-  const others = runs.splice(CANVAS_STREAMS - 1);
-  return new Set([...runs, ...others.slice(Math.floor(Date.now() / 1500) % (others.length || 1)).slice(0, 1)]);
-}
-function syncCanvasStreams(followed = canvasStreams()) {
-  for (const run of state.runs.values())
-    if (run.source && !followed.has(run)) {
-      run.source.close();
-      run.source = null;
-    }
-  for (const run of followed) if (!run.source) subscribe(run, followed);
-}
-function subscribe(run, followed = null) {
-  if (run.source || run.replayedDone) return;
-  if (dockingUI?.canvas && !followed) {
-    const next = canvasStreams();
-    if (next.has(run)) syncCanvasStreams(next);
-    return;
+  const runs = [...ids]
+    .map((id) => runForView(convViews.byId(id)))
+    .filter((run) => isRunning(run) && !run.replayedDone);
+  if (runs.every((run) => run.source && run.source === canvasFeed)) return;
+  closeCanvasFeed();
+  for (const run of runs) {
+    run.source?.close();
+    if (!run.initialized) initializeRun(run, []);
   }
+  const from = runs.map((run) => `${run.id}:${run.lastSeq || 0}`).join();
+  const connection = new EventSource(`/api/runs/events?${new URLSearchParams({ runs: from })}`);
+  // The end of one agent leaves the connection to the others.
+  const feed = { connection, close() {} };
+  const followed = () => runs.filter((run) => run.source === feed);
+  canvasFeed = feed;
+  for (const run of runs) {
+    run.source = feed;
+    connection.addEventListener(run.id, (event) => {
+      if (run.source === feed) receiveRunEvent(run, event);
+    });
+  }
+  connection.onopen = () => followed().forEach(streamOpened);
+  // Not the reconnection of the browser: it would ask for the first events again.
+  connection.onerror = () => {
+    const lost = followed();
+    closeCanvasFeed();
+    setTimeout(() => lost.filter((run) => isRunning(run) && !run.source).forEach(streamLost), 1000);
+  };
+}
+function subscribe(run) {
+  if (run.source || run.replayedDone) return;
+  if (dockingUI?.canvas) return syncCanvasStreams();
   if (!run.initialized) initializeRun(run, []);
   const source = new EventSource(`/api/runs/${encodeURIComponent(run.id)}/events?after=${run.lastSeq || 0}`);
   run.source = source;
-  source.onmessage = (e) => {
-    try {
-      applyRunEvent(run, JSON.parse(e.data));
-    } catch (error) {
-      translateKnown(console.error)(tr('ui.evenement_prime_agent_invalide'), error);
-    }
-  };
-  source.onopen = () => {
-    if (run.disconnected) applyRuntimeStatus(run, { status: run.activityStatus || 'running' }, tr);
-    run.disconnected = false;
-    if (state.viewRunId === run.id) updateComposer();
-  };
+  source.onmessage = (event) => receiveRunEvent(run, event);
+  source.onopen = () => streamOpened(run);
   source.onerror = () => {
-    if (!isRunning(run)) {
-      source.close();
-      run.source = null;
-      return;
-    }
-    run.disconnected = true;
-    run.statusLabel = tr('ui.reconnexion_a_l_agent');
-    if (state.viewRunId === run.id) updateComposer();
-    void refreshOverview();
+    if (isRunning(run)) return streamLost(run);
+    source.close();
+    run.source = null;
   };
+}
+// While the canvas moves, what the agents write waits: drawing it would make the
+// movement jerk. It is caught up a few milliseconds at a time.
+const lateEvents = [];
+function receiveRunEvent(run, { data }) {
+  if (!lateEvents.length && !canvasUI?.moving) return readRunEvent(run, data);
+  if (lateEvents.push([run, data]) === 1) setTimeout(catchUp, 16);
+}
+function catchUp() {
+  const start = performance.now();
+  while (lateEvents.length && !canvasUI.moving && performance.now() - start < 6) readRunEvent(...lateEvents.shift());
+  if (lateEvents.length) setTimeout(catchUp, 16);
+}
+function readRunEvent(run, data) {
+  try {
+    const event = JSON.parse(data);
+    if (event.kind !== 'unknown_run') return applyRunEvent(run, event);
+    run.source = null;
+    streamLost(run);
+  } catch (error) {
+    translateKnown(console.error)(tr('ui.evenement_prime_agent_invalide'), error);
+  }
+}
+function streamOpened(run) {
+  if (run.disconnected) applyRuntimeStatus(run, { status: run.activityStatus || 'running' }, tr);
+  run.disconnected = false;
+  if (state.viewRunId === run.id) updateComposer();
+}
+function streamLost(run) {
+  run.disconnected = true;
+  run.statusLabel = tr('ui.reconnexion_a_l_agent');
+  if (state.viewRunId === run.id) updateComposer();
+  void refreshOverview();
 }
 async function finishRun(run, e) {
   run.replayedDone = true;
@@ -4698,6 +4739,7 @@ async function finishRun(run, e) {
   run.endedAt = new Date().toISOString();
   run.source?.close();
   run.source = null;
+  if (canvasFeed && ![...state.runs.values()].some((other) => other.source === canvasFeed)) closeCanvasFeed();
   for (const m of run.messages) m.streaming = false;
   if (e.sessionId) {
     run.sessionId = e.sessionId;
@@ -5121,7 +5163,12 @@ function adoptVisibleRuns() {
     }
   }
   hydrateVisibleSessionViews();
-  if (dockingUI?.canvas) syncCanvasStreams();
+  if (dockingUI?.canvas) return syncCanvasStreams();
+  // The connection of the canvas goes on behind the tabs: if it was lost, they take over.
+  for (const id of visible) {
+    const run = runForView(convViews.byId(id));
+    if (isRunning(run)) subscribe(run);
+  }
 }
 function modelConfigNumber(value) {
   return new Intl.NumberFormat('fr-FR').format(value || 0);
@@ -7122,7 +7169,8 @@ function syncWorkspace(moved = null) {
     if (panes.includes(PRIMARY_VIEW_ID)) renderHostPrimary();
   }
   if (!moved) syncBrowserPanels();
-  resizeDockedConversation(panes);
+  // The windows of the canvas keep their size, and what they hold.
+  if (moved || !dockingUI.canvas) resizeDockedConversation(panes);
   if (dockingUI.canvas && state.initialized) {
     syncCanvasStreams();
     if (!moved) void refreshRunOutcomes();
@@ -7232,6 +7280,7 @@ const canvasPanes = {
     node('composer').style.height = 0;
     return area;
   },
+  inTabs: (id) => !toolKindOf(id) && !convViews.byId(id).canvas,
   prepare: (entry) => hydrateView(openCanvasView(entry)),
   open(entry) {
     if (entry.tool) return toolViews.ensure(entry.tool, { restored: true });
@@ -7272,7 +7321,7 @@ const canvasPanes = {
 // Keeps the few most recent views ready, frees the others. What they hold is
 // stored by conversation: draft, attachments, reading position, execution.
 function freeCanvasViews(keep) {
-  const visible = dockingUI.visiblePanels();
+  const visible = [...dockingUI.visiblePanels(), ...canvasUI.panes()];
   const idle = [...convViews.views.values()]
     .filter((view) => view.canvas && view.id !== convViews.focusedId() && !visible.includes(view.id))
     .sort((a, b) => (b.usedAt || 0) - (a.usedAt || 0));
@@ -8065,9 +8114,6 @@ setInterval(() => {
 setInterval(() => {
   if (state.initialized && !document.hidden) void refreshOverview();
 }, 10000);
-setInterval(() => {
-  if (dockingUI?.canvas && state.initialized && !document.hidden) syncCanvasStreams();
-}, 1500);
 const mcpSettingsUI = createMcpSettings({ api, toast });
 const providerSettingsUI = createProviderSettings({
   api,
