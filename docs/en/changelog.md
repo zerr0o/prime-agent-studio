@@ -4,6 +4,11 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 5.0.2
+
+- **Drag and drop in a web page**: in the Browser, you can move an item inside a page, such as a card of a board or a row of a list, in Windows mode and on the canvas. Nothing can be dropped into a page from outside.
+- **HTML pages on your PC**: the Browser opens a `file:///` address or a pasted Windows path, with its styles, scripts, images and neighbouring pages. The agent can open them too. A web page never reaches your files; network shares and shortcuts are refused. See [HTML pages on your PC](computer-use.md#html-pages-on-your-pc).
+
 ## 5.0.1
 
 - **Clicks beside Studio**: after a click in a web page of the canvas, an invisible area could reach out of the window and take the clicks meant for the desktop or another application. Only 5.0.0 had this defect.

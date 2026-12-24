@@ -4,6 +4,11 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 5.0.2
+
+- **Glisser-déposer dans une page web** : dans le Navigateur, vous pouvez déplacer un élément à l’intérieur d’une page, comme une carte d’un tableau ou une ligne d’une liste, en mode Fenêtres et sur le Canvas. Rien ne peut être déposé dans une page depuis l’extérieur.
+- **Pages HTML de votre PC** : le Navigateur ouvre une adresse `file:///` ou un chemin Windows collé, avec les styles, scripts, images et pages voisines. L’agent peut aussi en ouvrir. Une page web n’accède jamais à vos fichiers ; les partages réseau et les raccourcis sont refusés. Voir [Pages HTML de votre PC](computer-use.md#pages-html-de-votre-pc).
+
 ## 5.0.1
 
 - **Clics à côté de Studio** : après un clic dans une page web du Canvas, une zone invisible pouvait dépasser de la fenêtre et capter les clics destinés au bureau ou à une autre application. Ce défaut existait seulement dans la 5.0.0.
