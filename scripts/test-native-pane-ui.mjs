@@ -13,7 +13,7 @@ async function checkCanvas(page) {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.setContent(`<style>.canvas{position:fixed;inset:0;overflow:clip}.canvas-world{transform-origin:0 0;transform:translate(40px,30px) scale(.8)}
     .canvas-window,#stage,#frame{position:absolute;width:500px;height:400px}.browser-still{position:absolute;pointer-events:none}</style>
-    <button id="away">Away</button><div class="canvas" tabindex="0"><div class="canvas-world"><article class="canvas-window"><div class="canvas-window-live">
+    <button id="away">Away</button><div class="canvas" tabindex="0"><div class="canvas-world" data-level="near"><article class="canvas-window"><div class="canvas-window-live">
     <div id="stage"><div id="frame"></div></div></div></article></div></div>`);
   await page.evaluate(async()=>{
     const {createNativePane}=await import('/browser-native.js');
@@ -36,7 +36,7 @@ async function checkCanvas(page) {
   await passive();
   const steps=await page.evaluate(()=>calls.map(c=>c==='capture'?c:[c.rect.map(Math.round),c.canvas.parked]));
   assert.deepEqual(steps.filter((step,i)=>JSON.stringify(step)!==JSON.stringify(steps[i-1])).slice(0,3),[[[0,0,400,320],true],'capture',[[40,30,400,320],false]]);
-  assert.deepEqual(await page.evaluate(()=>[last().canvas.zoom,last().visible,pane.blocked,!!pane.picture,jpeg]),[.8,true,true,true,true]);
+  assert.deepEqual(await page.evaluate(()=>[last().canvas.zoom,last().visible,pane.blocked,!!pane.picture,jpeg]),[.8,true,true,true,false]);
   // In use once clicked, not under a button still held: a slow click belongs to the interface.
   await page.mouse.move(200,200);await page.mouse.down();await page.waitForTimeout(300);
   assert.deepEqual(await page.evaluate(()=>[document.activeElement===frame,isLive(),last().canvas.passive]),[true,true,true]);
@@ -57,6 +57,9 @@ async function checkCanvas(page) {
   await page.evaluate(()=>{const n=document.createElement('div');n.className='dock-menu';n.style='position:fixed;left:90px;top:90px;width:50px;height:50px';document.body.append(n);});await parked();
   assert.deepEqual(await page.evaluate(()=>{pane.picture.clicked();return last().canvas;}),{zoom:1,parked:true,focus:true});
   await page.evaluate(()=>document.querySelector('.dock-menu').remove());await used();
+  // From a middle distance it is only looked at.
+  await page.evaluate(()=>{document.querySelector('.canvas-world').dataset.level='mid';});await page.evaluate(()=>host.click());await passive();
+  await page.evaluate(()=>{document.querySelector('.canvas-world').dataset.level='near';host.classList.toggle('x');});await used();
   // Too small for WebView2: its picture.
   await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(75px,30px) scale(.45)';});await parked();
   await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(75px,30px)';});await used();
@@ -81,7 +84,10 @@ async function checkCanvas(page) {
   const rate=(ms=1300)=>page.evaluate(async ms=>{const n=captures;await new Promise(r=>setTimeout(r,ms));return captures-n;},ms);
   await lifted();assert.ok(await rate()<=1);
   await page.evaluate(()=>{window.film=true;host.classList.remove('is-moving');});await live();await rate(2300);
-  await lifted();assert.ok(await rate()>5);
+  await lifted();assert.ok(await rate()>5);assert.equal(await page.evaluate(()=>jpeg),true);
+  // Seen from afar, less often.
+  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(75px,30px) scale(.2)';});
+  await page.waitForTimeout(300);assert.ok(await rate(2200)<=3);
   // Out of sight, never.
   await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(-900px,30px)';host.classList.remove('is-moving');});
   await page.waitForTimeout(300);assert.equal(await rate(),0);

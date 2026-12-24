@@ -35,7 +35,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
   const paneId=`browser-${++paneNumber}`;
   let core, ticket='', sid='', mounted=false, mountVersion=0, desired, binding, epoch, generation, raf, version=0, busy=false, again=false;
   let picking=false, last='', sent=0, frozen=false, covered=false, opener, dragPoint, freezeError=null, listeners, observer;
-  let page=null, above=false, held=false;
+  let page=null, above=false, held=false, gone=false;
   const failures=new Map();
   const still=document.createElement('img'); still.className='browser-still'; still.alt=''; still.draggable=false;
   function gate(on) {
@@ -54,17 +54,17 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
   }
   // Leaving the tabs for the canvas is animated: the page freezes first, as under a menu.
   const docked={ lift() { if (!above) return true; held=true; schedule(); return false; } };
-  function detach() {
+  function detach(keep=false) {
     version++; if (raf) cancelAnimationFrame(raf); raf=0;
     if (binding) void offer(false).catch(()=>{});
-    page?.close(); page=null; pages.delete(docked); held=false;
-    binding=null; last=''; covered=false; gate(false); clearStill();
+    page?.close(); page=null; pages.delete(docked); held=gone=false;
+    binding=null; last=''; covered=false; gate(false); if (!keep) clearStill();
     listeners?.abort(); observer?.disconnect(); dragPoint=null; freezeError=null; opener=null;
   }
   const releaseTicket=t=>{ if (t) void core.invoke('native_pane_mount',{sessionId:'',paneId,ticket:t}).catch(()=>{}); };
-  function relinquish() {
-    ++mountVersion; detach(); mounted=false; sid='';
-    frame.querySelector('.browser-still')?.remove();
+  function relinquish(keep=false) {
+    ++mountVersion; detach(keep); mounted=false; sid='';
+    if (!keep) frame.querySelector('.browser-still')?.remove();
     releaseTicket(ticket); ticket='';
   }
   function fail(code,alreadyLogged=false,error) {
@@ -89,7 +89,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     if (!stage.closest('.canvas')) { pages.add(docked); return gate(true); }
     page=createCanvasPage({stage,frame,isPicking:()=>picking,update:schedule,
       place:(rect,canvas)=>offer(true,rect,canvas),
-      capture:()=>core.invoke('native_pane_freeze',{binding,epoch,paneId,ticket,jpeg:true}),
+      capture:jpeg=>core.invoke('native_pane_freeze',{binding,epoch,paneId,ticket,jpeg}),
       reachable:()=>{ const rect=!document.hidden && paneRect(stage); return rect && !coveredAt(rect) ? rect : null; },
       onError:error=>{
         const key=error && (nativeBrowserErrorKey(error) || 'browser.previewUnavailable');
@@ -107,7 +107,9 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     busy=true;
     try {
       const rect=!document.hidden && paneRect(stage);
-      if (!rect) { await offer(false); if (valid()) { gate(false); clearStill(); } return; }
+      if (!rect) { await offer(false); if (valid()) { gate(false); if (held) gone=true; else clearStill(); } return; }
+      // Back in the tabs, behind the picture taken on the way out.
+      if (gone) held=gone=false;
       // Native HWNDs sit above the DOM. Freeze during a dock drag/resize
       // even before the pointer enters this surface, or it can swallow drop/input.
       const overlap=held || !!stage.closest('.dock-workspace.is-dragging,.dock-workspace.is-resizing') || coveredAt(rect);
@@ -175,7 +177,8 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
       schedule();
     },
     picker(active) { if (picking!==active) { picking=active; schedule(); } },
-    release() { desired=null; picking=false; relinquish(); },schedule,
+    /** `keep` leaves the last picture in place, for a panel that will come back. */
+    release(keep) { desired=null; picking=false; relinquish(keep); },schedule,
     unavailable(code) { if (mounted) fail(code,true); },
     get pending() { return !!sid && !mounted; },
     get reason() { return failures.get(desired)?.reason; },

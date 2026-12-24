@@ -27,9 +27,9 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   if (window.__PRIME_STUDIO_DESKTOP__ !== true) {
     root.classList.add('browser-notice');
     bindText(root, () => tr('browser.desktopOnly'));
-    return { root, sync() {}, dispose() { root.remove(); } };
+    return { root, sync() {}, leave() {}, dispose() { root.remove(); } };
   }
-  let sid, stream, ready = false, state = {}, refsOn = true, picking = false, hit, seq = 0;
+  let sid, stream, away = false, kept = false, ready = false, state = {}, refsOn = true, picking = false, hit, seq = 0;
   let choosing = false;
   root.innerHTML = `<div class="browser-strip"><div role="tablist" class="browser-tab-list"></div></div><form class="browser-row browser-nav"><label class="browser-url"><input type="text" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr"></label></form>
     <div class="browser-row browser-tools"><span class="browser-status" role="status"><i></i><span></span></span></div>
@@ -215,7 +215,9 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     bindText(message, () => !sid ? tr('browser.session') : native.errorKey ? tr(native.errorKey) : reason ? why() : unavailable ?
       tr(ro ? 'browser.desktopOnly' : 'browser.connecting') :
       evicted ? tr({policy:'browser.policyClosed',restart:'browser.restartClosed'}[selected.evictionReason] || 'browser.memoryClosed') : tr(free ? 'browser.freeEmpty' : 'browser.empty'));
-    frame.hidden = !page || unavailable || !!native.errorKey; empty.hidden = !frame.hidden;
+    // Coming back, it stays as it was left until its page answers.
+    const back=kept && !native.reason;
+    frame.hidden = !page || unavailable && !back || !!native.errorKey; empty.hidden = !frame.hidden;
     retry.hidden=!sid || !native.reason || ro;
     reopen.hidden=!evicted || unavailable || ro;
     if (document.activeElement !== field) typing=false;
@@ -252,15 +254,19 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   }
   let readOnly, previousEligibility;
   function update() {
+    if (away) return;
     const ctx = getContext();
-    const next = !document.hidden && ctx.online && !ctx.unavailable ? ctx.sessionId : null;
+    const next = ctx.online && !ctx.unavailable ? ctx.sessionId : null;
     const eligible=!!next && mountable && !ctx.readOnly;
     const changed=ctx.readOnly!==readOnly || eligible!==previousEligibility;
     readOnly=ctx.readOnly; previousEligibility=eligible;
     native.mount(eligible ? ctx.sessionId : null);
     // Subscribe after pairing so an old pre-mount error cannot undo a successful Retry.
     if (next === sid && !!stream===!!(next && !native.pending)) { if (changed) setPick(false); return; }
-    unwatch(); clearHint(); invalidAddress(false); native.state({}); lastOverlay=''; wantedOverlay=null; sid = next; focusAddress=false; ready = false; state = {}; field.value = ''; setPick(false);
+    unwatch(); lastOverlay=''; wantedOverlay=null;
+    if (!kept || next!==sid) {
+      kept=false; clearHint(); invalidAddress(false); native.state({}); sid = next; focusAddress=false; ready = false; state = {}; field.value = ''; setPick(false);
+    }
     if (!sid || native.pending || free && !native.local) return;
     stream = {
       ticket: () => free ? native.pickTicket : undefined,
@@ -268,7 +274,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
         const switched=nextState.activeTab!==state.activeTab;
         if(switched){clearHint();invalidAddress(false);field.value='';picking=false;hit=null;++seq;}
         if (nextState.url !== state.url || nextState.generation !== state.generation) { hit = null; ++seq; }
-        state = nextState; ready = true;
+        state = nextState; ready = true; kept = false;
         if (native.local && (state.nativeReason || state.transport!=='native')) native.unavailable(state.nativeReason || 'binding');
         if (typeof state.enabled === 'boolean' && !free) setBrowserPermission(sid, state.enabled); paint();
         if (switched && focusAddress && !field.disabled) { focusAddress=false; field.focus(); }
@@ -322,19 +328,26 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     else if (e.key.startsWith('Arrow')) { e.preventDefault(); const items = state.refs || [], i = items.findIndex(r => r.ref === hit?.ref); hit = items[(i + (['ArrowLeft','ArrowUp'].includes(e.key) ? -1 : 1) + items.length) % items.length]; syncOverlay(); }
   });
   const leave=()=>native.release(); window.addEventListener('pagehide',leave);
-  document.addEventListener('visibilitychange',update);
-  return { root, sync(allowNative) { mountable=allowNative; update(); },
-    dispose() { clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); native.release(); unwatch(); ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',update); root.remove(); }
+  document.addEventListener('visibilitychange',native.schedule);
+  return { root, sync(allowNative) { away=false; mountable=allowNative; update(); },
+    /** Its page is shown in another panel, and will come back: nothing here is lost. */
+    leave() {
+      if (away) return;
+      away=kept=true; unwatch(); clearHint(); setPick(false);
+      state={...state,binding:null}; native.release(true);
+    },
+    dispose() { clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); native.release(); unwatch(); ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',native.schedule); root.remove(); }
   };
 }
 
 // Ownership is about visible tool instances, not conversation views. Keep the
 // existing owner across dock reorders; only an explicit takeover overrides it.
+// Panels out of sight come last in `hosts`: they only own what no other one shows.
 export function chooseBrowserOwners(hosts, current = new Map(), preferred = null) {
   const owners = new Map();
-  for (const { id, sessionId, unavailable } of hosts) {
+  for (const { id, sessionId, unavailable, away } of hosts) {
     if (!sessionId || unavailable) continue;
-    if (!owners.has(sessionId) || current.get(sessionId) === id) owners.set(sessionId,id);
+    if (!owners.has(sessionId) || !away && current.get(sessionId) === id) owners.set(sessionId,id);
   }
   if (preferred && hosts.some(h => !h.unavailable && h.sessionId === preferred.sessionId && h.id === preferred.id))
     owners.set(preferred.sessionId,preferred.id);
@@ -343,18 +356,23 @@ export function chooseBrowserOwners(hosts, current = new Map(), preferred = null
 
 export function createBrowserPanels({ api, icon, toast, getContext, onPick, getBrowserSessionInfo=()=>null, onSelectBrowserSession, onPageState }) {
   const panels = new Map();
-  let owners = new Map(), visible = [];
+  let owners = new Map(), visible = [], placed = [];
   const writable=()=>getContext().online && !getContext().readOnly;
   const feed=createBrowserFeed(api), directory=createBrowserDirectory({api,feed,eligible:()=>visible.some(h=>!h.free) && writable(),changed:paintMenus});
   function paintMenus() { for (const p of panels.values()) p.menu?.update(); }
-  function sync(hosts, preferred) {
-    visible = hosts;
-    owners = chooseBrowserOwners(hosts,owners,preferred);
+  /** `ids`: every browser that has a place, in the tabs or on the canvas. Out of sight, hidden
+      tab or other mode, a panel stays as it is: coming back loads nothing again. */
+  function sync(hosts, preferred, ids = placed) {
+    visible = hosts; placed = ids;
+    const away = [...panels].filter(([id]) => ids.includes(id) && !hosts.some(h => h.id === id))
+      .map(([id,p]) => ({id,sessionId:p.sessionId,away:true}));
+    owners = chooseBrowserOwners([...hosts,...away],owners,preferred);
     // Release every obsolete display ticket before a replacement can mount,
     // including the case where two panels exchange conversations in one turn.
     for (const [id,p] of panels) {
       const target = hosts.find(h => h.id === id && h.host === p.host && h.sessionId === p.sessionId);
       if (target && p.conflict === isConflict(target)) continue;
+      if (away.some(h => h.id === id)) { if (owners.get(p.sessionId) !== id) p.viewer?.leave(); continue; }
       p.menu?.dispose(); p.dispose(); panels.delete(id);
     }
     for (const target of hosts) {
@@ -394,7 +412,7 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
   function isConflict({id,sessionId,unavailable}) {
     return window.__PRIME_STUDIO_DESKTOP__===true && !!sessionId && !unavailable && owners.get(sessionId)!==id;
   }
-  return {sync,shows:sid=>owners.has(sid),dispose() { sync([]); directory.dispose(); }};
+  return {sync,shows:sid=>visible.some(h=>h.id===owners.get(sid)),dispose() { sync([],null,[]); directory.dispose(); }};
 }
 
 // One binding per editor: late replies must never paint a different conversation.

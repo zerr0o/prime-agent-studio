@@ -179,7 +179,7 @@ test('memory pressure and the domain setting never close it; muting, closing pag
   assert.equal(manager.state(sid).muted, true);
   pipe.offerMount(''); // Its window is not on screen any more.
   await manager.setAskBeforeNewDomain(false);
-  for (let i = 0; i < 12; i++) await manager.open(`chat-${i}`, `p${i}`, 'about:blank');
+  for (let i = 0; i < 18; i++) await manager.open(`chat-${i}`, `p${i}`, 'about:blank');
   assert.equal(manager.state(sid).tabs[0].evicted, undefined);
   assert.equal(manager.state(sid).activeTab, page);
   assert.ok(manager.state('chat-0').tabs[0].evicted, 'conversations still make room');

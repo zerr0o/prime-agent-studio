@@ -175,7 +175,7 @@ The paired Windows app displays the browser page directly with WebView2 instead 
 
 The Windows app uses only the native browser. If the pane cannot open, it shows the reason and a **Retry** button. Agent tools do not start a backup browser. On phones and in a web client, the pane says that the browser is shown on the computer.
 
-History, scroll position, and form entries stay in the live page for the session. At the resource limit (8 live conversations or 16 native pages), the browser can close pages in a least recently used hidden conversation. Its tabs and addresses remain listed. **Reopen** loads a new page; it cannot restore the old form entries. Closing a page tab (not the Browser panel), archiving its conversation, removing its project, or quitting Studio also releases the affected pages.
+History, scroll position, and form entries stay in the live page for the session. Beyond 16 open pages in all, the browser can close pages in a least recently used hidden conversation. Its tabs and addresses remain listed. **Reopen** loads a new page; it cannot restore the old form entries. Closing a page tab (not the Browser panel), archiving its conversation, removing its project, or quitting Studio also releases the affected pages.
 
 ### Verify native startup
 

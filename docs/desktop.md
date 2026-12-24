@@ -175,7 +175,7 @@ L’application Windows appairée affiche la page directement avec WebView2, san
 
 Le navigateur de l’application Windows fonctionne uniquement en mode natif. Si le volet ne peut pas s’ouvrir, il affiche la raison et le bouton **Réessayer**. Les outils de l’agent ne lancent pas de navigateur de secours. Depuis un téléphone ou un client web, le volet indique que le navigateur s’affiche sur l’ordinateur.
 
-L’historique, la position de défilement et les champs saisis sont conservés dans la page pendant la session. Sous pression mémoire (8 conversations actives ou 16 pages natives), le navigateur peut fermer les pages d’une conversation masquée peu utilisée. Ses onglets et leurs adresses restent affichés. **Rouvrir** charge une nouvelle page : les champs de l’ancienne ne sont pas restaurés. Fermer un onglet de page (et non le panneau Navigateur), archiver la conversation, retirer le projet ou quitter Studio libère aussi les pages concernées.
+L’historique, la position de défilement et les champs saisis sont conservés dans la page pendant la session. Au-delà de 16 pages ouvertes en tout, le navigateur peut fermer les pages d’une conversation masquée peu utilisée. Ses onglets et leurs adresses restent affichés. **Rouvrir** charge une nouvelle page : les champs de l’ancienne ne sont pas restaurés. Fermer un onglet de page (et non le panneau Navigateur), archiver la conversation, retirer le projet ou quitter Studio libère aussi les pages concernées.
 
 ### Vérifier le démarrage natif
 

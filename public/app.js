@@ -1840,7 +1840,7 @@ function browserWatchTarget() {
 }
 function syncBrowserPanels() {
   if (!convViews || !state.initialized) return;
-  browserPanels.sync(getVisibleBrowserHosts());
+  browserPanels.sync(getVisibleBrowserHosts(), null, placedPanels());
   const sid=browserWatchTarget();
   if (sid!==watchedBrowserSid) { watchedBrowserSid=sid; watchStarted=Date.now(); }
 }
@@ -6949,6 +6949,10 @@ async function onSelectBrowserSession(hostId,sid,cwd) {
   syncBrowserPanels();
   return true;
 }
+// In the tabs, hidden ones included, and on the canvas, even while the tabs are shown.
+const placedPanels = () => dockingUI
+  ? [...groupsOf(windowsUI.getLayout()).flatMap((group) => group.panels), ...canvasUI.panes()]
+  : [];
 function getVisibleBrowserHosts() {
   if (!toolViews) return [];
   if (!dockingUI?.active) {

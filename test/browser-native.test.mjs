@@ -307,12 +307,13 @@ test('inert setup precedes activation and grants; crash, ownership and protected
   }finally{await api.shutdown();}
 });
 
-test('ninth session evicts only a hidden idle conversation; listing and remount never replay its URL',async()=>{
+test('seventeenth page evicts only a hidden idle conversation; listing and remount never replay its URL',async()=>{
   const {api,mount,offerMount,calls}=manager();
   try {
     await mount(); await api.open('s','.','https://fixture.test/saved');
     const old=api.list('s').activeTab; await api.mount('pinned',offerMount('pinned'));
-    for (const sid of ['pinned','a','b','c','d','e','f','g']) await api.tabNew(sid,'.');
+    await api.tabNew('pinned','.'); for (let i=0;i<14;i++) await api.tabNew(`c${i}`,'.');
+    assert.equal(api.list('s').tabs[0].evicted,undefined); await api.tabNew('last','.');
     await mount(); const saved=api.list('s'); assert.equal(saved.activeTab,old); assert.equal(saved.tabs[0].evictionReason,'memory');
     assert.equal(saved.tabs[0].url,'https://fixture.test/saved'); assert.equal(api.state('s').binding,null);
     assert.equal(calls.filter(x=>x.method==='Page.navigate').length,1); await assert.rejects(api.snapshot('s'),/Reopen/);

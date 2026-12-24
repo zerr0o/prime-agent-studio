@@ -72,10 +72,10 @@ The right-click menu offers the tools of the **Add Tab** menu: Roadmap, Session,
 
 In the Windows application, the Browser is a window of the canvas: address, page tabs, permissions, **Take control** and element picking work as they do in a tab. A page is never shown in two places.
 
-- **Real page or picture.** With the view at rest and the window whole and uncovered, the real page is shown, even while you work elsewhere. A video stays smooth. During a move, from a distance or under another window, a picture replaces it. It is redrawn several times per second if the page is moving, about every second otherwise.
+- **Real page or picture.** With the view at rest and the window whole and uncovered, the real page is shown, even while you work elsewhere. A video stays smooth. During a move, below about 40% zoom or under another window, a picture replaces it. It is redrawn several times per second if the page is moving and large enough, about every second otherwise.
 - **First click.** A page you are not using is only shown. Click it to use it: its window comes to the front and to the centre. If you have control, this first click is already passed on to the page.
 - **Wheel.** It scrolls the page you are using and zooms the canvas everywhere else. **Ctrl** + wheel zooms the canvas, even over the page. The joystick and the middle button do not work over the page in use: start beside it.
-- **Agent.** When it opens a page in the active conversation, a tied Browser appears next to it. Seen from close, the view steps back if needed to show both. The agent goes on while you move around, as long as the Browser window stays on screen, at about 60% or more. Otherwise some actions ask you to show it, as for a hidden tab.
+- **Agent.** When it opens a page in the active conversation, a tied Browser appears next to it. Seen from close, the view steps back if needed to show both. The agent goes on while you move around, from a distance, off screen and even in the Windows mode.
 
 In a web browser, its card holds a button that opens it in the Windows mode.
 

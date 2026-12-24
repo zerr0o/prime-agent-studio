@@ -72,10 +72,10 @@ Le clic droit propose les outils du menu **Ajouter un onglet** : Roadmap, Sessio
 
 Dans l’application Windows, le Navigateur est une fenêtre du Canvas : adresse, onglets de page, autorisations, **Prendre la main** et sélection d’élément y fonctionnent comme dans un onglet. Une page ne s’affiche jamais à deux endroits.
 
-- **Vraie page ou image.** Vue à l’arrêt, fenêtre entière et non recouverte : la vraie page s’affiche, même si vous travaillez ailleurs. Une vidéo reste donc fluide. Pendant un mouvement, de loin ou sous une autre fenêtre, une image la remplace. Elle est refaite plusieurs fois par seconde si la page bouge, chaque seconde environ sinon.
+- **Vraie page ou image.** Vue à l’arrêt, fenêtre entière et non recouverte : la vraie page s’affiche, même si vous travaillez ailleurs. Une vidéo reste donc fluide. Pendant un mouvement, sous 40 % de zoom environ ou sous une autre fenêtre, une image la remplace. Elle est refaite plusieurs fois par seconde si la page bouge et qu’elle est assez grande, chaque seconde environ sinon.
 - **Premier clic.** Une page que vous n’utilisez pas est seulement montrée. Cliquez dessus pour l’utiliser : sa fenêtre passe devant et vient au centre. Si vous avez la main, ce premier clic est déjà transmis à la page.
 - **Molette.** Elle fait défiler la page que vous utilisez et zoome le Canvas partout ailleurs. **Ctrl** + molette zoome le Canvas, même au-dessus de la page. Le joystick et le bouton central, eux, ne fonctionnent pas au-dessus de la page utilisée : commencez à côté.
-- **Agent.** Quand il ouvre une page dans la conversation active, un Navigateur lié apparaît à côté d’elle. Vu de près, le cadrage recule si besoin pour montrer les deux. L’agent continue pendant vos déplacements, tant que la fenêtre du Navigateur reste à l’écran, à 60 % environ ou plus. Sinon, certaines actions vous demandent de l’afficher, comme pour un onglet masqué.
+- **Agent.** Quand il ouvre une page dans la conversation active, un Navigateur lié apparaît à côté d’elle. Vu de près, le cadrage recule si besoin pour montrer les deux. L’agent continue pendant vos déplacements, de loin, hors de l’écran et même en mode Fenêtres.
 
 Dans un navigateur web, sa carte contient un bouton qui l’ouvre en mode Fenêtres.
 

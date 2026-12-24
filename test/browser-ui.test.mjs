@@ -24,4 +24,8 @@ test('a conversation keeps one visible owner until moved or hidden', () => {
   assert.deepEqual(chooseBrowserOwners([a],moved),original);
   const following = chooseBrowserOwners([{...a,sessionId:'B'},b],moved);
   assert.equal(following.get('A'),b.id); assert.equal(following.get('B'),a.id);
+  // Out of sight, a panel gives way to the one that is shown, and takes its page back later.
+  assert.deepEqual(chooseBrowserOwners([a,{...b,away:true}],moved),original);
+  assert.deepEqual(chooseBrowserOwners([b,{...a,away:true}],original),moved);
+  assert.deepEqual([...chooseBrowserOwners([{...b,away:true}],moved)],[['A',b.id]]);
 });

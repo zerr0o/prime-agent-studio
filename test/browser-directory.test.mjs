@@ -112,12 +112,25 @@ test('memory eviction, reopening, policy reset and project teardown never list r
     const s = await f.stream(), ticket = f.offer(); await f.post('live-watch',{ticket,streamId:s.id});
     await f.api.tabNew('first','.'); const saved = f.api.list('first').activeTab;
     await f.post('live-mute',{ticket,targetSessionId:'first',muted:true});
-    for (let i=0;i<8;i++) await f.api.tabNew(`s${i}`,'.');
-    assert.equal(s.rows().length,8); assert.equal(s.rows().some(r=>r.sessionId==='first'),false);
+    for (let i=0;i<16;i++) await f.api.tabNew(`s${i}`,'.');
+    assert.equal(s.rows().length,16); assert.equal(s.rows().some(r=>r.sessionId==='first'),false);
     assert.equal(f.api.list('first').tabs[0].evicted,true);
     await f.api.mount('first',f.pipe.offerMount('first')); await f.api.tabReopen('first',saved);
     assert.equal(s.rows().find(r=>r.sessionId==='first').muted,false);
     await f.api.setAskBeforeNewDomain(true); assert.deepEqual(s.rows(),[]);
     await f.api.tabNew('unrelated','./another'); await f.api.closeProject('./another'); assert.deepEqual(s.rows(),[]);
+  } finally { await f.close(); }
+});
+
+test('at the limit, a panel in sight keeps its page and one that waits in a hidden tab gives it up',async () => {
+  const f = fixture();
+  try {
+    for (let i=0;i<16;i++) await f.api.tabNew(`t${i}`,'.');
+    const page = f.pipe.calls.find(c=>c.op==='open' && c.sid==='t0'), evicted = id => !!f.api.list(id).tabs[0].evicted;
+    await f.api.mount('t0',f.pipe.offerMount('t0')); f.event(page,'paneVisibility',{visible:true});
+    await f.api.tabNew('one','.'); assert.deepEqual([evicted('t0'),evicted('t1')],[false,true]);
+    f.event(page,'paneVisibility',{visible:false});
+    for (let i=2;i<16;i++) await f.api.tabNew(`u${i}`,'.');
+    assert.equal(evicted('t0'),false,'the last one used'); await f.api.tabNew('two','.'); assert.equal(evicted('t0'),true);
   } finally { await f.close(); }
 });

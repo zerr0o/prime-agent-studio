@@ -6,7 +6,7 @@
 const EVERY = 1000;
 // While the pointer is about: a click, or a movement of the canvas, may follow.
 const EVERY_CLOSE = 300;
-// Between two pictures of a page that moves by itself, such as a video.
+// Between two pictures of a page that moves by itself, such as a video, seen at 100 %.
 const EVERY_MOVING = 40;
 // Device pixels per pixel of the page: WebView2 draws nothing smaller.
 const SMALLEST = 0.5;
@@ -18,7 +18,7 @@ export const pages = new Set();
 export const liftPages = () => [...pages].map((page) => page.lift()).every(Boolean);
 
 /**
- * `place` sends the page somewhere, `capture` gives its picture, `reachable` its rectangle
+ * `place` sends the page somewhere, `capture` gives its picture, quick or exact, `reachable` its rectangle
  * on screen when it is whole and nothing lies over it, `isPicking` whether an element is
  * being chosen: no picture then, the card of the element needs its own. `update` asks for
  * `settle`, once per frame.
@@ -29,7 +29,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   const listening = new AbortController();
   const own = stage.closest('.canvas-window');
   let picture = frame.querySelector('.browser-still');
-  let last = '';
+  let last = {};
   let animated = false;
   let live = false;
   let passive = true;
@@ -47,6 +47,9 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   let takenAt = 0;
   let held = false;
 
+  // From a middle distance, a window is only looked at.
+  const used = () =>
+    body.contains(document.activeElement) && !!canvas.querySelector('.canvas-world[data-level="near"]');
   const moving = () =>
     canvas.classList.contains('is-moving') || document.documentElement.classList.contains('is-switching');
   const park = (next, focus) => {
@@ -55,7 +58,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   };
   function show(rect, focus) {
     // Never under a button still held: that click belongs to the interface.
-    passive = !focus && (held || !body.contains(document.activeElement));
+    passive = !focus && (held || !used());
     spot = rect;
     return place(rect, { zoom: size[2], parked: false, passive, focus });
   }
@@ -90,7 +93,13 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   // A first one is always welcome: its window may come in sight at any time.
   const canTake = () =>
     !closed && !isPicking() && !document.hidden && (!picture || ((!moving() || animated) && inView()));
-  function plan(delay = animated && !live ? EVERY_MOVING : EVERY) {
+  // The smaller it is seen, the less often.
+  function pace() {
+    if (!animated || live) return EVERY;
+    const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
+    return Math.min(EVERY, EVERY_MOVING / Math.min(1, scale) ** 2);
+  }
+  function plan(delay = pace()) {
     clearTimeout(timer);
     if (closed) return;
     timer = setTimeout(() => {
@@ -111,12 +120,14 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
         next.draggable = false;
         // Its own size: a window made smaller hides a part of it, without squeezing it.
         next.style.cssText = `width:${offsetWidth}px;height:${offsetHeight}px`;
-        const { data } = await capture();
-        next.src = `data:image/jpeg;base64,${data}`;
+        // Compressed, a page that moves is drawn faster; one that does not is exact.
+        const quick = animated;
+        const { data } = await capture(quick);
+        next.src = `data:image/${quick ? 'jpeg' : 'png'};base64,${data}`;
         await next.decode();
         if (closed) return;
-        animated = !!last && data !== last;
-        last = data;
+        if (last.quick === quick) animated = data !== last.data;
+        last = { quick, data };
         if (picture) picture.replaceWith(next);
         else frame.append(next);
         picture = next;
@@ -158,12 +169,14 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
       return;
     }
     live = true;
-    inPage = body.contains(document.activeElement);
+    inPage = used();
     frame.dataset.live = '';
     await show(rect);
   }
   async function settle() {
-    frame.toggleAttribute('data-used', body.contains(document.activeElement));
+    // The end of the animation between both modes changes nothing that is observed.
+    if (document.documentElement.classList.contains('is-switching')) setTimeout(update, 60);
+    frame.toggleAttribute('data-used', used());
     if (settling) {
       again = true;
       return;

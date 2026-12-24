@@ -24,13 +24,13 @@ function desktop() {
   window.EventSource = class extends Original {
     constructor(url) {
       super(url);
-      if (url.startsWith('/api/browser/')) streams.push(this);
+      streams.push(this);
     }
   };
   // What the server says of a page, for the window that watches it.
   window.say = (sessionId, state) =>
     streams
-      .at(-1)
+      .findLast((stream) => stream.url.endsWith('/api/browser/live-stream'))
       .dispatchEvent(
         new MessageEvent('state', {
           data: JSON.stringify({
@@ -46,7 +46,10 @@ function desktop() {
   window.__TAURI__ = {
     core: {
       async invoke(op, p) {
-        if (op === 'native_pane_mount') return p.sessionId ? `ticket ${p.sessionId}` : '';
+        if (op === 'native_pane_mount') {
+          if (p.sessionId) window.mounts = (window.mounts || 0) + 1;
+          return p.sessionId ? `ticket ${p.sessionId}` : '';
+        }
         if (op === 'native_pane_layout') return p.seq;
         if (op === 'native_browser_directory_ticket') return 'directory';
         throw new Error(op);
@@ -197,7 +200,7 @@ try {
   assert.equal((await placed())[0].tool, item.tool);
   ok('Apart in the menu of the canvas; it floats and ignores the active conversation.');
 
-  // One connection, whatever the number of browsers
+  // Two connections of the six a page has, whatever the number of browsers and agents
   await page.click('#canvas-fit');
   await settle();
   const conversation = page.locator('.canvas-window:not(.is-tool)').first().locator('.canvas-window-title');
@@ -208,19 +211,74 @@ try {
   const c = await page.locator('#canvas').boundingBox();
   await page.mouse.click(c.x + 20, c.y + c.height - 20, { button: 'right' });
   await menu.locator('button').last().click();
-  await settle(1500);
-  assert.equal(
-    await page
-      .locator('.browser-panel')
-      .evaluateAll((all) => all.filter((node) => node.checkVisibility()).length >= 1),
-    true,
+  await settle();
+  const agents = [0, 1, 2, 3, 4].map((rank) => `demo-1-${rank}`);
+  for (const id of agents.slice(2)) {
+    await row(id).click();
+    await settle(500);
+  }
+  for (const sessionId of agents)
+    await fetch(`${sandbox.url}/api/runs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionId, cwd: sandbox.projects[1].cwd, message: 'Une réponse longue.' }),
+    });
+  await page.waitForFunction(
+    () => document.querySelectorAll('.canvas-window[data-status="running"]').length === 5,
+    null,
+    { timeout: 20000 },
   );
-  assert.equal(await page.evaluate(() => streams.filter((stream) => stream.readyState < 2).length), 1);
-  ok('All the browsers share one connection.');
+  await settle(2500);
+  assert.equal(await page.locator('.canvas .browser-panel').count(), 3);
+  const load = await page.evaluate(async () => {
+    const open = streams
+      .filter((stream) => stream.readyState < 2)
+      .map((stream) => new URL(stream.url).pathname);
+    const start = performance.now();
+    await fetch('/api/version');
+    return { open: open.sort(), ms: performance.now() - start };
+  });
+  assert.deepEqual(load.open, ['/api/browser/live-stream', '/api/runs/events']);
+  assert.ok(load.ms < 1000, `a plain request took ${Math.round(load.ms)} ms`);
+  ok(`Five agents and three browsers hold two connections; a request answers in ${Math.round(load.ms)} ms.`);
+
+  // Out of sight in the other mode, a panel is neither built nor loaded again
+  const known = () =>
+    page.evaluate(() => {
+      const panels = [...document.querySelectorAll('.canvas .browser-panel')];
+      window.known ||= panels;
+      const watched =
+        window.known.length === panels.length &&
+        panels.every((panel, index) => panel === window.known[index]);
+      return { watched, addresses: panels.map((panel) => panel.querySelector('.browser-url input').value) };
+    });
+  const before = await known();
+  assert.ok(before.addresses.includes(page1.url));
+  const mounts = await page.evaluate(() => window.mounts);
+  await page.click('#toggle-canvas');
+  await settle(1400);
+  await page.click('#toggle-canvas');
+  await settle(1400);
+  assert.deepEqual(await known(), before);
+  assert.equal(await page.evaluate(() => window.mounts), mounts);
+  // A tab that shows the same page takes it, and gives it back.
+  await row('demo-1-0').click();
+  await settle();
+  await page.click('#toggle-canvas');
+  await settle(1400);
+  await page.locator('button[data-dock-tab="browser"]').click();
+  await settle();
+  assert.ok((await page.evaluate(() => window.mounts)) > mounts);
+  await page.click('#toggle-canvas');
+  await settle(1400);
+  assert.deepEqual(await known(), before);
+  ok('Back from the other mode, every browser is the same panel, as it was left.');
 
   // Its window ends it, and nothing else does
   assert.deepEqual(ends(), []);
   const [, second] = await placed();
+  await page.click('#canvas-fit');
+  await settle();
   const other = page.locator(`.canvas-window[data-item="${second.id}"]`);
   await other.locator('.canvas-window-title').hover();
   await other.locator('.canvas-window-action[aria-label^="Fermer"]').click();
