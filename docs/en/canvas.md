@@ -95,7 +95,7 @@ In the Windows application, the Browser is a window of the canvas: address, page
 
 - **Always the real page.** It stays displayed at any zoom, during moves and under another window: a video stays smooth. It always keeps the same size: neither the video nor the scroll position moves. Far from the screen, its image stops and it goes on, sound included.
 - **Protected video.** A film protected against copies is only seen when the view is at rest and the window whole and uncovered. Otherwise it is black. The Windows mode always shows it.
-- **Drag and drop.** Moving something inside a page, such as a card or a row of a list, works in the Windows mode, not on the canvas yet. Nothing can be dropped into a page from outside.
+- **Drag and drop.** Moving something inside a page, such as a card or a row of a list, works in both modes. Nothing can be dropped into a page from outside.
 - **One click to use it.** The first click, on the page or on the header, takes the window in use and is not passed on to the site. From then on, clicks, wheel and keyboard go to the page, at any zoom, even when the window reaches beyond the screen.
 - **Wheel.** It scrolls the page you are using and zooms the canvas everywhere else. **Ctrl** + wheel, the joystick and a drag of the middle button zoom or move the canvas, even over the page. A plain click of the middle button stays with the page.
 - **You or the agent.** In a linked Browser, you have control as long as its window is the one you are using. The agent gets it back as soon as you go elsewhere, or when it needs it. If it has already used the page since your message, it keeps it: a click then shows a message and **Take control**. Taken with this button, control stays yours until **Return control**.

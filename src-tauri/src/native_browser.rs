@@ -93,24 +93,19 @@ unsafe extern "system" fn parent_event(
 /// What a page drags comes back to it through its window, once composed by Windows. The rest is
 /// refused, without the page knowing.
 #[implement(IDropTarget)]
-struct Dragged { window: HWND, inside: Cell<bool> }
+struct Dragged(HWND);
 impl Dragged {
     fn with(&self, ours: impl Fn(&Origin) -> bool, at: &POINTL, effect: *mut DROPEFFECT, run: impl FnOnce(&ICoreWebView2CompositionController3, POINT) -> Result<()>) -> Result<()> {
-        let tab = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade()).find(|t| t.container.0 == self.window));
-        let inside = tab.is_some_and(|tab| unsafe {
-            let Ok(page) = tab.composition.cast::<ICoreWebView2CompositionController3>() else { return false };
-            if tab.open.get() && ours(&tab.origin) {
-                let mut at = POINT { x: at.x, y: at.y };
-                let _ = ScreenToClient(self.window, &mut at);
-                // Unlike the mouse, a drag knows nothing of the scale the page is drawn at.
-                let zoom = tab.canvas.get().map_or(1., |c| c.zoom);
-                return run(&page, POINT { x: (at.x as f64 / zoom) as i32, y: (at.y as f64 / zoom) as i32 }).is_ok();
-            }
-            // It left, or may no longer be there: otherwise the page waits for it, and drags nothing else.
-            if self.inside.get() { let _ = page.DragLeave(); }
-            false
+        let tab = tab_of(self.0);
+        let inside = tab.is_some_and(|tab| {
+            // Not the one Windows leads for this page: it also ends what was left of the last one.
+            if !tab.origin.led.get() { tab.drag_ended(); return false; }
+            let mut at = POINT { x: at.x, y: at.y };
+            let _ = unsafe { ScreenToClient(self.0, &mut at) };
+            // Unlike the mouse, a drag knows nothing of the scale the page is drawn at.
+            let zoom = tab.canvas.get().map_or(1., |c| c.zoom);
+            tab.dragged(ours(&tab.origin), |page| run(page, POINT { x: (at.x as f64 / zoom) as i32, y: (at.y as f64 / zoom) as i32 }))
         });
-        self.inside.set(inside);
         if !inside { if let Some(effect) = unsafe { effect.as_mut() } { *effect = DROPEFFECT_NONE; } }
         Ok(())
     }
@@ -120,14 +115,17 @@ impl IDropTarget_Impl for Dragged_Impl {
         self.with(|origin| origin.is(data.as_ref()), at, effect, |page, at| unsafe { page.DragEnter(data.as_ref(), keys.0, at, effect.cast()) })
     }
     fn DragOver(&self, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
-        self.with(|origin| self.inside.get() && origin.lasts(), at, effect, |page, at| unsafe { page.DragOver(keys.0, at, effect.cast()) })
+        self.with(|origin| origin.inside.get() && origin.lasts(), at, effect, |page, at| unsafe { page.DragOver(keys.0, at, effect.cast()) })
     }
     fn DragLeave(&self) -> Result<()> { self.with(|_| false, &POINTL::default(), std::ptr::null_mut(), |_, _| Ok(())) }
     fn Drop(&self, data: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
         let done = self.with(|origin| origin.is(data.as_ref()), at, effect, |page, at| unsafe { page.Drop(data.as_ref(), keys.0, at, effect.cast()) });
-        self.inside.set(false);
+        if let Some(tab) = tab_of(self.0) { tab.origin.inside.set(false); }
         done
     }
+}
+fn tab_of(container: HWND) -> Option<Rc<Tab>> {
+    WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade()).find(|t| t.container.0 == container))
 }
 fn owner(sender: &impl Interface) -> Option<Rc<Tab>> {
     let sender = sender.cast::<ICoreWebView2CompositionController>().ok()?;
@@ -222,6 +220,10 @@ pub struct Canvas {
     #[serde(default)]
     passive: bool,
 }
+/// Steps of a drag told by the interface, among its mouse events.
+pub const DRAGS: std::ops::RangeInclusive<u32> = 1..=3;
+const DRAG_LEAVE: u32 = 2;
+const DROP: u32 = 3;
 const CANVAS_ZOOM: std::ops::RangeInclusive<f64> = 0.04..=2.;
 const SS_NOTIFY: WINDOW_STYLE = WINDOW_STYLE(0x100);
 /// Pixels on screen of a page of `w` by `h` seen at `zoom`, and how much it is drawn smaller.
@@ -409,7 +411,7 @@ impl Tab {
             )?);
             windows::Win32::UI::Shell::SetWindowSubclass(container.0, Some(page_event), 1, 0).ok()?;
             // Tauri opened OLE on this thread. Without it, a page only loses its own drags.
-            let _ = RegisterDragDrop(container.0, &IDropTarget::from(Dragged { window: container.0, inside: Cell::new(false) }));
+            let _ = RegisterDragDrop(container.0, &IDropTarget::from(Dragged(container.0)));
             let compositor = compositor()?;
             let (page, seen) = (compositor.CreateContainerVisual()?, compositor.CreateContainerVisual()?);
             seen.Children()?.InsertAtTop(&page)?;
@@ -544,11 +546,11 @@ impl Tab {
         for frame in [false, true] {
             let gate = gate.clone();
             let failed = self.failed.clone();
-            let origin = self.origin.clone();
+            let window = self.container.0;
             let cb = NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 let a = args.ok_or_else(|| Error::from(E_POINTER))?;
                 a.SetCancel(true)?;
-                if !frame { origin.forget(); }
+                if !frame { if let Some(tab) = tab_of(window) { tab.drag_ended(); } }
                 let mut uri = PWSTR::null();
                 a.Uri(&mut uri)?;
                 if !failed.get() && gate(&CoTaskMemPWSTR::from(uri).to_string(), frame) {
@@ -726,8 +728,10 @@ impl Tab {
             self.refresh()?;
             return Err(Error::from(E_INVALIDARG));
         }
+        let parked = self.parked();
         self.rect.set(rect);
         self.canvas.set(canvas);
+        if !visible || self.parked() != parked || canvas.is_some_and(|c| c.passive || c.quiet) { self.drag_ended(); }
         self.visible.set(visible);
         self.refresh()
     }
@@ -868,7 +872,18 @@ impl Tab {
                 Some(LRESULT(1))
             }
             native_drag::START => {
-                self.origin.start(&self.controller);
+                self.drag_ended();
+                if let Some(waiting) = self.origin.begin() {
+                    // On the canvas, it goes over the image of the page, which is in the interface.
+                    (self.on_canvas)("drag", 0., 0., 1);
+                    self.origin.lead(waiting, &self.controller);
+                    // Windows is a little ahead of the interface, which has yet to tell the drop.
+                    if self.origin.inside.get() && self.parked() { SetTimer(Some(self.container.0), 2, 1000, None); } else { self.drag_ended(); }
+                }
+                Some(LRESULT(0))
+            }
+            WM_TIMER if wp.0 == 2 => {
+                self.drag_ended();
                 Some(LRESULT(0))
             }
             WM_TIMER => {
@@ -986,6 +1001,50 @@ impl Tab {
             self.send(kind, keys, data, at);
         }
     }
+    /// A step of a drag over the page, `ours` when it is the one dragging. Whether it is over it.
+    fn dragged(&self, ours: bool, run: impl FnOnce(&ICoreWebView2CompositionController3) -> Result<()>) -> bool {
+        let Ok(page) = self.composition.cast() else { return false };
+        let inside = ours && self.open.get() && run(&page).is_ok();
+        // It left, or may no longer be there: otherwise the page waits for it, and drags nothing else.
+        if !inside && self.origin.inside.get() { let _ = unsafe { page.DragLeave() }; }
+        self.origin.inside.set(inside);
+        inside
+    }
+    /// What the page drags, over its image: only where it is comes from the interface. Tells what
+    /// the page would do with it.
+    pub fn drag(&self, kind: u32, keys: u32, [x, y]: [f64; 2]) -> u32 {
+        // Already over for Windows, and not dropped here: given up, or refused by the page.
+        if kind == DRAG_LEAVE && !self.origin.led.get() { self.drag_ended(); return 0; }
+        let scale = unsafe { GetDpiForWindow(self.parent) } as f64 / 96.;
+        let at = POINT { x: (x * scale) as i32, y: (y * scale) as i32 };
+        // Shown in its own window, it gets its drag from Windows.
+        let (object, entered) = (self.origin.object().filter(|_| self.parked()), self.origin.inside.get());
+        let mut effect = self.origin.allowed.get();
+        self.origin.at.set(at);
+        let inside = self.dragged(object.is_some() && kind != DRAG_LEAVE, |page| unsafe {
+            if entered { page.DragOver(keys, at, &mut effect)?; } else { page.DragEnter(object.as_ref(), keys, at, &mut effect)?; }
+            if kind == DROP { page.Drop(object.as_ref(), keys, at, &mut effect)?; }
+            Ok(())
+        });
+        if kind == DROP { self.origin.inside.set(false); self.drag_ended(); }
+        if inside { effect } else { 0 }
+    }
+    /// The drag is over for the page: dropped, given up, or no longer allowed.
+    fn drag_ended(&self) {
+        if !self.origin.lasts() { return; }
+        let _ = unsafe { KillTimer(Some(self.container.0), 2) };
+        if self.origin.led.get() { self.dragged(false, |_| Ok(())); }
+        if let (true, Some(object), Ok(page)) = (self.origin.inside.take(), self.origin.object(), self.composition.cast::<ICoreWebView2CompositionController3>()) {
+            // Windows ended it first. The page would then miss that it left, and wait for ever
+            // without the mouse: a drop it is not allowed to take tells it.
+            let (at, mut none) = (self.origin.at.get(), 0);
+            let _ = unsafe { page.DragOver(0, at, &mut none) };
+            none = 0;
+            let _ = unsafe { page.Drop(&object, 0, at, &mut none) };
+        }
+        self.origin.forget(&self.controller);
+        (self.on_canvas)("drag", 0., 0., 0);
+    }
     unsafe fn touched(&self, msg: u32, wp: WPARAM) -> Option<LRESULT> {
         use windows::Win32::UI::Input::Pointer::*;
         let id = (wp.0 & 0xffff) as u32;
@@ -1076,8 +1135,9 @@ impl Tab {
         use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture};
         if !allowed && unsafe { GetCapture() } == self.container.0 { let _ = unsafe { ReleaseCapture() }; }
         self.open.set(allowed && !self.passive() && !self.failed.get());
-        if !self.open.get() { self.origin.forget(); }
+        if !self.open.get() { self.drag_ended(); }
     }
+    fn parked(&self) -> bool { self.canvas.get().is_some_and(|c| c.parked) }
     fn passive(&self) -> bool {
         self.canvas.get().is_some_and(|c| c.passive && !c.parked)
     }

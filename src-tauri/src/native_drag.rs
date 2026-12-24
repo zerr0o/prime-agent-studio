@@ -5,7 +5,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller, ICo
 use windows::{
     core::{implement, Interface, IUnknown, Result, GUID, HRESULT},
     Win32::{
-        Foundation::{HWND, LPARAM, S_OK, WPARAM},
+        Foundation::{HWND, LPARAM, POINT, S_OK, WPARAM},
         System::Com::IDataObject,
         UI::WindowsAndMessaging::{PostMessageW, WM_APP},
     },
@@ -18,25 +18,45 @@ pub const START: u32 = WM_APP;
 /// What this page is dragging. Windows hands over the very same object to the place under the
 /// mouse: anything else, even with the same content, comes from elsewhere.
 #[derive(Clone, Default)]
-pub struct Origin { object: Rc<RefCell<Option<IUnknown>>>, waiting: Rc<RefCell<Option<ICoreWebView2Deferral>>> }
+pub struct Origin {
+    object: Rc<RefCell<Option<IUnknown>>>,
+    /// What may be done with it: copy, move or link.
+    pub allowed: Rc<Cell<u32>>,
+    /// The page knows it is over it, and last knew where.
+    pub inside: Rc<Cell<bool>>,
+    pub at: Rc<Cell<POINT>>,
+    /// Windows is leading it.
+    pub led: Rc<Cell<bool>>,
+    waiting: Rc<RefCell<Option<(ICoreWebView2Deferral, IUnknown, u32)>>>,
+}
 impl Origin {
+    pub fn object(&self) -> Option<IDataObject> { self.object.borrow().as_ref()?.cast().ok() }
     pub fn lasts(&self) -> bool { self.object.borrow().is_some() }
     pub fn is(&self, data: Option<&IDataObject>) -> bool {
         data.and_then(|data| data.cast().ok()).is_some_and(|data| self.object.borrow().as_ref() == Some(&data))
     }
-    /// It ended, the page changed, or its user no longer has it.
-    pub fn forget(&self) { drop(self.object.take()); }
-    /// WebView2 leads the drag and only comes back once it is over, whatever its end.
-    pub fn start(&self, controller: &ICoreWebView2Controller) {
-        let Some(waiting) = self.waiting.take() else { return };
-        unsafe {
-            let drops = controller.cast::<ICoreWebView2Controller4>();
-            if let Ok(drops) = &drops { let _ = drops.SetAllowExternalDrop(true); }
-            let _ = waiting.Complete();
-            self.forget();
-            if let Ok(drops) = &drops { let _ = drops.SetAllowExternalDrop(false); }
-        }
+    /// The one before has to be over.
+    pub fn begin(&self) -> Option<ICoreWebView2Deferral> {
+        let (waiting, object, allowed) = self.waiting.take()?;
+        self.object.replace(Some(object));
+        self.allowed.set(allowed);
+        Some(waiting)
     }
+    /// WebView2 leads the drag and only comes back once it is over, whatever its end.
+    pub fn lead(&self, waiting: ICoreWebView2Deferral, controller: &ICoreWebView2Controller) {
+        self.led.set(true);
+        allow(controller, true);
+        let _ = unsafe { waiting.Complete() };
+        self.led.set(false);
+    }
+    /// Nothing can be dropped in the page any more.
+    pub fn forget(&self, controller: &ICoreWebView2Controller) {
+        drop(self.object.take());
+        allow(controller, false);
+    }
+}
+fn allow(controller: &ICoreWebView2Controller, drops: bool) {
+    if let Ok(controller) = controller.cast::<ICoreWebView2Controller4>() { let _ = unsafe { controller.SetAllowExternalDrop(drops) }; }
 }
 
 // Not in these bindings yet. An older WebView2 does not have them: its pages take no drop at all.
@@ -63,7 +83,7 @@ impl StartingHandler_Impl for Starting_Impl {
     unsafe fn invoke(&self, _: *mut c_void, args: *mut c_void) -> HRESULT {
         let Some(args) = StartingArgs::from_raw_borrowed(&args) else { return S_OK };
         // An agent only clicked there, or the drag could not be told from another: none at all.
-        if !self.open.get() || self.wait(args).is_err() { self.origin.forget(); return args.set_handled(true.into()); }
+        if !self.open.get() || self.wait(args).is_err() { return args.set_handled(true.into()); }
         S_OK
     }
 }
@@ -71,10 +91,11 @@ impl Starting {
     unsafe fn wait(&self, args: &StartingArgs) -> Result<()> {
         let (mut data, mut waiting) = (std::ptr::null_mut(), std::ptr::null_mut());
         args.data(&mut data).ok()?;
+        let mut allowed = 0;
+        args.allowed_effects(&mut allowed).ok()?;
         let object = IDataObject::from_raw(data).cast()?;
         args.deferral(&mut waiting).ok()?;
-        self.origin.waiting.replace(Some(ICoreWebView2Deferral::from_raw(waiting)));
-        self.origin.object.replace(Some(object));
+        self.origin.waiting.replace(Some((ICoreWebView2Deferral::from_raw(waiting), object, allowed)));
         PostMessageW(Some(self.window), START, WPARAM(0), LPARAM(0))
     }
 }
@@ -100,6 +121,6 @@ fn a_page_only_takes_back_what_it_drags() {
     origin.object.replace(Some(ours.cast().unwrap()));
     assert!(origin.lasts() && origin.is(Some(&ours)));
     assert!(!origin.is(Some(&elsewhere)) && !origin.is(None) && !other_page.is(Some(&ours)));
-    origin.forget();
+    origin.object.take();
     assert!(!origin.lasts() && !origin.is(Some(&ours)));
 }

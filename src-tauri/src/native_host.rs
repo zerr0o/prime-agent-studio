@@ -391,13 +391,14 @@ pub fn native_pane_input(
     events: Vec<Mouse>,
     pane_id: Option<String>,
     ticket: Option<String>,
-) -> Result<(), String> {
+) -> Result<u32, String> {
     let e = visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref())?;
     let v = e.view()?;
+    let mut effect = 0;
     for m in events.iter().take(64).filter(|m| m.at.iter().chain(&m.corner).chain([&m.zoom]).all(|n| n.abs() <= 32768.)) {
-        v.mouse(m.kind, m.keys, m.data, m.at, m.corner, m.zoom);
+        if native_browser::DRAGS.contains(&m.kind) { effect = v.drag(m.kind, m.keys as u32, m.at); } else { v.mouse(m.kind, m.keys, m.data, m.at, m.corner, m.zoom); }
     }
-    Ok(())
+    Ok(effect)
 }
 fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, id: u64) -> R<()> {
     if !current(&e) {

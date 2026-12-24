@@ -43,7 +43,7 @@ async function checkCanvas(page) {
     }}};
     window.show=(more={})=>pane.state({transport:'native',binding:'test',epoch:7,generation:1,...more});
     window.pane=createNativePane({stage,frame,mount:async()=>{},report:()=>{failures++;},refresh:()=>show(),onUse:on=>uses.push(on),
-      input:async events=>{mouse.push(events);await new Promise(r=>setTimeout(r,40));}});pane.mount('a');
+      input:async events=>{mouse.push(events);await new Promise(r=>setTimeout(r,40));return window.answer;}});pane.mount('a');
     window.host=document.querySelector('.canvas');window.last=()=>calls.at(-1);window.view=()=>frame.querySelector('.browser-live');
     // As the application does: a counter, the last image and its size, then three images.
     const head=64,room=1000*800*4;let memory,count=0;
@@ -118,6 +118,31 @@ async function checkCanvas(page) {
   await drive('cursor',0,0,32649);assert.equal(await page.evaluate(()=>frame.style.cursor),'pointer');
   // The next document can be drawn again.
   await page.evaluate(()=>show({generation:2}));await parked();
+  // What the page drags comes back over its image. Only where it is goes to the page, never what
+  // it is, and only while the page is the one dragging.
+  await page.waitForTimeout(100);await page.evaluate(()=>{mouse.length=0;});
+  const over=(type,x=175,y=130)=>page.evaluate(([type,x,y])=>{
+    // What it holds must not even be read here.
+    const dataTransfer={dropEffect:'unset',types:[],get items(){throw Error('read');},get files(){throw Error('read');},getData(){throw Error('read');}};
+    const event=new DragEvent(type,{bubbles:true,cancelable:true,clientX:x,clientY:y});
+    Object.defineProperty(event,'dataTransfer',{value:dataTransfer});frame.dispatchEvent(event);
+    return [event.defaultPrevented,dataTransfer.dropEffect];},[type,x,y]);
+  const steps=async()=>{await page.waitForTimeout(150);return page.evaluate(()=>mouse.splice(0).flat().map(e=>[e.kind,e.keys,...e.at].join()));};
+  for(const type of ['dragenter','dragover','drop'])assert.equal((await over(type))[0],false);
+  assert.deepEqual(await steps(),[]);
+  await page.evaluate(()=>{window.answer=2;});await tell({kind:'drag',delta:1});
+  assert.deepEqual(await over('dragenter'),[true,'none']);
+  assert.deepEqual([...new Set(await steps())],['1,1,100,100']);
+  assert.deepEqual(await over('dragover',275,230),[true,'move']);assert.deepEqual([...new Set(await steps())],['1,1,200,200']);
+  assert.deepEqual(await over('drop',276,230),[true,'move']);assert.deepEqual(await steps(),['3,0,201,200']);
+  // It leaves and comes back: asked anew. Once left, it is asked nothing more.
+  await over('dragenter');await steps();assert.deepEqual(await over('dragleave'),[true,'none']);assert.deepEqual(await steps(),['2,0,100,100']);
+  assert.deepEqual(await over('dragenter'),[true,'none']);await steps();
+  // It cannot enter twice: something from elsewhere ends it, and is not dropped in its stead.
+  assert.equal((await over('dragenter'))[0],false);assert.deepEqual(await steps(),['2,0,100,100']);
+  assert.equal((await over('drop'))[0],false);assert.deepEqual(await steps(),[]);
+  await tell({kind:'drag',delta:1});await over('dragenter');await steps();await tell({kind:'drag',delta:0});
+  assert.equal((await over('drop'))[0],false);assert.deepEqual(await steps(),[]);
   await checkScroll(page,await page.evaluate(()=>calls.map(c=>c.rect.slice(2))));
   // Back in the other mode, its last image stays; closed, nothing does.
   await page.evaluate(()=>pane.release(true));assert.deepEqual(await page.evaluate(()=>[last().visible,!!view(),freed]),[false,true,1]);

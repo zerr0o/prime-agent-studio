@@ -180,8 +180,8 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   async function mouse(events) {
     await borrowing;
     const press=events.find(event=>event.kind===0x201);
-    if (state.control==='user' || borrowed) await native.send(events);
-    else if (press) await follow({x:press.at[0],y:press.at[1]});
+    if (state.control==='user' || borrowed) return native.send(events);
+    if (press) await follow({x:press.at[0],y:press.at[1]});
   }
   const refusal=document.createElement('div'), refusalText=document.createElement('p');
   refusal.className='browser-refusal'; refusal.setAttribute('role','status'); refusal.append(refusalText);

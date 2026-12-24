@@ -9,6 +9,12 @@ const LOOK = 100;
 const REDRAWN = 130;
 const MOUSE = { mousedown: [0x201, 0x207, 0x204], mouseup: [0x202, 0x208, 0x205], mousemove: 0x200, mouseleave: 0x2a3 };
 const DOUBLE = 0x203;
+// Steps of a drag, and what the page would do with what it drags. It answers a little late, so it
+// is asked again. Nothing can be dropped before: told of a drop it refused, a site may well
+// remove what was dragged.
+const DRAG = { dragenter: 1, dragover: 1, dragleave: 2, drop: 3 };
+const EFFECTS = { 1: 'copy', 2: 'move', 4: 'link' };
+const ANSWERED = 15;
 const WHEEL = [0x20a, 0x20e];
 // System cursors by their Windows number.
 const CURSORS = {
@@ -149,6 +155,11 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
   let lifting = null;
   let middle = null;
   let listing = false;
+  // The page is dragging something, which is over it, and what it would do with it there.
+  let dragging = false;
+  let over = false;
+  let effect = 0;
+  let ask = 0;
   let closed = false;
 
   const used = () => own.classList.contains('is-used');
@@ -236,6 +247,7 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
         );
       const key = (type, name) => frame.dispatchEvent(new KeyboardEvent(type, { bubbles: true, key: name }));
       if (kind === 'cursor') frame.style.cursor = CURSORS[delta] || 'default';
+      if (kind === 'drag') [dragging, over, effect] = [!!delta, false, 0];
       if (kind === 'field') {
         listing = !!delta;
         void settle().catch(() => {});
@@ -270,14 +282,15 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
   async function send(...events) {
     for (const event of events) {
       const last = queue.at(-1);
-      if (last?.kind === event.kind && event.kind === MOUSE.mousemove) queue.pop();
+      if (last?.kind === event.kind && [MOUSE.mousemove, DRAG.dragover].includes(event.kind)) queue.pop();
       else if (last?.kind === event.kind && WHEEL.includes(event.kind)) event.data += queue.pop().data;
       queue.push(event);
     }
     if (sending) return;
     sending = true;
     while (queue.length && !closed) {
-      await input(queue.splice(0));
+      const answer = await input(queue.splice(0));
+      effect = (over && answer) || 0;
       image.wake();
     }
     sending = false;
@@ -320,7 +333,24 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
     const kind = type === 'mousedown' && pointer.detail === 2 && !button ? DOUBLE : MOUSE[type][button] || MOUSE[type];
     void send(event(kind, pointer));
   }
+  /** What the page drags comes back over its image. Its content stays with the page. */
+  function drag(step) {
+    const { type, target, dataTransfer } = step;
+    if (!dragging || target !== frame) return;
+    clearTimeout(ask);
+    // The same one never enters twice: this one comes from elsewhere, and ends it.
+    const again = type === 'dragenter' && over;
+    if (again) dragging = false;
+    else step.preventDefault();
+    over = !again && (type === 'dragenter' || type === 'dragover');
+    if (!over && type !== 'drop') effect = 0;
+    dataTransfer.dropEffect = EFFECTS[effect] || 'none';
+    const told = event(again ? DRAG.dragleave : DRAG[type], step, 0, over ? 1 : 0);
+    void send(told);
+    if (over) ask = setTimeout(() => over && send(told), ANSWERED);
+  }
   const options = { signal: listening.signal, passive: false };
+  for (const type of Object.keys(DRAG)) frame.addEventListener(type, drag, options);
   for (const type of [...Object.keys(MOUSE), 'wheel']) frame.addEventListener(type, forward, options);
   // A drag goes on beside the page.
   frame.addEventListener(
