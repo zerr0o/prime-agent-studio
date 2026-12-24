@@ -5,6 +5,8 @@ mod desktop_port;
 #[cfg(windows)]
 mod native_browser;
 #[cfg(windows)]
+mod native_drag;
+#[cfg(windows)]
 mod native_channel;
 #[cfg(windows)]
 mod native_host;

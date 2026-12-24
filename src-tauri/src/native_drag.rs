@@ -1,0 +1,105 @@
+//! What a page drags can be dropped in that page, and nothing else ever enters one. WebView2
+//! refuses every drop, except while a drag of the page lasts.
+use std::{cell::{Cell, RefCell}, ffi::c_void, rc::Rc};
+use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller, ICoreWebView2CompositionController, ICoreWebView2Controller4, ICoreWebView2Deferral};
+use windows::{
+    core::{implement, Interface, IUnknown, Result, GUID, HRESULT},
+    Win32::{
+        Foundation::{HWND, LPARAM, S_OK, WPARAM},
+        System::Com::IDataObject,
+        UI::WindowsAndMessaging::{PostMessageW, WM_APP},
+    },
+};
+use windows_core::{interface, IUnknown_Vtbl, BOOL};
+
+/// The drag WebView2 is waiting to start.
+pub const START: u32 = WM_APP;
+
+/// What this page is dragging. Windows hands over the very same object to the place under the
+/// mouse: anything else, even with the same content, comes from elsewhere.
+#[derive(Clone, Default)]
+pub struct Origin { object: Rc<RefCell<Option<IUnknown>>>, waiting: Rc<RefCell<Option<ICoreWebView2Deferral>>> }
+impl Origin {
+    pub fn lasts(&self) -> bool { self.object.borrow().is_some() }
+    pub fn is(&self, data: Option<&IDataObject>) -> bool {
+        data.and_then(|data| data.cast().ok()).is_some_and(|data| self.object.borrow().as_ref() == Some(&data))
+    }
+    /// It ended, the page changed, or its user no longer has it.
+    pub fn forget(&self) { drop(self.object.take()); }
+    /// WebView2 leads the drag and only comes back once it is over, whatever its end.
+    pub fn start(&self, controller: &ICoreWebView2Controller) {
+        let Some(waiting) = self.waiting.take() else { return };
+        unsafe {
+            let drops = controller.cast::<ICoreWebView2Controller4>();
+            if let Ok(drops) = &drops { let _ = drops.SetAllowExternalDrop(true); }
+            let _ = waiting.Complete();
+            self.forget();
+            if let Ok(drops) = &drops { let _ = drops.SetAllowExternalDrop(false); }
+        }
+    }
+}
+
+// Not in these bindings yet. An older WebView2 does not have them: its pages take no drop at all.
+#[interface("8b8d9c7e-2f1a-4e6b-9d5a-3c8f7b9e1a2d")]
+unsafe trait StartingArgs: IUnknown {
+    unsafe fn allowed_effects(&self, value: *mut u32) -> HRESULT;
+    unsafe fn data(&self, value: *mut *mut c_void) -> HRESULT;
+    unsafe fn handled(&self, value: *mut BOOL) -> HRESULT;
+    unsafe fn set_handled(&self, value: BOOL) -> HRESULT;
+    unsafe fn position(&self, value: *mut c_void) -> HRESULT;
+    unsafe fn deferral(&self, value: *mut *mut c_void) -> HRESULT;
+}
+#[interface("3b149321-83c3-5d1f-b03f-a42899bc1c15")]
+unsafe trait StartingHandler: IUnknown {
+    unsafe fn invoke(&self, sender: *mut c_void, args: *mut c_void) -> HRESULT;
+}
+const COMPOSITION_5: GUID = GUID::from_u128(0x8d0f82eb_7c33_5a4c_9108_84ca28ccc3b4);
+/// After the methods of the versions before it: IUnknown, then 8, 1, 4 and 4.
+const ADD_DRAG_STARTING: usize = 20;
+
+#[implement(StartingHandler)]
+struct Starting { origin: Origin, open: Rc<Cell<bool>>, window: HWND }
+impl StartingHandler_Impl for Starting_Impl {
+    unsafe fn invoke(&self, _: *mut c_void, args: *mut c_void) -> HRESULT {
+        let Some(args) = StartingArgs::from_raw_borrowed(&args) else { return S_OK };
+        // An agent only clicked there, or the drag could not be told from another: none at all.
+        if !self.open.get() || self.wait(args).is_err() { self.origin.forget(); return args.set_handled(true.into()); }
+        S_OK
+    }
+}
+impl Starting {
+    unsafe fn wait(&self, args: &StartingArgs) -> Result<()> {
+        let (mut data, mut waiting) = (std::ptr::null_mut(), std::ptr::null_mut());
+        args.data(&mut data).ok()?;
+        let object = IDataObject::from_raw(data).cast()?;
+        args.deferral(&mut waiting).ok()?;
+        self.origin.waiting.replace(Some(ICoreWebView2Deferral::from_raw(waiting)));
+        self.origin.object.replace(Some(object));
+        PostMessageW(Some(self.window), START, WPARAM(0), LPARAM(0))
+    }
+}
+/// `open`: the user, not the agent, has the page. `window` gets START.
+pub unsafe fn listen(composition: &ICoreWebView2CompositionController, origin: Origin, open: Rc<Cell<bool>>, window: HWND) {
+    type Add = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut i64) -> HRESULT;
+    let mut found = std::ptr::null_mut();
+    if composition.query(&COMPOSITION_5, &mut found).is_err() { return; }
+    let found = IUnknown::from_raw(found);
+    let add: Add = std::mem::transmute(*(*(found.as_raw() as *const *const usize)).add(ADD_DRAG_STARTING));
+    let handler = StartingHandler::from(Starting { origin, open, window });
+    let _ = add(found.as_raw(), handler.as_raw(), &mut 0);
+}
+
+#[cfg(test)]
+#[test]
+fn a_page_only_takes_back_what_it_drags() {
+    use windows::Win32::{System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED}, UI::Shell::SHCreateDataObject};
+    let object = || unsafe { let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED); SHCreateDataObject::<_, IDataObject>(None, None, None).unwrap() };
+    let (origin, other_page) = (Origin::default(), Origin::default());
+    let (ours, elsewhere) = (object(), object());
+    assert!(!origin.lasts() && !origin.is(Some(&ours)) && !origin.is(None));
+    origin.object.replace(Some(ours.cast().unwrap()));
+    assert!(origin.lasts() && origin.is(Some(&ours)));
+    assert!(!origin.is(Some(&elsewhere)) && !origin.is(None) && !other_page.is(Some(&ours)));
+    origin.forget();
+    assert!(!origin.lasts() && !origin.is(Some(&ours)));
+}
