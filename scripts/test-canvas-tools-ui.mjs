@@ -89,7 +89,7 @@ try {
   assert.equal(floating.cwd, '');
   assert.equal(await page.locator('.canvas-links line').count(), 0);
   const title = 'Corriger une erreur dans le panier';
-  assert.match(await session.innerText(), new RegExp(title));
+  assert.match(await session.locator('.canvas-window-note').textContent(), new RegExp(title));
   await row('demo-1-1').click();
   await settle();
   await page.waitForFunction(() =>

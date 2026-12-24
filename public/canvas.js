@@ -46,6 +46,13 @@ const FLIGHT = 280;
 const EDGE = 40;
 // While Control drives the camera: far enough to see where to go.
 const TRAVEL_ZOOM = 0.4;
+// A finger held that long takes a window, or opens the menu.
+const HOLD_MS = 450;
+// A finger is less steady than a mouse.
+const TOUCH_SLIP = 10;
+const GLIDE = 600;
+// Conversations that stay real on a phone or a tablet, which have less memory.
+const TOUCH_LIVE = 8;
 const el = (tag, cls = '', text) => {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -81,7 +88,11 @@ export function createCanvas({
   onChange,
   onClose,
 }) {
-  const viewport = matchMedia('(min-width: 1081px)');
+  // Too narrow for the tabs: the other mode is the classic view, one conversation at a time.
+  const small = matchMedia('(max-width: 1080px)');
+  // A phone or a tablet.
+  const coarse = matchMedia('(pointer: coarse)');
+  let touch = coarse.matches;
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const workspace = document.querySelector('.workspace');
   const toggle = document.getElementById('toggle-canvas');
@@ -287,10 +298,7 @@ export function createCanvas({
       ...(data.tool
         ? []
         : [
-            action('layout', 'canvas.open_in_windows', () => {
-              activate(item);
-              switchMode();
-            }),
+            action('layout', 'canvas.open_in_windows', () => enlarge(item)),
           ]),
       action('x', data.tool ? 'canvas.remove_tool' : 'canvas.remove', () => remove(item)),
     );
@@ -324,10 +332,20 @@ export function createCanvas({
   /** Draws an item, with the frame around it, or a whole group at its place. */
   function redraw(owner) {
     lay(owner.node, owner);
+    if (owner.group) fold(owner);
     if (resized === owner) lay(resizer, owner);
     if (!owner.group || owner.group === floating) return;
     lay(owner.group.frame, frameOf(owner.group.items));
     drawLinks(owner.group);
+  }
+  /**
+   * On a phone or a tablet, what a window holds is laid out for the screen and magnified:
+   * seen from close, it is at its real size, like the rest of the interface.
+   */
+  function fold(item) {
+    const scale = coarse.matches && view.w > 0 ? 1 / closeZoom(item) : 1;
+    item.node.classList.toggle('is-folded', scale > 1);
+    if (scale > 1) item.node.style.setProperty('--fold', scale.toFixed(4));
   }
   // Each tied tool is joined to its conversation, centre to centre: the windows
   // themselves hide the ends of the line.
@@ -386,9 +404,10 @@ export function createCanvas({
     );
 
   // New windows hold whole in the surface at 100 %, message box included.
+  // Not on a phone: the computer shows the same windows.
   const newSize = () => ({
-    w: Math.min(WINDOW_SIZE.w, view.w - 64),
-    h: Math.min(WINDOW_SIZE.h, view.h - 64),
+    w: coarse.matches ? WINDOW_SIZE.w : Math.min(WINDOW_SIZE.w, view.w - 64),
+    h: coarse.matches ? WINDOW_SIZE.h : Math.min(WINDOW_SIZE.h, view.h - 64),
   });
   /** Adds a conversation, at `at` (world point) or in a free place of its project. */
   function place({ cwd, sessionId = null, nonce = null, execCwd = null, gen = null, title = '' }, at = null) {
@@ -494,6 +513,8 @@ export function createCanvas({
 
   // ------------------------------------------------------------------ camera
   let view = { w: 0, h: 0, left: 0, top: 0 };
+  // Its height without the keyboard of a phone.
+  let tallest = 0;
   let camera = { x: 0, y: 0, z: 1 };
   let previous = null;
   let level = '';
@@ -517,6 +538,7 @@ export function createCanvas({
     const rect = host.getBoundingClientRect();
     const before = view;
     view = { w: rect.width, h: rect.height, left: rect.left, top: rect.top };
+    tallest = before.w === view.w ? Math.max(tallest, view.h) : view.h;
     return before.w !== view.w || before.h !== view.h;
   }
   function paintCamera() {
@@ -616,7 +638,7 @@ export function createCanvas({
       .map(({ index, shown }) => ({ item: all[index], shown }))
       .sort((one, other) => (other.item === typeIn) - (one.item === typeIn) || other.shown - one.shown);
     const talks = ranked.filter(({ item }) => !item.tool);
-    let room = MAX_LIVE - talks.filter(({ item }) => item.pane).length;
+    let room = (coarse.matches ? TOUCH_LIVE : MAX_LIVE) - talks.filter(({ item }) => item.pane).length;
     const missing = ranked.filter(({ item }) => !item.pane);
     const coming = missing.filter(({ item }) => item.tool || room-- > 0);
     const jobs = coming.map(({ item, shown }) => ({ shown, run: () => mount(item) }));
@@ -639,7 +661,7 @@ export function createCanvas({
       do jobs.shift()?.run();
       while (jobs[0]?.shown && performance.now() - start < 12);
       if (typeIn?.pane) {
-        panes.focus(typeIn.pane);
+        writeIn(typeIn);
         typeIn = null;
       }
       if (arrival?.item.pane) {
@@ -723,10 +745,15 @@ export function createCanvas({
     item.pane = item.body = null;
     delete item.node.dataset.live;
   }
+  /** Ready to type; a finger asks for it itself, as it brings a keyboard over the screen. */
+  function writeIn(item) {
+    if (touch) item.body.focus({ preventScroll: true });
+    else panes.focus(item.pane);
+  }
   const halt = () => {
     flight = zooming = null;
   };
-  function flyTo(to, { remember = true } = {}) {
+  function flyTo(to, { remember = true, ms = FLIGHT } = {}) {
     if (remember && !flight && !sameCamera(camera, to)) {
       previous = { ...camera };
       backButton.disabled = false;
@@ -738,7 +765,7 @@ export function createCanvas({
       if (active) request();
       return;
     }
-    flight = { from: { ...camera }, to, start: performance.now(), ms: FLIGHT };
+    flight = { from: { ...camera }, to, start: performance.now(), ms };
     request();
   }
   function goBack() {
@@ -755,7 +782,21 @@ export function createCanvas({
   const fitAll = () => flyTo(fitRect(everything(), view));
   const fitGroup = (group) => flyTo(fitRect(frameIn(group), view));
   // At 100 %, or just enough less for a window taller than the surface.
-  const closeUp = (item) => fitRect(rectOf(item), view, { margin: 12, top: 12 });
+  function closeUp(item) {
+    const rect = rectOf(item);
+    const top = small.matches ? 64 : 12;
+    if (!coarse.matches) return fitRect(rect, view, { margin: 12, top });
+    const to = centerOn(rect, view, closeZoom(item));
+    const spare = view.h - top - 12 - rect.h * to.z;
+    // Taller than the screen: the message box of a conversation, or the top of a tool.
+    to.y = (spare > 0 ? top + spare / 2 : item.tool ? top : top + spare) - rect.y * to.z;
+    return to;
+  }
+  /** Whole on the screen, but never narrower than a phone held upright needs. */
+  function closeZoom({ w, h }) {
+    const wide = Math.min(1, (view.w - 24) / w);
+    return Math.max(Math.min(wide, (tallest - 76) / h), Math.min(wide, 480 / w));
+  }
   // A second double-click on the same window goes back to the wider framing.
   function toggleClose(item) {
     if (previous && sameCamera(goal(), closeUp(item))) return goBack();
@@ -793,7 +834,7 @@ export function createCanvas({
   }
   function reveal(item) {
     if (!item.sessionId) typeIn = item;
-    flyTo(level === 'near' ? centerOn(rectOf(item), view, camera.z) : closeUp(item));
+    flyTo(level === 'near' && !coarse.matches ? centerOn(rectOf(item), view, camera.z) : closeUp(item));
   }
 
   // ---------------------------------------------------------------- gestures
@@ -811,6 +852,11 @@ export function createCanvas({
     calm(item, false);
   }
   host.addEventListener('focusin', ({ target }) => itemOf(target) && use(itemOf(target)));
+  // The keyboard of a phone leaves no room for the buttons of the surface.
+  for (const type of ['focusin', 'focusout'])
+    host.addEventListener(type, ({ target }) => {
+      tools.hidden = coarse.matches && type === 'focusin' && target.matches('textarea, input, [contenteditable]');
+    });
   function wheel(event) {
     const pinch = event.ctrlKey || event.metaKey;
     // Over the window in use, the wheel scrolls it. Everywhere else, it zooms.
@@ -831,6 +877,16 @@ export function createCanvas({
   host.addEventListener('wheel', wheel, { passive: false });
   // The pointer of the joystick can leave the surface, where the page would zoom.
   const wheelBeside = (event) => host.contains(event.target) || wheel(event);
+  // The press belongs to the canvas, not to what comes under the finger meanwhile.
+  let ours = false;
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      touch = event.pointerType === 'touch';
+      ours = false;
+    },
+    true,
+  );
   host.addEventListener(
     'pointerdown',
     (event) => {
@@ -839,20 +895,40 @@ export function createCanvas({
       if (target.closest('.canvas-tools')) return;
       const middle = event.button === 1;
       // The last press wins: the camera stops there.
+      const stopped = touch && !!flight;
       halt();
       typeIn = arrival = null;
       if (!middle && target.closest(`button, ${LIVE}`)) return;
       const edges = middle ? '' : target.dataset.edges || '';
       const item = middle ? null : edges ? resized : itemOf(target);
       const group = middle || item ? null : target.closest('.canvas-frame-title')?.canvasGroup;
-      // From afar the windows leave no room between them: a drag moves the surface.
-      const owner = level === 'far' ? group : item || group;
       const start = { x: event.clientX, y: event.clientY };
       const since = event.timeStamp;
       const at = { ...start };
       const from = { ...camera };
-      const origin = owner && { x: owner.x, y: owner.y, w: owner.w, h: owner.h };
-      const grab = owner && toWorld(camera, start.x, start.y);
+      let owner = null;
+      let origin = null;
+      let grab = null;
+      const seize = (one) => {
+        owner = one;
+        origin = one && { x: one.x, y: one.y, w: one.w, h: one.h };
+        grab = one && toWorld(camera, at.x, at.y);
+      };
+      // From afar the windows leave no room between them: a drag moves the surface. So does
+      // a finger, everywhere: it has to stay a moment on a window to take it.
+      if (!touch) seize(level === 'far' ? group : item || group);
+      const trail = [];
+      let held = false;
+      ours = touch;
+      const holding = touch
+        ? setTimeout(() => {
+            navigator.vibrate?.(8);
+            held = true;
+            if (!item && !group) return gesture.end(false);
+            seize(item || group);
+            owner.node.classList.add('is-dragged');
+          }, HOLD_MS)
+        : 0;
       gesture = {
         id: event.pointerId,
         item,
@@ -862,9 +938,14 @@ export function createCanvas({
         move(next) {
           at.x = next.clientX;
           at.y = next.clientY;
+          if (touch) trail.push({ ...at, time: next.timeStamp });
           if (!gesture.moved) {
             // The background has nothing to click: it follows at once.
-            if (isClick(start, at, owner || item ? next.timeStamp - since : Infinity)) return;
+            const click = touch
+              ? Math.hypot(at.x - start.x, at.y - start.y) < TOUCH_SLIP
+              : isClick(start, at, owner || item ? next.timeStamp - since : Infinity);
+            if (click) return;
+            clearTimeout(holding);
             gesture.moved = true;
             gesture.running = !!owner;
             host.classList.add(edges ? 'is-resizing' : owner ? 'is-dragging' : 'is-panning');
@@ -899,15 +980,22 @@ export function createCanvas({
           }
           redraw(owner);
         },
-        end(cancelled) {
+        end(cancelled, time) {
           const moved = gesture.moved;
           gesture = null;
+          clearTimeout(holding);
           host.classList.remove('is-dragging', 'is-panning', 'is-resizing');
           owner?.node.classList.remove('is-dragged');
           if (!moved) {
-            if (cancelled || middle || edges) return;
-            if (item) take(item, start);
-            else {
+            if (cancelled || middle || edges || (stopped && !held)) return;
+            if (held) showMenu(target, start.x, start.y);
+            else if (item) take(item, start);
+            else if (touch && group) {
+              // The name covers its windows: the project first, then the closest one.
+              if (!sameCamera(goal(), fitRect(frameIn(group), view))) return fitGroup(group);
+              const [{ index }] = closest(group.items.map(rectOf), pointAt(start.x, start.y));
+              take(group.items[index], start);
+            } else {
               if (!group) use(null);
               (group?.title || host).focus({ preventScroll: true });
             }
@@ -921,12 +1009,82 @@ export function createCanvas({
           // A picture is cut to its window: draw it again.
           else if (edges) item.pictured = null;
           request();
+          if (touch && !owner && !cancelled) glide(trail, time);
         },
       };
     },
     true,
   );
-  const mine = (event) => gesture && event.pointerId === gesture.id;
+  /** Let go on the move, the surface goes on and slows down. */
+  function glide(trail, time) {
+    const last = trail.at(-1);
+    const first = trail.find((point) => last.time - point.time < 90);
+    const ms = last.time - first.time;
+    if (ms < 15 || time - last.time > 60 || still.matches) return;
+    const [x, y] = [(last.x - first.x) / ms, (last.y - first.y) / ms];
+    // The speed of the finger is the one a flight of that length starts with.
+    if (Math.hypot(x, y) > 0.2)
+      flyTo({ x: camera.x + (x * GLIDE) / 3, y: camera.y + (y * GLIDE) / 3, z: camera.z }, { remember: false, ms: GLIDE });
+  }
+  // Two fingers zoom around the point between them, even over the window in use.
+  const fingers = new Map();
+  const spread = () => {
+    const [one, two] = [...fingers.values()];
+    const far = Math.hypot(one.x - two.x, one.y - two.y);
+    return { x: (one.x + two.x) / 2 - view.left, y: (one.y + two.y) / 2 - view.top, far: Math.max(far, 20) };
+  };
+  function pinch() {
+    gesture?.end(true);
+    halt();
+    const from = spread();
+    const { z } = camera;
+    const point = toWorld(camera, from.x, from.y);
+    gesture = {
+      pinch: true,
+      moved: true,
+      move: request,
+      step() {
+        const now = spread();
+        const next = clampZoom((z * now.far) / from.far);
+        camera = { x: now.x - point.x * next, y: now.y - point.y * next, z: next };
+      },
+      end() {
+        gesture = null;
+        request();
+      },
+    };
+  }
+  window.addEventListener(
+    'pointerdown',
+    ({ pointerType, pointerId, target, clientX: x, clientY: y }) => {
+      if (!active || pointerType !== 'touch' || !host.contains(target) || target.closest('.canvas-tools')) return;
+      fingers.set(pointerId, { x, y });
+      if (fingers.size === 2) pinch();
+    },
+    true,
+  );
+  window.addEventListener(
+    'pointermove',
+    ({ pointerId, clientX: x, clientY: y }) => fingers.has(pointerId) && fingers.set(pointerId, { x, y }),
+    true,
+  );
+  for (const type of ['pointerup', 'pointercancel'])
+    window.addEventListener(
+      type,
+      ({ pointerId }) => {
+        if (fingers.size === 2 && fingers.has(pointerId) && gesture?.pinch) gesture.end();
+        fingers.delete(pointerId);
+      },
+      true,
+    );
+  // No click then: the window taken in use, or the menu, would get it.
+  host.addEventListener('touchend', (event) => ours && event.cancelable && event.preventDefault());
+  // What a window holds scrolls by itself under one finger, not under two.
+  for (const type of ['touchstart', 'touchmove'])
+    host.addEventListener(type, (event) => event.touches.length > 1 && event.cancelable && event.preventDefault(), {
+      passive: false,
+    });
+  const mine = (event) => gesture && (gesture.pinch ? fingers.has(event.pointerId) : event.pointerId === gesture.id);
   window.addEventListener('pointermove', (event) => {
     if (!mine(event)) return;
     gesture.move(event);
@@ -938,7 +1096,7 @@ export function createCanvas({
     }
   });
   window.addEventListener('pointerup', (event) => {
-    if (mine(event)) gesture.end(false);
+    if (mine(event)) gesture.end(false, event.timeStamp);
   });
   window.addEventListener('pointercancel', (event) => {
     if (mine(event)) gesture.end(true);
@@ -974,12 +1132,12 @@ export function createCanvas({
       flyTo(zoomAt(camera, ring.x - view.left, ring.y - view.top, from.z), { remember: false });
     },
   });
+  const pointAt = (x, y) => ({ ...toWorld(camera, x - view.left, y - view.top), w: 0, h: 0 });
   // Letting go with the ring over a window opens it, as a double-click would.
   function land({ x, y }, from) {
     const under = document.elementFromPoint(x, y);
     if (!host.contains(under) || under.closest('.canvas-tools')) return false;
-    const point = { ...toWorld(camera, x - view.left, y - view.top), w: 0, h: 0 };
-    const item = [...items.values()].findLast((entry) => overlaps(rectOf(entry), point));
+    const item = [...items.values()].findLast((entry) => overlaps(rectOf(entry), pointAt(x, y)));
     if (!item) return false;
     take(item);
     openUp(item, from);
@@ -988,7 +1146,7 @@ export function createCanvas({
   // A click in the conversation in use, but on something that has its own answer or to
   // select text, leads back to its message box.
   host.addEventListener('click', ({ target }) => {
-    if (!used || used.tool || !used.body?.contains(target)) return;
+    if (touch || !used || used.tool || !used.body?.contains(target)) return;
     if (target.closest('button, a, input, textarea, select, summary, label') || !getSelection().isCollapsed) return;
     panes.focus(used.pane);
   });
@@ -1043,13 +1201,15 @@ export function createCanvas({
       typeIn = item;
       if (!item.pane) reconcile();
       else {
-        panes.focus(item.pane);
+        writeIn(item);
         typeIn = null;
       }
     }
-    if (!at || !changes) return;
+    if (!at || !(changes || touch)) return;
     taken = { ...at, item, camera: from, until: performance.now() + DOUBLE_CLICK_MS };
     const rect = rectOf(item);
+    // Under a finger, it comes close enough to be read.
+    if (touch && camera.z < closeUp(item).z * 0.9) return flyTo(closeUp(item));
     // The real page of a browser only shows whole, and clear of the buttons of the surface.
     const page = item.tool && toolKindOf(item.tool) === 'browser';
     const large = page && Math.max((rect.w * camera.z) / (view.w - 136), (rect.h * camera.z) / (view.h - 136)) > 1;
@@ -1064,13 +1224,25 @@ export function createCanvas({
       const first = taken;
       taken = null;
       if (!first || event.button !== 0 || performance.now() > first.until || !items.has(first.item.id)) return;
-      if (!host.contains(event.target) || !isClick(first, { x: event.clientX, y: event.clientY }, 0)) return;
+      if (!host.contains(event.target)) return;
+      const away = Math.hypot(event.clientX - first.x, event.clientY - first.y);
+      if (away >= (touch ? 30 : DRAG_START)) return;
       second = true;
       event.stopImmediatePropagation();
-      openUp(first.item, first.camera);
+      if (touch && small.matches && !first.item.tool && !first.item.missing) enlarge(first.item);
+      else openUp(first.item, first.camera);
     },
     true,
   );
+  /** In the other mode, where a small screen gives it all its room. */
+  function enlarge(item) {
+    if (flight) camera = flight.to;
+    halt();
+    clearTimeout(selecting);
+    chosen = null;
+    activate(item);
+    switchMode();
+  }
   for (const type of ['mousedown', 'mouseup', 'click', 'dblclick'])
     window.addEventListener(
       type,
@@ -1109,7 +1281,8 @@ export function createCanvas({
   host.addEventListener('contextmenu', (event) => {
     if (event.target.closest(`${LIVE}, .canvas-tools`)) return;
     event.preventDefault();
-    if (performance.now() < keyMenuUntil) return;
+    // A finger that stays has its own delay.
+    if (touch || performance.now() < keyMenuUntil) return;
     showMenu(event.target, event.clientX, event.clientY);
   });
   // The keyboard opens it beside the focused window, or at the centre.
@@ -1427,17 +1600,20 @@ export function createCanvas({
     }
     measure();
     load();
+    for (const item of items.values()) fold(item);
     empty.hidden = items.size > 0;
     // Opened in a tab meanwhile, a conversation has left its window.
     for (const item of live()) if (!item.body.firstElementChild) release(item);
-    camera = cameraFrom(framing.camera) || fitRect(everything(), view);
+    const current = [...items.values()].find((item) => !item.tool && isActive(item)) || null;
+    // The first time, a small screen would show everything too small.
+    camera = cameraFrom(framing.camera) || (coarse.matches && current ? closeUp(current) : fitRect(everything(), view));
     previous = cameraFrom(framing.back) || null;
     backButton.disabled = !previous;
     // Docking releases its panels first; both modes never own the same node.
     if (!docking.suspend(true)) onChange();
     paintCamera();
     refreshNow();
-    use([...items.values()].find((item) => !item.tool && isActive(item)) || null);
+    use(current);
     reconcile();
     paintToggle();
   }
@@ -1468,9 +1644,8 @@ export function createCanvas({
     paintToggle();
   }
   function update() {
-    const next = wanted && viewport.matches;
-    if (next === active) return;
-    if (next) open();
+    if (wanted === active) return;
+    if (wanted) open();
     else close();
   }
   function setOpen(value) {
@@ -1490,7 +1665,7 @@ export function createCanvas({
       setOpen(!wanted);
       if (active) host.focus({ preventScroll: true });
     };
-    if (still.matches || !viewport.matches || !document.startViewTransition) return swap();
+    if (still.matches || !document.startViewTransition) return swap();
     const named = [];
     const name = () => {
       for (const node of named.splice(0)) node.style.viewTransitionName = '';
@@ -1524,15 +1699,26 @@ export function createCanvas({
     bindAttribute(toggle, 'aria-label', () => toggle.title);
   }
   toggle.onclick = switchMode;
-  viewport.addEventListener('change', update);
   new ResizeObserver(() => {
     if (!active) return;
     // The point at the centre stays at the centre.
     const center = centerOf(camera);
     const back = centerOf(previous);
+    const { w } = view;
+    // On a phone, the window in use stays in view: turned, or behind a keyboard.
+    const read = coarse.matches && used && camera.z > closeUp(used).z * 0.9 ? used : null;
     if (!measure() || !(view.w > 0)) return;
+    if (view.w !== w) for (const item of items.values()) fold(item);
     camera = cameraFrom(center);
     previous = cameraFrom(back);
+    if (read) {
+      if (view.w !== w) camera = closeUp(read);
+      const rect = rectOf(read);
+      const bottom = view.h - 12 - (rect.y + rect.h) * camera.z;
+      camera = bring(rect, view, camera);
+      // Taller than what the keyboard leaves: the end, where the message box is.
+      if (rect.h * camera.z > view.h - 24) camera.y = bottom;
+    }
     paintCamera();
     rest(140);
   }).observe(host);

@@ -479,15 +479,19 @@ try {
   assert.ok((await doc()).items.some((item) => item.sessionId === 'demo-3-0'));
   ok('With sixteen tabs open, the usual refusal applies and both layouts are kept.');
 
+  // A narrow window: the tabs have no room there, the canvas does.
   await page.setViewportSize({ width: 1000, height: 900 });
   await settle();
+  assert.equal(await page.locator('#canvas:not(.is-away)').count(), 1);
+  await toggle.click();
+  await settle();
   assert.equal(await page.locator('#canvas:not(.is-away)').count(), 0);
-  assert.ok(!(await toggle.isVisible()));
   assert.ok(await page.locator('#composer').isVisible());
+  await toggle.click();
   await page.setViewportSize({ width: 1600, height: 1000 });
   await settle();
   assert.equal(await page.locator('#canvas:not(.is-away)').count(), 1);
-  ok('Below 1081 px the classic view returns; the canvas comes back on a large screen.');
+  ok('Below 1081 px, the canvas stays, and its button leads to the classic view and back.');
 
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ checks, errors }));

@@ -48,11 +48,6 @@
 .canvas-toggle.is-canvas > [data-icon].for-canvas {
   display: none;
 }
-@media (max-width: 1080px) {
-  #toggle-canvas {
-    display: none;
-  }
-}
 
 .canvas-grid {
   position: absolute;
@@ -110,8 +105,10 @@
   background: var(--bg);
   outline: none;
   cursor: grab;
+  -webkit-user-select: none;
   user-select: none;
   touch-action: none;
+  -webkit-touch-callout: none;
 }
 .canvas.is-away {
   visibility: hidden;
@@ -442,13 +439,23 @@
   font-size: 14px;
   line-height: normal;
 }
+/* On a small screen: laid out for its width, then magnified to fill the window. */
+.is-folded > :is(.canvas-window-live, .canvas-window-still) {
+  inset: 40px auto auto 0;
+  width: calc(100% / var(--fold));
+  height: calc((100% - 40px) / var(--fold));
+  transform: scale(var(--fold));
+  transform-origin: 0 0;
+}
 /* Same reason: what the header covers is of no use further down. */
 :is(.canvas-window-live, .canvas-window-still) > * {
   --over: 0px;
 }
 .canvas-window-live {
   cursor: auto;
+  -webkit-user-select: text;
   user-select: text;
+  -webkit-touch-callout: default;
 }
 .canvas-window-still {
   z-index: 1;
@@ -506,6 +513,9 @@
   color: var(--muted);
   text-align: center;
   overflow-wrap: anywhere;
+}
+.canvas-window[data-live] .canvas-window-note {
+  display: none;
 }
 .canvas-window-note strong {
   color: var(--text);
@@ -704,6 +714,9 @@
   box-shadow: 0 8px 30px #0003;
   cursor: default;
 }
+.canvas-tools[hidden] {
+  display: none;
+}
 .canvas-tool {
   display: grid;
   place-items: center;
@@ -730,4 +743,35 @@
   height: 18px;
   margin: 0 4px;
   background: var(--line);
+}
+
+/* A phone or a tablet: only the sidebar and the mode stay above the surface. */
+@media (max-width: 1080px) {
+  .canvas-tools {
+    right: max(14px, var(--studio-safe-right));
+    bottom: max(14px, var(--studio-safe-bottom));
+  }
+  .canvas-tool {
+    min-width: 42px;
+    height: 42px;
+  }
+}
+@media (max-width: 760px) {
+  .canvas-toggle-label {
+    display: none;
+  }
+  .workspace.is-canvas > .workspace-header {
+    grid-template-areas: 'menu actions';
+  }
+  .workspace.is-canvas > .workspace-header > #toggle-sidebar {
+    visibility: visible;
+    justify-self: start;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    pointer-events: auto;
+  }
+  .workspace.is-canvas > .workspace-header > .breadcrumb,
+  .workspace.is-canvas .header-actions > :not(#toggle-canvas, #computer-use:has(> #computer-use-stop:not([hidden]))) {
+    display: none;
+  }
 }
