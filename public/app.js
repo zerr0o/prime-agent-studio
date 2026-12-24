@@ -8075,6 +8075,14 @@ document.querySelectorAll('dialog').forEach((d) =>
     }
   }),
 );
+// Last: what no part of the interface took. Left to the browser, a link would open elsewhere and
+// a file would replace the page. A field still takes text, or its file, by itself.
+window.addEventListener('dragover', (e) => {
+  const field = e.dataTransfer.types.includes('Files') ? 'input[type=file]:enabled' : ':read-write';
+  if (e.defaultPrevented || e.target.closest?.(field)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'none';
+});
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#project-menu') && !e.target.closest('.project-more')) closeProjectMenu();
   if (!e.target.closest('#session-menu') && !e.target.closest('.session-more')) closeSessionMenu();

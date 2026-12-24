@@ -43,7 +43,7 @@
     "test:mobile": "node scripts/test-mobile-control.mjs",
     "test:workspace": "node scripts/test-workspace-ui.mjs",
     "test:canvas": "node --test test/canvas-layout.test.mjs test/canvas-sync.test.mjs && node scripts/test-canvas-ui.mjs && node scripts/test-canvas-live-ui.mjs && node scripts/test-canvas-tools-ui.mjs && node scripts/test-canvas-joystick-ui.mjs && node scripts/test-canvas-focus-ui.mjs && node scripts/test-canvas-grid-ui.mjs && node scripts/test-canvas-sync-ui.mjs && node scripts/test-free-browser-ui.mjs && node scripts/test-canvas-touch-ui.mjs",
-    "test:docking": "node --test test/docking-layout.test.mjs && node scripts/test-docking-ui.mjs",
+    "test:docking": "node --test test/docking-layout.test.mjs && node scripts/test-docking-ui.mjs && node scripts/test-drop-outside-ui.mjs",
     "test:inspector": "node scripts/test-inspector-ui.mjs && node scripts/test-agent-history-ui.mjs && node scripts/test-file-context-ui.mjs && node scripts/test-inspector-folder-ui.mjs && node scripts/test-code-highlight-ui.mjs",
     "test:providers": "node scripts/test-providers-ui.mjs",
     "test:worktrees": "node --test test/worktrees.test.mjs test/worktree-routes.test.mjs && node scripts/test-worktrees-ui.mjs",
