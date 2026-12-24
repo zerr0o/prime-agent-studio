@@ -35,7 +35,8 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh,inp
   const paneId=`browser-${++paneNumber}`;
   let core, ticket='', sid='', mounted=false, mountVersion=0, desired, binding, epoch, generation, raf, version=0, busy=false, again=false;
   let picking=false, last='', sent=0, frozen=false, covered=false, opener, dragPoint, freezeError=null, listeners, observer;
-  let page=null, above=false, held=false, gone=false;
+  // The document this interface cannot draw, as with a protected video.
+  let page=null, above=false, held=false, gone=false, opaque;
   const failures=new Map();
   const still=document.createElement('img'); still.className='browser-still'; still.alt=''; still.draggable=false;
   function gate(on) {
@@ -57,14 +58,13 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh,inp
   function detach(keep=false) {
     version++; if (raf) cancelAnimationFrame(raf); raf=0;
     if (binding) void offer(false).catch(()=>{});
-    page?.close(); page=null; pages.delete(docked); held=gone=false;
+    page?.close(keep); page=null; pages.delete(docked); held=gone=false;
     binding=null; last=''; covered=false; gate(false); if (!keep) clearStill();
     listeners?.abort(); observer?.disconnect(); dragPoint=null; freezeError=null; opener=null;
   }
   const releaseTicket=t=>{ if (t) void core.invoke('native_pane_mount',{sessionId:'',paneId,ticket:t}).catch(()=>{}); };
   function relinquish(keep=false) {
     ++mountVersion; detach(keep); mounted=false; sid='';
-    if (!keep) frame.querySelector('.browser-still')?.remove();
     releaseTicket(ticket); ticket='';
   }
   function fail(code,alreadyLogged=false,error) {
@@ -87,15 +87,13 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh,inp
     observer=new MutationObserver(schedule); observer.observe(document.body,{subtree:true,childList:true,attributes:true,
       attributeFilter:['class','style','open','hidden','aria-expanded']});
     if (!stage.closest('.canvas')) { pages.add(docked); return gate(true); }
-    page=createCanvasPage({stage,frame,isPicking:()=>picking,update:schedule,input,onUse,
+    page=createCanvasPage({stage,frame,name:binding,isPicking:()=>picking,opaque:()=>opaque===generation,input,onUse,
       place:(rect,canvas)=>offer(true,rect,canvas),
-      capture:jpeg=>core.invoke('native_pane_freeze',{binding,epoch,paneId,ticket,jpeg}),
-      reachable:()=>{ const rect=!document.hidden && paneRect(stage); return rect && !coveredAt(rect) ? rect : null; },
-      onError:error=>{
-        const key=error && (nativeBrowserErrorKey(error) || 'browser.previewUnavailable');
-        if (key!==freezeError) { freezeError=key; refresh(); }
-      }});
-    window.addEventListener('studio:browser-canvas',({detail})=>{ if (detail?.binding===binding && detail.epoch===epoch) page.drive(detail); },opts);
+      reachable:()=>{ const rect=!document.hidden && paneRect(stage); return rect && !coveredAt(rect) ? rect : null; }});
+    window.addEventListener('studio:browser-canvas',({detail})=>{
+      if (detail?.binding!==binding || detail.epoch!==epoch) return;
+      if (detail.kind==='native') { opaque=generation; schedule(); } else page.drive(detail);
+    },opts);
   }
   async function reconcile() {
     if (busy) { again=true; return; }
@@ -173,7 +171,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh,inp
       const tab=mounted && s.transport==='native' && s.binding;
       if (binding && (binding!==tab || epoch!==s.epoch || !page && generation!==s.generation)) detach();
       if (tab && !binding) { binding=tab; epoch=s.epoch; generation=s.generation; watch(); }
-      else if (page) { generation=s.generation; page.changed(); }
+      else if (page) generation=s.generation;
       schedule();
     },
     picker(active) { if (picking!==active) { picking=active; schedule(); } },
@@ -185,9 +183,11 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh,inp
     get errorKey() { return failures.get(desired)?.key || freezeError; },
     get local() { return mounted; },
     get pickTicket() { return mounted ? ticket : undefined; },
-    /** On the canvas: its window is the one in use, whether the real page is there or not. */
+    /** On the canvas: its window is the one in use. */
     get used() { return !!page?.used; },
-    get blocked() { return page ? !page.open : covered || frozen; },
+    /** Gives the page the mouse made on its image. */
+    send(events) { return core.invoke('native_pane_input',{binding,epoch,paneId,ticket,events}).catch(()=>{}); },
+    get blocked() { return !page && (covered || frozen); },
   };
   return api;
 }

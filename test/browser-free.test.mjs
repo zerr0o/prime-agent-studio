@@ -118,7 +118,7 @@ test('only the window that shows it can ask anything', async (t) => {
     foreign = await mount(free(2)),
     ticket = await mount(sid);
   await post('navigate', sid, { ticket, url: 'https://music.test/' });
-  const { activeTab: id, generation } = manager.state(sid);
+  const { activeTab: id } = manager.state(sid);
   for (const bad of [undefined, '', 'x', foreign, [ticket]])
     for (const [action, data] of [
       ['navigate', { url: 'https://x.test/' }],
@@ -126,12 +126,11 @@ test('only the window that shows it can ask anything', async (t) => {
       ['tab-close', { id }],
       ['mute', { muted: true }],
       ['end', {}],
-      ['mouse', { events: [], tabId: id, generation }],
     ])
       await assert.rejects(post(action, sid, { ...data, ticket: bad }), { status: 403 }, action);
   await assert.rejects(post('watch', sid, { streamId: 'x' }), { status: 403 });
   // What reads or drives a page does not exist for it, ticket or not.
-  for (const action of ['permission', 'approval', 'overlay', 'control', 'pick', 'describe-picked'])
+  for (const action of ['permission', 'approval', 'overlay', 'control', 'pick', 'describe-picked', 'mouse', 'other'])
     await assert.rejects(
       post(action, sid, { ticket, enabled: true, control: 'agent' }),
       { status: 400 },

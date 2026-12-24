@@ -23,114 +23,103 @@ async function checkScroll(page,sizes) {
   assert.deepEqual(await site.evaluate(()=>seen),[]);
   await site.close();
 }
-// The canvas: at rest the page is shown, for the mouse to go through it outside the window in
-// use. During a movement, or covered, it is parked and its picture shown.
+// The canvas: the page stays out of sight and its images are drawn in the document. Only a page
+// that cannot be drawn, such as a protected video, is posed over it, at rest and uncovered.
 async function checkCanvas(page) {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.setContent(`<style>.canvas{position:fixed;inset:0;overflow:clip}.canvas-world{transform-origin:0 0;transform:translate(40px,30px) scale(.8)}
-    .canvas-window,#stage,#frame{position:absolute;width:500px;height:400px}.browser-still{position:absolute;pointer-events:none}</style>
+    .canvas-window,#stage,#frame{position:absolute;width:500px;height:400px}.browser-live{position:absolute;pointer-events:none}</style>
     <button id="away">Away</button><div class="canvas" tabindex="0"><div class="canvas-world" data-level="near"><article class="canvas-window"><div class="canvas-window-live">
     <div id="stage"><div id="frame"></div></div></div></article></div></div>`);
   await page.evaluate(async()=>{
+    Object.defineProperty(window,'chrome',{configurable:true,value:{webview:Object.assign(new EventTarget(),{releaseBuffer:()=>{freed++;}})}});
+    Object.assign(window,{calls:[],zooms:[],mouse:[],uses:[],freed:0,failures:0,__PRIME_STUDIO_DESKTOP__:true});
     const {createNativePane}=await import('/browser-native.js');
-    Object.assign(window,await import('/browser-canvas.js'),{calls:[],captures:0,zooms:[],mouse:[],uses:[],failures:0,__PRIME_STUDIO_DESKTOP__:true});
-    const canvas=document.createElement('canvas'),data=()=>{if(window.film)canvas.width=100+captures%50;return canvas.toDataURL('image/jpeg').split(',')[1];};
+    Object.assign(window,await import('/browser-canvas.js'));
     window.__TAURI__={core:{async invoke(op,p){
       if(op==='native_pane_mount')return 'ticket';
-      if(op==='native_pane_freeze'){captures++;calls.push('capture');window.jpeg=p.jpeg;await new Promise(r=>setTimeout(r,25));return {data:data()};}
       if(op==='native_pane_layout'){calls.push(p);await new Promise(r=>setTimeout(r,10));return p.seq;}
+      throw Error(op);
     }}};
     window.show=(more={})=>pane.state({transport:'native',binding:'test',epoch:7,generation:1,...more});
     window.pane=createNativePane({stage,frame,mount:async()=>{},report:()=>{failures++;},refresh:()=>show(),onUse:on=>uses.push(on),
       input:async events=>{mouse.push(events);await new Promise(r=>setTimeout(r,40));}});pane.mount('a');
-    window.host=document.querySelector('.canvas');window.layouts=()=>calls.filter(c=>c!=='capture');window.last=()=>layouts().at(-1);
-    window.isLive=()=>frame.hasAttribute('data-live') && last().canvas.parked===false;
+    window.host=document.querySelector('.canvas');window.last=()=>calls.at(-1);window.view=()=>frame.querySelector('.browser-live');
+    // As the application does: a counter, the last image and its size, then three images.
+    const head=64,room=1000*800*4;let memory,count=0;
+    window.share=()=>{memory=new ArrayBuffer(head+3*room);const e=new Event('sharedbufferreceived');e.additionalData={studioPage:'test',head,room};e.getBuffer=()=>memory;chrome.webview.dispatchEvent(e);};
+    window.paint=(w,h,red)=>{const slot=++count%3,pixels=new Uint8Array(memory,head+slot*room,w*h*4);for(let i=0;i<pixels.length;i+=4)pixels.set([0,0,red,255],i);new Uint32Array(memory,0,4).set([count,slot,w,h]);};
+    window.seenRed=()=>view()?.getContext('2d').getImageData(5,5,1,1).data[0];
     host.addEventListener('wheel',e=>zooms.push([e.clientX,e.clientY,Math.round(e.deltaY),e.ctrlKey]));
   });
-  const live=()=>page.waitForFunction(()=>isLive()), parked=()=>page.waitForFunction(()=>!frame.hasAttribute('data-live') && last()?.canvas.parked && frame.querySelector('.browser-still'));
-  const passive=()=>page.waitForFunction(()=>isLive() && last().canvas.passive), used=()=>page.waitForFunction(()=>isLive() && !last().canvas.passive);
-  // Drawn out of sight at its size, captured, then only shown at its place, without input.
-  await passive();
-  const steps=await page.evaluate(()=>calls.map(c=>c==='capture'?c:[c.rect.map(Math.round),c.canvas.parked]));
-  assert.deepEqual(steps.filter((step,i)=>JSON.stringify(step)!==JSON.stringify(steps[i-1])).slice(0,3),[[[0,0,500,400],true],'capture',[[40,30,500,400],false]]);
-  assert.deepEqual(await page.evaluate(()=>[last().canvas.zoom,last().visible,pane.blocked,pane.used,jpeg]),[.8,true,true,false,false]);
-  // Its window in use, it gets the mouse and the keyboard, whatever the distance.
-  const use=on=>page.evaluate(on=>document.querySelector('.canvas-window').classList.toggle('is-used',on),on);
   const world=css=>page.evaluate(css=>{document.querySelector('.canvas-world').style.transform=css;},css);
-  await use(true);await used();
-  for(const scale of [.05,.3,2.1,.8]){await world(`translate(40px,30px) scale(${scale})`);if(scale<1.5)await used();else await parked();}
-  assert.deepEqual(await page.evaluate(()=>[pane.blocked,pane.used,uses,mouse]),[false,true,[true],[]]);
-  // A movement waits until the page is away, even when it was used just before.
-  const lifted=()=>page.evaluate(async()=>{let turns=0;while(!liftPages()){turns++;await new Promise(requestAnimationFrame);}host.classList.add('is-moving');return [turns>0,last().canvas.parked,last().visible];});
-  assert.deepEqual(await lifted(),[true,true,true]);
-  await page.evaluate(async()=>{const world=document.querySelector('.canvas-world');for(let i=0;i<8;i++){world.style.transform=`translate(${40+i*5}px,30px) scale(1)`;await new Promise(requestAnimationFrame);}});
-  assert.equal(await page.evaluate(()=>last().canvas.parked),true);
-  await page.evaluate(()=>host.classList.remove('is-moving'));await used();
-  assert.deepEqual(await page.evaluate(()=>[last().rect,last().canvas.zoom]),[[75,30,500,400],1]);
-  // Elsewhere in the interface, the page stays in sight; from afar, its picture is enough.
-  await use(false);await passive();assert.equal(await page.evaluate(()=>pane.blocked),true);
-  await world('translate(75px,30px) scale(.45)');await parked();
-  await page.mouse.click(200,120);assert.deepEqual(await page.evaluate(()=>[mouse,uses]),[[],[true,false]]);
-  await use(true);await used();await world('translate(75px,30px)');await used();
-  // Under a menu, during a movement or partly hidden, its picture gives it the mouse: in order,
-  // one message at a time, and the keyboard with the first press.
-  await page.evaluate(()=>{const n=document.createElement('div');n.className='dock-menu';n.style='position:fixed;left:90px;top:90px;width:50px;height:50px';document.body.append(n);});await parked();
-  await page.mouse.move(275,130);await page.mouse.down();
-  assert.deepEqual(await page.evaluate(()=>last().canvas),{zoom:1,parked:true,passive:false,focus:true});
-  await page.mouse.move(300,150);await page.mouse.move(700,160);await page.mouse.up();
+  const use=on=>page.evaluate(on=>document.querySelector('.canvas-window').classList.toggle('is-used',on),on);
+  const parked=()=>page.waitForFunction(()=>last()?.canvas.parked), posed=()=>page.waitForFunction(()=>last()?.canvas.parked===false);
+  await parked();
+  assert.deepEqual(await page.evaluate(()=>[last().rect.slice(2),last().canvas,last().visible,!!view(),pane.blocked,pane.used]),
+    [[500,400],{zoom:1,draw:1,parked:true,passive:true,quiet:false},true,false,false,false]);
+  // Drawn for the pixels it covers, at the size of the page in its window.
+  await page.evaluate(()=>{share();paint(500,400,200);});await page.waitForFunction(()=>seenRed()===200);
+  assert.deepEqual(await page.evaluate(()=>[view().width,view().height,view().style.width,view().style.height]),[400,320,'500px','400px']);
+  // The page goes on during a movement, and is asked nothing.
+  const moved=await page.evaluate(async()=>{
+    const before=calls.length,seen=[];host.classList.add('is-moving');
+    for(let i=1;i<9;i++){document.querySelector('.canvas-world').style.transform=`translate(40px,30px) scale(${1-i/10})`;paint(500,400,i*20);await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);seen.push([seenRed()===i*20,view().width===Math.round(500*(1-i/10))]);}
+    return [seen.flat().every(Boolean),calls.length-before,liftPages()];});
+  assert.deepEqual(moved,[true,0,true]);
+  await page.evaluate(()=>host.classList.remove('is-moving'));
+  // Seen larger, it is drawn larger once nothing moves: the last image stays until then.
+  await world('translate(40px,30px) scale(1.5)');await page.waitForFunction(()=>last().canvas.draw===1.5);
+  assert.deepEqual(await page.evaluate(()=>[seenRed(),last().rect.slice(2)]),[160,[500,400]]);
+  await page.evaluate(()=>paint(750,600,90));await page.waitForFunction(()=>seenRed()===90 && view().width===750 && view().style.width==='500px');
+  await world('translate(-2000px,30px)');await page.waitForFunction(()=>last().canvas.quiet);
+  await world('translate(75px,30px)');await page.waitForFunction(()=>!last().canvas.quiet && last().canvas.draw===1);
+  // Only the window in use gives its mouse to the page: in order, one message at a time.
+  await page.mouse.click(200,120);assert.deepEqual(await page.evaluate(()=>[mouse,uses]),[[],[]]);
+  await use(true);await page.waitForFunction(()=>!last().canvas.passive);
+  await page.mouse.move(275,130);await page.mouse.down();await page.mouse.move(300,150);await page.mouse.move(700,160);await page.mouse.up();
   await page.mouse.move(275,130);await page.mouse.wheel(0,100);await page.mouse.wheel(0,50);await page.keyboard.down('Control');await page.mouse.wheel(0,100);await page.keyboard.up('Control');await page.waitForTimeout(400);
   const given=await page.evaluate(()=>mouse), flat=given.flat();
-  assert.deepEqual(flat.filter(e=>e.type!=='mouseMoved').map(e=>[e.type,e.x,e.y,e.button,e.buttons,e.clickCount]).slice(0,2),[['mousePressed',200,100,'left',1,1],['mouseReleased',625,130,'left',0,1]]);
-  assert.ok(flat.some(e=>e.type==='mouseMoved' && e.button==='left' && e.x===625));
-  assert.equal(flat.filter(e=>e.type==='mouseWheel').reduce((sum,e)=>sum+e.deltaY,0),150);
-  assert.ok(given.length<flat.length);
+  assert.deepEqual(flat.filter(e=>[0x201,0x202].includes(e.kind)).map(e=>[e.kind,e.keys,...e.at,...e.corner]),[[0x201,1,200,100,275,130],[0x202,0,625,130,700,160]]);
+  assert.ok(flat.some(e=>e.kind===0x200 && e.keys===1 && e.at[0]===625));
+  assert.equal(flat.filter(e=>e.kind===0x20a).reduce((sum,e)=>sum+e.data,0),-180);
+  assert.ok(given.length<flat.length);assert.deepEqual(await page.evaluate(()=>[uses,pane.used,zooms.splice(0).filter(([,,,ctrl])=>ctrl).length]),[[true],true,1]);
   // The middle button moves the canvas: nothing of it reaches the page.
   await page.mouse.move(275,130);await page.waitForTimeout(120);await page.evaluate(()=>{mouse.length=0;});
   await page.mouse.down({button:'middle'});await page.mouse.move(300,150);await page.mouse.move(340,170);await page.mouse.up({button:'middle'});await page.waitForTimeout(150);
   assert.deepEqual(await page.evaluate(()=>mouse.flat()),[]);
-  assert.equal(await page.evaluate(()=>zooms.splice(0).filter(([,,,ctrl])=>ctrl).length),1);
-  await page.evaluate(()=>document.querySelector('.dock-menu').remove());await used();
-  // A new document keeps the page there; a choice of element disables its input.
-  const shown=await page.evaluate(()=>{const n=layouts().length;show({generation:2});return n;});
-  await page.evaluate(()=>new Promise(r=>setTimeout(r,60)));
-  assert.ok(await page.evaluate(n=>layouts().slice(n).every(c=>c.visible && !c.canvas.parked),shown));
-  await page.evaluate(()=>pane.picker(true));await page.waitForFunction(()=>last().pickGeneration===2);
-  await page.evaluate(()=>pane.picker(false));await page.waitForFunction(()=>last().pickGeneration===null);
-  // Another window in front, a menu, or another place in use: the picture again.
+  // A page that cannot be drawn is posed there, at rest, until something moves or covers it.
+  const tell=detail=>page.evaluate(detail=>dispatchEvent(new CustomEvent('studio:browser-canvas',{detail:{binding:'test',epoch:7,...detail}})),detail);
+  const drive=(kind,x,y,delta=0)=>tell({kind,x,y,delta});
+  await tell({binding:'other',kind:'native'});await page.waitForTimeout(60);assert.equal(await page.evaluate(()=>last().canvas.parked),true);
+  await tell({kind:'native'});await posed();
+  assert.deepEqual(await page.evaluate(()=>[last().rect.map(Math.round),last().canvas.zoom]),[[75,30,500,400],1]);
+  await world('translate(40px,30px) scale(.3)');await page.waitForFunction(()=>last().canvas.zoom===.3);await world('translate(75px,30px)');await posed();
+  assert.deepEqual(await page.evaluate(async()=>{let turns=0;while(!liftPages()){turns++;await new Promise(requestAnimationFrame);}host.classList.add('is-moving');return [turns>0,last().canvas.parked,last().visible];}),[true,true,true]);
+  await page.evaluate(()=>host.classList.remove('is-moving'));await posed();
   await page.evaluate(()=>{const n=document.createElement('article');n.className='canvas-window';n.id='other';n.style.left='450px';document.querySelector('.canvas-world').append(n);});
-  await parked();await page.evaluate(()=>document.querySelector('#other').remove());await live();
+  await parked();await page.evaluate(()=>document.querySelector('#other').remove());await posed();
   await page.evaluate(()=>{const n=document.createElement('div');n.className='dock-menu';n.style='position:fixed;left:90px;top:90px;width:50px;height:50px';document.body.append(n);});
-  await parked();await page.evaluate(()=>document.querySelector('.dock-menu').remove());await live();
-  // Only partly on screen.
-  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(-20px,30px)';});await parked();
-  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(75px,30px)';});await live();
-  await page.evaluate(()=>dispatchEvent(new CustomEvent('studio:browser-canvas',{detail:{binding:'other',epoch:7,kind:'wheel',x:1,y:1,delta:120}})));
-  const drive=(kind,x,y,delta=0)=>page.evaluate(detail=>dispatchEvent(new CustomEvent('studio:browser-canvas',{detail:{binding:'test',epoch:7,...detail}})),{kind,x,y,delta});
-  await drive('wheel',210,120,120);
-  assert.deepEqual(await page.evaluate(()=>zooms),[[210,120,-100,true]]);
-  // Control and the middle button over the real page reach the canvas as if they were made on it.
+  await parked();await page.evaluate(()=>document.querySelector('.dock-menu').remove());await posed();
+  await world('translate(-20px,30px)');await parked();await world('translate(75px,30px)');await posed();
+  // Control and the middle button over it reach the canvas as if they were made there.
+  await drive('wheel',210,120,120);assert.deepEqual(await page.evaluate(()=>zooms),[[210,120,-100,true]]);
   await page.evaluate(()=>{window.seen=[];mouse.length=0;for(const type of ['pointerdown','pointermove','pointerup','keydown','keyup'])host.addEventListener(type,e=>seen.push([type,e.key??e.buttons,e.ctrlKey,e.clientX]));});
   for(const [kind,x] of [['hold',200],['travel',230],['release',230],['cancel',230],['down',200],['move',260],['up',260],['down',200],['up',201]])await drive(kind,x,130);
   assert.deepEqual(await page.evaluate(()=>seen.map(e=>e.slice(0,2).join(' '))),['pointermove 0','keydown Control','pointermove 0','keyup Control','keydown Unidentified','pointerdown 4','pointermove 4','pointerup 0','pointerdown 4','pointerup 0']);
   assert.deepEqual(await page.evaluate(()=>[seen[0][2],seen[2][2],seen[2][3]]),[false,true,230]);
   // A plain click of the middle button is for the page: a link opens in a tab.
   await page.waitForFunction(()=>mouse.flat().length>1);
-  assert.deepEqual(await page.evaluate(()=>mouse.flat().map(e=>[e.type,e.button,e.modifiers])),[['mousePressed','middle',0],['mouseReleased','middle',0]]);
-  // The picture is drawn again by itself, but not during a movement, unless the page moves.
-  const rate=(ms=1300)=>page.evaluate(async ms=>{const n=captures;await new Promise(r=>setTimeout(r,ms));return captures-n;},ms);
-  await lifted();assert.ok(await rate()<=1);
-  await page.evaluate(()=>{window.film=true;host.classList.remove('is-moving');});await live();await rate(2300);
-  await lifted();assert.ok(await rate()>5);assert.equal(await page.evaluate(()=>jpeg),true);
-  // Seen from afar, less often.
-  await use(false);
-  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(75px,30px) scale(.2)';});
-  await page.waitForTimeout(300);assert.ok(await rate(2200)<=3);
-  // Out of sight, never.
-  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(-900px,30px)';host.classList.remove('is-moving');});
-  await page.waitForTimeout(300);assert.equal(await rate(),0);
-  await checkScroll(page,await page.evaluate(()=>layouts().map(c=>c.rect.slice(2))));
+  assert.deepEqual(await page.evaluate(()=>mouse.flat().map(e=>[e.kind,e.keys,...e.at])),[[0x207,16,126,100],[0x208,0,126,100]]);
+  await drive('cursor',0,0,32649);assert.equal(await page.evaluate(()=>frame.style.cursor),'pointer');
+  // The next document can be drawn again.
+  await page.evaluate(()=>show({generation:2}));await parked();
+  await checkScroll(page,await page.evaluate(()=>calls.map(c=>c.rect.slice(2))));
+  // Back in the other mode, its last image stays; closed, nothing does.
+  await page.evaluate(()=>pane.release(true));assert.deepEqual(await page.evaluate(()=>[last().visible,!!view(),freed]),[false,true,1]);
+  await page.evaluate(()=>pane.mount('a'));await page.waitForFunction(()=>last().visible);await page.evaluate(()=>{share();paint(500,400,30);});await page.waitForFunction(()=>seenRed()===30);
   await page.evaluate(()=>pane.release());
-  assert.deepEqual(await page.evaluate(()=>[last().visible,!!frame.querySelector('.browser-still'),liftPages(),failures]),[false,false,true,0]);
+  assert.deepEqual(await page.evaluate(()=>[last().visible,!!view(),liftPages(),failures,freed]),[false,false,true,0,2]);
   await page.close();
 }
 const server=createServer((req,res)=>{

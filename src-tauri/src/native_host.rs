@@ -15,7 +15,8 @@ use std::{
 };
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tokio::sync::oneshot;
-use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment;
+use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2, ICoreWebView2Environment};
+use windows::core::Interface;
 type R<T> = Result<T, &'static str>;
 #[derive(Default)]
 struct Host {
@@ -43,8 +44,7 @@ struct Entry {
     shown: Cell<bool>,
     seq: Cell<u64>,
     pick_generation: Cell<Option<u64>>,
-    // One in progress per format: JPEG for the canvas, PNG for everything else.
-    captures: [RefCell<Option<Preview>>; 2],
+    capture: RefCell<Option<Preview>>,
 }
 thread_local! {static HOST:RefCell<Host>=RefCell::default();}
 fn hex(s: &str, n: usize) -> bool {
@@ -285,7 +285,6 @@ pub fn native_pane_layout(
     e.pick_generation.set(pick_generation.filter(|_| visible));
     let input = visible && e.human() && e.pick_generation.get().is_none();
     v.human_input(input);
-    if input { v.follow_click(); }
     if v.keeps_focus() { let _ = window.as_ref().set_focus(); }
     Ok(seq)
 }
@@ -325,12 +324,11 @@ struct Preview {
     // None once a pane (independent of a pipe request) has joined.
     owner: Option<u64>,
 }
-fn capture(e: &Rc<Entry>, id: Option<u64>, fresh: bool, jpeg: bool) -> R<tokio::sync::broadcast::Receiver<Frame>> {
+fn capture(e: &Rc<Entry>, id: Option<u64>, fresh: bool) -> R<tokio::sync::broadcast::Receiver<Frame>> {
     let v = e.view()?;
     if !active(e) || !v.surface_visible() { return Err("hidden"); }
     // Freeze and screenshot share only a currently pending compositor frame, never a cached still.
-    let slot = usize::from(jpeg);
-    if let Some(f) = e.captures[slot].borrow_mut().as_mut() {
+    if let Some(f) = e.capture.borrow_mut().as_mut() {
         if f.start.elapsed() < CAPTURE_BUDGET && f.frames.receiver_count() > 0 && f.owner.is_none_or(|n| e.peer.pending(n)) {
             // A card must not attach pixels requested before its privacy inspection.
             if fresh { return Err("capture_busy"); }
@@ -340,19 +338,19 @@ fn capture(e: &Rc<Entry>, id: Option<u64>, fresh: bool, jpeg: bool) -> R<tokio::
         let _ = f.frames.send(Err("timeout"));
     }
     let (frames, rx) = tokio::sync::broadcast::channel(1);
-    e.captures[slot].replace(Some(Preview { start: std::time::Instant::now(), frames: frames.clone(), owner: id }));
+    e.capture.replace(Some(Preview { start: std::time::Instant::now(), frames: frames.clone(), owner: id }));
     let w = Rc::downgrade(e);
-    v.preview(jpeg, Box::new(move |r| {
+    v.preview(Box::new(move |r| {
         let Some(e) = w.upgrade() else { return; };
-        if !e.captures[slot].borrow().as_ref().is_some_and(|f| f.frames.same_channel(&frames)) { return; }
-        e.captures[slot].take();
+        if !e.capture.borrow().as_ref().is_some_and(|f| f.frames.same_channel(&frames)) { return; }
+        e.capture.take();
         let frame = (|| {
             if !active(&e) { return Err("stale"); }
             if !e.view()?.surface_visible() { return Err("hidden"); }
             png_bytes(r.map_err(|_| "host")?).map(Arc::new)
         })();
         let _ = frames.send(frame);
-    })).map_err(|_| { e.captures[slot].take(); "host" })?;
+    })).map_err(|_| { e.capture.take(); "host" })?;
     Ok(rx)
 }
 async fn next_frame(mut rx: tokio::sync::broadcast::Receiver<Frame>) -> Frame {
@@ -368,7 +366,6 @@ pub async fn native_pane_freeze(
     window: WebviewWindow,
     binding: String,
     epoch: u64,
-    jpeg: Option<bool>,
     pane_id: Option<String>,
     ticket: Option<String>,
 ) -> Result<Value, String> {
@@ -376,12 +373,31 @@ pub async fn native_pane_freeze(
     let mounted = move || visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref());
     let check = mounted.clone();
     Ok(tokio::time::timeout(CAPTURE_BUDGET, async {
-        let rx = on_sta(&app, move || capture(&check()?, None, false, jpeg == Some(true))).await?;
+        let rx = on_sta(&app, move || capture(&check()?, None, false)).await?;
         let bytes = next_frame(rx).await?;
         let data = tauri::async_runtime::spawn_blocking(move || png_data(&bytes)).await.map_err(|_| "host")??;
         on_sta(&app, move || mounted().map(|_| ())).await?;
         Ok::<_, &'static str>(data)
     }).await.map_err(|_| "timeout")??)
+}
+/// The mouse made on the image of a page, in the document of the interface.
+#[derive(serde::Deserialize)]
+pub struct Mouse { kind: u32, keys: usize, data: i32, at: [f64; 2], corner: [f64; 2] }
+#[tauri::command]
+pub fn native_pane_input(
+    window: WebviewWindow,
+    binding: String,
+    epoch: u64,
+    events: Vec<Mouse>,
+    pane_id: Option<String>,
+    ticket: Option<String>,
+) -> Result<(), String> {
+    let e = visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref())?;
+    let v = e.view()?;
+    for m in events.iter().take(64).filter(|m| m.at.iter().chain(&m.corner).all(|n| n.abs() <= 32768.)) {
+        v.mouse(m.kind, m.keys, m.data, m.at, m.corner);
+    }
+    Ok(())
 }
 fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, id: u64) -> R<()> {
     if !current(&e) {
@@ -396,10 +412,25 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
     let visibility = gate.clone();
     let hint = gate.clone();
     let zoom = gate.clone();
+    let native = gate.clone();
     let main = window.clone();
+    let told = window.clone();
+    // The document of the interface, where the canvas draws the page. Answered at once on this
+    // thread, but Tauri wants what it is given to be able to change thread: an address is.
+    let (found, view) = std::sync::mpsc::channel();
+    window.with_webview(move |webview| { let _ = found.send(unsafe { webview.controller().CoreWebView2() }.map(|v| v.into_raw() as usize).ok()); }).map_err(|_| "host")?;
+    let view = unsafe { ICoreWebView2::from_raw(view.try_recv().ok().flatten().ok_or("host")? as *mut _) };
+    let (app, tab, epoch) = (window.app_handle().clone(), e.tab.clone(), e.epoch);
+    let lost = move || -> Box<dyn FnOnce() + Send> {
+        let (app, tab) = (app.clone(), tab.clone());
+        Box::new(move || { let _ = app.run_on_main_thread(move || { if let Ok(v) = lookup(&tab, epoch).and_then(|e| e.view()) { v.feed_again(); } }); })
+    };
     native_browser::Tab::create(
         env,
         window.hwnd().map_err(|_| "host")?,
+        view,
+        e.tab.clone(),
+        Rc::new(lost),
         Rc::new(move |url, frame| {
             let Some(e) = gate.upgrade().filter(|e| current(e)) else {
                 return false;
@@ -454,6 +485,12 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
             if let Some(e) = zoom.upgrade().filter(|e| active(e) && e.shown.get() && trusted(&main).is_ok()) {
                 let detail = json!({"binding":e.tab,"epoch":e.epoch,"kind":kind,"x":x,"y":y,"delta":delta});
                 let _ = main.eval(format!("window.dispatchEvent(new CustomEvent('studio:browser-canvas',{{detail:{detail}}}))"));
+            }
+        }),
+        Rc::new(move || {
+            if let Some(e) = native.upgrade().filter(|e| current(e) && trusted(&told).is_ok()) {
+                let detail = json!({"binding":e.tab,"epoch":e.epoch,"kind":"native"});
+                let _ = told.eval(format!("window.dispatchEvent(new CustomEvent('studio:browser-canvas',{{detail:{detail}}}))"));
             }
         }),
         Box::new(move |r| {
@@ -513,7 +550,7 @@ fn open(app: &AppHandle, p: Arc<Peer>, tab: &str, epoch: u64, data: &Value, id: 
         shown: Cell::default(),
         seq: Cell::default(),
         pick_generation: Cell::default(),
-        captures: Default::default(),
+        capture: Default::default(),
     });
     let cached = HOST.with(|h| {
         let mut h = h.borrow_mut();
@@ -705,7 +742,7 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
             }
             "capture" => {
                 let crop = capture_crop(d)?;
-                let rx = capture(&e, Some(id), crop.is_some(), false)?;
+                let rx = capture(&e, Some(id), crop.is_some())?;
                 let p = p.clone();
                 tauri::async_runtime::spawn(async move {
                     let result = async {

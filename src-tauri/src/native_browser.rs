@@ -1,13 +1,19 @@
 //! UI-thread-only host. Nothing here registers a Tauri webview, script, scheme or IPC handler.
-use std::{cell::Cell, path::Path, rc::Rc};
+use super::native_stream::Stream;
+use std::{cell::{Cell, RefCell}, path::Path, rc::Rc};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
-    core::{w, Error, Interface, Result, HSTRING, PCWSTR, PWSTR},
+    core::{implement, w, Error, Interface, Ref, Result, HSTRING, PCWSTR, PWSTR},
     Win32::{
-        Foundation::{E_INVALIDARG, E_POINTER, HWND, LPARAM, LRESULT, RECT, WPARAM},
-        UI::{HiDpi::GetDpiForWindow, WindowsAndMessaging::*},
+        Foundation::{E_INVALIDARG, E_POINTER, HWND, LPARAM, LRESULT, POINT, POINTL, RECT, WPARAM},
+        Graphics::Gdi::{ClientToScreen, ScreenToClient},
+        System::{Com::IDataObject, Ole::{IDropTarget, IDropTarget_Impl, RegisterDragDrop, RevokeDragDrop, DROPEFFECT}, SystemServices::MODIFIERKEYS_FLAGS},
+        System::WinRT::{Composition::ICompositorDesktopInterop, CreateDispatcherQueueController, DispatcherQueueOptions, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT},
+        UI::{Controls::WM_MOUSELEAVE, HiDpi::GetDpiForWindow, WindowsAndMessaging::*},
     },
+    UI::Composition::{Compositor, ContainerVisual, Desktop::DesktopWindowTarget, Visual},
 };
+use windows_numerics::{Vector2, Vector3};
 
 pub type Ready<T> = Box<dyn FnOnce(Result<T>)>;
 pub type Gate = Rc<dyn Fn(&str, bool) -> bool>;
@@ -43,64 +49,15 @@ pub fn environment(dir: &Path, proxy: u16, strict: bool, ready: Ready<ICoreWebVi
 // Win32 visibility is not the same as a Tauri resize event (tray and external
 // ShowWindow). Avoid storing borrowed Rust pointers in a window procedure.
 thread_local! { static WATCHED: std::cell::RefCell<Vec<std::rc::Weak<Tab>>> = const {std::cell::RefCell::new(Vec::new())}; }
-// WebView2 host input processing delivers page input to this UI thread first.
-// Observe only managed page clicks and the two side buttons. Do not monitor
-// other threads, install a system-wide hook, or trust script from a website.
-struct MouseFilter(HHOOK);
-impl Drop for MouseFilter {
-    fn drop(&mut self) { unsafe { let _ = UnhookWindowsHookEx(self.0); } }
-}
-thread_local! { static FILTER: std::cell::RefCell<std::rc::Weak<MouseFilter>> = const { std::cell::RefCell::new(std::rc::Weak::new()) }; }
-fn mouse_filter(parent: HWND) -> Result<Rc<MouseFilter>> {
-    FILTER.with(|slot| {
-        if let Some(h) = slot.borrow().upgrade() { return Ok(h); }
-        let tid = unsafe { GetWindowThreadProcessId(parent, None) };
-        if tid == 0 { return Err(Error::from(E_INVALIDARG)); }
-        let h = Rc::new(MouseFilter(unsafe { SetWindowsHookExW(WH_GETMESSAGE, Some(page_message), None, tid)? }));
-        *slot.borrow_mut() = Rc::downgrade(&h);
-        Ok(h)
-    })
-}
-unsafe extern "system" fn page_message(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
-    if code == HC_ACTION as i32 && wp.0 == PM_REMOVE.0 as usize && lp.0 != 0 {
-        let msg = &mut *(lp.0 as *mut MSG);
-        // The disabled page HWND routes the physical click to its enabled STATIC
-        // container. Use the actual client coordinates, not the global cursor position.
-        if msg.message == WM_LBUTTONUP {
-            let tab = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade()).find(|t| t.container.0 == msg.hwnd));
-            if let Some(t) = tab.filter(|t| t.surface_visible() && !windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(t.child.0).as_bool()) {
-                let x = msg.lParam.0 as i16 as i32;
-                let y = (msg.lParam.0 >> 16) as i16 as i32;
-                let mut rect = RECT::default();
-                let mut zoom = 1.;
-                if GetClientRect(t.container.0, &mut rect).is_ok() && t.controller.ZoomFactor(&mut zoom).is_ok() {
-                    let scale = GetDpiForWindow(t.parent) as f64 / 96. * t.shown() * zoom;
-                    if scale > 0. && x >= 0 && y >= 0 && x < rect.right && y < rect.bottom {
-                        (t.on_disabled_click)(x as f64 / scale, y as f64 / scale);
-                    }
-                }
-            }
-        }
-        if let Some(t) = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade())
-            .find(|t| t.canvas.get().is_some() && (t.container.0 == msg.hwnd || IsChild(t.container.0, msg.hwnd).as_bool()))) {
-            t.drive_canvas(msg);
-        }
-        if matches!(msg.message, WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_XBUTTONUP) {
-            let button = (msg.wParam.0 >> 16) as u16;
-            if matches!(button, XBUTTON1 | XBUTTON2) {
-                let tab = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade())
-                    .find(|t| t.child.0 == msg.hwnd || IsChild(t.child.0, msg.hwnd).as_bool()));
-                if let Some(tab) = tab {
-                    let release = msg.message == WM_XBUTTONUP;
-                    msg.message = WM_NULL;
-                    if release && tab.surface_visible() && windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(tab.child.0).as_bool() {
-                        (tab.shortcut)(if button == XBUTTON1 { "back" } else { "forward" });
-                    }
-                }
-            }
-        }
-    }
-    CallNextHookEx(None, code, wp, lp)
+/// What reaches the window of a page, in the tabs or posed on the canvas: its input, its
+/// cursor, and the questions of a screen reader.
+unsafe extern "system" fn page_event(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM, id: usize, _: usize) -> LRESULT {
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass};
+    if msg == WM_NCDESTROY { let _ = RemoveWindowSubclass(hwnd, Some(page_event), id); }
+    // The one that receives the message may close while it is handled.
+    let tab = WATCHED.try_with(|tabs| tabs.try_borrow().ok()?.iter().filter_map(|t| t.upgrade()).find(|t| t.container.0 == hwnd)).ok().flatten();
+    if let Some(answer) = tab.and_then(|tab| tab.window_event(msg, wp, lp)) { return answer; }
+    DefSubclassProc(hwnd, msg, wp, lp)
 }
 unsafe extern "system" fn parent_event(
     hwnd: HWND,
@@ -132,6 +89,49 @@ unsafe extern "system" fn parent_event(
         });
     }
     r
+}
+/// What is dragged inside a page comes back to it through its window, once composed by Windows.
+#[implement(IDropTarget)]
+struct Dragged(HWND);
+impl Dragged {
+    fn with(&self, at: &POINTL, run: impl FnOnce(ICoreWebView2CompositionController3, POINT) -> Result<()>) -> Result<()> {
+        let tab = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade()).find(|t| t.container.0 == self.0));
+        let Some(tab) = tab.filter(|tab| tab.open.get()) else { return Err(windows::Win32::Foundation::E_ABORT.into()) };
+        let mut at = POINT { x: at.x, y: at.y };
+        let _ = unsafe { ScreenToClient(self.0, &mut at) };
+        run(tab.composition.cast()?, at)
+    }
+}
+impl IDropTarget_Impl for Dragged_Impl {
+    fn DragEnter(&self, data: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+        self.with(at, |page, at| unsafe { page.DragEnter(data.as_ref(), keys.0, at, effect.cast()) })
+    }
+    fn DragOver(&self, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+        self.with(at, |page, at| unsafe { page.DragOver(keys.0, at, effect.cast()) })
+    }
+    fn DragLeave(&self) -> Result<()> { self.with(&POINTL::default(), |page, _| unsafe { page.DragLeave() }) }
+    fn Drop(&self, data: Ref<IDataObject>, keys: MODIFIERKEYS_FLAGS, at: &POINTL, effect: *mut DROPEFFECT) -> Result<()> {
+        self.with(at, |page, at| unsafe { page.Drop(data.as_ref(), keys.0, at, effect.cast()) })
+    }
+}
+fn owner(sender: &impl Interface) -> Option<Rc<Tab>> {
+    let sender = sender.cast::<ICoreWebView2CompositionController>().ok()?;
+    WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade()).find(|t| t.composition == sender))
+}
+/// Windows asks for a queue on the thread that composes; the main one lives as long as it.
+fn compositor() -> Result<Compositor> {
+    thread_local! { static KEPT: RefCell<Option<(Option<windows::System::DispatcherQueueController>, Compositor)>> = const { RefCell::new(None) }; }
+    KEPT.with(|kept| {
+        if let Some((_, compositor)) = kept.borrow().as_ref() { return Ok(compositor.clone()); }
+        let queue = if windows::System::DispatcherQueue::GetForCurrentThread().is_ok() { None } else {
+            Some(unsafe { CreateDispatcherQueueController(DispatcherQueueOptions {
+                dwSize: size_of::<DispatcherQueueOptions>() as u32, threadType: DQTYPE_THREAD_CURRENT, apartmentType: DQTAT_COM_NONE,
+            })? })
+        };
+        let compositor = Compositor::new()?;
+        kept.replace(Some((queue, compositor.clone())));
+        Ok(compositor)
+    })
 }
 fn watch(tab: Tab) -> Result<Rc<Tab>> {
     let t = Rc::new(tab);
@@ -190,15 +190,18 @@ fn titles_fit_the_tab_budget_even_at_a_surrogate_pair() {
     assert_eq!(bounded_title(&[]), "");
 }
 
-/// Place of a page on the zoomed canvas. Parked, it stays out of the window but goes on
-/// running: a hidden WebView2 can neither be captured nor receive the input of an agent.
+/// A page on the canvas, where the interface draws it (`native_stream`). Its own window waits
+/// out of sight, and only comes over the interface for a page that cannot be drawn there.
 #[derive(Clone, Copy, serde::Deserialize)]
 pub struct Canvas {
+    /// As seen on screen.
     zoom: f64,
-    parked: bool,
-    /// The user just clicked the picture of this page: the keyboard goes to it, even parked.
+    /// The page is drawn that much larger, to stay sharp when it is seen larger.
+    draw: f64,
+    /// Out of view: no image is needed.
     #[serde(default)]
-    focus: bool,
+    quiet: bool,
+    parked: bool,
     /// Only shown, as for a video beside the window in use: the mouse goes through it,
     /// down to the interface underneath.
     #[serde(default)]
@@ -236,15 +239,33 @@ struct Child(HWND);
 impl Drop for Child {
     fn drop(&mut self) {
         unsafe {
+            let _ = RevokeDragDrop(self.0);
             let _ = DestroyWindow(self.0);
         }
     }
 }
 pub struct Tab {
     parent: HWND,
-    child: Child,
-    container: Child, // stays enabled while the WebView subtree is disabled
+    container: Child,
     controller: ICoreWebView2Controller,
+    composition: ICoreWebView2CompositionController,
+    /// The page, and around it the scale it is seen at.
+    page: ContainerVisual,
+    seen: ContainerVisual,
+    _target: DesktopWindowTarget,
+    main: ICoreWebView2,
+    name: String,
+    stream: RefCell<Option<Stream>>,
+    /// The user, not the agent, has the page.
+    open: Cell<bool>,
+    focused: Rc<Cell<bool>>,
+    /// The mouse is over its window, and watched until it leaves.
+    hovered: Cell<bool>,
+    lost: Cell<u8>,
+    moved: Cell<(usize, POINT)>,
+    /// Where the page is on screen, for what opens beside it, such as a list of choices.
+    corner: Cell<(i32, i32)>,
+    on_lost: Rc<dyn Fn() -> Box<dyn FnOnce() + Send>>,
     view: ICoreWebView2,
     rect: Cell<[f64; 4]>,
     visible: Cell<bool>,
@@ -254,9 +275,10 @@ pub struct Tab {
     on_visibility: Box<dyn Fn(bool)>,
     on_disabled_click: Box<dyn Fn(f64, f64)>,
     on_canvas: Box<dyn Fn(&str, f64, f64, i16)>,
+    /// The interface cannot draw this page: told once, whatever the reason.
+    protected: Rc<dyn Fn()>,
     held: Cell<Held>,
     shortcut: Rc<dyn Fn(&str)>,
-    _mouse: Rc<MouseFilter>,
     surface: Cell<bool>,
     failed: Rc<Cell<bool>>,
 }
@@ -271,6 +293,9 @@ impl Tab {
     pub fn create(
         env: &ICoreWebView2Environment,
         parent: HWND,
+        main: ICoreWebView2,
+        name: String,
+        on_lost: Rc<dyn Fn() -> Box<dyn FnOnce() + Send>>,
         gate: Gate,
         resource: Rc<dyn Fn(&str) -> bool>,
         popup: Box<dyn Fn(&str)>,
@@ -279,47 +304,47 @@ impl Tab {
         on_visibility: Box<dyn Fn(bool)>,
         on_disabled_click: Box<dyn Fn(f64, f64)>,
         on_canvas: Box<dyn Fn(&str, f64, f64, i16)>,
+        protected: Rc<dyn Fn()>,
         ready: Ready<Rc<Self>>,
     ) -> Result<()> {
         unsafe {
-            // Disabled HWND subtree: no physical input. CDP input does not use Win32 hit testing.
             let container = Child(CreateWindowExW(
                 WS_EX_NOACTIVATE, w!("STATIC"), None, WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | SS_NOTIFY,
                 0, 0, 1, 1, Some(parent), None, None, None,
             )?);
-            let child = Child(CreateWindowExW(
-                WS_EX_NOACTIVATE,
-                w!("STATIC"),
-                None,
-                WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_DISABLED,
-                0,
-                0,
-                1,
-                1,
-                Some(container.0),
-                None,
-                None,
-                None,
-            )?);
-            let env = env.cast::<ICoreWebView2Environment10>()?;
-            let options = env.CreateCoreWebView2ControllerOptions()?;
-            options.cast::<ICoreWebView2ControllerOptions4>()?.SetAllowHostInputProcessing(true)?;
-            let mouse = mouse_filter(parent)?;
+            windows::Win32::UI::Shell::SetWindowSubclass(container.0, Some(page_event), 1, 0).ok()?;
+            // Tauri opened OLE on this thread. Without it, a page only loses its own drags.
+            let _ = RegisterDragDrop(container.0, &IDropTarget::from(Dragged(container.0)));
+            let compositor = compositor()?;
+            let (page, seen) = (compositor.CreateContainerVisual()?, compositor.CreateContainerVisual()?);
+            seen.Children()?.InsertAtTop(&page)?;
+            let target: DesktopWindowTarget = compositor.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(container.0, false)?.cast()?;
+            target.SetRoot(&seen)?;
             let shortcut: Rc<dyn Fn(&str)> = shortcut.into();
-            env.CreateCoreWebView2ControllerWithOptions(
-                child.0, &options,
-                &CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
-                    move |hr, controller| {
+            env.cast::<ICoreWebView2Environment3>()?.CreateCoreWebView2CompositionController(
+                parent,
+                &CreateCoreWebView2CompositionControllerCompletedHandler::create(Box::new(
+                    move |hr, composition| {
                         ready((|| {
                             hr?;
-                            let controller = controller.ok_or_else(|| Error::from(E_POINTER))?;
+                            let composition = composition.ok_or_else(|| Error::from(E_POINTER))?;
+                            composition.SetRootVisualTarget(&page)?;
+                            let controller: ICoreWebView2Controller = composition.cast()?;
                             controller.SetIsVisible(false)?;
                             let view = controller.CoreWebView2()?;
                             let tab = Tab {
                                 parent,
-                                child,
                                 container,
-                                on_disabled_click, on_canvas, held: Cell::new(Held::No), shortcut: shortcut.clone(), _mouse: mouse,
+                                composition,
+                                page, seen, _target: target, main, name, on_lost,
+                                stream: RefCell::new(None),
+                                open: Cell::new(false),
+                                focused: Rc::default(),
+                                hovered: Cell::new(false),
+                                lost: Cell::new(0),
+                                moved: Cell::default(),
+                                corner: Cell::default(),
+                                on_disabled_click, on_canvas, protected, held: Cell::new(Held::No), shortcut,
                                 controller,
                                 view,
                                 rect: Cell::default(),
@@ -337,18 +362,7 @@ impl Tab {
                                 left: 0, top: 0, right: (654. * scale).round() as i32, bottom: (686. * scale).round() as i32,
                             })?;
                             tab.secure(gate, resource, popup, on_failed)?;
-                            tab.controller.add_AcceleratorKeyPressed(&AcceleratorKeyPressedEventHandler::create(Box::new(move |_, a| {
-                                use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN};
-                                let a = a.ok_or_else(|| Error::from(E_POINTER))?;
-                                let mut key = 0; a.VirtualKey(&mut key)?;
-                                let down = |v: u16| GetKeyState(v as i32) < 0;
-                                if down(VK_LWIN.0) || down(VK_RWIN.0) { return Ok(()); }
-                                let Some(action) = key_action(key, down(VK_CONTROL.0), down(VK_SHIFT.0), down(VK_MENU.0)) else { return Ok(()); };
-                                let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default(); a.PhysicalKeyStatus(&mut status)?;
-                                a.SetHandled(true)?;
-                                if !status.WasKeyDown.as_bool() && !status.IsKeyReleased.as_bool() { shortcut(action); }
-                                Ok(())
-                            })), &mut 0)?;
+                            tab.observe_input()?;
                             watch(tab)
                         })());
                         Ok(())
@@ -506,6 +520,51 @@ impl Tab {
             &mut token,
         )
     }
+    unsafe fn observe_input(&self) -> Result<()> {
+        let mut token = 0;
+        for has in [true, false] {
+            let focused = self.focused.clone();
+            let changed = FocusChangedEventHandler::create(Box::new(move |_, _| { focused.set(has); Ok(()) }));
+            if has { self.controller.add_GotFocus(&changed, &mut token)?; } else { self.controller.add_LostFocus(&changed, &mut token)?; }
+        }
+        self.composition.add_CursorChanged(&CursorChangedEventHandler::create(Box::new(|sender, _| {
+            let sender = sender.ok_or_else(|| Error::from(E_POINTER))?;
+            let mut cursor = 0;
+            sender.SystemCursorId(&mut cursor)?;
+            if let Some(tab) = owner(&sender) {
+                (tab.on_canvas)("cursor", 0., 0., cursor as i16);
+                if tab.hovered.get() { let mut shape = HCURSOR::default(); sender.Cursor(&mut shape)?; SetCursor(Some(shape)); }
+            }
+            Ok(())
+        })), &mut token)?;
+        self.controller.add_AcceleratorKeyPressed(&AcceleratorKeyPressedEventHandler::create(Box::new(|sender, a| {
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN};
+            let a = a.ok_or_else(|| Error::from(E_POINTER))?;
+            let Some(tab) = sender.and_then(|sender| owner(&sender)) else { return Ok(()) };
+            let mut key = 0; a.VirtualKey(&mut key)?;
+            let down = |v: u16| GetKeyState(v as i32) < 0;
+            let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default(); a.PhysicalKeyStatus(&mut status)?;
+            let first = !status.WasKeyDown.as_bool() && !status.IsKeyReleased.as_bool();
+            if tab.canvas.get().is_some() { tab.control_key(key == VK_CONTROL.0 as u32, first, status.IsKeyReleased.as_bool(), down(VK_CONTROL.0)); }
+            if down(VK_LWIN.0) || down(VK_RWIN.0) { return Ok(()); }
+            let Some(action) = key_action(key, down(VK_CONTROL.0), down(VK_SHIFT.0), down(VK_MENU.0)) else { return Ok(()); };
+            a.SetHandled(true)?;
+            if first { (tab.shortcut)(action); }
+            Ok(())
+        })), &mut token)?;
+        // A video protected against copies is black in any image of the page.
+        let main = self.view.GetDevToolsProtocolEventReceiver(w!("Media.playerPropertiesChanged"))?;
+        let canvas = Rc::downgrade(&self.protected);
+        main.add_DevToolsProtocolEventReceived(&DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, a| {
+            let mut text = PWSTR::null();
+            a.ok_or_else(|| Error::from(E_POINTER))?.ParameterObjectAsJson(&mut text)?;
+            if CoTaskMemPWSTR::from(text).to_string().contains(r#""kIsCdmAttached","value":"true""#) {
+                if let Some(tell) = canvas.upgrade() { tell(); }
+            }
+            Ok(())
+        })), &mut token)?;
+        self.view.CallDevToolsProtocolMethod(w!("Media.enable"), w!("{}"), &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))))
+    }
     pub fn observe_tab_state(
         &self,
         audio: impl Fn(bool) + 'static,
@@ -556,7 +615,7 @@ impl Tab {
         if !rect
             .iter()
             .all(|n| n.is_finite() && *n >= 0. && *n <= 32768.)
-            || canvas.is_some_and(|c| !CANVAS_ZOOM.contains(&c.zoom))
+            || canvas.is_some_and(|c| !CANVAS_ZOOM.contains(&c.zoom) || !(1. ..=2.).contains(&c.draw))
         {
             self.visible.set(false);
             self.refresh()?;
@@ -577,23 +636,27 @@ impl Tab {
                 || w < 1.
                 || h < 1.
             {
+                self.stream.take();
                 let _ = ShowWindow(self.container.0, SW_HIDE);
                 return self.show_surface(false);
             }
             let scale = GetDpiForWindow(self.parent) as f64 / 96.;
             let px = |n: f64| (n * scale).round() as i32;
-            let (left, width, height) = if let Some(Canvas { zoom, parked, .. }) = self.canvas.get() {
-                let (width, height, shown) = zoomed(w, h, zoom, scale);
-                self.draw(Some([w, h, shown]))?;
-                (if parked { -width } else { px(x) }, width, height)
+            let canvas = self.canvas.get();
+            // The page as it is drawn, then the part of the interface it covers.
+            let (page, left, width, height) = if let Some(Canvas { zoom, draw, parked, .. }) = canvas {
+                let (page_w, page_h, drawn) = zoomed(w, h, draw, scale);
+                self.draw(Some([w, h, drawn]))?;
+                let (width, height, _) = zoomed(w, h, zoom, scale);
+                ((page_w, page_h), if parked { -width } else { px(x) }, width, height)
             } else {
                 let mut area = RECT::default();
                 GetClientRect(self.parent, &mut area)?;
-                (
-                    px(x),
+                let size = (
                     (px(x + w).min(area.right) - px(x)).max(0),
                     (px(y + h).min(area.bottom) - px(y)).max(0),
-                )
+                );
+                (size, px(x), size.0, size.1)
             };
             // Without this style, Windows looks for what is underneath instead.
             let style = GetWindowLongPtrW(self.container.0, GWL_STYLE) & !(SS_NOTIFY.0 as isize);
@@ -602,15 +665,12 @@ impl Tab {
             self.controller
                 .cast::<ICoreWebView2Controller3>()?
                 .SetRasterizationScale(scale)?;
-            self.controller.SetBounds(RECT {
-                left: 0,
-                top: 0,
-                right: width,
-                bottom: height,
-            })?;
+            let seen = width as f32 / page.0.max(1) as f32;
+            self.seen.SetScale(Vector3 { X: seen, Y: seen, Z: 1. })?;
+            self.page.SetSize(Vector2 { X: page.0 as f32, Y: page.1 as f32 })?;
+            self.bounds((px(x), px(y)), page)?;
             // Back in the tabs, the page takes the size of its window again, once it has it.
-            if self.canvas.get().is_none() { self.draw(None)?; }
-            MoveWindow(self.child.0, 0, 0, width, height, false)?;
+            if canvas.is_none() { self.draw(None)?; }
             SetWindowPos(
                 self.container.0,
                 Some(HWND_TOP),
@@ -621,8 +681,37 @@ impl Tab {
                 SWP_NOACTIVATE | SWP_SHOWWINDOW,
             )?;
             self.controller.NotifyParentWindowPositionChanged()?;
-            self.show_surface(width > 0 && height > 0)
+            self.show_surface(width > 0 && height > 0)?;
+            self.feed(canvas.is_some_and(|c| !c.quiet), page);
+            Ok(())
         }
+    }
+    unsafe fn bounds(&self, corner: (i32, i32), (w, h): (i32, i32)) -> Result<()> {
+        self.corner.set(corner);
+        self.controller.SetBounds(RECT { left: corner.0, top: corner.1, right: corner.0 + w, bottom: corner.1 + h })
+    }
+    /// Starts, keeps or stops the image of the page in the interface.
+    fn feed(&self, wanted: bool, page: (i32, i32)) {
+        if !wanted { self.stream.take(); return; }
+        if self.stream.borrow().as_ref().is_some_and(|stream| stream.resize(page)) { return; }
+        self.stream.take();
+        // Its own window shows it instead, whenever nothing moves.
+        if self.lost.get() > 2 { return (self.protected)(); }
+        let started = self.page.cast::<Visual>().and_then(|page_visual| Stream::start(&self.main, &page_visual, page, &self.name, (self.on_lost)()));
+        match started {
+            Ok(stream) => { self.stream.replace(Some(stream)); }
+            Err(error) => {
+                eprintln!("Page image unavailable: {error}");
+                self.lost.set(u8::MAX);
+                (self.protected)();
+            }
+        }
+    }
+    /// The graphics card was lost: starts again with the next one, a few times.
+    pub fn feed_again(&self) {
+        self.lost.set(self.lost.get().saturating_add(1));
+        self.stream.take();
+        let _ = self.refresh();
     }
     /// On the canvas the page never changes size nor resolution, only its image does: a site
     /// may take a new size for a scroll, and go to its next video.
@@ -646,88 +735,211 @@ impl Tab {
         Ok(())
     }
     pub fn surface_visible(&self) -> bool {
-        self.surface.get() && !self.failed.get() && unsafe { IsWindowVisible(self.child.0).as_bool() && !IsIconic(self.parent).as_bool() }
+        self.surface.get() && !self.failed.get() && unsafe { IsWindowVisible(self.container.0).as_bool() && !IsIconic(self.parent).as_bool() }
     }
     // Capture only this WebView2, not the desktop or other panes. The compositor may
     // still be unavailable, so callers must not wait on this COM completion on the STA.
-    pub fn preview(&self, jpeg: bool, done: Ready<windows::Win32::System::Com::IStream>) -> Result<()> {
+    pub fn preview(&self, done: Ready<windows::Win32::System::Com::IStream>) -> Result<()> {
         unsafe {
             let stream = windows::Win32::UI::Shell::SHCreateMemStream(None).ok_or_else(|| Error::from(E_POINTER))?;
             let image = stream.clone();
-            let format = if jpeg { COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG } else { COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG };
-            self.view.CapturePreview(format, &stream,
+            self.view.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream,
                 &CapturePreviewCompletedHandler::create(Box::new(move |hr| { done(hr.map(|_| image)); Ok(()) })))
         }
     }
-    /// Control and the middle button drive the canvas over a page as they do everywhere else: the
-    /// wheel zooms, moves travel. A shortcut such as Control + C stays with the page.
-    unsafe fn drive_canvas(&self, msg: &mut MSG) {
-        use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
-        let (left, right, control, middle) = (1, 2, 8, 0x10);
-        let keys = msg.wParam.0;
-        let (kind, taken) = match msg.message {
-            WM_MOUSEWHEEL if self.passive() || keys & control != 0 => ("wheel", true),
-            // A notch goes as far in the page as at 100 %, however small it is seen.
-            WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
-                let delta = (keys >> 16) as i16 as f64;
-                let seen = (delta.abs() * self.shown()).max(1.).copysign(delta) as i16;
-                msg.wParam = WPARAM(keys & 0xffff | (seen as u16 as usize) << 16);
-                return;
+    unsafe fn window_event(&self, msg: u32, wp: WPARAM, lp: LPARAM) -> Option<LRESULT> {
+        use windows::Win32::UI::Accessibility::UiaReturnRawElementProvider;
+        const PROVIDER: i32 = -25;
+        match msg {
+            WM_GETOBJECT if lp.0 as i32 == PROVIDER => {
+                let provider = self.composition.cast::<ICoreWebView2CompositionController2>().ok()?.AutomationProvider().ok()?;
+                Some(UiaReturnRawElementProvider(self.container.0, wp, lp, &provider.cast::<windows::Win32::UI::Accessibility::IRawElementProviderSimple>().ok()?))
             }
+            WM_SETCURSOR if self.open.get() => {
+                let mut shape = HCURSOR::default();
+                self.composition.Cursor(&mut shape).ok()?;
+                SetCursor(Some(shape));
+                Some(LRESULT(1))
+            }
+            WM_TIMER => {
+                let _ = KillTimer(Some(self.container.0), 1);
+                let (keys, at) = self.moved.get();
+                self.say(WM_MOUSEMOVE, keys, 0, at);
+                Some(LRESULT(0))
+            }
+            WM_MOUSELEAVE => {
+                let _ = KillTimer(Some(self.container.0), 1);
+                self.hovered.set(false);
+                self.send(WM_MOUSELEAVE, 0, 0, POINT::default());
+                Some(LRESULT(0))
+            }
+            WM_POINTERDOWN | WM_POINTERUP | WM_POINTERUPDATE | WM_POINTERENTER | WM_POINTERLEAVE if self.open.get() => self.touched(msg, wp),
+            WM_MOUSEFIRST..=WM_MOUSELAST => {
+                self.moused(msg, wp.0, lp.0);
+                Some(LRESULT(0))
+            }
+            _ => None,
+        }
+    }
+    unsafe fn moused(&self, msg: u32, keys: usize, at: isize) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
+        const BUTTONS: usize = 1 | 2 | 0x10 | 0x20 | 0x40;
+        let mut at = POINT { x: at as i16 as i32, y: (at >> 16) as i16 as i32 };
+        // In pixels of the screen for the wheel, of the window for the others.
+        let wheel = matches!(msg, WM_MOUSEWHEEL | WM_MOUSEHWHEEL);
+        let mut place = at;
+        if wheel { let _ = ScreenToClient(self.container.0, &mut at); } else { let _ = ClientToScreen(self.container.0, &mut place); }
+        if self.canvas.get().is_some() && self.drives_canvas(msg, keys, place) { return; }
+        let scale = self.pixels();
+        let mut area = RECT::default();
+        let inside = GetClientRect(self.container.0, &mut area).is_ok() && at.x >= 0 && at.y >= 0 && at.x < area.right && at.y < area.bottom;
+        if !self.open.get() {
+            if msg == WM_LBUTTONUP && inside && self.surface_visible() { (self.on_disabled_click)(at.x as f64 / scale, at.y as f64 / scale); }
+            return;
+        }
+        if matches!(msg, WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_XBUTTONUP) {
+            let button = (keys >> 16) as u16;
+            if msg == WM_XBUTTONUP { (self.shortcut)(if button == XBUTTON1 { "back" } else { "forward" }); }
+            return;
+        }
+        if !self.hovered.replace(true) {
+            let _ = TrackMouseEvent(&mut TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.container.0, dwHoverTime: 0 });
+        }
+        if matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_LBUTTONDBLCLK) {
+            SetCapture(self.container.0);
+            self.focus();
+        } else if keys & BUTTONS == 0 && matches!(msg, WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP) {
+            let _ = ReleaseCapture();
+        }
+        // The page is drawn at its own size, whatever the one it is seen at.
+        let seen = self.shown() * GetDpiForWindow(self.parent) as f64 / 96. / scale;
+        self.send(msg, keys, if wheel { (keys >> 16) as i16 as i32 } else { 0 }, POINT { x: (at.x as f64 * seen) as i32, y: (at.y as f64 * seen) as i32 });
+    }
+    /// Pixels of its window per pixel of the page.
+    fn pixels(&self) -> f64 {
+        unsafe { GetDpiForWindow(self.parent) as f64 / 96. * self.canvas.get().map_or(1., |c| c.zoom) }
+    }
+    unsafe fn send(&self, msg: u32, keys: usize, data: i32, at: POINT) {
+        // The page tells the cursor of the move before: the last one is said twice.
+        if msg == WM_MOUSEMOVE {
+            self.moved.set((keys, at));
+            SetTimer(Some(self.container.0), 1, 60, None);
+        }
+        self.say(msg, keys, data, at);
+    }
+    unsafe fn say(&self, msg: u32, keys: usize, data: i32, at: POINT) {
+        // Same values as the messages of Windows.
+        let keys = COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS((keys & 0x7f) as i32);
+        let _ = self.composition.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND(msg as i32), keys, data as u32, at);
+    }
+    /// The mouse made on the image of the page: `x`, `y` in the page, `corner` where that
+    /// point is on screen, both in pixels of the interface.
+    pub fn mouse(&self, kind: u32, keys: usize, data: i32, [x, y]: [f64; 2], [left, top]: [f64; 2]) {
+        unsafe {
+            if !self.open.get() || !(matches!(kind, WM_MOUSEFIRST..=WM_MOUSELAST) || kind == WM_MOUSELEAVE) { return; }
+            let scale = GetDpiForWindow(self.parent) as f64 / 96.;
+            let at = POINT { x: (x * scale * self.shown()) as i32, y: (y * scale * self.shown()) as i32 };
+            if matches!(kind, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
+                self.focus();
+                let [_, _, w, h] = self.rect.get();
+                let (width, height, _) = zoomed(w, h, self.shown(), scale);
+                // A list of choices opens where the user sees its field.
+                let _ = self.bounds(((left * scale) as i32 - at.x, (top * scale) as i32 - at.y), (width, height));
+            }
+            if kind == WM_MOUSELEAVE { let _ = KillTimer(Some(self.container.0), 1); }
+            self.send(kind, keys, data, at);
+        }
+    }
+    unsafe fn touched(&self, msg: u32, wp: WPARAM) -> Option<LRESULT> {
+        use windows::Win32::UI::Input::Pointer::*;
+        let id = (wp.0 & 0xffff) as u32;
+        let mut kind = POINTER_INPUT_TYPE::default();
+        GetPointerType(id, &mut kind).ok()?;
+        if !matches!(kind, PT_TOUCH | PT_PEN) { return None; }
+        let environment: ICoreWebView2Environment3 = self.view.cast::<ICoreWebView2_2>().ok()?.Environment().ok()?.cast().ok()?;
+        let info = environment.CreateCoreWebView2PointerInfo().ok()?;
+        let mut touch = POINTER_TOUCH_INFO::default();
+        let mut pen = POINTER_PEN_INFO::default();
+        if kind == PT_TOUCH { GetPointerTouchInfo(id, &mut touch).ok()?; } else { GetPointerPenInfo(id, &mut pen).ok()?; }
+        let from = if kind == PT_TOUCH { touch.pointerInfo } else { pen.pointerInfo };
+        let seen = self.shown() * GetDpiForWindow(self.parent) as f64 / 96. / self.pixels();
+        let into = |mut at: POINT| { let _ = ScreenToClient(self.container.0, &mut at); POINT { x: (at.x as f64 * seen) as i32, y: (at.y as f64 * seen) as i32 } };
+        (|| {
+            info.SetPointerKind(kind.0 as u32)?;
+            info.SetPointerId(from.pointerId)?;
+            info.SetFrameId(from.frameId)?;
+            info.SetPointerFlags(from.pointerFlags.0)?;
+            info.SetPixelLocation(into(from.ptPixelLocation))?;
+            info.SetPixelLocationRaw(into(from.ptPixelLocationRaw))?;
+            info.SetTime(from.dwTime)?;
+            info.SetHistoryCount(from.historyCount)?;
+            info.SetInputData(from.InputData)?;
+            info.SetKeyStates(from.dwKeyStates)?;
+            info.SetPerformanceCount(from.PerformanceCount)?;
+            info.SetButtonChangeKind(from.ButtonChangeType.0)?;
+            if kind == PT_TOUCH {
+                let area = |r: RECT| { let (a, b) = (into(POINT { x: r.left, y: r.top }), into(POINT { x: r.right, y: r.bottom })); RECT { left: a.x, top: a.y, right: b.x, bottom: b.y } };
+                info.SetTouchFlags(touch.touchFlags)?;
+                info.SetTouchMask(touch.touchMask)?;
+                info.SetTouchContact(area(touch.rcContact))?;
+                info.SetTouchContactRaw(area(touch.rcContactRaw))?;
+                info.SetTouchOrientation(touch.orientation)?;
+                info.SetTouchPressure(touch.pressure)?;
+            } else {
+                info.SetPenFlags(pen.penFlags)?;
+                info.SetPenMask(pen.penMask)?;
+                info.SetPenPressure(pen.pressure)?;
+                info.SetPenRotation(pen.rotation)?;
+                info.SetPenTiltX(pen.tiltX)?;
+                info.SetPenTiltY(pen.tiltY)?;
+            }
+            if msg == WM_POINTERDOWN { self.focus(); }
+            self.composition.SendPointerInput(COREWEBVIEW2_POINTER_EVENT_KIND(msg as i32), &info)
+        })().ok()?;
+        Some(LRESULT(0))
+    }
+    /// Control and the middle button drive the canvas over a page posed on it, as they do
+    /// everywhere else: the wheel zooms, moves travel.
+    unsafe fn drives_canvas(&self, msg: u32, keys: usize, mut at: POINT) -> bool {
+        let (left, right, control, middle) = (1, 2, 8, 0x10);
+        let (kind, taken) = match msg {
+            WM_MOUSEWHEEL if self.passive() || keys & control != 0 => ("wheel", true),
             WM_MBUTTONDOWN => ("down", true),
             WM_MBUTTONUP => ("up", true),
             WM_MOUSEMOVE if keys & middle != 0 => ("move", true),
-            WM_MOUSEMOVE if keys & control == 0 => return self.held.set(Held::No),
+            WM_MOUSEMOVE if keys & control == 0 => { self.held.set(Held::No); return false; }
             WM_MOUSEMOVE if keys & (left | right) == 0 && self.held.get() != Held::Shortcut =>
                 (if self.held.replace(Held::Moving) == Held::No { "hold" } else { "travel" }, false),
-            // The mouse is over its picture, the keyboard still here.
-            WM_KEYDOWN if keys == VK_CONTROL.0 as usize => {
-                if !self.canvas.get().is_some_and(|c| c.parked) || self.held.get() != Held::No { return; }
-                self.held.set(Held::Moving);
-                ("hold", false)
-            }
-            WM_KEYDOWN if GetKeyState(VK_CONTROL.0 as i32) < 0 => {
-                if self.held.replace(Held::Shortcut) != Held::Moving { return; }
-                ("cancel", false)
-            }
-            WM_KEYUP if keys == VK_CONTROL.0 as usize => {
-                if self.held.replace(Held::No) != Held::Moving { return; }
-                ("release", false)
-            }
-            _ => return,
+            _ => return false,
         };
-        let mut at = windows::Win32::Foundation::POINT { x: msg.pt.x, y: msg.pt.y };
-        if !matches!(msg.message, WM_KEYDOWN | WM_KEYUP) {
-            at = windows::Win32::Foundation::POINT { x: msg.lParam.0 as i16 as i32, y: (msg.lParam.0 >> 16) as i16 as i32 };
-            if msg.message != WM_MOUSEWHEEL { let _ = windows::Win32::Graphics::Gdi::ClientToScreen(msg.hwnd, &mut at); }
-        }
-        if taken { msg.message = WM_NULL; }
-        let _ = windows::Win32::Graphics::Gdi::ScreenToClient(self.parent, &mut at);
+        let _ = ScreenToClient(self.parent, &mut at);
         let scale = GetDpiForWindow(self.parent) as f64 / 96.;
         (self.on_canvas)(kind, at.x as f64 / scale, at.y as f64 / scale, (keys >> 16) as i16);
+        taken
     }
-    pub fn has_focus(&self) -> bool {
-        unsafe {
-            let focus = windows::Win32::UI::Input::KeyboardAndMouse::GetFocus();
-            focus == self.child.0 || IsChild(self.child.0, focus).as_bool()
-        }
+    /// Control pressed while the page has the keyboard travels on the canvas; a shortcut such as
+    /// Control + C stays with the page.
+    fn control_key(&self, control: bool, first: bool, released: bool, held: bool) {
+        let kind = if control && released {
+            if self.held.replace(Held::No) != Held::Moving { return; }
+            "release"
+        } else if control && first {
+            if self.canvas.get().is_none_or(|c| !c.parked) || self.held.get() != Held::No { return; }
+            self.held.set(Held::Moving);
+            "hold"
+        } else if !control && held && !released {
+            if self.held.replace(Held::Shortcut) != Held::Moving { return; }
+            "cancel"
+        } else { return };
+        (self.on_canvas)(kind, 0., 0., 0);
     }
+    pub fn has_focus(&self) -> bool { self.focused.get() }
     /// Only the private ownership state machine may enable physical input. The trusted
     /// Studio view must take focus before revoking a previous human grant.
     pub fn human_input(&self, allowed: bool) {
-        unsafe {
-            use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture};
-            if !allowed {
-                let capture = GetCapture();
-                if capture == self.child.0 || IsChild(self.child.0, capture).as_bool() {
-                    let _ = ReleaseCapture();
-                }
-            }
-            let _ = windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow(
-                self.child.0,
-                allowed && !self.passive() && !self.failed.get(),
-            );
-        }
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture};
+        if !allowed && unsafe { GetCapture() } == self.container.0 { let _ = unsafe { ReleaseCapture() }; }
+        self.open.set(allowed && !self.passive() && !self.failed.get());
     }
     fn passive(&self) -> bool {
         self.canvas.get().is_some_and(|c| c.passive && !c.parked)
@@ -736,12 +948,10 @@ impl Tab {
     pub fn keeps_focus(&self) -> bool {
         self.canvas.get().is_some_and(|c| c.passive) && self.has_focus()
     }
-    /// Gives the keyboard to a page the user just clicked, never taken from another application.
-    pub fn follow_click(&self) {
-        unsafe {
-            if self.canvas.get().is_some_and(|c| c.focus) && GetForegroundWindow() == self.parent {
-                let _ = self.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
-            }
+    /// The keyboard goes to a page the user clicks, never taken from another application.
+    unsafe fn focus(&self) {
+        if !self.focused.get() && GetForegroundWindow() == self.parent {
+            let _ = self.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         }
     }
     /// Trusted backend only. Never expose this primitive as a Tauri command.

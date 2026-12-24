@@ -104,9 +104,8 @@
 .browser-frame { position:relative; overflow:hidden; width:100%; height:100%; }
 .browser-still,.browser-picker { position:absolute; inset:0; width:100%; height:100%; }
 .browser-still { z-index:1; pointer-events:none; }
-/* On the canvas: the picture of the page, or the real one while its window is in use.
-   A window made larger stretches it, without a gap, until the page is drawn again. */
-.canvas .browser-still { min-width:100%; min-height:100%; object-fit:cover; object-position:0 0; }
+/* On the canvas: the page itself, drawn image after image. */
+.browser-live { position:absolute; inset:0 auto auto 0; pointer-events:none; }
 /* From a middle distance the header grows over the buttons, never over the page: nothing to push down. */
 [data-level=mid] .is-tool > .canvas-window-live:has(.browser-frame) { translate:none; }
 .browser-refusal { position:fixed; z-index:150; width:230px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); box-shadow:0 8px 24px #0006; font-size:12px; }

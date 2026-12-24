@@ -185,22 +185,6 @@ test('root stops settle loading; native title changes can arrive before open or 
   } finally { await api.shutdown(); }
 });
 
-test('the mouse made on the picture of a page needs the pane, the user in control and the same document',async()=>{
-  const {api,pipe}=controlledManager(({payload})=>payload.method==='Page.getLayoutMetrics' ? {cssVisualViewport:{zoom:2}} : undefined);
-  try {
-    const ticket=pipe.offerMount('s'); await api.mount('s',ticket); await api.open('s','.','https://fixture.test/');
-    const press={x:40,y:60,button:'left',buttons:1,clickCount:1}, events=[{...press,type:'mousePressed',deltaY:9},{...press,type:'mouseReleased'},{type:'mouseWheel',x:1,y:2,deltaX:0,deltaY:120}];
-    const {activeTab:tabId,generation}=api.state('s'), body={events,tabId,generation,ticket};
-    const sent=()=>pipe.calls.filter(c=>c.method==='Input.dispatchMouseEvent').map(({params:p})=>[p.type,p.x,p.y,p.deltaY]);
-    await assert.rejects(api.mouse('s',body),/stale/); // The agent has the page.
-    await api.setControl('s','user');
-    for (const bad of [{ticket:undefined},{ticket:'other'},{generation:generation-1},{tabId:'other'},{events:'x'},{events:Array(65).fill(events[0])}])
-      await assert.rejects(api.mouse('s',{...body,...bad}));
-    assert.deepEqual(sent(),[]);
-    await api.mouse('s',body); assert.deepEqual(sent(),[['mousePressed',20,30,undefined],['mouseReleased',20,30,undefined],['mouseWheel',.5,1,120]]);
-  } finally { await api.shutdown(); }
-});
-
 test('a page lent by the use of its window can be given back without it, not one taken with the button',async()=>{
   const {api,pipe}=controlledManager();
   try {

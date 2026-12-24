@@ -160,6 +160,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   // On the canvas, the page of the window in use is the user's, and its agent's again once the
   // user goes elsewhere. An agent at work in it keeps it: a click there says so, where it is.
   let borrowed=false, borrowing, asked;
+  const onScreen=({x,y})=>{ const r=stage.getBoundingClientRect(), zoom=r.width/stage.offsetWidth; return [r.left+x*zoom,r.top+y*zoom]; };
   async function follow(click) {
     if (!native.used) {
       asked=null; refusal.remove();
@@ -172,15 +173,15 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     if (await borrowing) {
       borrowed=true;
       if (!native.used) void follow();
-      else if (click) void mouse(['mousePressed','mouseReleased'].map(type=>({type,x:click.x,y:click.y,button:'left',buttons:1,clickCount:1})));
+      else if (click) void native.send([[0x201,1],[0x202,0]].map(([kind,keys])=>({kind,keys,data:0,at:[click.x,click.y],corner:onScreen(click)})));
     } else if (click) refuse(click);
   }
-  /** The mouse made on the picture of the page. */
+  /** The mouse made on the image of the page. */
   async function mouse(events) {
     await borrowing;
-    const press=events.find(event=>event.type==='mousePressed');
-    if (state.control==='user' || borrowed) await post('mouse',{events,tabId:state.activeTab,generation:state.generation,ticket:native.pickTicket},true);
-    else if (press) await follow(press);
+    const press=events.find(event=>event.kind===0x201);
+    if (state.control==='user' || borrowed) await native.send(events);
+    else if (press) await follow({x:press.at[0],y:press.at[1]});
   }
   const refusal=document.createElement('div'), refusalText=document.createElement('p');
   refusal.className='browser-refusal'; refusal.setAttribute('role','status'); refusal.append(refusalText);
@@ -189,8 +190,8 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   let refusalTimer;
   // At the size of the screen: readable at every zoom.
   function refuse({x,y}) {
-    const box=stage.getBoundingClientRect(), zoom=box.width/stage.offsetWidth;
-    refusal.style.left=`${Math.min(box.left+x*zoom,innerWidth-250)}px`; refusal.style.top=`${Math.min(box.top+y*zoom,innerHeight-90)}px`;
+    const [left,top]=onScreen({x,y});
+    refusal.style.left=`${Math.min(left,innerWidth-250)}px`; refusal.style.top=`${Math.min(top,innerHeight-90)}px`;
     document.body.append(refusal); clearTimeout(refusalTimer); refusalTimer=setTimeout(()=>refusal.remove(),4000);
   }
   function setPick(value) { picking = value; hit = null; ++seq; paint(); }
@@ -221,6 +222,11 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     void choose({x:p.x,y:p.y});
   }
   window.addEventListener('studio:browser-pick',nativePick);
+  // On the canvas, the page is under this button.
+  input.onclick=e=>{
+    const r=stage.getBoundingClientRect(), zoom=r.width/stage.offsetWidth;
+    if (e.detail) void choose({x:(e.clientX-r.x)/zoom,y:(e.clientY-r.y)/zoom});
+  };
   function resize() {
     $('output').textContent=native.local ? `${stage.clientWidth} × ${stage.clientHeight}` : '';
     native.schedule();

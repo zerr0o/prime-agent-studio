@@ -11,6 +11,8 @@ mod native_host;
 #[cfg(windows)]
 mod native_png;
 #[cfg(windows)]
+mod native_stream;
+#[cfg(windows)]
 mod storage;
 #[cfg(windows)]
 mod storage_scan;
@@ -1058,6 +1060,7 @@ fn main() {
             native_host::native_pane_mount,
             #[cfg(windows)]
             native_host::native_pane_freeze,
+            native_host::native_pane_input,
             desktop_update_status,
             updates::desktop_update_operation,
             updates::desktop_update_cancel,
@@ -1141,7 +1144,7 @@ fn main() {
             #[cfg(windows)]
             app.add_capability(tauri::ipc::CapabilityBuilder::new("native-browser-pane")
                 .window("main").remote(format!("http://127.0.0.1:{port}/*"))
-                .permission("allow-native-browser-directory-ticket").permission("allow-native-pane-mount").permission("allow-native-pane-layout").permission("allow-native-pane-freeze"))?;
+                .permission("allow-native-browser-directory-ticket").permission("allow-native-pane-mount").permission("allow-native-pane-layout").permission("allow-native-pane-freeze").permission("allow-native-pane-input"))?;
             let webview_data = root.join("webview");
             let window_file = root.join(window_state::FILE);
             let error_log = root.join("desktop-error.log");

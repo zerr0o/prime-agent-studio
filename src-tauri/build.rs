@@ -16,6 +16,7 @@ fn main() {
             "native_pane_mount",
             "native_pane_layout",
             "native_pane_freeze",
+            "native_pane_input",
             "desktop_update_status",
             "desktop_update_operation",
             "desktop_update_cancel",
