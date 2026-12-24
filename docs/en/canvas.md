@@ -93,4 +93,15 @@ For music, videos or a page to keep in sight. In the Windows application, it is 
 
 ## What is saved
 
-The positions, sizes, view and titles of the windows are saved in this browser, separately from the layout of the tabs. Thumbnails stay in memory: the content of conversations is not added to the browser storage. A deleted conversation keeps a placeholder that says so; remove it by hand.
+**The same layout everywhere.** The windows of the canvas, their place, their size and the conversation each tool is linked to are saved by Studio, in `canvas-layout.json` in its data folder. Every device that opens this Studio shares them.
+
+- **Kept by each device**: the zoom, the view, the window on top, the mode on screen, and the conversations not sent yet.
+- **Delay**: a device sends its changes after a short pause. The others receive them within about 10 seconds, or when you come back to the page.
+- **Two devices at once**: for each window, the last change wins. A window you are holding does not move.
+- **Removing a window** removes it on every device. The conversation stays.
+- **Offline**, you go on. Your changes are sent when you are back, without erasing those of the others.
+- **First opening**: a layout already on the device is joined with the one of Studio, nothing is lost. For a window known by both, the place saved by Studio is kept.
+- **In read-only access**, the layout can be read but not changed.
+- **Browsers**: their pages only exist in the Windows application. Elsewhere, their window keeps its place and says so. Closing an independent browser there ends its page on the computer.
+
+Each device also keeps a copy in its browser, separately from the layout of the tabs. Thumbnails stay in memory: the content of conversations is not added to this storage. A deleted conversation keeps a placeholder that says so; remove it by hand.

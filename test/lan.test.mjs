@@ -727,6 +727,27 @@ test('LAN SSE streams promptly, resumes with Last-Event-ID, and disconnect prese
   assert.equal(control.cancelCalls, 0);
 });
 
+test('the layout of the canvas is read by every device, and written under full control only', async (t) => {
+  const value = { cwd: 'C:\\Projets\\A', x: 5, y: 6, w: 864, h: 1050 };
+  for (const readOnly of [false, true]) {
+    const { api, local, authenticate, port } = await fixture(t, { readOnly });
+    assert.equal((await api('/api/canvas')).status, 401);
+    const headers = { Cookie: await authenticate(), Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json' };
+    const head = (await api('/api/overview', { headers })).json.canvas;
+    assert.deepEqual((await api('/api/bootstrap?light=1', { headers })).json.canvas, head);
+    assert.equal(head.revision, 0);
+    const body = JSON.stringify({ id: head.id, since: 0, changes: [{ key: 's:native-session', value, age: 0 }] });
+    const written = await api('/api/canvas', { method: 'PATCH', headers, body });
+    assert.equal(written.status, readOnly ? 405 : 200, written.text);
+    if (readOnly) await local('/api/canvas', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body });
+    const { json } = await api(`/api/canvas?id=${head.id}&since=0`, { headers });
+    assert.deepEqual([json.revision, json.entries['s:native-session'].value.x], [1, 5]);
+    assert.deepEqual((await api(`/api/canvas?id=${head.id}&since=1`, { headers })).json.entries, {});
+    for (const [method, path] of [['DELETE', '/api/canvas'], ['PATCH', '/api/v1/canvas']])
+      assert.notEqual((await api(path, { method, headers, body })).status, 200);
+  }
+});
+
 test('LAN control can create, resume, stream and stop runs with the original JSON payload', async (t) => {
   const { api, authenticate, cwd, port, runtime } = await fixture(t, { readOnly: false });
   const headers = {

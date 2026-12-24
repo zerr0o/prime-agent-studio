@@ -7,6 +7,7 @@ import { createStills, replaceLists } from './canvas-stills.js';
 import { badge } from './tags.js';
 import { TOOL_KINDS, toolKindOf } from './docking-layout.js';
 import { isFreeBrowser } from './tool-views.js';
+import { createCanvasSync } from './canvas-sync.js';
 import { lockIcon, tabIcon } from './docking.js';
 import {
   CANVAS_VERSION,
@@ -87,6 +88,7 @@ export function createCanvas({
   onResize,
   onChange,
   onClose,
+  shared,
 }) {
   // Too narrow for the tabs: the other mode is the classic view, one conversation at a time.
   const small = matchMedia('(max-width: 1080px)');
@@ -98,7 +100,8 @@ export function createCanvas({
   const toggle = document.getElementById('toggle-canvas');
   const items = new Map();
   const groups = new Map();
-  const saved = validateCanvas(read('canvas', null));
+  const stored = read('canvas', null);
+  let saved = validateCanvas(stored);
   let wanted = saved?.open === true;
   // Framing to come back to, as world centres: the surface can change size.
   let framing = { camera: saved?.camera, back: saved?.back };
@@ -172,15 +175,14 @@ export function createCanvas({
     value && { x: view.w / 2 - value.cx * value.z, y: view.h / 2 - value.cy * value.z, z: value.z };
   function persist() {
     clearTimeout(saveTimer);
-    if (!loaded) {
-      // Leaving before anything was shown must not lose the saved layout.
-      if (saved) write('canvas', { ...saved, open: wanted });
-      return;
-    }
+    // Leaving before anything was shown must not lose the saved layout.
+    if (loaded || saved) write('canvas', { ...documentNow(), open: wanted, shared: sync.record() });
+  }
+  function documentNow() {
+    if (!loaded) return saved || { version: CANVAS_VERSION, projects: [], items: [] };
     const round = Math.round;
-    write('canvas', {
+    return {
       version: CANVAS_VERSION,
-      open: wanted,
       camera: centerOf(camera),
       back: centerOf(previous),
       projects: projectGroups().map((group) => ({ cwd: group.cwd, x: round(group.x), y: round(group.y) })),
@@ -201,7 +203,7 @@ export function createCanvas({
         w: round(item.w),
         h: round(item.h),
       })),
-    });
+    };
   }
   const save = () => {
     clearTimeout(saveTimer);
@@ -218,7 +220,60 @@ export function createCanvas({
     floating.node.style.zIndex = 1e9;
     for (const project of saved?.projects || []) makeGroup(project.cwd, project);
     for (const item of saved?.items || []) makeItem(item);
-    if (!saved) for (const entry of seed()) place(entry);
+    fill();
+  }
+  // The windows are the same on every device; `shared` reaches the server and the tools.
+  const sync = createCanvasSync({
+    ...shared,
+    stored: stored?.shared,
+    read: documentNow,
+    adopt,
+    busy: () => !!gesture || moving,
+  });
+  /** On the very first visit, the conversations of the tabs. */
+  function fill() {
+    if (saved || !loaded || items.size || !sync.vacant) return;
+    for (const entry of seed()) place(entry);
+    sync.automatic();
+  }
+  /** The layout as the other devices left it: what did not change is not touched. */
+  function adopt(next) {
+    const doc = next && validateCanvas(next);
+    if (doc && !loaded) {
+      const kept = new Set(doc.items.map((item) => item.tool));
+      for (const { tool } of saved?.items || []) if (tool && !kept.has(tool)) panes.discard(tool);
+      saved = doc;
+    } else if (doc) {
+      const blank = !items.size;
+      const kept = new Set(doc.items.map((item) => item.id));
+      for (const item of [...items.values()]) if (!kept.has(item.id)) drop(item);
+      for (const project of doc.projects) {
+        const group = groups.get(pathKey(project.cwd));
+        if (group) redraw(Object.assign(group, { x: project.x, y: project.y }));
+        else makeGroup(project.cwd, project);
+      }
+      for (const data of doc.items) {
+        const item = items.get(data.id);
+        if (!item) makeItem(data);
+        else {
+          const group = data.cwd ? groups.get(pathKey(data.cwd)) : floating;
+          const { x, y, w, h } = data;
+          if (item.group !== group) rehome(item, group);
+          else if ([x - item.x, y - item.y, w - item.w, h - item.h].every((by) => Math.abs(by) < 1)) continue;
+          redraw(Object.assign(item, { x, y, w, h }));
+        }
+      }
+      if (active) {
+        hideResizer();
+        empty.hidden = items.size > 0;
+        if (blank) camera = firstView();
+        paintCamera();
+        refreshNow();
+        reconcile();
+      }
+    }
+    fill();
+    persist();
   }
 
   // ------------------------------------------------------------------ places
@@ -370,15 +425,20 @@ export function createCanvas({
     const { group } = item;
     const next = owner ? owner.group : floating;
     if (group !== next) {
-      group.items.splice(group.items.indexOf(item), 1);
-      Object.assign(item, { x: item.x + group.x - next.x, y: item.y + group.y - next.y, group: next });
-      next.items.push(item);
-      next.stack.append(item.node);
-      if (resized === item) hideResizer();
-      if (group.items.length) redraw(group.items[0]);
+      Object.assign(item, { x: item.x + group.x - next.x, y: item.y + group.y - next.y });
+      rehome(item, next);
     }
     redraw(item);
     save();
+  }
+  function rehome(item, next) {
+    const { group } = item;
+    group.items.splice(group.items.indexOf(item), 1);
+    item.group = next;
+    next.items.push(item);
+    next.stack.append(item.node);
+    if (resized === item) hideResizer();
+    if (group.items.length) redraw(group.items[0]);
   }
   // One set of handles, around the window under the pointer. They lie outside
   // it: the scrollbar of the conversation keeps its own edge.
@@ -474,14 +534,25 @@ export function createCanvas({
     return item;
   }
   function remove(item) {
-    if (item.pane) {
-      unmount(item);
-      onChange([]);
-    }
+    sync.remove(item);
     // The tools of a conversation stay, on their own.
     for (const tied of item.group.items.filter((entry) => entry.owner === item)) {
       panes.toggleLock(tied.tool);
       tie(tied, null);
+    }
+    drop(item);
+    empty.hidden = items.size > 0;
+    hideResizer();
+    host.focus({ preventScroll: true });
+    refreshNow();
+    reconcile();
+    save();
+  }
+  /** Takes a window away; `remove` is for the user, who does it on every device. */
+  function drop(item) {
+    if (item.pane) {
+      unmount(item);
+      onChange([]);
     }
     if (item.tool) panes.discard(item.tool);
     if (used === item) use(null);
@@ -493,12 +564,6 @@ export function createCanvas({
       item.group.node.remove();
       groups.delete(item.group.key);
     }
-    empty.hidden = items.size > 0;
-    hideResizer();
-    host.focus({ preventScroll: true });
-    refreshNow();
-    reconcile();
-    save();
   }
   // The saved order is the stacking order.
   let layer = 0;
@@ -780,6 +845,9 @@ export function createCanvas({
   }
   const everything = () => boundsOf([...frames(), ...floating.items.map(rectOf)]);
   const fitAll = () => flyTo(fitRect(everything(), view));
+  const current = () => [...items.values()].find((item) => !item.tool && isActive(item));
+  /** On a phone, everything at once would be too small to begin with. */
+  const firstView = () => (coarse.matches && current() ? closeUp(current()) : fitRect(everything(), view));
   const fitGroup = (group) => flyTo(fitRect(frameIn(group), view));
   // At 100 %, or just enough less for a window taller than the surface.
   function closeUp(item) {
@@ -1429,7 +1497,7 @@ export function createCanvas({
     }
     note.textContent = info.missing || item.tool ? info.statusText : '';
     if (item.tool) note.prepend(tabIcon(item.tool), el('strong', '', name));
-    if (info.elsewhere) {
+    if (typeof info.elsewhere === 'function') {
       const open = el('button', 'secondary-button', () => tr('canvas.open_in_windows'));
       open.type = 'button';
       open.onclick = info.elsewhere;
@@ -1604,16 +1672,14 @@ export function createCanvas({
     empty.hidden = items.size > 0;
     // Opened in a tab meanwhile, a conversation has left its window.
     for (const item of live()) if (!item.body.firstElementChild) release(item);
-    const current = [...items.values()].find((item) => !item.tool && isActive(item)) || null;
-    // The first time, a small screen would show everything too small.
-    camera = cameraFrom(framing.camera) || (coarse.matches && current ? closeUp(current) : fitRect(everything(), view));
+    camera = cameraFrom(framing.camera) || firstView();
     previous = cameraFrom(framing.back) || null;
     backButton.disabled = !previous;
     // Docking releases its panels first; both modes never own the same node.
     if (!docking.suspend(true)) onChange();
     paintCamera();
     refreshNow();
-    use(current);
+    use(current() || null);
     reconcile();
     paintToggle();
   }
@@ -1735,6 +1801,8 @@ export function createCanvas({
     },
     update,
     refresh,
+    /** The shared layout as announced by the server, read again when it changed. */
+    sync: sync.check,
     showGrid: grid.show,
     approach,
     setOpen,

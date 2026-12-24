@@ -93,4 +93,15 @@ Pour la musique, les vidéos ou une page à garder sous les yeux. Dans l’appli
 
 ## Ce qui est enregistré
 
-Les positions, les tailles, le cadrage et le titre des fenêtres sont enregistrés dans ce navigateur, à part de la disposition des onglets. Les miniatures restent en mémoire : le contenu des conversations n’est pas ajouté au stockage du navigateur. Une conversation supprimée garde un emplacement qui le signale, à retirer à la main.
+**La même disposition partout.** Les fenêtres du Canvas, leur place, leur taille et la conversation liée à chaque outil sont enregistrées par Studio, dans `canvas-layout.json` de son dossier de données. Tous les appareils qui ouvrent ce Studio les partagent.
+
+- **Propre à chaque appareil** : le zoom, le cadrage, la fenêtre du dessus, le mode affiché, et les conversations pas encore envoyées.
+- **Délai** : un appareil envoie ses changements après une courte pause. Les autres les reçoivent en 10 secondes environ, ou en revenant sur la page.
+- **Deux appareils à la fois** : pour chaque fenêtre, le dernier changement gagne. Une fenêtre que vous tenez ne bouge pas.
+- **Retirer une fenêtre** la retire sur tous les appareils. La conversation reste.
+- **Hors ligne**, vous continuez. Vos changements partent au retour, sans effacer ceux des autres.
+- **Première ouverture** : une disposition déjà présente sur l’appareil est réunie avec celle de Studio, rien n’est perdu. Pour une fenêtre connue des deux, la place de Studio est gardée.
+- **En consultation**, la disposition se lit mais ne se modifie pas.
+- **Navigateurs** : leurs pages n’existent que dans l’application Windows. Ailleurs, leur fenêtre garde sa place et le signale. Y fermer un Navigateur indépendant arrête sa page sur l’ordinateur.
+
+Chaque appareil garde aussi une copie dans son navigateur, à part de la disposition des onglets. Les miniatures restent en mémoire : le contenu des conversations n’est pas ajouté à ce stockage. Une conversation supprimée garde un emplacement qui le signale, à retirer à la main.

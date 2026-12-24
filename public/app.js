@@ -5081,6 +5081,7 @@ function refreshOverview() {
         applyStudioPreferences(data.studioPreferences);
         applyTagOverview(data);
         state.projects = data.projects || [];
+        canvasUI?.sync(data.canvas);
         const remoteRuns = data.runs || [];
         for (const remote of remoteRuns) {
           const existing = state.runs.get(remote.id);
@@ -5497,6 +5498,7 @@ function applyBootstrapCore(data) {
   applyAccessMode();
   applyTagOverview(data);
   state.projects = data.projects || [];
+  canvasHead = data.canvas;
   projectNavigation.snapshot(state.projects);
   sessionActivity.initialize(allSessions());
   // Version and models hydrate separately (hydrateBootstrap): the engine
@@ -5581,6 +5583,7 @@ async function bootstrap() {
     }
   }
 }
+let canvasHead = null;
 async function finishBootstrap() {
     state.projectCwd =
       state.projects.find((p) => samePath(p.cwd, selection.cwd))?.cwd || state.projects[0]?.cwd || null;
@@ -5654,6 +5657,7 @@ async function finishBootstrap() {
       } catch {}
     } catch {}
     saveSelection();
+    canvasUI?.sync(canvasHead);
     if (dockingUI?.canvas) void refreshRunOutcomes();
     void syncSessionActivity();
     void checkComponentsUpdateBanner();
@@ -6973,6 +6977,8 @@ function getVisibleBrowserHosts() {
 function endFreeBrowser(id) {
   toolViews.remove(id);
   syncBrowserPanels(); // Its pane first: the page is about to be taken from it.
+  // Its pages only exist there, where the end of its window arrives by itself.
+  if (window.__PRIME_STUDIO_DESKTOP__ !== true) return;
   void endBrowser(api, freeSession(id)).catch((error) => toast(error.message || String(error), true));
 }
 function endClosedBrowsers() {
@@ -7421,12 +7427,14 @@ function canvasTool(id) {
   const kind = toolKindOf(id);
   const { locked, page } = toolViews.entries.get(id) || {};
   if (isFreeBrowser(id)) {
+    const elsewhere = window.__PRIME_STUDIO_DESKTOP__ !== true;
     const sound = page?.playing && (page.muted ? 'browser.audioMuted' : 'browser.playingAudio');
     return {
       title: toolTitle(id),
       status: 'idle',
-      statusText: sound ? tr(sound) : '',
-      quiet: !sound,
+      statusText: elsewhere ? tr('browser.desktopOnly') : sound ? tr(sound) : '',
+      quiet: elsewhere || !sound,
+      elsewhere,
       tags: [],
       owner: null,
       lock: null,
@@ -7526,6 +7534,13 @@ canvasUI = createCanvas({
   onProjectMenu: openProjectMenu,
   onChange: syncWorkspace,
   onClose: leaveCanvas,
+  // One layout for every device that opens this Studio.
+  shared: {
+    api,
+    readOnly: () => state.readOnly,
+    binding: (id) => toolViews.entries.get(id),
+    bind: (id, value) => toolViews.bind(id, value),
+  },
 });
 dockingUI = withCanvas(windowsUI, canvasUI, {
   entryOf: canvasEntry,

@@ -1,6 +1,7 @@
 import { formatMessage as tr, requestLanguage } from './public/i18n-core.js';
 import { createVoice } from './lib/voice.mjs';
 import { createVotes } from './lib/votes.mjs';
+import { createCanvasStore } from './lib/canvas-store.mjs';
 import { createMetrics, metricsProjectId } from './lib/metrics.mjs';
 import { createServer } from 'node:http';
 import { isModelAvailabilityError } from './lib/model-availability.mjs';
@@ -314,6 +315,9 @@ export function createApp(options = {}) {
       initialCwd: options.initialCwd || process.env.PRIME_AGENT_GUI_INITIAL_CWD || ROOT,
     });
   const votes = createVotes(dataDir);
+  const canvasStore = createCanvasStore(dataDir);
+  // Unreadable, the layout never keeps the Studio from opening.
+  const canvasHead = () => canvasStore.head().catch(() => null);
   const metrics = createMetrics({
     votes,
     dataDir,
@@ -1706,6 +1710,7 @@ export function createApp(options = {}) {
             studioPreferences: prefs,
             runs: activeRuns(),
             preferences: basePreferences,
+            canvas: await canvasHead(),
             ...(light ? { light: true } : {}),
           });
         } catch (error) {
@@ -2043,7 +2048,13 @@ export function createApp(options = {}) {
           })),
           runs: activeRuns(),
           studioPreferences: await studioPreferences(),
+          canvas: await canvasHead(),
         });
+      }
+      if (path === '/api/canvas') {
+        if (method === 'GET')
+          return json(res, 200, await canvasStore.read({ id: url.searchParams.get('id'), since: Number(url.searchParams.get('since')) }));
+        if (method === 'PATCH') return json(res, 200, await canvasStore.patch(await readBody(req)));
       }
       if (path === '/api/studio-preferences') {
         if (method === 'GET') return json(res, 200, await studioPreferences());
