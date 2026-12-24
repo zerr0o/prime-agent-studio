@@ -4,6 +4,11 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 5.0.1
+
+- **Clicks beside Studio**: after a click in a web page of the canvas, an invisible area could reach out of the window and take the clicks meant for the desktop or another application. Only 5.0.0 had this defect.
+- **Accidental drop**: a link or a file dropped where Studio does not take it now has no effect. Before, the link could open in your browser.
+
 ## 5.0.0
 
 - **Canvas mode**: the **Canvas** button, next to **Roadmap**, lays your conversations and tools out on one large surface, grouped by project. Zoom to go from the overview to a conversation, then read and write in place. The Windows mode keeps its own layout. See [Canvas mode](canvas.md).
