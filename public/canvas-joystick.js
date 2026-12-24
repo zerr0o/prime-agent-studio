@@ -21,6 +21,7 @@ export function createJoystick(host, { isFree, start, stop }) {
   const node = document.createElement('div');
   node.className = 'canvas-joystick';
   node.append(document.createElement('i'), document.createElement('b'));
+  host.append(node);
   let pointer = null;
   let anchor = null;
   let pressed = 0;
@@ -31,7 +32,7 @@ export function createJoystick(host, { isFree, start, stop }) {
     anchor = null;
     if (!steering) return;
     steering = false;
-    node.remove();
+    node.classList.remove('is-steering');
     stop(at);
   }
   window.addEventListener('pointermove', (event) => {
@@ -43,8 +44,9 @@ export function createJoystick(host, { isFree, start, stop }) {
     if (Math.hypot(pointer.x - anchor.x, pointer.y - anchor.y) <= DEAD_ZONE) return;
     steering = true;
     const surface = host.getBoundingClientRect();
-    node.style.translate = `${anchor.x - surface.left}px ${anchor.y - surface.top}px`;
-    host.append(node);
+    node.style.setProperty('--x', `${anchor.x - surface.left}px`);
+    node.style.setProperty('--y', `${anchor.y - surface.top}px`);
+    node.classList.add('is-steering');
     start(anchor);
   });
   window.addEventListener(

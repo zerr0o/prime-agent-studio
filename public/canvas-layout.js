@@ -51,6 +51,20 @@ export const centerOn = (rect, view, z) => ({
   y: view.h / 2 - (rect.y + rect.h / 2) * z,
   z,
 });
+// The least movement that shows a window whole. What was already in view stays so: the
+// pointer that clicked there is still over it.
+export function bring(rect, view, camera, margin = 12) {
+  const into = (at, size, room) => {
+    const end = room - margin - size;
+    return clamp(at, Math.min(margin, end), Math.max(margin, end)) - at;
+  };
+  const [left, top] = [camera.x + rect.x * camera.z, camera.y + rect.y * camera.z];
+  return {
+    x: camera.x + into(left, rect.w * camera.z, view.w),
+    y: camera.y + into(top, rect.h * camera.z, view.h),
+    z: camera.z,
+  };
+}
 // Straight zoom: the point that both framings show at the same place never
 // moves, so the whole flight reads as one gesture.
 export function mixCamera(from, to, t) {

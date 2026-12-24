@@ -124,20 +124,21 @@
 .canvas:is(.is-panning, .is-dragging) {
   cursor: grabbing;
 }
-/* Control held: a ring where it was pressed, which aims, and a knob under the pointer. */
-.canvas:has(> .canvas-joystick) {
-  cursor: none;
-}
-.canvas:has(> .canvas-joystick) > .canvas-world {
-  pointer-events: none;
-}
+/* Control held: a ring where it was pressed, which aims, and a knob under the pointer.
+   It covers the windows meanwhile, and stays there out of sight: a rule on the windows
+   themselves would restyle all their contents. */
 .canvas-joystick {
   position: absolute;
-  inset: 0 auto auto 0;
-  pointer-events: none;
+  inset: 0;
+  cursor: none;
+}
+.canvas-joystick:not(.is-steering) {
+  visibility: hidden;
 }
 .canvas-joystick > * {
   position: absolute;
+  left: var(--x);
+  top: var(--y);
 }
 .canvas-joystick > i {
   width: 48px;
@@ -148,7 +149,7 @@
   background: radial-gradient(var(--accent) 4px, color-mix(in srgb, var(--accent-bg) 55%, transparent) 5px);
 }
 .canvas-joystick > b {
-  top: -1px;
+  margin-top: -1px;
   width: var(--length);
   height: 2px;
   background: var(--accent);
@@ -295,12 +296,21 @@
   box-shadow: 0 0 0 calc(1px * var(--canvas-text) - 1px) color-mix(in srgb, var(--state) 60%, var(--line));
 }
 .canvas-window.is-active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 calc(1px * var(--canvas-text)) var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  box-shadow: 0 0 0 calc(1px * var(--canvas-text) - 1px) color-mix(in srgb, var(--accent) 60%, var(--line));
 }
-/* A tool in use, which the wheel scrolls. */
-.canvas-window:focus-within {
+/* The one in use: clicks and wheel go to what it holds. */
+.canvas-window.is-used {
   border-color: var(--accent);
+  box-shadow: 0 0 0 calc(2px * var(--canvas-text)) var(--accent);
+}
+/* On all the others, a cover: the first click only takes them in use. Not `pointer-events`,
+   which would restyle all the contents. */
+.canvas-window:not(.is-used)::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
 }
 .canvas-window:focus-visible {
   outline: calc(2px * var(--canvas-text)) solid var(--accent);
@@ -374,7 +384,7 @@
   gap: 0.2em;
 }
 .canvas-window:hover .canvas-window-actions,
-.canvas-window:focus-within .canvas-window-actions {
+.canvas-window.is-used .canvas-window-actions {
   display: flex;
 }
 .canvas-window-action {
@@ -508,6 +518,8 @@
   color: color-mix(in srgb, var(--project) 80%, var(--text));
 }
 .canvas-window-note button {
+  position: relative;
+  z-index: 2;
   font-size: 1em;
 }
 .canvas-window-icon.dock-tab-icon {
@@ -573,13 +585,6 @@
   display: none;
 }
 
-/* Too small to be used: a cover, as `pointer-events` would restyle all the contents. */
-:is([data-level='mid'], [data-level='far']) .canvas-window::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-}
 /* The end of a conversation matters, but the top of a tool. */
 [data-level='mid'] .is-tool > .canvas-window-live {
   translate: 0 var(--over);
@@ -589,7 +594,7 @@
   display: none;
 }
 /* No frame fades the ones that belong to no project. */
-[data-level='far'] .is-floating .canvas-window {
+[data-level='far'] .is-floating .canvas-window:not(.is-used) {
   opacity: 0.45;
 }
 [data-level='far']
@@ -597,9 +602,14 @@
   box-shadow: 0 0 0 calc(2px * var(--canvas-text)) var(--state);
 }
 [data-level='far'] .canvas-frame {
-  /* Above every window of the project, moved or not. */
+  /* Above every window of the project, moved or not, but only its name is there to click. */
   z-index: 1;
   background: none;
+  pointer-events: none;
+}
+/* In use, a window is seen as it is. */
+[data-level='far'] .canvas-group:has(.is-used) .canvas-frame::before {
+  display: none;
 }
 [data-level='far'] .canvas-frame::before {
   content: '';
@@ -609,6 +619,7 @@
   background: color-mix(in srgb, color-mix(in srgb, var(--project) 22%, var(--bg)) 62%, transparent);
 }
 [data-level='far'] .canvas-frame-title {
+  pointer-events: auto;
   inset: auto;
   top: 50%;
   left: 50%;
