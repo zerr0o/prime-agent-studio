@@ -896,7 +896,7 @@ test('LAN control authenticates and validates writes before reaching the agent',
     ['POST', '/api/health'],
     ['GET', '/api/health'],
     // Browser pane I/O belongs to the mounted desktop, even for full-control LAN clients.
-    ['GET', '/api/browser/stream'],
+    ['POST', '/api/browser/watch'],
     ['GET', '/api/browser/live-stream'],
     ['POST', '/api/browser/live-watch'],
     ['POST', '/api/browser/live-mute'],

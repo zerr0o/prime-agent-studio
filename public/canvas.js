@@ -6,6 +6,7 @@ import { createGrid } from './canvas-grid.js';
 import { createStills, replaceLists, scrollBack } from './canvas-stills.js';
 import { badge } from './tags.js';
 import { TOOL_KINDS, toolKindOf } from './docking-layout.js';
+import { isFreeBrowser } from './tool-views.js';
 import { lockIcon, tabIcon } from './docking.js';
 import {
   CANVAS_VERSION,
@@ -427,7 +428,7 @@ export function createCanvas({
   }
   /** Adds a tool: next to its conversation, at a point, or in the middle of the view. */
   function placeTool(tool, owner, at) {
-    const size = toolSize(toolKindOf(tool));
+    const size = toolSize(isFreeBrowser(tool) ? 'free_browser' : toolKindOf(tool));
     const group = owner ? owner.group : floating;
     const all = [...items.values()].map(rectOf);
     const middle = {
@@ -1384,9 +1385,9 @@ export function createCanvas({
   }
   document.addEventListener('pointerdown', (event) => event.target.closest?.('.canvas-menu') || closeMenu());
   /** Every tool of the Add Tab menu, tied to `owner` or floating at `at`. */
-  const toolEntries = (owner, at) =>
-    TOOL_KINDS.filter((kind) => !owner || kind !== 'explorer').map((kind) => ({
-      icon: tabIcon(kind),
+  const toolEntries = (owner, at, kinds = TOOL_KINDS) =>
+    kinds.filter((kind) => !owner || kind !== 'explorer').map((kind) => ({
+      icon: tabIcon(kind === 'free_browser' ? 'browser' : kind),
       label: () => tr(`docking.${kind}`),
       run() {
         const tool = panes.createTool(kind, owner && entryOf(owner));
@@ -1430,7 +1431,9 @@ export function createCanvas({
       },
       null,
     ];
-    openMenu([...(conversations || []), ...toolEntries(null, at)], x, y);
+    // The one that is tied to nothing, apart from the tools.
+    const free = adding.freeBrowser ? [null, ...toolEntries(null, at, ['free_browser'])] : [];
+    openMenu([...(conversations || []), ...toolEntries(null, at), ...free], x, y);
   }
 
   // -------------------------------------------------------------------- mode

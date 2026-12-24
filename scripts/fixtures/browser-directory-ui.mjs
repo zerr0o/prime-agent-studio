@@ -18,15 +18,15 @@ function mockDesktop({layout,other,secondDir,b}) {
   const Original=window.EventSource;
   window.EventSource=class extends EventTarget {
     constructor(url,...options) {
-      super(); const route=new URL(url,location.href), sid=route.searchParams.get('sessionId');
-      if (!['/api/browser/stream','/api/browser/live-stream'].includes(route.pathname)) return new Original(url,...options);
-      if (sid) {
+      super(); const route=new URL(url,location.href);
+      if (route.pathname!=='/api/browser/live-stream') return new Original(url,...options);
+      // One connection, whatever the number of panels.
+      directoryFixture.open++; directoryFixture.publish=sessions=>this.emit('live-sessions',{sessions});
+      directoryFixture.watch=sid=>{
         const tabs=Array.from({length:8},(_,i)=>({id:`${sid}-${i}`,title:`${sid} — A deliberately long page title ${i}`}));
-        queueMicrotask(()=>this.emit('state',{transport:'native',tabs,activeTab:tabs[0].id}));
-      } else {
-        directoryFixture.open++; directoryFixture.publish=sessions=>this.emit('live-sessions',{sessions});
-        queueMicrotask(()=>this.emit('live-ready',{streamId:'directory-stream'}));
-      }
+        this.emit('state',{sessionId:sid,transport:'native',tabs,activeTab:tabs[0].id});
+      };
+      queueMicrotask(()=>this.emit('live-ready',{streamId:'directory-stream'}));
     }
     close() { this.closed=true; }
     emit(type,data) { if (!this.closed) this.dispatchEvent(new MessageEvent(type,{data:JSON.stringify(data)})); }
@@ -67,7 +67,8 @@ export async function checkDirectory(browser,{url,cwd},a,b,secondDir) {
       await page.route('**/api/browser/**',async route=>{
         const req=route.request(), action=new URL(req.url()).pathname.split('/').pop();
         const body=req.method()==='POST' ? req.postDataJSON() : null;
-        if (body) writes.push({action,...body});
+        if (['watch','unwatch'].includes(action)) { if (action==='watch') await page.evaluate(sid=>directoryFixture.watch(sid),body.sessionId); }
+        else if (body) writes.push({action,...body});
         await route.fulfill({json:action==='live-close' && body?.targetSessionId===b ? {needsConfirmation:true} : {}});
       });
       await page.goto(url);
@@ -80,7 +81,7 @@ export async function checkDirectory(browser,{url,cwd},a,b,secondDir) {
         await expect(page.locator('html')).toHaveAttribute('data-read-only','true');
         await sidebar(a).click();await expect(panel.locator('.browser-tab')).toHaveCount(8);
         await expect(page.locator('[data-action=browserSessions]:visible')).toHaveCount(0);
-        assert.deepEqual(await page.evaluate(()=>[directoryFixture.open,directoryFixture.tickets]),[0,0]);
+        assert.deepEqual(await page.evaluate(()=>[directoryFixture.open,directoryFixture.tickets]),[1,0]);
         assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);continue;
       }
       await expect.poll(()=>writes.filter(w=>w.action==='live-watch')).toEqual([

@@ -17,6 +17,8 @@ const TOOL_SIZES = {
   preferences: { w: 860, h: 740 },
   files: { w: 800, h: 740 },
   explorer: { w: 380, h: 740 },
+  // Wide enough for a video.
+  free_browser: { w: 960, h: 680 },
 };
 export const toolSize = (kind) => TOOL_SIZES[kind] || { w: 560, h: 740 };
 

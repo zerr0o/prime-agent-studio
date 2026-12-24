@@ -6,6 +6,12 @@ export const TOOL_STORAGE_KEY = 'docking.tools';
 // registry saved before that kind existed.
 const LATE_PRIMARIES = Object.freeze(['browser', 'media']);
 const MAX_STORED_TOOLS = 64 + LATE_PRIMARIES.length;
+// An independent browser is an ordinary browser panel for the layouts, told apart by its
+// identifier alone: an older Studio opens the same documents and shows a plain browser.
+const FREE = 'tool:browser:free-';
+export const isFreeBrowser = (id) => typeof id === 'string' && id.startsWith(FREE);
+/** Its session on the server, which can never be the one of a conversation. */
+export const freeSession = (id) => `_free-${id.slice(FREE.length)}`;
 const reference = (value) => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const viewReference = (value) =>
   typeof value === 'string' && /^(conversation|conv:[A-Za-z0-9_-]{1,64})$/.test(value);
@@ -266,17 +272,25 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
     persist();
   }
   function createView(kind) {
-    if (!TOOL_KINDS.includes(kind)) return null;
+    const free = kind === 'free_browser';
+    if (!free && !TOOL_KINDS.includes(kind)) return null;
     if (entries.size >= MAX_STORED_TOOLS) {
+      if (free) return null;
       const open = new Set(getSnapshot().panelIds || []);
       const parked = [...entries.values()].find(
-        (entry) => entry.kind === kind && entry.id.startsWith('tool:') && !open.has(entry.id),
+        (entry) =>
+          entry.kind === kind &&
+          entry.id.startsWith('tool:') &&
+          !isFreeBrowser(entry.id) &&
+          !open.has(entry.id),
       );
       return parked ? ensure(parked.id) : null;
     }
     let id;
     do {
-      id = `tool:${kind}:v${Date.now().toString(36)}${(++sequence).toString(36)}`;
+      id = free
+        ? FREE + crypto.randomUUID().replaceAll('-', '')
+        : `tool:${kind}:v${Date.now().toString(36)}${(++sequence).toString(36)}`;
     } while (entries.has(id));
     const entry = ensure(id);
     if (entry) persist();

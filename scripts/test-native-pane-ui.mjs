@@ -7,7 +7,8 @@ import {launchStudioBrowser} from './fixtures/browser.mjs';
 const modules=new Map();
 for (const file of ['browser-address.js','browser-operation-error.js','browser-native.js','browser-canvas.js','browser-session-menu.js','browser.js','i18n.js','i18n-core.js','translations.js'])
   modules.set('/'+file,await readFile(new URL('../public/'+file,import.meta.url)));
-// The canvas: the page is parked and its picture shown, except at rest in the window in use.
+// The canvas: at rest the page is shown, for the mouse to go through it outside the window in
+// use. During a movement, or covered, it is parked and its picture shown.
 async function checkCanvas(page) {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.setContent(`<style>.canvas{position:fixed;inset:0;overflow:clip}.canvas-world{transform-origin:0 0;transform:translate(40px,30px) scale(.8)}
@@ -17,10 +18,10 @@ async function checkCanvas(page) {
   await page.evaluate(async()=>{
     const {createNativePane}=await import('/browser-native.js');
     Object.assign(window,await import('/browser-canvas.js'),{calls:[],captures:0,zooms:[],failures:0,__PRIME_STUDIO_DESKTOP__:true});
-    const canvas=document.createElement('canvas'),data=canvas.toDataURL('image/png').split(',')[1];
+    const canvas=document.createElement('canvas'),data=()=>{if(window.film)canvas.width=100+captures%50;return canvas.toDataURL('image/jpeg').split(',')[1];};
     window.__TAURI__={core:{async invoke(op,p){
       if(op==='native_pane_mount')return 'ticket';
-      if(op==='native_pane_freeze'){captures++;calls.push('capture');await new Promise(r=>setTimeout(r,25));return {data};}
+      if(op==='native_pane_freeze'){captures++;calls.push('capture');window.jpeg=p.jpeg;await new Promise(r=>setTimeout(r,25));return {data:data()};}
       if(op==='native_pane_layout'){calls.push(p);await new Promise(r=>setTimeout(r,10));return p.seq;}
     }}};
     window.show=(more={})=>pane.state({transport:'native',binding:'test',epoch:7,generation:1,...more});
@@ -30,27 +31,35 @@ async function checkCanvas(page) {
     host.addEventListener('wheel',e=>zooms.push([e.clientX,e.clientY,Math.round(e.deltaY),e.ctrlKey]));
   });
   const live=()=>page.waitForFunction(()=>isLive()), parked=()=>page.waitForFunction(()=>!frame.hasAttribute('data-live') && last()?.canvas.parked && frame.querySelector('.browser-still'));
-  await parked();
-  assert.deepEqual(await page.evaluate(()=>[last().rect,last().canvas,last().visible,pane.blocked,liftPages()]),[[0,0,500,400],{zoom:1,parked:true,focus:undefined},true,true,true]);
-  // In use: drawn out of sight at its new size, captured, then only shown at its place.
-  // Not under a button still held: a slow click belongs to the picture as well.
-  await page.evaluate(()=>{calls.length=0;});await page.mouse.move(200,200);await page.mouse.down();await page.waitForTimeout(300);
-  assert.deepEqual(await page.evaluate(()=>[document.activeElement===frame,frame.hasAttribute('data-live')]),[true,false]);
-  await page.mouse.up();await live();
-  let steps=await page.evaluate(()=>calls.map(c=>c==='capture'?c:[c.rect.map(Math.round),c.canvas.parked]));
-  assert.deepEqual(steps.filter((step,i)=>JSON.stringify(step)!==JSON.stringify(steps[i-1])).slice(-3),[[[0,0,400,320],true],'capture',[[40,30,400,320],false]]);
+  const passive=()=>page.waitForFunction(()=>isLive() && last().canvas.passive), used=()=>page.waitForFunction(()=>isLive() && !last().canvas.passive);
+  // Drawn out of sight at its size, captured, then only shown at its place, without input.
+  await passive();
+  const steps=await page.evaluate(()=>calls.map(c=>c==='capture'?c:[c.rect.map(Math.round),c.canvas.parked]));
+  assert.deepEqual(steps.filter((step,i)=>JSON.stringify(step)!==JSON.stringify(steps[i-1])).slice(0,3),[[[0,0,400,320],true],'capture',[[40,30,400,320],false]]);
+  assert.deepEqual(await page.evaluate(()=>[last().canvas.zoom,last().visible,pane.blocked,!!pane.picture,jpeg]),[.8,true,true,true,true]);
+  // In use once clicked, not under a button still held: a slow click belongs to the interface.
+  await page.mouse.move(200,200);await page.mouse.down();await page.waitForTimeout(300);
+  assert.deepEqual(await page.evaluate(()=>[document.activeElement===frame,isLive(),last().canvas.passive]),[true,true,true]);
+  await page.mouse.up();await used();
   assert.equal(await page.evaluate(()=>pane.blocked),false);
   // A movement waits until the page is away, even when it was used just before.
   const lifted=()=>page.evaluate(async()=>{let turns=0;while(!liftPages()){turns++;await new Promise(requestAnimationFrame);}host.classList.add('is-moving');return [turns>0,last().canvas.parked,last().visible];});
   assert.deepEqual(await lifted(),[true,true,true]);
   await page.evaluate(async()=>{const world=document.querySelector('.canvas-world');for(let i=0;i<8;i++){world.style.transform=`translate(${40+i*5}px,30px) scale(1)`;await new Promise(requestAnimationFrame);}});
   assert.equal(await page.evaluate(()=>last().canvas.parked),true);
-  await page.evaluate(()=>host.classList.remove('is-moving'));await live();
+  await page.evaluate(()=>host.classList.remove('is-moving'));await used();
   assert.deepEqual(await page.evaluate(()=>[last().rect,last().canvas.zoom]),[[75,30,500,400],1]);
-  // The click handed over takes the keyboard to the page before its window arrives.
-  await page.focus('#away');await parked();
+  // Elsewhere in the interface, the page stays in sight. A click handed over gives it the
+  // keyboard at once, there or on its picture.
+  await page.focus('#away');await passive();assert.equal(await page.evaluate(()=>pane.blocked),true);
+  assert.deepEqual(await page.evaluate(()=>{pane.picture.clicked();return last().canvas;}),{zoom:1,parked:false,passive:false,focus:true});
+  await page.evaluate(()=>frame.focus());await used();
+  await page.evaluate(()=>{const n=document.createElement('div');n.className='dock-menu';n.style='position:fixed;left:90px;top:90px;width:50px;height:50px';document.body.append(n);});await parked();
   assert.deepEqual(await page.evaluate(()=>{pane.picture.clicked();return last().canvas;}),{zoom:1,parked:true,focus:true});
-  await page.evaluate(()=>frame.focus());await live();assert.equal(await page.evaluate(()=>last().canvas.focus),undefined);
+  await page.evaluate(()=>document.querySelector('.dock-menu').remove());await used();
+  // Too small for WebView2: its picture.
+  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(75px,30px) scale(.45)';});await parked();
+  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(75px,30px)';});await used();
   // A new document keeps the page there; a choice of element disables its input.
   const shown=await page.evaluate(()=>{const n=layouts().length;show({generation:2});return n;});
   await page.evaluate(()=>new Promise(r=>setTimeout(r,60)));
@@ -68,11 +77,14 @@ async function checkCanvas(page) {
   await page.evaluate(()=>dispatchEvent(new CustomEvent('studio:browser-zoom',{detail:{binding:'other',epoch:7,x:1,y:1,delta:120}})));
   await page.evaluate(()=>dispatchEvent(new CustomEvent('studio:browser-zoom',{detail:{binding:'test',epoch:7,x:210,y:120,delta:120}})));
   assert.deepEqual(await page.evaluate(()=>zooms),[[210,120,-100,true]]);
-  await page.focus('#away');await parked();
-  // The picture is drawn again by itself, but not during a movement.
-  const before=await page.evaluate(()=>{host.classList.add('is-moving');return captures;});
-  await page.waitForTimeout(1300);assert.ok(await page.evaluate(()=>captures)-before<=1);
-  await page.evaluate(()=>host.classList.remove('is-moving'));await page.waitForFunction(n=>captures>n+1,before);
+  // The picture is drawn again by itself, but not during a movement, unless the page moves.
+  const rate=(ms=1300)=>page.evaluate(async ms=>{const n=captures;await new Promise(r=>setTimeout(r,ms));return captures-n;},ms);
+  await lifted();assert.ok(await rate()<=1);
+  await page.evaluate(()=>{window.film=true;host.classList.remove('is-moving');});await live();await rate(2300);
+  await lifted();assert.ok(await rate()>5);
+  // Out of sight, never.
+  await page.evaluate(()=>{document.querySelector('.canvas-world').style.transform='translate(-900px,30px)';host.classList.remove('is-moving');});
+  await page.waitForTimeout(300);assert.equal(await rate(),0);
   await page.evaluate(()=>pane.release());
   assert.deepEqual(await page.evaluate(()=>[last().visible,!!frame.querySelector('.browser-still'),frame.hasAttribute('tabindex'),liftPages(),failures]),[false,false,false,true,0]);
   await page.close();
@@ -161,7 +173,7 @@ try {
     window.viewer=createBrowserViewer({api:async (route,options)=>{posts.push(route);bodies.push(options?.body);},getContext:()=>({online:true,sessionId:'fixture'}),
       icon:()=>document.createElement('i'),toast:()=>{}});
     document.body.append(viewer.root);viewer.sync(true);
-    window.emitState=state=>sources.at(-1).dispatchEvent(new MessageEvent('state',{data:JSON.stringify(state)}));
+    window.emitState=state=>sources.at(-1).dispatchEvent(new MessageEvent('state',{data:JSON.stringify({...state,sessionId:'fixture'})}));
     emitState({transport:'native',nativeReason:'bridge'});
   });
   const retry=page.getByRole('button',{name:'Retry'});
@@ -204,7 +216,7 @@ try {
   await page.evaluate(()=>emitState({nativeOnly:true,transport:'native',nativeReason:'proxy'}));
   assert.equal(await retry.isVisible(),true);assert.match(await page.locator('.browser-empty p').innerText(),/proxy unavailable/);
   assert.deepEqual(await page.evaluate(()=>posts),['/api/browser/native-report','/api/browser/native-retry','/api/browser/mount','/api/browser/navigate','/api/browser/tab-close','/api/browser/tab-close','/api/browser/tab-reopen','/api/browser/overlay']);
-  assert.deepEqual(await page.evaluate(()=>sources.map(s=>s.types)),[['state','shortcut'],['state','shortcut']]);
+  assert.deepEqual(await page.evaluate(()=>sources.map(s=>s.types)),Array(2).fill(['live-ready','live-sessions','state','shortcut']));
   // Sample the real CSS animation, not nominal token values: text must remain readable between peaks.
   const pulse=await browser.newPage();
   await pulse.setContent('<section class="browser-panel"><div class="browser-tools"><button data-owner="agent">Agent</button></div></section>');

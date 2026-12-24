@@ -48,6 +48,7 @@
 .browser-session-identity,.browser-session-detail { font-size:11px; color:var(--muted); }
 .browser-session-identity i { flex:none; width:6px; height:6px; border-radius:50%; background:var(--muted); }
 .browser-session-row svg { display:block; width:14px; height:14px; }
+.browser-nav [data-action=mute][data-playing=true] { color:var(--accent-text); }
 .browser-session-row .browser-session-playing svg { width:12px; height:12px; color:var(--muted); }
 .browser-session-confirm { max-width:min(360px,calc(100vw - 24px)); padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface-raised); color:var(--text); box-shadow:var(--shadow); }
 .browser-session-confirm strong { font-size:14px; overflow-wrap:anywhere; }
@@ -107,6 +108,8 @@
    A window made larger stretches it, without a gap, until the page is drawn again. */
 .canvas .browser-still { min-width:100%; min-height:100%; object-fit:cover; object-position:0 0; }
 .canvas .browser-frame { cursor:pointer; }
+/* From a middle distance the header grows over the buttons, never over the page: nothing to push down. */
+[data-level=mid] .is-tool > .canvas-window-live:has(.browser-frame) { translate:none; }
 .canvas-window:has(.browser-frame[data-used]) { border-color:var(--accent); }
 .browser-panel .browser-picker { padding:0; border:0; opacity:0; touch-action:manipulation; cursor:crosshair; }
 .browser-frame:focus-within { outline:1px solid var(--accent); outline-offset:-1px; }

@@ -43,7 +43,8 @@ struct Entry {
     shown: Cell<bool>,
     seq: Cell<u64>,
     pick_generation: Cell<Option<u64>>,
-    capture: RefCell<Option<Preview>>,
+    // One in progress per format: JPEG for the canvas, PNG for everything else.
+    captures: [RefCell<Option<Preview>>; 2],
 }
 thread_local! {static HOST:RefCell<Host>=RefCell::default();}
 fn hex(s: &str, n: usize) -> bool {
@@ -323,11 +324,12 @@ struct Preview {
     // None once a pane (independent of a pipe request) has joined.
     owner: Option<u64>,
 }
-fn capture(e: &Rc<Entry>, id: Option<u64>, fresh: bool) -> R<tokio::sync::broadcast::Receiver<Frame>> {
+fn capture(e: &Rc<Entry>, id: Option<u64>, fresh: bool, jpeg: bool) -> R<tokio::sync::broadcast::Receiver<Frame>> {
     let v = e.view()?;
     if !active(e) || !v.surface_visible() { return Err("hidden"); }
     // Freeze and screenshot share only a currently pending compositor frame, never a cached still.
-    if let Some(f) = e.capture.borrow_mut().as_mut() {
+    let slot = usize::from(jpeg);
+    if let Some(f) = e.captures[slot].borrow_mut().as_mut() {
         if f.start.elapsed() < CAPTURE_BUDGET && f.frames.receiver_count() > 0 && f.owner.is_none_or(|n| e.peer.pending(n)) {
             // A card must not attach pixels requested before its privacy inspection.
             if fresh { return Err("capture_busy"); }
@@ -337,19 +339,19 @@ fn capture(e: &Rc<Entry>, id: Option<u64>, fresh: bool) -> R<tokio::sync::broadc
         let _ = f.frames.send(Err("timeout"));
     }
     let (frames, rx) = tokio::sync::broadcast::channel(1);
-    e.capture.replace(Some(Preview { start: std::time::Instant::now(), frames: frames.clone(), owner: id }));
+    e.captures[slot].replace(Some(Preview { start: std::time::Instant::now(), frames: frames.clone(), owner: id }));
     let w = Rc::downgrade(e);
-    v.preview(Box::new(move |r| {
+    v.preview(jpeg, Box::new(move |r| {
         let Some(e) = w.upgrade() else { return; };
-        if !e.capture.borrow().as_ref().is_some_and(|f| f.frames.same_channel(&frames)) { return; }
-        e.capture.take();
+        if !e.captures[slot].borrow().as_ref().is_some_and(|f| f.frames.same_channel(&frames)) { return; }
+        e.captures[slot].take();
         let frame = (|| {
             if !active(&e) { return Err("stale"); }
             if !e.view()?.surface_visible() { return Err("hidden"); }
             png_bytes(r.map_err(|_| "host")?).map(Arc::new)
         })();
         let _ = frames.send(frame);
-    })).map_err(|_| { e.capture.take(); "host" })?;
+    })).map_err(|_| { e.captures[slot].take(); "host" })?;
     Ok(rx)
 }
 async fn next_frame(mut rx: tokio::sync::broadcast::Receiver<Frame>) -> Frame {
@@ -365,6 +367,7 @@ pub async fn native_pane_freeze(
     window: WebviewWindow,
     binding: String,
     epoch: u64,
+    jpeg: Option<bool>,
     pane_id: Option<String>,
     ticket: Option<String>,
 ) -> Result<Value, String> {
@@ -372,7 +375,7 @@ pub async fn native_pane_freeze(
     let mounted = move || visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref());
     let check = mounted.clone();
     Ok(tokio::time::timeout(CAPTURE_BUDGET, async {
-        let rx = on_sta(&app, move || capture(&check()?, None, false)).await?;
+        let rx = on_sta(&app, move || capture(&check()?, None, false, jpeg == Some(true))).await?;
         let bytes = next_frame(rx).await?;
         let data = tauri::async_runtime::spawn_blocking(move || png_data(&bytes)).await.map_err(|_| "host")??;
         on_sta(&app, move || mounted().map(|_| ())).await?;
@@ -505,7 +508,7 @@ fn open(app: &AppHandle, p: Arc<Peer>, tab: &str, epoch: u64, data: &Value, id: 
         shown: Cell::default(),
         seq: Cell::default(),
         pick_generation: Cell::default(),
-        capture: RefCell::default(),
+        captures: Default::default(),
     });
     let cached = HOST.with(|h| {
         let mut h = h.borrow_mut();
@@ -697,7 +700,7 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
             }
             "capture" => {
                 let crop = capture_crop(d)?;
-                let rx = capture(&e, Some(id), crop.is_some())?;
+                let rx = capture(&e, Some(id), crop.is_some(), false)?;
                 let p = p.clone();
                 tauri::async_runtime::spawn(async move {
                     let result = async {

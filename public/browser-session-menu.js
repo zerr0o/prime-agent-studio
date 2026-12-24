@@ -1,34 +1,68 @@
 import { nativeCore } from './browser-native.js';
 import { t, bindText, bindAttribute } from './i18n.js';
 
-// Exactly one authorized directory stream for the main window, even when
-// several panels are visible. It has no authority over display or page input.
-export function createBrowserDirectory({api,eligible,changed}) {
-  let stream, source, connection=0;
-  const allowed=()=>eligible() && !document.hidden && !!nativeCore(window);
-  function clear() { ++connection; if (source) { source=null; changed(); } }
-  function stop() { stream?.close(); stream=null; clear(); }
+/**
+ * The one connection of all the browser panels, and of the directory: a page has six
+ * in all, agents at work included. Each watcher gets the events of its conversation.
+ */
+export function createBrowserFeed(api) {
+  const watchers=new Map();
+  let stream=null, streamId=null, directory=null;
+  const ask=(action,sid,ticket)=>api(`/api/browser/${action}`,{method:'POST',body:{streamId,sessionId:sid,ticket}});
+  const start=(sid,w)=>void ask('watch',sid,w.ticket?.()).catch(()=>{ if (watchers.get(sid)===w) w.lost(); });
   function sync() {
-    if (!allowed()) { stop(); return; }
+    if (!watchers.size && !directory) { stream?.close(); stream=streamId=null; return; }
     if (stream) return;
     const s=stream=new EventSource('/api/browser/live-stream');
-    s.addEventListener('live-ready',async e=>{
-      if (s!==stream || !allowed()) return;
-      clear(); const version=connection, valid=()=>s===stream && version===connection && allowed();
-      try {
-        const {streamId}=JSON.parse(e.data), ticket=await nativeCore(window).invoke('native_browser_directory_ticket',{});
-        if (!valid() || !ticket) return;
-        source={sessions:[],post(route,body) {
-          if (valid()) return api(`/api/browser/${route}`,{method:'POST',body:{...body,ticket}});
-        }};
-        await api('/api/browser/live-watch',{method:'POST',body:{streamId,ticket}});
-      } catch { if (valid()) clear(); } // Pair loss: no cached listing or writes.
+    const on=(type,run)=>s.addEventListener(type,e=>{ if (s===stream) run(JSON.parse(e.data)); });
+    on('live-ready',data=>{
+      if (streamId!==data.streamId) { streamId=data.streamId; for (const [sid,w] of watchers) start(sid,w); }
+      directory?.ready(streamId);
     });
-    s.addEventListener('live-sessions',e=>{
-      if (s!==stream || !source || !allowed()) return;
-      source.sessions=JSON.parse(e.data).sessions; changed();
-    });
-    s.onerror=()=>{ if (s===stream) clear(); }; // EventSource handles reconnection.
+    on('live-sessions',data=>directory?.sessions(data.sessions));
+    for (const type of ['state','shortcut']) on(type,data=>watchers.get(data.sessionId)?.[type](data));
+    s.onerror=()=>{ // EventSource handles reconnection.
+      if (s!==stream) return;
+      streamId=null; directory?.lost(); for (const w of watchers.values()) w.lost();
+    };
+  }
+  return {
+    watch(sid,w) { watchers.set(sid,w); sync(); if (streamId) start(sid,w); },
+    unwatch(sid,w) {
+      if (watchers.get(sid)!==w) return;
+      watchers.delete(sid); if (streamId) void ask('unwatch',sid).catch(()=>{}); sync();
+    },
+    direct(value) { const fresh=value && value!==directory; directory=value; sync(); if (fresh && streamId) value.ready(streamId); },
+  };
+}
+
+// Exactly one authorized directory for the main window, even when several panels
+// are visible. It has no authority over display or page input.
+export function createBrowserDirectory({api,feed,eligible,changed}) {
+  let source, on=false, connection=0;
+  const allowed=()=>eligible() && !document.hidden && !!nativeCore(window);
+  function clear() { ++connection; if (source) { source=null; changed(); } }
+  function stop() { on=false; feed.direct(null); clear(); }
+  const receiver={
+    lost:clear,
+    sessions(rows) { if (source && allowed()) { source.sessions=rows; changed(); } },
+    async ready(streamId) {
+      if (!allowed()) return;
+      clear(); const version=connection, valid=()=>on && version===connection && allowed();
+      let ticket;
+      try { ticket=await nativeCore(window).invoke('native_browser_directory_ticket',{}); } catch { /* Not paired yet. */ }
+      if (!valid()) return;
+      if (!ticket) { setTimeout(()=>{ if (valid()) void receiver.ready(streamId); },3000); return; }
+      source={sessions:[],post(route,body) {
+        if (valid()) return api(`/api/browser/${route}`,{method:'POST',body:{...body,ticket}});
+      }};
+      try { await api('/api/browser/live-watch',{method:'POST',body:{streamId,ticket}}); }
+      catch { if (valid()) clear(); } // Pair loss: no cached listing or writes.
+    },
+  };
+  function sync() {
+    if (!allowed()) { stop(); return; }
+    if (!on) { on=true; feed.direct(receiver); }
   }
   document.addEventListener('visibilitychange',sync); window.addEventListener('pagehide',stop);
   return {sync,getSource:()=>allowed() ? source : null,dispose() {

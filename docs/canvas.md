@@ -72,11 +72,22 @@ Le clic droit propose les outils du menu **Ajouter un onglet** : Roadmap, Sessio
 
 Dans l’application Windows, le Navigateur est une fenêtre du Canvas : adresse, onglets de page, autorisations, **Prendre la main** et sélection d’élément y fonctionnent comme dans un onglet. Une page ne s’affiche jamais à deux endroits.
 
-- **Image ou vraie page.** De loin, pendant un mouvement, quand une autre fenêtre la recouvre ou quand vous ne l’utilisez pas, la page est remplacée par son image, rafraîchie chaque seconde environ et après chaque action de l’agent. Cliquez sur l’image pour retrouver la vraie page ; sa fenêtre passe devant et vient au centre. Si vous avez la main, ce premier clic est déjà transmis à la page.
+- **Vraie page ou image.** Vue à l’arrêt, fenêtre entière et non recouverte : la vraie page s’affiche, même si vous travaillez ailleurs. Une vidéo reste donc fluide. Pendant un mouvement, de loin ou sous une autre fenêtre, une image la remplace. Elle est refaite plusieurs fois par seconde si la page bouge, chaque seconde environ sinon.
+- **Premier clic.** Une page que vous n’utilisez pas est seulement montrée. Cliquez dessus pour l’utiliser : sa fenêtre passe devant et vient au centre. Si vous avez la main, ce premier clic est déjà transmis à la page.
 - **Molette.** Elle fait défiler la page que vous utilisez et zoome le Canvas partout ailleurs. **Ctrl** + molette zoome le Canvas, même au-dessus de la page. Le joystick et le bouton central, eux, ne fonctionnent pas au-dessus de la page utilisée : commencez à côté.
 - **Agent.** Quand il ouvre une page dans la conversation active, un Navigateur lié apparaît à côté d’elle. Vu de près, le cadrage recule si besoin pour montrer les deux. L’agent continue pendant vos déplacements, tant que la fenêtre du Navigateur reste à l’écran, à 60 % environ ou plus. Sinon, certaines actions vous demandent de l’afficher, comme pour un onglet masqué.
 
 Dans un navigateur web, sa carte contient un bouton qui l’ouvre en mode Fenêtres.
+
+### Navigateur indépendant
+
+Pour la musique, les vidéos ou une page à garder sous les yeux. Dans l’application Windows, il est tout en bas du menu du clic droit sur le Canvas, et de **Ajouter un onglet** en mode Fenêtres. Vous pouvez en ouvrir plusieurs.
+
+- **Lié à rien.** Il ne suit ni la conversation active ni un projet, et n’a pas de cadenas. Le Canvas et le mode Fenêtres ont chacun les leurs.
+- **À vous seul.** Les outils Navigateur des agents ne peuvent ni le lister, ni le lire, ni agir dessus. **Computer Use**, si vous l’activez, voit l’écran, donc aussi cette fenêtre.
+- **Le son continue** de loin, hors de l’écran, dans l’autre mode, dans un onglet caché et pendant un rechargement de l’interface. Studio ne ferme jamais ces pages pour libérer de la mémoire. Fermer la fenêtre ou l’onglet arrête la page. Le bouton du haut-parleur coupe le son.
+- **Après un redémarrage de Studio**, les onglets et les adresses reviennent. Rien ne se lance seul : cliquez sur **Rouvrir**.
+- **Connexions aux sites.** Tous les navigateurs indépendants partagent un même profil, séparé de celui de vos projets. Pour l’effacer, quittez Studio, puis supprimez le dossier `%LOCALAPPDATA%\com.primeagent.studio\native-browser\9f6f9443615fd4794df592d80a6f576f43562cad7403edd59e0db76e9e28c807`. Les adresses ouvertes sont dans `data\independent-browsers.json`.
 
 ## Ce qui est enregistré
 

@@ -83,10 +83,10 @@ unsafe extern "system" fn page_message(code: i32, wp: WPARAM, lp: LPARAM) -> LRE
         }
         // Control + wheel zooms the canvas everywhere, never the page alone.
         const MK_CONTROL: usize = 8;
-        if msg.message == WM_MOUSEWHEEL && msg.wParam.0 & MK_CONTROL != 0 {
+        if msg.message == WM_MOUSEWHEEL {
             let tab = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade())
                 .find(|t| t.container.0 == msg.hwnd || IsChild(t.container.0, msg.hwnd).as_bool()));
-            if let Some(t) = tab.filter(|t| t.canvas.get().is_some()) {
+            if let Some(t) = tab.filter(|t| t.passive() || t.canvas.get().is_some() && msg.wParam.0 & MK_CONTROL != 0) {
                 msg.message = WM_NULL;
                 let mut place = RECT::default();
                 if GetWindowRect(t.container.0, &mut place).is_ok() {
@@ -208,9 +208,15 @@ pub struct Canvas {
     /// The user just clicked the picture of this page: the keyboard goes to it, even parked.
     #[serde(default)]
     focus: bool,
+    /// Only shown, as for a video beside the window in use: the mouse goes through it,
+    /// down to the interface underneath.
+    #[serde(default)]
+    passive: bool,
 }
-// WebView2 draws nothing below half size; the canvas itself stops at 200 %.
-const CANVAS_ZOOM: std::ops::RangeInclusive<f64> = 0.5..=2.;
+// Limits of the canvas. WebView2 draws nothing below half a pixel per unit.
+const CANVAS_ZOOM: std::ops::RangeInclusive<f64> = 0.04..=2.;
+const SMALLEST_RASTER: f64 = 0.5;
+const SS_NOTIFY: WINDOW_STYLE = WINDOW_STYLE(0x100);
 /// Pixels and drawing scale of a page seen at `zoom`. Its layout stays the one it has at
 /// 100 %, scrollbars included: `ZoomFactor` would leave them at their size on screen.
 fn zoomed(w: f64, h: f64, zoom: f64, scale: f64) -> (i32, i32, f64) {
@@ -285,7 +291,6 @@ impl Tab {
     ) -> Result<()> {
         unsafe {
             // Disabled HWND subtree: no physical input. CDP input does not use Win32 hit testing.
-            const SS_NOTIFY: WINDOW_STYLE = WINDOW_STYLE(0x100);
             let container = Child(CreateWindowExW(
                 WS_EX_NOACTIVATE, w!("STATIC"), None, WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | SS_NOTIFY,
                 0, 0, 1, 1, Some(parent), None, None, None,
@@ -559,7 +564,10 @@ impl Tab {
         if !rect
             .iter()
             .all(|n| n.is_finite() && *n >= 0. && *n <= 32768.)
-            || canvas.is_some_and(|c| !CANVAS_ZOOM.contains(&c.zoom))
+            || canvas.is_some_and(|c| {
+                let scale = unsafe { GetDpiForWindow(self.parent) } as f64 / 96.;
+                !CANVAS_ZOOM.contains(&c.zoom) || c.zoom * scale < SMALLEST_RASTER
+            })
         {
             self.visible.set(false);
             self.refresh()?;
@@ -599,6 +607,10 @@ impl Tab {
                 )
             };
             self.raster.set(raster);
+            // Without this style, Windows looks for what is underneath instead.
+            let style = GetWindowLongPtrW(self.container.0, GWL_STYLE) & !(SS_NOTIFY.0 as isize);
+            let notify = if self.passive() { 0 } else { SS_NOTIFY.0 as isize };
+            SetWindowLongPtrW(self.container.0, GWL_STYLE, style | notify);
             self.controller
                 .cast::<ICoreWebView2Controller3>()?
                 .SetRasterizationScale(raster)?;
@@ -632,11 +644,12 @@ impl Tab {
     }
     // Capture only this WebView2, not the desktop or other panes. The compositor may
     // still be unavailable, so callers must not wait on this COM completion on the STA.
-    pub fn preview(&self, done: Ready<windows::Win32::System::Com::IStream>) -> Result<()> {
+    pub fn preview(&self, jpeg: bool, done: Ready<windows::Win32::System::Com::IStream>) -> Result<()> {
         unsafe {
             let stream = windows::Win32::UI::Shell::SHCreateMemStream(None).ok_or_else(|| Error::from(E_POINTER))?;
             let image = stream.clone();
-            self.view.CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, &stream,
+            let format = if jpeg { COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG } else { COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG };
+            self.view.CapturePreview(format, &stream,
                 &CapturePreviewCompletedHandler::create(Box::new(move |hr| { done(hr.map(|_| image)); Ok(()) })))
         }
     }
@@ -659,9 +672,12 @@ impl Tab {
             }
             let _ = windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow(
                 self.child.0,
-                allowed && !self.failed.get(),
+                allowed && !self.passive() && !self.failed.get(),
             );
         }
+    }
+    fn passive(&self) -> bool {
+        self.canvas.get().is_some_and(|c| c.passive && !c.parked)
     }
     /// Gives the keyboard to a page the user just clicked, never taken from another application.
     pub fn follow_click(&self) {

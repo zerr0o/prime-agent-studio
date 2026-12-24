@@ -89,7 +89,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     if (!stage.closest('.canvas')) { pages.add(docked); return gate(true); }
     page=createCanvasPage({stage,frame,isPicking:()=>picking,update:schedule,
       place:(rect,canvas)=>offer(true,rect,canvas),
-      capture:()=>core.invoke('native_pane_freeze',{binding,epoch,paneId,ticket}),
+      capture:()=>core.invoke('native_pane_freeze',{binding,epoch,paneId,ticket,jpeg:true}),
       reachable:()=>{ const rect=!document.hidden && paneRect(stage); return rect && !coveredAt(rect) ? rect : null; },
       onError:error=>{
         const key=error && (nativeBrowserErrorKey(error) || 'browser.previewUnavailable');
@@ -183,8 +183,8 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     get local() { return mounted; },
     get pickTicket() { return mounted ? ticket : undefined; },
     /** On the canvas, the picture of the page is what the user sees and clicks. */
-    get picture() { return page && !page.live ? page : null; },
-    get blocked() { return page ? !page.live : covered || frozen; },
+    get picture() { return page && !page.used ? page : null; },
+    get blocked() { return page ? !page.used : covered || frozen; },
   };
   return api;
 }

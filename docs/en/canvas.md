@@ -72,11 +72,22 @@ The right-click menu offers the tools of the **Add Tab** menu: Roadmap, Session,
 
 In the Windows application, the Browser is a window of the canvas: address, page tabs, permissions, **Take control** and element picking work as they do in a tab. A page is never shown in two places.
 
-- **Picture or real page.** From a distance, during a move, when another window covers it or when you are not using it, the page is replaced by its picture, refreshed about every second and after each action of the agent. Click the picture to get the real page back; its window comes to the front and to the centre. If you have control, this first click is already passed on to the page.
+- **Real page or picture.** With the view at rest and the window whole and uncovered, the real page is shown, even while you work elsewhere. A video stays smooth. During a move, from a distance or under another window, a picture replaces it. It is redrawn several times per second if the page is moving, about every second otherwise.
+- **First click.** A page you are not using is only shown. Click it to use it: its window comes to the front and to the centre. If you have control, this first click is already passed on to the page.
 - **Wheel.** It scrolls the page you are using and zooms the canvas everywhere else. **Ctrl** + wheel zooms the canvas, even over the page. The joystick and the middle button do not work over the page in use: start beside it.
 - **Agent.** When it opens a page in the active conversation, a tied Browser appears next to it. Seen from close, the view steps back if needed to show both. The agent goes on while you move around, as long as the Browser window stays on screen, at about 60% or more. Otherwise some actions ask you to show it, as for a hidden tab.
 
 In a web browser, its card holds a button that opens it in the Windows mode.
+
+### Independent browser
+
+For music, videos or a page to keep in sight. In the Windows application, it is at the very bottom of the right-click menu of the canvas, and of **Add Tab** in the Windows mode. You can open several.
+
+- **Tied to nothing.** It follows neither the active conversation nor a project, and has no padlock. The canvas and the Windows mode each have their own.
+- **Yours alone.** The Browser tools of the agents can neither list it, read it nor act on it. **Computer Use**, if you turn it on, sees the screen, so this window too.
+- **The sound goes on** from a distance, off screen, in the other mode, in a hidden tab and while the interface reloads. Studio never closes these pages to free memory. Closing the window or the tab stops the page. The speaker button mutes it.
+- **After a restart of Studio**, the tabs and addresses come back. Nothing starts by itself: click **Reopen**.
+- **Signed-in sites.** All the independent browsers share one profile, apart from the one of your projects. To erase it, quit Studio, then delete the folder `%LOCALAPPDATA%\com.primeagent.studio\native-browser\9f6f9443615fd4794df592d80a6f576f43562cad7403edd59e0db76e9e28c807`. The open addresses are in `data\independent-browsers.json`.
 
 ## What is saved
 

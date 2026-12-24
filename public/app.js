@@ -78,7 +78,7 @@ import { createDocking } from './docking.js';
 import { createCanvas, withCanvas } from './canvas.js';
 import { createExplorer } from './explorer.js';
 import { clonePanelScope } from './panel-scope.js';
-import { createToolViews, captureToolTarget, resolveToolTarget, sameToolContext } from './tool-views.js';
+import { createToolViews, captureToolTarget, freeSession, isFreeBrowser, resolveToolTarget, sameToolContext } from './tool-views.js';
 import {
   TOOL_KINDS,
   MAX_CONVERSATIONS,
@@ -93,7 +93,7 @@ import { createPasskeySettings } from './passkeys.js';
 import { createVoiceUI } from './voice.js';
 import { createQuestions } from './questions.js';
 import { createComputerUse } from './computer-use.js';
-import { createBrowserPanels, paintBrowserOption, renderBrowserTool } from './browser.js';
+import { createBrowserPanels, endBrowser, paintBrowserOption, renderBrowserTool } from './browser.js';
 import { createPushSettings } from './push.js';
 import {
   initSyncMonitor,
@@ -1579,7 +1579,7 @@ async function api(path, { method = 'GET', body, signal } = {}) {
   if (
     state.readOnly &&
     method.toUpperCase() !== 'GET' &&
-    !(method.toUpperCase() === 'POST' && path === '/api/sessions/read') &&
+    !(method.toUpperCase() === 'POST' && ['/api/sessions/read', '/api/browser/watch', '/api/browser/unwatch'].includes(path)) &&
     !pushWrite
   )
     throw new Error(tr('ui.cette_connexion_permet_de_consulter_les_sessions'));
@@ -1800,6 +1800,13 @@ const browserPanels = createBrowserPanels({ api, icon, toast,
       projectName:p?.name || p?.cwd || '', projectColor:p && projectFolderColor(p) };
   },
   onSelectBrowserSession,
+  onPageState:(id,page)=>{
+    const entry=toolViews.entries.get(id);
+    if (!entry || !isFreeBrowser(id)) return;
+    entry.fresh=false;
+    if (JSON.stringify(entry.page)===JSON.stringify(page)) return;
+    entry.page=page; dockingUI?.refreshTitles();
+  },
   onPick:(sid,ref)=>{
     const focused=convViews.focused();
     const view=focused?.sessionId===sid ? focused : [...convViews.views.values()].find(v=>v.sessionId===sid && convViews.liveUnits(v));
@@ -6342,7 +6349,7 @@ function toolForContext(kind, context, beside = false) {
   // The tools of the canvas and those of the tabs are never the same ones.
   const { canvas } = dockingUI;
   const placed = canvasUI.tools();
-  const matches = (entry) => entry.kind === kind && placed.includes(entry.id) === canvas &&
+  const matches = (entry) => entry.kind === kind && !isFreeBrowser(entry.id) && placed.includes(entry.id) === canvas &&
     sameToolContext(toolContext(entry.id), context);
   let entry = [...toolViews.entries.values()].find(matches);
   if (!entry) {
@@ -6474,11 +6481,12 @@ function toolTargetLabel(context) {
 function toolTitle(id) {
   const entry = toolViews?.entries.get(id);
   if (!entry) return undefined;
+  if (isFreeBrowser(id)) return entry.page?.title || tr('docking.free_browser');
   return tr(`docking.${entry.kind}`);
 }
 function toolLockState(id) {
   const entry = toolViews?.entries.get(id);
-  if (!entry || entry.kind === 'explorer') return null;
+  if (!entry || entry.kind === 'explorer' || isFreeBrowser(id)) return null;
   const context = toolContext(id);
   return {
     locked: entry.locked,
@@ -6904,10 +6912,23 @@ function getVisibleBrowserHosts() {
     return [{ id: 'browser', host, sessionId: focused?.sessionId, unavailable: !!focused?.unavailable }];
   }
   return dockingUI.visiblePanels().filter(id => toolKindOf(id) === 'browser').map(id => {
-    const { sessionId, unavailable } = toolContext(id);
     const entry = toolViews.entries.get(id);
+    if (isFreeBrowser(id)) return { id, host: entry.root, sessionId: freeSession(id), free: true, fresh: entry.fresh };
+    const { sessionId, unavailable } = toolContext(id);
     return { id, host: entry.root, locked: entry.locked, sessionId, unavailable };
   });
+}
+
+// Its page, and its sound, last exactly as long as its window.
+function endFreeBrowser(id) {
+  toolViews.remove(id);
+  syncBrowserPanels(); // Its pane first: the page is about to be taken from it.
+  void endBrowser(api, freeSession(id)).catch((error) => toast(error.message || String(error), true));
+}
+function endClosedBrowsers() {
+  if (!state.initialized) return;
+  const { panelIds } = toolSnapshot();
+  for (const id of [...toolViews.entries.keys()]) if (isFreeBrowser(id) && !panelIds.includes(id)) endFreeBrowser(id);
 }
 
 // A fresh browser opens next to, not on top of, the user's conversation.
@@ -6925,7 +6946,7 @@ function showBrowserForSession(sid) {
     return;
   }
   const groups = groupsOf(dockingUI.getLayout());
-  const matches = (id) => toolKindOf(id) === 'browser' && !toolContext(id).unavailable && toolContext(id).sessionId === sid;
+  const matches = (id) => toolKindOf(id) === 'browser' && !isFreeBrowser(id) && !toolContext(id).unavailable && toolContext(id).sessionId === sid;
   const open = groups.flatMap(group => group.panels).find(matches);
   if (open) dockingUI.openPanel(open);
   else {
@@ -6996,8 +7017,9 @@ const windowsUI = createDocking({
   toolStateOf: toolLockState,
   onToggleToolLock: (id) => toolViews.toggleLock(id),
   onClosePanel: (id) => {
-    if (toolKindOf(id) === 'browser') browserPanelClosed(toolContext(id).sessionId);
+    if (toolKindOf(id) === 'browser' && !isFreeBrowser(id)) browserPanelClosed(toolContext(id).sessionId);
   },
+  freeBrowser: window.__PRIME_STUDIO_DESKTOP__ === true,
   onCreateTool: (kind) => {
     try {
       const entry = toolViews.createView(kind);
@@ -7005,6 +7027,7 @@ const windowsUI = createDocking({
         toast(() => tr('docking.registry_full'), true);
         return null;
       }
+      entry.fresh = isFreeBrowser(entry.id);
       dockingUI.registerPanel(entry.id, entry.root);
       syncDockingState();
       return entry.id;
@@ -7054,7 +7077,7 @@ const windowsUI = createDocking({
   onDropConversation: async ({ sessionId, projectCwd } = {}) =>
     openConversationView({ sessionId, projectCwd }),
   onActivatePanel: (id) => {
-    if (toolKindOf(id) === 'browser') browserPanelOpened(toolContext(id).sessionId);
+    if (toolKindOf(id) === 'browser' && !isFreeBrowser(id)) browserPanelOpened(toolContext(id).sessionId);
     if (!historyBootDone) {
       if (convViews?.activateFromDock(id)) afterViewFocused();
       return;
@@ -7093,7 +7116,11 @@ const windowsUI = createDocking({
       if (dockingUI?.active && host && node?.contains?.(host)) convViews?.captureFocusedScroll?.();
     } catch {}
   },
-  onChange: () => syncWorkspace(),
+  onChange: () => {
+    syncWorkspace();
+    // Closed, or replaced by a preset; not one being placed right now.
+    setTimeout(endClosedBrowsers);
+  },
   onResize: () => resizeDockedConversation(),
 });
 // The panes on screen changed, in the tabs or on the canvas. The canvas adds
@@ -7184,6 +7211,7 @@ let messageBox = null;
 const canvasPanes = {
   toggleLock: (id) => toolViews.toggleLock(id),
   discard(id) {
+    if (isFreeBrowser(id)) return endFreeBrowser(id);
     if (toolKindOf(id) === 'browser') browserPanelClosed(toolContext(id).sessionId);
     toolViews.remove(id);
   },
@@ -7199,6 +7227,7 @@ const canvasPanes = {
       pinTool(entry, view, runForView(view));
     } else if (entry.locked) toolViews.toggleLock(entry.id);
     if (kind === 'browser') browserPanelOpened(toolContext(entry.id).sessionId);
+    entry.fresh = isFreeBrowser(entry.id);
     return entry.id;
   },
   isDrawn(id) {
@@ -7338,7 +7367,20 @@ function canvasState() {
 }
 function canvasTool(id) {
   const kind = toolKindOf(id);
-  const { locked } = toolViews.entries.get(id) || {};
+  const { locked, page } = toolViews.entries.get(id) || {};
+  if (isFreeBrowser(id)) {
+    const sound = page?.playing && (page.muted ? 'browser.audioMuted' : 'browser.playingAudio');
+    return {
+      title: toolTitle(id),
+      status: 'idle',
+      statusText: sound ? tr(sound) : '',
+      quiet: !sound,
+      tags: [],
+      owner: null,
+      lock: null,
+      version: page?.title,
+    };
+  }
   const context = toolContext(id);
   return {
     title: tr(`docking.${kind}`),
@@ -7407,6 +7449,7 @@ canvasUI = createCanvas({
   onSelect: openCanvasEntry,
   panes: canvasPanes,
   adding: {
+    freeBrowser: window.__PRIME_STUDIO_DESKTOP__ === true,
     // The project of the active conversation first.
     projects: () =>
       state.readOnly

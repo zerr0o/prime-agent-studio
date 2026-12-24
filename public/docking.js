@@ -17,6 +17,7 @@ import {
   closePanel,
   resizeSplit,
 } from './docking-layout.js';
+import { isFreeBrowser } from './tool-views.js';
 import { placeViewportMenu } from './file-links.js';
 import {
   MAX_PRESETS,
@@ -131,6 +132,7 @@ export function createDocking({
   onChooseConversation,
   onDropConversation,
   onCreateTool,
+  freeBrowser = false,
   onRestoreTool,
   onToggleToolLock,
   toolStateOf,
@@ -236,7 +238,7 @@ export function createDocking({
   const footer = el('footer', 'docking-footer');
   const reset = button(
     () => tr('docking.reset'),
-    () => commit(createDefaultLayout()),
+    () => commit(keepFree(createDefaultLayout())),
     'secondary-button',
   );
   reset.id = 'docking-reset';
@@ -372,7 +374,7 @@ export function createDocking({
       presetName.focus();
       return;
     }
-    const item = { name, layout: createPresetLayout(layout) };
+    const item = { name, layout: createPresetLayout(freePanels().reduce(closePanel, layout)) };
     const existing = presets.items.find((item) => item.name.toLowerCase() === name.toLowerCase());
     if (existing) {
       askPreset('save', item);
@@ -395,7 +397,7 @@ export function createDocking({
     const ordered = [...groupsOf(layout).flatMap((group) => group.panels), ...base];
     const out = [];
     for (const id of ordered)
-      if (isToolPanel(id) && toolKindOf(id) === kind && !out.includes(id)) out.push(id);
+      if (isToolPanel(id) && !isFreeBrowser(id) && toolKindOf(id) === kind && !out.includes(id)) out.push(id);
     return out;
   }
   function toolPool(kind) {
@@ -583,6 +585,17 @@ export function createDocking({
         bindAttribute(item, 'title', () => label(kind));
         addMenu.append(item);
       }
+      if (!freeBrowser) return;
+      // Tied to no conversation: apart from the tools.
+      const line = el('hr');
+      line.setAttribute('role', 'separator');
+      const item = menuItem(
+        () => tr('docking.free_browser'),
+        finish(() => addTool('free_browser', groupId)),
+        toolCount() >= MAX_TOOL_PANELS,
+      );
+      item.dataset.dockAdd = 'free_browser';
+      addMenu.append(line, item);
     };
     function submenuItem(popup, key, build) {
       const open = (focus) => {
@@ -729,7 +742,7 @@ export function createDocking({
   // parent (which registers its DOM synchronously); it never reactivates a
   // singleton. Reopening a closed primary goes through openPanel instead.
   function addTool(kind, groupId) {
-    if (!active || !TOOL_KINDS.includes(kind)) return;
+    if (!active || !(TOOL_KINDS.includes(kind) || kind === 'free_browser')) return;
     if (!onCreateTool) {
       openPanel(kind, groupId);
       return;
@@ -1386,6 +1399,20 @@ export function createDocking({
     refreshToolStates();
     if (dialog.open) refreshDialog();
   }
+  // An independent browser is part of no saved layout, and none closes it: only its own
+  // window ends its page and its sound.
+  function freePanels() {
+    return groupsOf(layout).flatMap((group) => group.panels.filter(isFreeBrowser));
+  }
+  function keepFree(next) {
+    for (const panel of freePanels()) {
+      const groups = groupsOf(next);
+      const { id, active } = groups.find((group) => group.panels.some(toolKindOf)) || groups.at(-1);
+      next = movePanel(next, { panel, targetGroupId: id });
+      if (active) next = activatePanel(next, active);
+    }
+    return next;
+  }
   function applyLayout(value) {
     let next = validateLayout(value);
     if (!next) return false;
@@ -1398,7 +1425,7 @@ export function createDocking({
       }
       if (!panels[id]) next = closePanel(next, id);
     }
-    commit(next);
+    commit(keepFree(next));
     return true;
   }
   function removeOtherPanels(groupId, keepId) {

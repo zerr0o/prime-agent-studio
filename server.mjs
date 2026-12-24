@@ -67,6 +67,7 @@ import { createRoadmapSessionResolver } from './lib/roadmap-session.mjs';
 import { createComputerUseManager, modelSupportsImages } from './lib/computer-use.mjs';
 import { createSessionGate } from './lib/session-creation.mjs';
 import { createStudioBrowser } from './lib/browser-studio.mjs';
+import { createFreePages } from './lib/browser-free.mjs';
 import { createComputerUseBridge } from './lib/computer-use-bridge.mjs';
 import { createProjectArchives } from './lib/project-archives.mjs';
 import { createConversationSync } from './lib/conversation-sync.mjs';
@@ -420,7 +421,7 @@ export function createApp(options = {}) {
     readEdges: options.readInspectorEdges,
     includeModel: true,
   });
-  const browser = createStudioBrowser({ store, runs, pushEvent, askBeforeNewDomain: async () => (await store.getStudioPreferences?.())?.askBeforeNewDomain === true, connectNative: options.connectNative, protectedPorts: () => [server.address()?.port, ...remoteNetwork.listenerPorts(), 9222, 9223].filter(Boolean) });
+  const browser = createStudioBrowser({ store, runs, pushEvent, askBeforeNewDomain: async () => (await store.getStudioPreferences?.())?.askBeforeNewDomain === true, connectNative: options.connectNative, freePages: createFreePages(join(dataDir, 'independent-browsers.json')), protectedPorts: () => [server.address()?.port, ...remoteNetwork.listenerPorts(), 9222, 9223].filter(Boolean) });
   const computerBridge =
     options.computerBridge ||
     createComputerUseBridge({

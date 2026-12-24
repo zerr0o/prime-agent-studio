@@ -1,10 +1,15 @@
 // The page of a browser window on the canvas. WebView2 draws above the interface and
-// ignores its transform: the real page is shown at rest only, whole and uncovered, in the
-// window in use. The rest of the time its picture takes its place, inside the interface,
-// while the page goes on running just outside the application window.
+// ignores its transform: the real page is shown at rest only, whole and uncovered. Outside
+// the window in use it is only looked at: the mouse goes through it, down to the canvas.
+// The rest of the time its picture takes its place, inside the interface, while the page
+// goes on running just outside the application window.
 const EVERY = 1000;
-// Under the pointer, about to be clicked.
+// While the pointer is about: a click, or a movement of the canvas, may follow.
 const EVERY_CLOSE = 300;
+// Between two pictures of a page that moves by itself, such as a video.
+const EVERY_MOVING = 40;
+// Device pixels per pixel of the page: WebView2 draws nothing smaller.
+const SMALLEST = 0.5;
 // Longest wait, before a movement, for a picture of a page the user was just using.
 const LAST_LOOK = 200;
 export const pages = new Set();
@@ -22,10 +27,15 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   const canvas = stage.closest('.canvas');
   const body = stage.closest('.canvas-window-live');
   const listening = new AbortController();
+  const own = stage.closest('.canvas-window');
   let picture = frame.querySelector('.browser-still');
+  let last = '';
+  let animated = false;
   let live = false;
+  let passive = true;
   // What the page is laid out for: its size on screen, and the zoom.
   let size = [stage.offsetWidth, stage.offsetHeight, 1];
+  let spot = null;
   let inPage = false;
   let closed = false;
   let settling = false;
@@ -43,13 +53,18 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
     size = next;
     return place([0, 0, next[0], next[1]], { zoom: next[2], parked: true, focus });
   };
+  function show(rect, focus) {
+    // Never under a button still held: that click belongs to the interface.
+    passive = !focus && (held || !body.contains(document.activeElement));
+    spot = rect;
+    return place(rect, { zoom: size[2], parked: false, passive, focus });
+  }
 
   /** Where the real page belongs now, or null when its picture must do. */
   function wanted() {
-    // Never under a button still held: the click belongs to the picture.
-    if (held || moving() || !body.contains(document.activeElement)) return null;
+    if (moving()) return null;
     const rect = reachable();
-    if (!rect || rect[2] < stage.offsetWidth / 2) return null;
+    if (!rect || (rect[2] / stage.offsetWidth) * devicePixelRatio < SMALLEST) return null;
     const [x, y, w, h] = rect;
     for (const node of document.querySelectorAll(
       '.canvas-window, .canvas-frame, .canvas-tools, .is-canvas > :not(.canvas), .header-actions > *',
@@ -61,13 +76,21 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
       const top = Math.max(y, other.top);
       const bottom = Math.min(y + h, other.bottom);
       if (left >= right || top >= bottom) continue;
-      if (!stage.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))) return null;
+      const front = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      if (front?.closest('.canvas-window') !== own) return null;
     }
     return rect;
   }
 
-  const canTake = () => !closed && !moving() && !isPicking();
-  function plan(delay = EVERY) {
+  // Out of sight, a picture is of no use.
+  function inView() {
+    const { left, top, right, bottom } = stage.getBoundingClientRect();
+    return right > 0 && bottom > 0 && left < innerWidth && top < innerHeight && stage.checkVisibility();
+  }
+  // A first one is always welcome: its window may come in sight at any time.
+  const canTake = () =>
+    !closed && !isPicking() && !document.hidden && (!picture || ((!moving() || animated) && inView()));
+  function plan(delay = animated && !live ? EVERY_MOVING : EVERY) {
     clearTimeout(timer);
     if (closed) return;
     timer = setTimeout(() => {
@@ -88,9 +111,12 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
         next.draggable = false;
         // Its own size: a window made smaller hides a part of it, without squeezing it.
         next.style.cssText = `width:${offsetWidth}px;height:${offsetHeight}px`;
-        next.src = `data:image/png;base64,${(await capture()).data}`;
+        const { data } = await capture();
+        next.src = `data:image/jpeg;base64,${data}`;
         await next.decode();
         if (closed) return;
+        animated = !!last && data !== last;
+        last = data;
         if (picture) picture.replaceWith(next);
         else frame.append(next);
         picture = next;
@@ -107,8 +133,9 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   /** Sends the real page away: its picture is already there, underneath. */
   function drop() {
     return (dropping ||= (async () => {
-      // The pointer, or the keyboard, was in the page: that picture may be late.
-      if (inPage) await Promise.race([take(), new Promise((done) => setTimeout(done, LAST_LOOK))]);
+      // Used, or moving by itself: that picture may be late.
+      if (inPage || (animated && performance.now() - takenAt > EVERY_CLOSE * 1.5))
+        await Promise.race([take(), new Promise((done) => setTimeout(done, LAST_LOOK))]);
       await park(size);
       // Windows shows the change with its next frame: nothing may move sooner.
       await new Promise(requestAnimationFrame);
@@ -116,6 +143,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
       live = false;
       dropping = null;
       delete frame.dataset.live;
+      if (!taking) plan();
     }));
   }
   async function raise(rect) {
@@ -129,9 +157,10 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
       again = true;
       return;
     }
-    live = inPage = true;
+    live = true;
+    inPage = body.contains(document.activeElement);
     frame.dataset.live = '';
-    await place(rect, { zoom: next[2], parked: false });
+    await show(rect);
   }
   async function settle() {
     frame.toggleAttribute('data-used', body.contains(document.activeElement));
@@ -144,7 +173,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
       const rect = wanted();
       if (live) {
         const same = !dropping && rect && String([rect[2], rect[3]]) === String(size.slice(0, 2));
-        if (same) await place(rect, { zoom: size[2], parked: false });
+        if (same) await show(rect);
         else await drop();
       }
       if (closed || live) return;
@@ -152,7 +181,7 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
       else if (!moving() || !picture) await park([stage.offsetWidth, stage.offsetHeight, 1]);
     } finally {
       settling = false;
-      if (!taking && !timer) void take();
+      if (!taking && performance.now() - takenAt > EVERY && canTake()) void take();
       if (again && !closed) {
         again = false;
         update();
@@ -162,13 +191,14 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
 
   const page = {
     settle,
-    get live() {
-      return live;
+    /** The user is in the real page. Otherwise the interface gets the clicks for it. */
+    get used() {
+      return live && !passive;
     },
     /** The page got the click made on its picture: the keyboard goes to it at once, so
         that no letter is lost while its window comes. */
     clicked() {
-      park(size, true).catch(() => {});
+      (live && !dropping ? show(spot, true) : park(size, true)).catch(() => {});
       page.changed();
     },
     /** The page may have changed: draws it again soon. */
@@ -213,8 +243,8 @@ export function createCanvasPage({ stage, frame, place, capture, reachable, isPi
   on('pointermove', ({ target }) => {
     const back = inPage;
     inPage = false;
-    if (live ? back : frame.contains(target) && canTake() && performance.now() - takenAt > EVERY_CLOSE)
-      void take();
+    const close = live ? animated : frame.contains(target);
+    if ((live && back) || (close && canTake() && performance.now() - takenAt > EVERY_CLOSE)) void take();
   });
   for (const type of ['focusin', 'focusout']) on(type, update);
   return page;

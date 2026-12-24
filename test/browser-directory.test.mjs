@@ -9,7 +9,7 @@ import { fakeBrowserPipe } from './helpers.mjs';
 // Neither native navigation nor the directory needs a mounted display to work.
 function fixture() {
   const pipe = fakeBrowserPipe(), runs = new Map(); let receive;
-  const browser = createStudioBrowser({store:{},runs,connectNative:fn => { receive = fn; return pipe.connectNative(fn); }});
+  const browser = createStudioBrowser({store:{history:async id => ({id,cwd:'.'})},runs,connectNative:fn => { receive = fn; return pipe.connectNative(fn); }});
   const post = (action,body) => browser.http({path:`/api/browser/${action}`,method:'POST',readBody:() => body,json:(_,status,data) => data});
   async function stream() {
     const frames = [], res = new EventEmitter();
@@ -48,6 +48,28 @@ test('directory promotion requires a private fresh grant; reset, stream close an
     f.offer(''); assert.deepEqual(d.rows(),[]); await assert.rejects(mute(last),{status:403});
     const e = await f.stream(), final = f.offer(); await watch(e,final);
     f.pipe.disconnect(); assert.deepEqual(e.rows(),[]); await assert.rejects(mute(final),{status:403});
+  } finally { await f.close(); }
+});
+
+test('one connection carries every panel, survives the directory, and frees them all with itself',async () => {
+  const f = fixture();
+  try {
+    const s = await f.stream(), seen = () => s.frames.filter(x => x.type === 'state').map(x => x.sessionId);
+    const watch = (action,sessionId,extra) => f.post(action,{streamId:s.id,sessionId,...extra});
+    await assert.rejects(f.post('watch',{streamId:'other',sessionId:'a'}),{status:409}); await assert.rejects(watch('watch','../a'),{status:400});
+    await watch('watch','a'); await watch('watch','b'); assert.deepEqual(seen(),['a','b']);
+    assert.equal(s.frames.at(-1).nativeOnly,true);
+    // Losing the directory asks for another promotion on the same connection.
+    const ticket = f.offer(); await f.post('live-watch',{streamId:s.id,ticket});
+    f.offer(''); assert.deepEqual(s.frames.slice(-2).map(x => [x.type,x.streamId || x.sessions]),[['live-sessions',[]],['live-ready',s.id]]);
+    const next = f.offer(); await f.post('live-watch',{streamId:s.id,ticket:next});
+    const free = '_free-'+'1'.repeat(32); await assert.rejects(watch('watch',free),{status:403});
+    await f.post('mount',{sessionId:free,ticket:f.pipe.offerMount(free)});
+    assert.ok(!seen().includes(free),'not without asking');
+    const before = seen().length; await watch('unwatch','a'); f.api.emit('a'); assert.equal(seen().length,before);
+    f.api.emit('b'); assert.equal(seen().length,before+1);
+    s.close(); f.api.emit('b'); assert.equal(seen().length,before+1);
+    await assert.rejects(watch('watch','b'),{status:409}); await assert.rejects(f.post('live-mute',{ticket:next,targetSessionId:'a',muted:true}),{status:403});
   } finally { await f.close(); }
 });
 
