@@ -298,6 +298,20 @@ try {
   await new Promise((done) => gateway.close(done));
   ok('In consultation the layout is read, followed, and never written, without an error.');
 
+  // The tools of a device lost, and they alone: it opens, and gets them back, tied as before.
+  const loose = await tablet.places();
+  assert.ok(Object.keys(loose).some((key) => key.startsWith('tool:')));
+  await tablet.page.evaluate(() => {
+    const forget = () => localStorage.removeItem('prime-studio.docking.tools');
+    addEventListener('pagehide', forget);
+  });
+  await tablet.page.reload();
+  await tablet.page.locator('.session-row').first().waitFor();
+  await tablet.page.waitForTimeout(2000);
+  assert.deepEqual(await tablet.places(), await pc.places());
+  assert.equal(await tablet.page.locator('.canvas-window').count(), Object.keys(await pc.places()).length);
+  ok('A device that lost its tools opens all the same, and finds them again.');
+
   // Opened again, the computer starts from what it had, in the same document as before.
   const last = await pc.places();
   await pc.page.reload();

@@ -190,6 +190,11 @@ export function createCanvasSync({ api, read, adopt, binding, bind, busy, readOn
     if (readOnly()) state.pending = {};
     return now;
   }
+  /** Windows gone from here without having been removed. */
+  const lost = (now) =>
+    Object.keys(state.entries).filter(
+      (key) => state.entries[key].value && !key.startsWith('p:') && !(key in now) && !state.pending[key],
+    );
   const pause = () => new Promise((done) => setTimeout(done, 200));
 
   async function turn() {
@@ -235,9 +240,7 @@ export function createCanvasSync({ api, read, adopt, binding, bind, busy, readOn
         entries[key] = { rev: entries[key]?.rev, value: sent[key].value };
         delete pending[key];
       }
-    // A window lost here, and not removed, comes back.
-    for (const [key, { value }] of Object.entries(entries))
-      if (value && !key.startsWith('p:') && !(key in now) && !pending[key]) changed.add(key);
+    for (const key of lost(now)) changed.add(key);
     for (const key of changed)
       if (key.startsWith('t:') && entries[key].value && !bind(key.slice(2), entries[key].value))
         changed.delete(key);
@@ -287,8 +290,8 @@ export function createCanvasSync({ api, read, adopt, binding, bind, busy, readOn
     check(head) {
       if (!head || busy()) return;
       started = true;
-      note();
-      if (head.id !== state.id || head.revision !== state.revision || waiting()) void sync();
+      const now = note();
+      if (head.id !== state.id || head.revision !== state.revision || waiting() || lost(now).length) void sync();
     },
     remove(item) {
       const key = keyOf(item);

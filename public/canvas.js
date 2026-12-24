@@ -102,6 +102,8 @@ export function createCanvas({
   const groups = new Map();
   const stored = read('canvas', null);
   let saved = validateCanvas(stored);
+  // Without its entry a tool cannot be drawn; the shared layout gives both back.
+  if (saved) saved.items = saved.items.filter(({ tool }) => !tool || shared.binding(tool));
   let wanted = saved?.open === true;
   // Framing to come back to, as world centres: the surface can change size.
   let framing = { camera: saved?.camera, back: saved?.back };

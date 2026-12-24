@@ -143,6 +143,9 @@ test('a removal is explicit: respected everywhere, never guessed from an absence
   // A device that lost its document, whole or in part, gets it back and erases nothing.
   two.doc = empty();
   two.sync.record();
+  const { length } = host.calls, head = await host.store.head();
+  two.sync.check(head); // Nothing new there, but something is missing here.
+  assert.equal(host.calls.length, length + 1);
   await two.sync.sync();
   assert.deepEqual(names(two), ['a1', 'a2', 'b1']);
   const reset = device(host);
