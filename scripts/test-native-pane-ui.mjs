@@ -72,6 +72,10 @@ async function checkCanvas(page) {
   await world('translate(40px,30px) scale(1.5)');await page.waitForFunction(()=>last().canvas.draw===1.5);
   assert.deepEqual(await page.evaluate(()=>[seenRed(),last().rect.slice(2)]),[160,[500,400]]);
   await page.evaluate(()=>paint(750,600,90));await page.waitForFunction(()=>seenRed()===90 && view().width===750 && view().style.width==='500px');
+  // Over a field with a list, it is drawn at its own scale: the list would not stay in place.
+  const field=delta=>page.evaluate(delta=>dispatchEvent(new CustomEvent('studio:browser-canvas',{detail:{binding:'test',epoch:7,kind:'field',delta}})),delta);
+  await field(1);await page.waitForFunction(()=>last().canvas.draw===1);assert.equal(await page.evaluate(()=>seenRed()),90);
+  await field(0);await page.waitForFunction(()=>last().canvas.draw===1.5);
   await world('translate(-2000px,30px)');await page.waitForFunction(()=>last().canvas.quiet);
   await world('translate(75px,30px)');await page.waitForFunction(()=>!last().canvas.quiet && last().canvas.draw===1);
   // Only the window in use gives its mouse to the page: in order, one message at a time.
@@ -80,7 +84,7 @@ async function checkCanvas(page) {
   await page.mouse.move(275,130);await page.mouse.down();await page.mouse.move(300,150);await page.mouse.move(700,160);await page.mouse.up();
   await page.mouse.move(275,130);await page.mouse.wheel(0,100);await page.mouse.wheel(0,50);await page.keyboard.down('Control');await page.mouse.wheel(0,100);await page.keyboard.up('Control');await page.waitForTimeout(400);
   const given=await page.evaluate(()=>mouse), flat=given.flat();
-  assert.deepEqual(flat.filter(e=>[0x201,0x202].includes(e.kind)).map(e=>[e.kind,e.keys,...e.at,...e.corner]),[[0x201,1,200,100,275,130],[0x202,0,625,130,700,160]]);
+  assert.deepEqual(flat.filter(e=>[0x201,0x202].includes(e.kind)).map(e=>[e.kind,e.keys,...e.at,...e.corner,e.zoom]),[[0x201,1,200,100,275,130,1],[0x202,0,625,130,700,160,1]]);
   assert.ok(flat.some(e=>e.kind===0x200 && e.keys===1 && e.at[0]===625));
   assert.equal(flat.filter(e=>e.kind===0x20a).reduce((sum,e)=>sum+e.data,0),-180);
   assert.ok(given.length<flat.length);assert.deepEqual(await page.evaluate(()=>[uses,pane.used,zooms.splice(0).filter(([,,,ctrl])=>ctrl).length]),[[true],true,1]);

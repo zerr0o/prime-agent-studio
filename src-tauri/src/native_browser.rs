@@ -215,6 +215,15 @@ fn zoomed(w: f64, h: f64, zoom: f64, scale: f64) -> (i32, i32, f64) {
     let shown = width / (w * scale);
     (width as i32, (h * scale * shown).round() as i32, shown)
 }
+/// Where the page must believe to be for its list of choices to open under the field the user
+/// sees. It is clicked at `at` in the page, seen at `seen` in the interface and at `zoom`, while
+/// the page is drawn at `drawn`. Unless a field is known there, the clicked point is right.
+fn corner(at: [f64; 2], seen: [f64; 2], field: Option<[f64; 4]>, zoom: f64, drawn: f64, scale: f64) -> (i32, i32) {
+    let [x, y] = at;
+    let [a, b] = field.filter(|[l, t, r, b]| (l..=r).contains(&&x) && (t..=b).contains(&&y)).map_or(at, |[l, _, _, b]| [l, b]);
+    let place = |seen: f64, at: f64, to: f64| ((seen + (to - at) * zoom - to * drawn) * scale).round() as i32;
+    (place(seen[0], x, a), place(seen[1], y, b))
+}
 
 #[cfg(test)]
 #[test]
@@ -227,6 +236,22 @@ fn a_zoomed_page_fills_its_window_exactly() {
                 assert!((h * scale * shown - height as f64).abs() <= 0.5);
                 assert!((width as f64 - w * zoom * scale).abs() <= 0.5);
             }
+        }
+    }
+}
+#[cfg(test)]
+#[test]
+fn a_list_opens_under_its_field_at_any_zoom() {
+    let (page, at, field) = ([300., 200.], [700., 365.], [620., 350., 780., 380.]);
+    for scale in [1., 1.25, 1.5] {
+        for (zoom, drawn) in [(0.04, 1.), (0.51, 1.), (1., 1.), (1.4, 1.), (2., 1.), (1.4, 1.4)] {
+            let seen = [page[0] + at[0] * zoom, page[1] + at[1] * zoom];
+            // Edge opens it there, for a page it believes to be at that corner.
+            let opens = |known, x: f64, y: f64| { let (left, top) = corner(at, seen, known, zoom, drawn, scale); (left as f64 + x * drawn * scale, top as f64 + y * drawn * scale) };
+            let near = |(x, y): (f64, f64), to: [f64; 2]| assert!((x - to[0] * scale).abs() < 1. && (y - to[1] * scale).abs() < 1.);
+            near(opens(Some(field), 620., 380.), [page[0] + 620. * zoom, page[1] + 380. * zoom]);
+            // Without a field there, or beside the one known, the clicked point stays right.
+            for known in [None, Some([0., 0., 90., 30.])] { near(opens(known, at[0], at[1]), seen); }
         }
     }
 }
@@ -262,7 +287,14 @@ pub struct Tab {
     /// The mouse is over its window, and watched until it leaves.
     hovered: Cell<bool>,
     lost: Cell<u8>,
-    moved: Cell<(usize, POINT)>,
+    /// The last move, and how much smaller the page was drawn then.
+    moved: Cell<(usize, POINT, f64)>,
+    /// That move is still to be said again.
+    again: Cell<bool>,
+    /// The field with a list under the mouse: left, top, right and bottom in the page.
+    field: Rc<Cell<Option<[f64; 4]>>>,
+    /// It was clicked: the mouse may have left the page for its list.
+    listed: Cell<bool>,
     /// Where the page is on screen, for what opens beside it, such as a list of choices.
     corner: Cell<(i32, i32)>,
     on_lost: Rc<dyn Fn() -> Box<dyn FnOnce() + Send>>,
@@ -274,7 +306,7 @@ pub struct Tab {
     drawn: Cell<Option<[f64; 3]>>,
     on_visibility: Box<dyn Fn(bool)>,
     on_disabled_click: Box<dyn Fn(f64, f64)>,
-    on_canvas: Box<dyn Fn(&str, f64, f64, i16)>,
+    on_canvas: Rc<dyn Fn(&str, f64, f64, i16)>,
     /// The interface cannot draw this page: told once, whatever the reason.
     protected: Rc<dyn Fn()>,
     held: Cell<Held>,
@@ -343,8 +375,11 @@ impl Tab {
                                 hovered: Cell::new(false),
                                 lost: Cell::new(0),
                                 moved: Cell::default(),
+                                again: Cell::default(),
+                                field: Rc::default(),
+                                listed: Cell::default(),
                                 corner: Cell::default(),
-                                on_disabled_click, on_canvas, protected, held: Cell::new(Held::No), shortcut,
+                                on_disabled_click, on_canvas: on_canvas.into(), protected, held: Cell::new(Held::No), shortcut,
                                 controller,
                                 view,
                                 rect: Cell::default(),
@@ -668,7 +703,8 @@ impl Tab {
             let seen = width as f32 / page.0.max(1) as f32;
             self.seen.SetScale(Vector3 { X: seen, Y: seen, Z: 1. })?;
             self.page.SetSize(Vector2 { X: page.0 as f32, Y: page.1 as f32 })?;
-            self.bounds((px(x), px(y)), page)?;
+            // Out of sight, it stays where its last list opened.
+            self.bounds(if canvas.is_some_and(|c| c.parked) { self.corner.get() } else { (px(x), px(y)) }, page)?;
             // Back in the tabs, the page takes the size of its window again, once it has it.
             if canvas.is_none() { self.draw(None)?; }
             SetWindowPos(
@@ -762,13 +798,16 @@ impl Tab {
                 Some(LRESULT(1))
             }
             WM_TIMER => {
-                let _ = KillTimer(Some(self.container.0), 1);
-                let (keys, at) = self.moved.get();
+                self.still();
+                let (keys, at, then) = self.moved.get();
+                let now = |n: i32| (n as f64 * self.shown() / then) as i32;
+                let at = POINT { x: now(at.x), y: now(at.y) };
                 self.say(WM_MOUSEMOVE, keys, 0, at);
+                if self.canvas.get().is_some() { let _ = self.look(at); }
                 Some(LRESULT(0))
             }
             WM_MOUSELEAVE => {
-                let _ = KillTimer(Some(self.container.0), 1);
+                self.still();
                 self.hovered.set(false);
                 self.send(WM_MOUSELEAVE, 0, 0, POINT::default());
                 Some(LRESULT(0))
@@ -821,11 +860,31 @@ impl Tab {
     }
     unsafe fn send(&self, msg: u32, keys: usize, data: i32, at: POINT) {
         // The page tells the cursor of the move before: the last one is said twice.
-        if msg == WM_MOUSEMOVE {
-            self.moved.set((keys, at));
-            SetTimer(Some(self.container.0), 1, 60, None);
+        if matches!(msg, WM_MOUSEMOVE | WM_MOUSEWHEEL | WM_MOUSEHWHEEL) {
+            self.moved.set((keys, at, self.shown()));
+            if !self.again.replace(true) { SetTimer(Some(self.container.0), 1, 60, None); }
         }
         self.say(msg, keys, data, at);
+    }
+    unsafe fn still(&self) {
+        self.again.set(false);
+        let _ = KillTimer(Some(self.container.0), 1);
+    }
+    /// Finds the field with a list under the mouse, before it is clicked. The interface then has
+    /// the page drawn at its own scale: at another one, Edge lets an open list drift away.
+    unsafe fn look(&self, at: POINT) -> Result<()> {
+        let mut own = 1.;
+        self.controller.ZoomFactor(&mut own)?;
+        let k = GetDpiForWindow(self.parent) as f64 / 96. * self.shown() * own;
+        let script = format!("(()=>{{let n=document.elementFromPoint({0},{1});for(let i;(i=n?.shadowRoot?.elementFromPoint({0},{1}))&&i!==n;)n=i;const r=n?.closest('select,input:is([list],[type=color],[type=date],[type=datetime-local],[type=month],[type=time],[type=week])')?.getBoundingClientRect();return r?[r.left,r.top,r.right,r.bottom]:null}})()", at.x as f64 / k, at.y as f64 / k);
+        let (field, tell, [_, _, w, h]) = (self.field.clone(), self.on_canvas.clone(), self.rect.get());
+        self.view.CallDevToolsProtocolMethod(w!("Runtime.evaluate"), &HSTRING::from(serde_json::json!({"expression": script, "returnByValue": true}).to_string()),
+            &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |_, answer| {
+                let found: Option<[f64; 4]> = serde_json::from_str::<serde_json::Value>(&answer).ok().and_then(|v| serde_json::from_value(v["result"]["value"].clone()).ok());
+                let found = found.map(|[l, t, r, b]| [(l * own).max(0.), (t * own).max(0.), (r * own).min(w), (b * own).min(h)]);
+                if field.replace(found).or(found).is_some() { tell("field", 0., 0., found.is_some() as i16); }
+                Ok(())
+            })))
     }
     unsafe fn say(&self, msg: u32, keys: usize, data: i32, at: POINT) {
         // Same values as the messages of Windows.
@@ -833,20 +892,23 @@ impl Tab {
         let _ = self.composition.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND(msg as i32), keys, data as u32, at);
     }
     /// The mouse made on the image of the page: `x`, `y` in the page, `corner` where that
-    /// point is on screen, both in pixels of the interface.
-    pub fn mouse(&self, kind: u32, keys: usize, data: i32, [x, y]: [f64; 2], [left, top]: [f64; 2]) {
+    /// point is on screen, both in pixels of the interface, and `zoom` between them.
+    pub fn mouse(&self, kind: u32, keys: usize, data: i32, [x, y]: [f64; 2], seen: [f64; 2], zoom: f64) {
         unsafe {
             if !self.open.get() || !(matches!(kind, WM_MOUSEFIRST..=WM_MOUSELAST) || kind == WM_MOUSELEAVE) { return; }
             let scale = GetDpiForWindow(self.parent) as f64 / 96.;
             let at = POINT { x: (x * scale * self.shown()) as i32, y: (y * scale * self.shown()) as i32 };
             if matches!(kind, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) {
                 self.focus();
+                self.listed.set(self.field.get().is_some());
                 let [_, _, w, h] = self.rect.get();
                 let (width, height, _) = zoomed(w, h, self.shown(), scale);
-                // A list of choices opens where the user sees its field.
-                let _ = self.bounds(((left * scale) as i32 - at.x, (top * scale) as i32 - at.y), (width, height));
+                let _ = self.bounds(corner([x, y], seen, self.field.get(), zoom, self.shown(), scale), (width, height));
             }
-            if kind == WM_MOUSELEAVE { let _ = KillTimer(Some(self.container.0), 1); }
+            if kind == WM_MOUSELEAVE {
+                self.still();
+                if !self.listed.get() && self.field.take().is_some() { (self.on_canvas)("field", 0., 0., 0); }
+            }
             self.send(kind, keys, data, at);
         }
     }

@@ -382,7 +382,7 @@ pub async fn native_pane_freeze(
 }
 /// The mouse made on the image of a page, in the document of the interface.
 #[derive(serde::Deserialize)]
-pub struct Mouse { kind: u32, keys: usize, data: i32, at: [f64; 2], corner: [f64; 2] }
+pub struct Mouse { kind: u32, keys: usize, data: i32, at: [f64; 2], corner: [f64; 2], zoom: f64 }
 #[tauri::command]
 pub fn native_pane_input(
     window: WebviewWindow,
@@ -394,8 +394,8 @@ pub fn native_pane_input(
 ) -> Result<(), String> {
     let e = visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref())?;
     let v = e.view()?;
-    for m in events.iter().take(64).filter(|m| m.at.iter().chain(&m.corner).all(|n| n.abs() <= 32768.)) {
-        v.mouse(m.kind, m.keys, m.data, m.at, m.corner);
+    for m in events.iter().take(64).filter(|m| m.at.iter().chain(&m.corner).chain([&m.zoom]).all(|n| n.abs() <= 32768.)) {
+        v.mouse(m.kind, m.keys, m.data, m.at, m.corner, m.zoom);
     }
     Ok(())
 }

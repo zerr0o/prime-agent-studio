@@ -148,6 +148,7 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
   let posed = false;
   let lifting = null;
   let middle = null;
+  let listing = false;
   let closed = false;
 
   const used = () => own.classList.contains('is-used');
@@ -187,8 +188,9 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
     if (used() !== inUse) onUse((inUse = used()));
     if (lifting) return;
     const zoom = stage.getBoundingClientRect().width / stage.offsetWidth;
-    // Drawn larger when it is seen larger, once nothing moves.
-    const sharp = Math.min(2, Math.max(1, Number(zoom.toFixed(3))));
+    // Drawn larger when it is seen larger, once nothing moves. Not over a field with a list: it
+    // only opens in the right place for a page drawn at its own scale.
+    const sharp = listing ? 1 : Math.min(2, Math.max(1, Number(zoom.toFixed(3))));
     if (!moving() && sharp !== drawn) image.redraw((drawn = sharp));
     const rect = poses() ? free() : null;
     posed = !!rect;
@@ -234,6 +236,10 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
         );
       const key = (type, name) => frame.dispatchEvent(new KeyboardEvent(type, { bubbles: true, key: name }));
       if (kind === 'cursor') frame.style.cursor = CURSORS[delta] || 'default';
+      if (kind === 'field') {
+        listing = !!delta;
+        void settle().catch(() => {});
+      }
       if (kind === 'wheel')
         frame.dispatchEvent(new WheelEvent('wheel', { ...at, ctrlKey: true, deltaY: -delta / 1.2 }));
       if (kind === 'hold') {
@@ -285,6 +291,7 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
       keys: (held & 3) | (held & 4 ? 16 : 0) | (shiftKey ? 4 : 0) | (ctrlKey ? 8 : 0),
       at: [(clientX - left) / zoom, (clientY - top) / zoom],
       corner: [clientX, clientY],
+      zoom,
     };
   };
   /** The middle button moves the canvas; a plain click of it stays with the page. */
