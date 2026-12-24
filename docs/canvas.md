@@ -4,7 +4,7 @@
 
 Le mode Canvas pose vos conversations sur une grande surface, groupées par projet. On passe de la vue d’ensemble à une conversation en zoomant. Le mode Fenêtres (onglets et panneaux) reste disponible et ne change pas.
 
-Il demande une fenêtre de plus de 1080 px de large. En dessous, la vue classique s’affiche ; le Canvas revient quand la fenêtre s’agrandit.
+Il fonctionne aussi dans la [PWA](pwa.md), sur [téléphone et tablette](#sur-téléphone-et-tablette), avec la même disposition que sur le PC.
 
 ## Passer d’un mode à l’autre
 
@@ -50,6 +50,26 @@ Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 
 Ces règles sont les mêmes pour toutes les fenêtres et à tous les zooms. Le clic qui sélectionne ne fait rien d’autre : aucun bouton n’est activé par erreur. La vue bouge seulement si la fenêtre dépasse de l’écran, juste assez pour la montrer entière. Glisser une fenêtre non sélectionnée la déplace ; ensuite, prenez-la par son en-tête.
 
 Des points discrets en arrière-plan rendent les déplacements visibles et s’écartent autour de la souris. Ils sont dessinés par la carte graphique. Pour les masquer : **Préférences → Apparence → Points en arrière-plan du Canvas**.
+
+## Sur téléphone et tablette
+
+Le bouton du Canvas est en haut à droite. Dans le Canvas, le menu latéral reste accessible en haut à gauche sur téléphone.
+
+| Geste | Effet |
+| --- | --- |
+| Toucher une fenêtre | La sélectionne et l’affiche à une taille lisible. Le clavier s’ouvre seulement si vous touchez un champ |
+| Glisser dans la fenêtre sélectionnée | Fait défiler son contenu |
+| Glisser partout ailleurs | Déplace la vue, même au-dessus d’une autre fenêtre |
+| Pincer | Zoome, partout |
+| Toucher deux fois une conversation | L’ouvre en grand, dans la vue classique. Le bouton du Canvas y ramène |
+| Toucher le nom d’un projet | Cadre ses fenêtres |
+| Appui long, puis glisser | Déplace la fenêtre ou le projet |
+| Appui long sans bouger | Ouvre le menu de la conversation, ou le menu d’ajout sur le fond |
+
+- Sur un écran tactile large, comme une tablette couchée, toucher deux fois garde la conversation dans le Canvas.
+- Les bords d’une fenêtre se redimensionnent seulement à la souris.
+- Pour ménager la mémoire, huit conversations restent vivantes à la fois. Les autres sont des miniatures jusqu’à ce que vous vous en approchiez.
+- Le Navigateur n’existe que dans l’application Windows : sa fenêtre garde sa place, avec une simple carte.
 
 ## Ce qui s’affiche selon le zoom
 

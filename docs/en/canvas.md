@@ -4,7 +4,7 @@
 
 Canvas mode lays your conversations out on one large surface, grouped by project. Zoom to go from the overview to a single conversation. The Windows mode (tabs and panels) is still there and does not change.
 
-It needs a window wider than 1080 px. Below that, the classic view is shown; the canvas comes back when the window grows.
+It also works in the [PWA](pwa.md), on a [phone or a tablet](#on-a-phone-or-a-tablet), with the same layout as on the PC.
 
 ## Switch modes
 
@@ -50,6 +50,26 @@ From the keyboard: arrows to move, **+** and **-** to zoom, **0** for 100%, **1*
 These rules are the same for every window and at every zoom. The click that selects does nothing else: no button is pressed by mistake. The view only moves if the window reaches out of the screen, just enough to show it whole. Dragging a window that is not selected moves it; after that, take it by its header.
 
 Faint dots in the background make moves visible and give way around the pointer. The graphics card draws them. To hide them: **Preferences → Appearance → Dots behind the Canvas**.
+
+## On a phone or a tablet
+
+The Canvas button is at the top right. On a phone, the side menu stays within reach at the top left of the canvas.
+
+| Gesture | Effect |
+| --- | --- |
+| Tap a window | Selects it and shows it at a size you can read. The keyboard only opens when you tap a field |
+| Drag in the selected window | Scrolls its content |
+| Drag anywhere else | Moves the view, even over another window |
+| Pinch | Zooms, everywhere |
+| Tap a conversation twice | Opens it in large, in the classic view. The Canvas button leads back |
+| Tap the name of a project | Frames its windows |
+| Long press, then drag | Moves the window or the project |
+| Long press without moving | Opens the menu of the conversation, or the menu to add something on the background |
+
+- On a wide touch screen, such as a tablet held sideways, a double tap keeps the conversation on the canvas.
+- The edges of a window are resized with a mouse only.
+- To spare the memory, eight conversations stay live at a time. The others are thumbnails until you come closer.
+- The Browser only exists in the Windows application: its window keeps its place, as a plain card.
 
 ## What each zoom level shows
 

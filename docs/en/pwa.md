@@ -43,6 +43,8 @@ Once installed, open the Prime Agent icon. The code may be requested again in th
 
 **Install Studio** opens the native installation dialog when available. Otherwise, it shows device-specific instructions. The button disappears when Studio is running as a standalone application.
 
+The [Canvas mode](canvas.md#on-a-phone-or-a-tablet) works there with your fingers, with the same layout as on the PC.
+
 ## Several PCs
 
 The PWA can list several PCs that run Studio. Each PC keeps its own gateway, access code and sessions.

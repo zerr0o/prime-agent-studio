@@ -43,6 +43,8 @@ Une fois installée, ouvrez l’icône Prime Agent. Le code peut être demandé 
 
 Le bouton **Installer le Studio** ouvre le dialogue natif lorsqu’il est disponible. Sinon, il affiche les instructions adaptées à l’appareil. Il disparaît quand le Studio est ouvert comme application autonome.
 
+Le [mode Canvas](canvas.md#sur-téléphone-et-tablette) y fonctionne au doigt, avec la même disposition que sur le PC.
+
 ## Plusieurs PC
 
 La PWA peut lister plusieurs PC qui font tourner le Studio. Chaque PC garde sa passerelle, son code d’accès et ses sessions.
