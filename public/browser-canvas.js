@@ -9,12 +9,14 @@ const LOOK = 100;
 const REDRAWN = 130;
 const MOUSE = { mousedown: [0x201, 0x207, 0x204], mouseup: [0x202, 0x208, 0x205], mousemove: 0x200, mouseleave: 0x2a3 };
 const DOUBLE = 0x203;
-// Steps of a drag, and what the page would do with what it drags. It answers a little late, so it
-// is asked again. Nothing can be dropped before: told of a drop it refused, a site may well
-// remove what was dragged.
+// Steps of a drag, and what the page would do with what it drags. It answers a little late, about
+// two steps before: it is told again, and only believed near the place it is about. Told of a
+// drop it refused, a site may well remove what was dragged.
 const DRAG = { dragenter: 1, dragover: 1, dragleave: 2, drop: 3 };
 const EFFECTS = { 1: 'copy', 2: 'move', 4: 'link' };
+const LATER = 8;
 const ANSWERED = 15;
+const NEAR = 30;
 const WHEEL = [0x20a, 0x20e];
 // System cursors by their Windows number.
 const CURSORS = {
@@ -159,15 +161,17 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
   let dragging = false;
   let over = false;
   let effect = 0;
+  let places = [];
   let ask = 0;
   let closed = false;
 
   const used = () => own.classList.contains('is-used');
   const moving = () =>
     canvas.classList.contains('is-moving') || document.documentElement.classList.contains('is-switching');
-  // Posed over the canvas at rest, in its own window, instead of being drawn in it. For every
-  // page, it would be `() => !isPicking()`.
-  const poses = () => opaque() && !isPicking();
+  // Posed over the canvas at rest, in its own window, instead of being drawn in it. Also while it
+  // drags something: Windows then asks the page itself. For every page, it would be
+  // `() => !isPicking()`.
+  const poses = () => (opaque() || dragging) && !isPicking();
 
   /** Where it can be posed: whole, and with nothing of the canvas over it. */
   function free() {
@@ -220,6 +224,10 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
     get used() {
       return used();
     },
+    /** What is over it is its own. */
+    get dragging() {
+      return dragging;
+    },
     lift() {
       if (!posed) return true;
       lifting ||= place([0, 0, stage.offsetWidth, stage.offsetHeight], {
@@ -247,7 +255,10 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
         );
       const key = (type, name) => frame.dispatchEvent(new KeyboardEvent(type, { bubbles: true, key: name }));
       if (kind === 'cursor') frame.style.cursor = CURSORS[delta] || 'default';
-      if (kind === 'drag') [dragging, over, effect] = [!!delta, false, 0];
+      if (kind === 'drag') {
+        [dragging, over, places] = [!!delta, false, []];
+        void settle().catch(() => {});
+      }
       if (kind === 'field') {
         listing = !!delta;
         void settle().catch(() => {});
@@ -289,8 +300,13 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
     if (sending) return;
     sending = true;
     while (queue.length && !closed) {
-      const answer = await input(queue.splice(0));
-      effect = (over && answer) || 0;
+      const batch = queue.splice(0);
+      const answer = await input(batch);
+      const step = batch.findLast(({ kind }) => kind === DRAG.dragover);
+      if (step && over && answer !== LATER) {
+        effect = answer || 0;
+        places = [...places.slice(-2), step.corner];
+      }
       image.wake();
     }
     sending = false;
@@ -335,7 +351,7 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
   }
   /** What the page drags comes back over its image. Its content stays with the page. */
   function drag(step) {
-    const { type, target, dataTransfer } = step;
+    const { type, target, dataTransfer, clientX, clientY } = step;
     if (!dragging || target !== frame) return;
     clearTimeout(ask);
     // The same one never enters twice: this one comes from elsewhere, and ends it.
@@ -343,11 +359,17 @@ export function createCanvasPage({ name, stage, frame, place, reachable, isPicki
     if (again) dragging = false;
     else step.preventDefault();
     over = !again && (type === 'dragenter' || type === 'dragover');
-    if (!over && type !== 'drop') effect = 0;
-    dataTransfer.dropEffect = EFFECTS[effect] || 'none';
+    if (type === 'dragenter' || type === 'dragleave') places = [];
+    const away = () => (places.length < 3 ? NEAR : Math.hypot(clientX - places[0][0], clientY - places[0][1]));
+    dataTransfer.dropEffect = (away() < NEAR && EFFECTS[effect]) || 'none';
     const told = event(again ? DRAG.dragleave : DRAG[type], step, 0, over ? 1 : 0);
     void send(told);
-    if (over) ask = setTimeout(() => over && send(told), ANSWERED);
+    const tell = () => {
+      if (!over || !away()) return;
+      void send(told);
+      ask = setTimeout(tell, ANSWERED);
+    };
+    if (over) ask = setTimeout(tell, ANSWERED);
   }
   const options = { signal: listening.signal, passive: false };
   for (const type of Object.keys(DRAG)) frame.addEventListener(type, drag, options);

@@ -75,7 +75,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh,inp
   }
   function schedule() { if (binding && !raf) raf=requestAnimationFrame(()=>{ raf=0; void reconcile(); }); }
   // A modal backdrop owns the entire window, even outside the dialog box.
-  const coveredAt=([x,y,w,h])=>[...document.querySelectorAll('dialog:modal,[aria-modal=true]')].some(n=>n.checkVisibility({visibilityProperty:true})) || (dragPoint && dragPoint[0]>=x && dragPoint[0]<x+w && dragPoint[1]>=y && dragPoint[1]<y+h) ||
+  const coveredAt=([x,y,w,h],own)=>[...document.querySelectorAll('dialog:modal,[aria-modal=true]')].some(n=>n.checkVisibility({visibilityProperty:true})) || (!own && dragPoint && dragPoint[0]>=x && dragPoint[0]<x+w && dragPoint[1]>=y && dragPoint[1]<y+h) ||
     [...document.querySelectorAll(selector)].some(n=>!n.contains(stage) && n.checkVisibility({visibilityProperty:true}) && [...n.getClientRects()].some(r=>
       r.width>0 && r.height>0 && r.left<x+w && r.right>x && r.top<y+h && r.bottom>y));
   function watch() {
@@ -89,7 +89,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh,inp
     if (!stage.closest('.canvas')) { pages.add(docked); return gate(true); }
     page=createCanvasPage({stage,frame,name:binding,isPicking:()=>picking,opaque:()=>opaque===generation,input,onUse,
       place:(rect,canvas)=>offer(true,rect,canvas),
-      reachable:()=>{ const rect=!document.hidden && paneRect(stage); return rect && !coveredAt(rect) ? rect : null; }});
+      reachable:()=>{ const rect=!document.hidden && paneRect(stage); return rect && !coveredAt(rect,page?.dragging) ? rect : null; }});
     window.addEventListener('studio:browser-canvas',({detail})=>{
       if (detail?.binding!==binding || detail.epoch!==epoch) return;
       if (detail.kind==='native') { opaque=generation; schedule(); } else page.drive(detail);

@@ -130,11 +130,20 @@ async function checkCanvas(page) {
   const steps=async()=>{await page.waitForTimeout(150);return page.evaluate(()=>mouse.splice(0).flat().map(e=>[e.kind,e.keys,...e.at].join()));};
   for(const type of ['dragenter','dragover','drop'])assert.equal((await over(type))[0],false);
   assert.deepEqual(await steps(),[]);
-  await page.evaluate(()=>{window.answer=2;});await tell({kind:'drag',delta:1});
-  assert.deepEqual(await over('dragenter'),[true,'none']);
-  assert.deepEqual([...new Set(await steps())],['1,1,100,100']);
-  assert.deepEqual(await over('dragover',275,230),[true,'move']);assert.deepEqual([...new Set(await steps())],['1,1,200,200']);
+  // An answer is about two steps before: told again until it is about this place, then no more.
+  // Posed there while it drags, for Windows to ask it at once, unless something covers a part of it.
+  await page.evaluate(()=>{window.answer=2;});await tell({kind:'drag',delta:1});await posed();
+  await page.evaluate(()=>{const n=document.createElement('div');n.className='dock-menu';n.style='position:fixed;left:560px;top:415px;width:12px;height:12px';document.body.append(n);});await parked();
+  assert.deepEqual(await over('dragenter'),[true,'none']);await page.waitForTimeout(250);
+  const told=await steps();assert.deepEqual([...new Set(told)],['1,1,100,100']);assert.ok(told.length>2 && told.length<5);
+  assert.deepEqual(await over('dragover',176),[true,'move']);await steps();
+  // Not believed further away, as where the page refuses, until it is asked there.
+  assert.deepEqual(await over('dragover',275,230),[true,'none']);await steps();await steps();
+  assert.deepEqual(await over('dragover',276,230),[true,'move']);await steps();await steps();
   assert.deepEqual(await over('drop',276,230),[true,'move']);assert.deepEqual(await steps(),['3,0,201,200']);
+  // A page that still has to answer has not accepted.
+  await tell({kind:'drag',delta:1});await page.evaluate(()=>{window.answer=8;});await over('dragenter');await steps();await steps();
+  assert.deepEqual(await over('dragover'),[true,'none']);await page.evaluate(()=>{window.answer=2;});await over('dragleave');await steps();await steps();
   // It leaves and comes back: asked anew. Once left, it is asked nothing more.
   await over('dragenter');await steps();assert.deepEqual(await over('dragleave'),[true,'none']);assert.deepEqual(await steps(),['2,0,100,100']);
   assert.deepEqual(await over('dragenter'),[true,'none']);await steps();
@@ -143,6 +152,7 @@ async function checkCanvas(page) {
   assert.equal((await over('drop'))[0],false);assert.deepEqual(await steps(),[]);
   await tell({kind:'drag',delta:1});await over('dragenter');await steps();await tell({kind:'drag',delta:0});
   assert.equal((await over('drop'))[0],false);assert.deepEqual(await steps(),[]);
+  await page.evaluate(()=>document.querySelector('.dock-menu').remove());await tell({kind:'drag',delta:1});await posed();await tell({kind:'drag',delta:0});await parked();
   await checkScroll(page,await page.evaluate(()=>calls.map(c=>c.rect.slice(2))));
   // Back in the other mode, its last image stays; closed, nothing does.
   await page.evaluate(()=>pane.release(true));assert.deepEqual(await page.evaluate(()=>[last().visible,!!view(),freed]),[false,true,1]);

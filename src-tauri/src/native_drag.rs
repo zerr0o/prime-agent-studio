@@ -25,6 +25,11 @@ pub struct Origin {
     /// The page knows it is over it, and last knew where.
     pub inside: Rc<Cell<bool>>,
     pub at: Rc<Cell<POINT>>,
+    /// What it would do with it, whether that is about this very place, and whether it still has
+    /// to answer.
+    pub effect: Rc<Cell<u32>>,
+    pub known: Rc<Cell<bool>>,
+    pub asking: Rc<Cell<bool>>,
     /// Windows is leading it.
     pub led: Rc<Cell<bool>>,
     waiting: Rc<RefCell<Option<(ICoreWebView2Deferral, IUnknown, u32)>>>,
@@ -40,6 +45,9 @@ impl Origin {
         let (waiting, object, allowed) = self.waiting.take()?;
         self.object.replace(Some(object));
         self.allowed.set(allowed);
+        self.effect.set(0);
+        self.known.set(false);
+        self.asking.set(false);
         Some(waiting)
     }
     /// WebView2 leads the drag and only comes back once it is over, whatever its end.
