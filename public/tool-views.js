@@ -309,6 +309,20 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
     }
     if (changed) persist();
   }
+  /** What another device decided for a tool of the canvas, created here if needed. */
+  function bind(id, { locked, target }) {
+    let entry = entries.get(id);
+    if (!entry) {
+      if (entries.size >= MAX_STORED_TOOLS) return false;
+      entry = { id, kind: toolKindOf(id), locked: false, target: null, ui: null, root: null };
+      entries.set(id, entry);
+    } else if (entry.locked === locked && entry.target?.sessionId === target?.sessionId) return true;
+    entry.locked = locked;
+    entry.target = locked ? validTarget(target) : null;
+    persist();
+    onChange(entry);
+    return true;
+  }
   function toggleLock(id) {
     const entry = entries.get(id);
     if (!entry) return false;
@@ -327,5 +341,5 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
     onChange(entry);
     return true;
   }
-  return { entries, context, ensure, createView, remove, toggleLock, bindDraftRun, persist };
+  return { entries, context, ensure, createView, remove, bind, toggleLock, bindDraftRun, persist };
 }
