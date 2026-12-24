@@ -9,7 +9,7 @@ use windows::{
         Graphics::Gdi::{ClientToScreen, ScreenToClient},
         System::{Com::IDataObject, Ole::{IDropTarget, IDropTarget_Impl, RegisterDragDrop, RevokeDragDrop, DROPEFFECT}, SystemServices::MODIFIERKEYS_FLAGS},
         System::WinRT::{Composition::ICompositorDesktopInterop, CreateDispatcherQueueController, DispatcherQueueOptions, DQTAT_COM_NONE, DQTYPE_THREAD_CURRENT},
-        UI::{Controls::WM_MOUSELEAVE, HiDpi::GetDpiForWindow, WindowsAndMessaging::*},
+        UI::{Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK}, Controls::WM_MOUSELEAVE, HiDpi::GetDpiForWindow, WindowsAndMessaging::*},
     },
     UI::Composition::{Compositor, ContainerVisual, Desktop::DesktopWindowTarget, Visual},
 };
@@ -260,6 +260,51 @@ fn a_list_opens_under_its_field_at_any_zoom() {
 #[derive(Clone, Copy, PartialEq)]
 enum Held { No, Moving, Shortcut }
 
+/// For each page, WebView2 keeps a transparent window of its own where the page is. It takes the
+/// mouse all the same: beside the Studio, clicks meant for something else would go to the page.
+struct Passing(HWINEVENTHOOK);
+impl Passing {
+    /// From now on, each time one is shown or moved in this process of the browser.
+    unsafe fn new(process: u32) -> Self {
+        Self(SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_LOCATIONCHANGE, None, Some(moved), process, 0, WINEVENT_OUTOFCONTEXT))
+    }
+}
+impl Drop for Passing {
+    fn drop(&mut self) { let _ = unsafe { UnhookWinEvent(self.0) }; }
+}
+unsafe extern "system" fn moved(_: HWINEVENTHOOK, _: u32, window: HWND, object: i32, _: i32, _: u32, _: u32) {
+    if object == OBJID_WINDOW.0 { let_through(window); }
+}
+/// The transparent window of a list has an owner, and lies under the list itself.
+unsafe fn let_through(window: HWND) {
+    let (mut alpha, mut by) = (255, LAYERED_WINDOW_ATTRIBUTES_FLAGS::default());
+    let style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+    if style & WS_EX_TRANSPARENT.0 as isize == 0 && GetWindow(window, GW_OWNER).is_err()
+        && GetLayeredWindowAttributes(window, None, Some(&mut alpha), Some(&mut by)).is_ok() && by.contains(LWA_ALPHA) && alpha == 0 {
+        SetWindowLongPtrW(window, GWL_EXSTYLE, style | WS_EX_TRANSPARENT.0 as isize);
+    }
+}
+#[cfg(test)]
+#[test]
+fn the_transparent_window_of_a_page_lets_the_mouse_through() {
+    unsafe {
+        let window = |at: i32, alpha: u8, owner: Option<HWND>| {
+            let window = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOREDIRECTIONBITMAP | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, w!("STATIC"), None,
+                WS_POPUP | WS_VISIBLE | SS_NOTIFY, at, -9000, 20, 20, owner, None, None, None).unwrap();
+            SetLayeredWindowAttributes(window, Default::default(), alpha, LWA_ALPHA).unwrap();
+            Child(window)
+        };
+        let hit = |child: &Child, at: i32| WindowFromPoint(POINT { x: at + 10, y: -8990 }) == child.0;
+        let page = window(-9000, 0, None);
+        let seen = window(-8900, 255, None);
+        let list = window(-8800, 0, Some(page.0));
+        assert!(hit(&page, -9000), "as WebView2 leaves it");
+        for child in [&page, &seen, &list] { let_through(child.0); }
+        assert!(!hit(&page, -9000));
+        assert!(hit(&seen, -8900) && hit(&list, -8800));
+    }
+}
+
 struct Child(HWND);
 impl Drop for Child {
     fn drop(&mut self) {
@@ -280,6 +325,7 @@ pub struct Tab {
     _target: DesktopWindowTarget,
     main: ICoreWebView2,
     name: String,
+    _passing: Passing,
     stream: RefCell<Option<Stream>>,
     /// The user, not the agent, has the page.
     open: Cell<bool>,
@@ -364,7 +410,10 @@ impl Tab {
                             let controller: ICoreWebView2Controller = composition.cast()?;
                             controller.SetIsVisible(false)?;
                             let view = controller.CoreWebView2()?;
+                            let mut process = 0;
+                            view.BrowserProcessId(&mut process)?;
                             let tab = Tab {
+                                _passing: Passing::new(process),
                                 parent,
                                 container,
                                 composition,
