@@ -6,8 +6,8 @@ export const CANVAS_VERSION = 1;
 export const MIN_ZOOM = 0.04;
 export const MAX_ZOOM = 2;
 export const WINDOW_SIZE = { w: 864, h: 1050 };
-// Real windows on screen at once, the closest to the centre. The others stay pictures.
-export const MAX_LIVE = 40;
+// Conversations that stay real, near or far. Beyond, the furthest ones are pictures.
+export const MAX_LIVE = 60;
 export const MIN_WINDOW = { w: 380, h: 320 };
 export const MAX_WINDOW = { w: 1800, h: 1600 };
 export const GAP = 28;

@@ -412,7 +412,15 @@ try {
   await expect(viewer.locator('.media-viewer-name')).toHaveText('capture.png');
   await page.keyboard.press('Escape');
 
-  // 6. A document tile opens the document viewer instead.
+  // 6. Hidden then shown again, the panel keeps its tiles: nothing is loaded again.
+  const first = await panel.locator('.media-tile').first().elementHandle();
+  await page.locator('[data-dock-tab="files"]').click({ position: { x: 14, y: 14 } });
+  await expect(panel).toBeHidden();
+  await page.locator('[data-dock-tab="media"]').click({ position: { x: 14, y: 14 } });
+  await expect(panel).toBeVisible();
+  assert.ok(await first.evaluate((node) => node.isConnected));
+
+  // 7. A document tile opens the document viewer instead.
   await panel.locator('[data-choice=files]').click();
   const docThumb = tile('protocole.md').locator('.media-thumb');
   await expect(docThumb).not.toHaveClass(/is-image|is-video/);

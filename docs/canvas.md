@@ -46,17 +46,17 @@ En bas à droite : zoom, taille réelle, **Tout afficher** et cadrage précéden
 
 Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 100 %, **1** pour tout afficher, **Échap** pour revenir. Sur une fenêtre : **Entrée** l’ouvre, **Maj** + flèches la déplace, **Suppr** la retire, **Maj + F10** ouvre le menu.
 
-Un clic dans une conversation place aussi le curseur dans son champ de message, même quand elle est encore en miniature.
+Un clic dans une conversation place aussi le curseur dans son champ de message, même vue de loin.
 
 Des points discrets en arrière-plan rendent les déplacements visibles et s’écartent autour de la souris. Ils sont dessinés par la carte graphique. Pour les masquer : **Préférences → Apparence → Points en arrière-plan du Canvas**.
 
 ## Ce qui s’affiche selon le zoom
 
-- **De près**, à partir de 60 % environ : les vraies conversations. On lit, on écrit et on répond aux questions sur place, comme dans un onglet. Au-delà de 40 fenêtres visibles, les plus éloignées du centre restent des miniatures.
-- **Entre les deux** : une miniature de chaque conversation, avec son titre, ses tags et un point de couleur pour son état. Les outils ont aussi leur miniature.
+- **De près**, à partir de 60 % environ : les vraies conversations. On lit, on écrit et on répond aux questions sur place, comme dans un onglet.
+- **Entre les deux** : les mêmes fenêtres, à regarder seulement, avec leur titre, leurs tags et un point de couleur pour leur état.
 - **De loin**, sous 20 % environ : le nom du projet, avec le nombre d’agents actifs, de questions en attente et d’erreurs.
 
-Quatre agents au plus sont suivis en continu, celui de la conversation active d’abord. Au-delà, les autres se mettent à jour par à-coups. Les agents eux-mêmes ne sont jamais ralentis ni interrompus.
+**Tout reste vivant.** Près ou loin, à l’écran ou non, et même pendant que vous êtes en mode Fenêtres, une fenêtre n’est ni fermée ni rechargée : vous la retrouvez comme vous l’avez laissée. Toutes les réponses des agents s’écrivent en direct ; pendant un déplacement, l’affichage attend l’arrêt. Au-delà de 60 conversations, les plus éloignées deviennent des miniatures.
 
 ## Outils
 

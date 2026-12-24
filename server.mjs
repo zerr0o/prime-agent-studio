@@ -1483,10 +1483,7 @@ export function createApp(options = {}) {
       throw new HttpError(409, error.message);
     }
   }
-  function subscribe(req, res, run, url, projectEvent) {
-    if (projectEvent) eventProjections.set(res, projectEvent);
-    let after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
-    if (!Number.isSafeInteger(after) || after < 0) after = 0;
+  function openStream(res) {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
@@ -1494,23 +1491,50 @@ export function createApp(options = {}) {
       'X-Accel-Buffering': 'no',
     });
     res.write(': connected\n\n');
-    if (run.events[0]?.item.seq > after + 1) {
-      const marker = { kind: 'replay_truncated', sessionId: run.sessionId };
-      res.write(`data: ${JSON.stringify(projectEvent ? projectEvent(marker) : marker)}\n\n`);
-    }
-    for (const event of run.events)
-      if (event.item.seq > after) res.write(streamWire(res, event.item, event.wire));
-    if (run.finished) {
-      res.end();
-      return;
-    }
-    run.clients.add(res);
     const heartbeat = setInterval(() => res.write(': heartbeat\n\n'), 15000);
     heartbeat.unref();
-    res.on('close', () => {
-      clearInterval(heartbeat);
-      run.clients.delete(res);
-    });
+    res.on('close', () => clearInterval(heartbeat));
+  }
+  /** What a client missed, then the rest as it comes. */
+  function follow(run, client, after, projectEvent) {
+    if (!Number.isSafeInteger(after) || after < 0) after = 0;
+    if (run.events[0]?.item.seq > after + 1) {
+      const marker = { kind: 'replay_truncated', sessionId: run.sessionId };
+      client.write(`data: ${JSON.stringify(projectEvent ? projectEvent(marker) : marker)}\n\n`);
+    }
+    for (const event of run.events)
+      if (event.item.seq > after) client.write(streamWire(client, event.item, event.wire));
+    if (run.finished) client.end();
+    else run.clients.add(client);
+  }
+  function subscribe(req, res, run, url, projectEvent) {
+    if (projectEvent) eventProjections.set(res, projectEvent);
+    openStream(res);
+    res.on('close', () => run.clients.delete(res));
+    follow(run, res, Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0), projectEvent);
+  }
+  // Several runs on one connection, of the six a page has: `runs` lists `id:after`,
+  // and each event is named after its run.
+  function subscribeAll(res, url) {
+    openStream(res);
+    for (const wanted of (url.searchParams.get('runs') || '').split(',').slice(0, 64)) {
+      const [id, after] = wanted.split(':');
+      const run = runs.get(id);
+      if (!run) {
+        if (/^[a-f0-9-]{1,64}$/.test(id)) res.write(`event: ${id}\ndata: {"kind":"unknown_run"}\n\n`);
+        continue;
+      }
+      const client = {
+        write: (wire) => res.write(`event: ${id}\n${wire}`),
+        end() {},
+        destroy: () => res.destroy(),
+        get writableLength() {
+          return res.writableLength;
+        },
+      };
+      follow(run, client, Number(after || 0));
+      res.on('close', () => run.clients.delete(client));
+    }
   }
   const cleanup = setInterval(() => {
     for (const [id, run] of runs)
@@ -2484,6 +2508,7 @@ export function createApp(options = {}) {
       if (method === 'GET' && path === '/api/runs') return json(res, 200, { runs: activeRuns() });
       if (method === 'POST' && path === '/api/runs')
         return json(res, 201, await startRun(await readBody(req), { browserLanguage: requestLanguage(req.headers) }));
+      if (method === 'GET' && path === '/api/runs/events') return subscribeAll(res, url);
       const runRoute = path.match(/^\/api\/runs\/([a-f0-9-]+)\/(events|stop|interactions)$/);
       if (runRoute) {
         const run = runs.get(runRoute[1]);

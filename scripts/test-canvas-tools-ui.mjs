@@ -30,7 +30,11 @@ try {
   await page.locator('.session-row').first().waitFor();
   const settle = () => page.waitForTimeout(1000);
   const doc = () => page.evaluate(() => JSON.parse(localStorage.getItem('prime-studio.canvas')));
-  const layout = () => page.evaluate(() => localStorage.getItem('prime-studio.docking.layout'));
+  // The conversations aside: a change of mode opens the active one in a tab.
+  const layout = () =>
+    page.evaluate(() =>
+      localStorage.getItem('prime-studio.docking.layout').replace(/"panels":\["conv[^\]]*\],"active":"conv[^"]*"/, ''),
+    );
   const row = (id) => page.locator(`.session-row[data-session-id="${id}"] .session-select`);
   const menu = page.locator('.canvas-menu');
   const tool = (kind) => page.locator(`.canvas-window:has(.canvas-window-icon[data-dock-type="${kind}"])`);
@@ -257,7 +261,7 @@ try {
         for (const node of document.querySelectorAll(
           '.canvas-window.is-tool:not(:has([data-dock-type="browser"]))',
         )) {
-          const shown = node.querySelector('.canvas-window-still, .canvas-window-live');
+          const shown = node.querySelector('.canvas-window-live');
           if (!shown || shown.querySelectorAll('*').length < 8)
             seen.bare.push(node.querySelector('.canvas-window-title').textContent);
         }
@@ -265,6 +269,8 @@ try {
       };
       look();
     });
+  const bodies = await page.locator('.is-tool .canvas-window-live').elementHandles();
+  assert.ok(bodies.length >= 3);
   await watchTools();
   for (const step of [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]) {
     await page.keyboard.down('Control');
@@ -285,21 +291,16 @@ try {
   });
   assert.ok(seen.frames > 100);
   assert.deepEqual([...new Set(seen.bare)], [], 'a tool is never empty');
-  const stills = await page.locator('.is-tool .canvas-window-still').evaluateAll((all) =>
-    all.map((still) => ({
-      inert: still.inert,
-      named: still.querySelectorAll('[id], [name], select').length,
-      nodes: still.querySelectorAll('*').length,
-    })),
-  );
-  assert.ok(
-    stills.length >= 3 && stills.every((still) => still.inert && !still.named),
-    JSON.stringify(stills),
-  );
+  await page.click('#toggle-canvas');
+  await settle();
+  await page.click('#toggle-canvas');
+  await settle();
+  for (const body of bodies)
+    assert.ok(await body.evaluate((node) => node.isConnected && node.firstElementChild), 'a tool is never rebuilt');
   await prefs.locator('.canvas-window-title').dblclick();
   await settle();
-  assert.equal(await chosen(), mode, 'the picture never takes a choice from the real tool');
-  assert.equal(await reading(), 90, 'the real tool comes back where it was left');
+  assert.equal(await chosen(), mode);
+  assert.equal(await reading(), 90, 'a tool stays where it was left');
   // A floating tool seen from a distance follows the active conversation
   await page.click('#canvas-fit');
   await settle();
@@ -310,14 +311,38 @@ try {
       const node = document.querySelector(
         '.canvas-window:has(.canvas-window-icon[data-dock-type="session"])',
       );
-      return node.querySelector('.canvas-window-still')?.textContent.includes('demo-1-1');
+      return node.querySelector('.canvas-window-live').textContent.includes('demo-1-1');
     },
     null,
     { timeout: 15000 },
   );
-  ok('Tools have their picture too: never empty while zooming, light, and up to date from afar.');
+  ok('A tool stays the same one from afar and in Windows mode: never empty, never rebuilt, up to date.');
   await prefs.hover();
   await prefs.locator('.canvas-window-action[aria-label^="Fermer"]').click();
+
+  // The figures of a tool wait for its return instead of being loaded again
+  await page.click('#canvas-fit');
+  await settle();
+  const clear = await empty();
+  await page.mouse.click(clear.x, clear.y, { button: 'right' });
+  await menu.locator('button', { hasText: 'Performance' }).click();
+  const status = tool('performance').locator('.performance-status');
+  await page.waitForFunction(
+    (node) => node.dataset.state && node.dataset.state !== 'loading',
+    await status.elementHandle(),
+  );
+  await status.evaluate((node) => {
+    window.__states = [];
+    new MutationObserver(() => window.__states.push(node.dataset.state)).observe(node, { attributes: true });
+  });
+  await page.click('#toggle-canvas');
+  await settle();
+  await page.click('#toggle-canvas');
+  await settle();
+  assert.ok(!(await page.evaluate(() => window.__states)).includes('loading'));
+  ok('Performance keeps its figures across the modes.');
+  await tool('performance').hover();
+  await tool('performance').locator('.canvas-window-action[aria-label^="Fermer"]').click();
 
   // The browser is a surface of Windows: a card that leads to it
   await page.click('#canvas-fit');
@@ -361,12 +386,12 @@ try {
   await page.waitForFunction(
     () =>
       [...document.querySelectorAll('.is-tool:not(:has([data-dock-type="browser"]))')].every((node) =>
-        node.querySelector('.canvas-window-still'),
+        node.querySelector('.canvas-window-live'),
       ),
     null,
     { timeout: 10000 },
   );
-  ok('Places, sizes and ties come back after a reload, and the pictures are drawn again.');
+  ok('Places, sizes and ties come back after a reload, and the tools with them.');
 
   // Removing the conversation frees its tools; closing a tool ends it
   await first.hover();

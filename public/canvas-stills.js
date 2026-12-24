@@ -1,7 +1,6 @@
-// Still pictures of the windows of the canvas: the messages in view and the message
-// box of a conversation, or a whole tool, without their behavior. A window shows its
-// picture from afar, and at once when the user comes closer, until the real thing is
-// ready.
+// Still pictures of the conversations of the canvas: the messages in view and the
+// message box, without their behavior. A window shows its picture until the real
+// thing is ready, and when there are too many conversations to keep them all real.
 // Kept in memory only, and only for the closest windows.
 import { drawnScale } from './conversation-window.js';
 
@@ -9,7 +8,7 @@ export const MAX_STILLS = 80;
 const idle = (run) =>
   window.requestIdleCallback ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 50);
 
-/** Copies a node as it looks: what was typed, drawn or scrolled, but no identity. */
+/** Copies a node as it looks: what was typed or scrolled, but no identity. */
 function copy(node) {
   const clone = node.cloneNode(true);
   for (const each of [clone, ...clone.querySelectorAll('[id], [name]')]) {
@@ -23,7 +22,7 @@ function copy(node) {
     if (source.matches('textarea, select, input:not([type="file"], [type="password"])')) {
       target.value = source.value;
       target.checked = source.checked;
-    } else if (source.matches('canvas')) target.getContext('2d').drawImage(source, 0, 0);
+    }
     // A node taken out of the page forgets it as well.
     source.place = target.place = (source.scrollTop || source.scrollLeft) && [
       source.scrollLeft,
@@ -33,7 +32,7 @@ function copy(node) {
   return clone;
 }
 
-export function scrollBack(root) {
+function scrollBack(root) {
   for (const node of root.querySelectorAll('*')) if (node.place) node.scrollTo(...node.place);
 }
 
@@ -70,16 +69,12 @@ export function createStills({ load, render, box, isFree }) {
   let queue = [];
   let working = 0;
 
-  function blank() {
+  /** `parts` replaces the ones of an empty conversation, `below` is the gap under the last one. */
+  function compose(foot, parts, below = 0) {
     const still = document.createElement('div');
     still.className = 'canvas-window-still';
     still.inert = true;
     still.setAttribute('aria-hidden', 'true');
-    return still;
-  }
-  /** `parts` replaces the ones of an empty conversation, `below` is the gap under the last one. */
-  function compose(foot, parts, below = 0) {
-    const still = blank();
     still.innerHTML = `<div class="cvw-shell dock-panel"><div class="cvw-bg"><div class="cvw-scroller conversation-scroll">
       <div class="cvw-messages messages"></div><div class="cvw-questions questions"></div></div></div></div>`;
     if (parts) {
@@ -109,11 +104,6 @@ export function createStills({ load, render, box, isFree }) {
 
   /** Takes the picture of the real thing, as the user leaves it. */
   function capture(item) {
-    if (item.tool) {
-      const still = blank();
-      still.append(copy(item.body.firstElementChild));
-      return show(item, still, item.version);
-    }
     const scroller = item.body.querySelector('.conversation-scroll');
     const messages = scroller.querySelector('.messages');
     const rows = inView(scroller, messages.children);

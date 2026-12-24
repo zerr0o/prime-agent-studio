@@ -172,9 +172,6 @@
   height: 0;
   transform-origin: 0 0;
 }
-.canvas.is-moving .canvas-world {
-  will-change: transform;
-}
 .canvas-group,
 .canvas-frame,
 .canvas-window,
@@ -442,6 +439,7 @@
 .canvas-window-live {
   cursor: auto;
   user-select: text;
+  content-visibility: auto;
 }
 .canvas-window-still {
   z-index: 1;
@@ -471,10 +469,11 @@
   padding-right: 4.5px;
   white-space: nowrap;
 }
-.canvas.is-moving .canvas-window-live select:has(+ .canvas-list-text) {
+.canvas.is-moving .canvas-window-live select:has(+ .canvas-list-text),
+.canvas-window-live.is-calm select:has(+ .canvas-list-text) {
   display: none;
 }
-.canvas:not(.is-moving) .canvas-window-live .canvas-list-text {
+.canvas:not(.is-moving) .canvas-window-live:not(.is-calm) .canvas-list-text {
   display: none;
 }
 .canvas-list-text::after {
@@ -575,17 +574,18 @@
   display: none;
 }
 
-[data-level='mid'] .canvas-window-live {
-  pointer-events: none;
+/* Too small to be used: a cover, as `pointer-events` would restyle all the contents. */
+:is([data-level='mid'], [data-level='far']) .canvas-window::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
 }
 /* The end of a conversation matters, but the top of a tool. */
-[data-level='mid'] .is-tool > :is(.canvas-window-still, .canvas-window-live) {
+[data-level='mid'] .is-tool > .canvas-window-live {
   translate: 0 var(--over);
 }
 /* From afar: the project speaks for its windows, faded behind its name. */
-[data-level='far'] .canvas-window {
-  pointer-events: none;
-}
 [data-level='far'] .canvas-window-bar {
   display: none;
 }

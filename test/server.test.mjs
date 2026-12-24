@@ -427,10 +427,10 @@ async function fixture(t, extraOptions = {}) {
   async function run(body = {}) {
     return api('/api/runs', { method: 'POST', body: { cwd, message: 'Fixture prompt', ...body } });
   }
-  async function sse(runId) {
+  async function sse(runId, path = `/api/runs/${runId}/events`) {
     return new Promise((done, reject) => {
       const events = [];
-      const req = request({ hostname: '127.0.0.1', port, path: `/api/runs/${runId}/events` }, (response) => {
+      const req = request({ hostname: '127.0.0.1', port, path }, (response) => {
         let pending = '';
         response.setEncoding('utf8');
         response.on('data', (chunk) => {
@@ -440,7 +440,9 @@ async function fixture(t, extraOptions = {}) {
             const frame = pending.slice(0, boundary);
             pending = pending.slice(boundary + 2);
             const data = frame.split('\n').find((line) => line.startsWith('data: '));
-            if (data) events.push(JSON.parse(data.slice(6)));
+            // On a connection shared by several runs, the event is named after its run.
+            const run = frame.match(/^event: (.*)$/m)?.[1];
+            if (data) events.push({ ...JSON.parse(data.slice(6)), ...(run && { run }) });
           }
         });
         response.on('error', () => {});
@@ -605,6 +607,31 @@ test('SSE disconnect preserves execution and Last-Event-ID replays only unseen e
   assert.equal((await api('/api/runs')).json.runs.length, 0);
   assert.equal(app.runs.get(id).status, 'completed');
   assert.equal(app.runs.get(id).clients.size, 0);
+});
+
+test('one connection follows several runs, each from where the page left it', async (t) => {
+  const { app, runtime, api, run, sse } = await fixture(t);
+  const [first, second] = [(await run()).json.id, (await run()).json.id];
+  const [one, two] = runtime.controls;
+  one.emit({ kind: 'text', delta: 'Already seen' });
+  one.emit({ kind: 'text', delta: 'Missed' });
+  const { req, events } = await sse(null, `/api/runs/events?runs=${first}:1,${second},0-0`);
+  await until(() => events.length === 2);
+  one.finish();
+  two.emit({ kind: 'text', delta: 'Still followed' });
+  await until(() => events.length === 4);
+  assert.deepEqual(
+    events.map((event) => [event.run, event.kind, event.delta]),
+    [
+      [first, 'text', 'Missed'],
+      ['0-0', 'unknown_run', undefined],
+      [first, 'done', undefined],
+      [second, 'text', 'Still followed'],
+    ],
+  );
+  req.destroy();
+  await until(() => app.runs.get(second).clients.size === 0);
+  assert.equal((await api('/api/runs')).json.runs[0].status, 'running');
 });
 
 test('simultaneous resumes lock one native session and terminal completion releases it', async (t) => {

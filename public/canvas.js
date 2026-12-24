@@ -3,7 +3,7 @@ import { placeViewportMenu } from './file-links.js';
 import { liftPages } from './browser-canvas.js';
 import { createJoystick } from './canvas-joystick.js';
 import { createGrid } from './canvas-grid.js';
-import { createStills, replaceLists, scrollBack } from './canvas-stills.js';
+import { createStills, replaceLists } from './canvas-stills.js';
 import { badge } from './tags.js';
 import { TOOL_KINDS, toolKindOf } from './docking-layout.js';
 import { isFreeBrowser } from './tool-views.js';
@@ -568,15 +568,21 @@ export function createCanvas({
   }
   // While the camera moves only: the real lists come back at rest.
   function freezeLists() {
-    for (const text of world.querySelectorAll('.canvas-window-live .canvas-list-text')) text.remove();
-    for (const item of live()) replaceLists(item.body, (list, text) => list.after(text));
+    for (const item of live())
+      if (!item.calmed) {
+        thawLists(item);
+        replaceLists(item.body, (list, text) => list.after(text));
+      }
+  }
+  function thawLists(item) {
+    for (const text of item.body.querySelectorAll('.canvas-list-text')) text.remove();
   }
   function rest(delay) {
     clearTimeout(settleTimer);
     settleTimer = setTimeout(() => {
       if (gesture?.moved) return;
       moving = false;
-      // Whole pixels, and no more layer hint: texts are drawn sharp at rest.
+      // Whole pixels: texts are drawn sharp at rest.
       camera = { x: Math.round(camera.x), y: Math.round(camera.y), z: camera.z };
       paintCamera();
       host.classList.remove('is-moving');
@@ -593,30 +599,41 @@ export function createCanvas({
   let typeIn = null;
   let arrival = null;
   const live = () => [...items.values()].filter((item) => item.pane);
-  /** Lends real conversations to the closest windows, takes the others back. */
+  /**
+   * Every window becomes real, those in view first, and stays so: near or far, in
+   * view or not, nothing is loaded again on the way back. Only conversations
+   * beyond MAX_LIVE are pictures, the furthest ones.
+   */
   function reconcile() {
     clearTimeout(mountTimer);
     if (!active || !ready || moving) return;
     const all = [...items.values()].filter((item) => !item.missing && !item.elsewhere);
-    const ranked = closest(all.map(rectOf), viewRect());
-    // Further away, only the conversation that was clicked, to type in it.
-    const shown = ranked
-      .filter(
-        (entry) => entry.shown && (level === 'near' || (level === 'mid' && all[entry.index] === typeIn)),
-      )
-      .slice(0, MAX_LIVE);
-    const wanted = shown.map(({ index }) => all[index]);
-    for (const item of wanted) item.posing = false;
-    // The one the user goes to first.
-    const coming = wanted.filter((item) => !item.pane).sort((a, b) => (b === typeIn) - (a === typeIn));
-    // The window being typed in stays real, out of view or far away: the cursor is
-    // still there on the way back.
+    const ranked = closest(all.map(rectOf), viewRect())
+      .map(({ index, shown }) => ({ item: all[index], shown }))
+      .sort((one, other) => (other.item === typeIn) - (one.item === typeIn) || other.shown - one.shown);
+    const talks = ranked.filter(({ item }) => !item.tool);
+    let room = MAX_LIVE - talks.filter(({ item }) => item.pane).length;
+    const missing = ranked.filter(({ item }) => !item.pane);
+    const coming = missing.filter(({ item }) => item.tool || room-- > 0);
+    const jobs = coming.map(({ item, shown }) => ({ shown, run: () => mount(item) }));
+    // No room left: the furthest ones give theirs to the ones in view.
     const typing = (item) => item.body.contains(document.activeElement);
-    const leaving = live().filter((item) => !wanted.includes(item) && !typing(item) && !item.posing);
-    const jobs = [...coming.map((item) => () => mount(item)), ...leaving.map((item) => () => takeBack(item))];
-    // One per turn: never a long block.
+    const leaving = talks.filter(({ item, shown }) => item.pane && !shown && !typing(item)).reverse();
+    for (const { item, shown } of missing)
+      if (!item.tool && shown && !coming.some((one) => one.item === item) && leaving.length) {
+        const [far] = leaving.splice(0, 1);
+        jobs.push({ shown, run: () => takeBack(far.item) }, { shown, run: () => mount(item) });
+      }
+    for (const { item, shown } of ranked)
+      jobs.push({
+        shown: true,
+        run: () => calm(item, !(shown && level === 'near') && 'live' in item.node.dataset),
+      });
+    // Never a long block; out of view, the page breathes in between.
     const next = () => {
-      jobs.shift()?.();
+      const start = performance.now();
+      do jobs.shift()?.run();
+      while (jobs[0]?.shown && performance.now() - start < 12);
       if (typeIn?.pane) {
         panes.focus(typeIn.pane);
         typeIn = null;
@@ -626,60 +643,38 @@ export function createCanvas({
         arrival = null;
         then();
       }
-      if (jobs.length) mountTimer = setTimeout(next, 0);
-      else {
-        const sorted = ranked.map(({ index }) => all[index]);
-        stills.keep(
-          sorted.filter((item) => !item.tool),
-          level === 'near' ? 1 : 2,
-        );
-        pose(sorted.filter((item) => item.tool));
-      }
+      if (jobs.length) return (mountTimer = setTimeout(next, jobs[0].shown ? 0 : 60));
+      stills.keep(talks.map(({ item }) => item).filter((item) => !item.pane), 2);
     };
     next();
+  }
+  /**
+   * Each area that scrolls is a layer of its own for the graphics card, and there are
+   * several per window. Where they cannot be used, too far or out of view, they rest.
+   */
+  function calm(item, value) {
+    if (!item.body || !!item.calmed === value) return;
+    for (const area of item.calmed || []) area.style.overflow = area.style.scrollbarGutter = '';
+    item.calmed = null;
+    item.body.classList.toggle('is-calm', value);
+    thawLists(item);
+    if (!value) return;
+    replaceLists(item.body, (list, text) => list.after(text));
+    item.calmed = [...item.body.querySelectorAll('*')].filter(
+      (node) =>
+        (node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1) &&
+        /auto|scroll/.test(getComputedStyle(node).overflow),
+    );
+    const bars = item.calmed.map((area) => area.offsetWidth - area.clientWidth > 2);
+    item.calmed.forEach((area, index) => {
+      area.style.overflow = 'hidden';
+      if (bars[index]) area.style.scrollbarGutter = 'stable';
+    });
   }
   function takeBack(item) {
     const { pane } = item;
     unmount(item);
     onChange([pane]);
-  }
-  // Only a tool knows how to draw itself: it is lent to its window for the time of
-  // a picture, one tool at a time.
-  function pose(tools) {
-    if (tools.some((item) => item.posing)) return;
-    const next = tools.find((item) => !item.pane && item.pictured !== item.version);
-    if (!next) return;
-    next.posing = true;
-    mount(next);
-  }
-  /** A tool loads its content by itself: it is drawn once nothing changes any more. */
-  function watch(item) {
-    const { body } = item;
-    const limit = performance.now() + 4000;
-    let timer = 0;
-    const observer = new MutationObserver(wait);
-    function wait() {
-      clearTimeout(timer);
-      timer = setTimeout(done, performance.now() < limit ? 250 : 0);
-    }
-    function done() {
-      // Quiet, but the page of a browser has not come yet.
-      const waiting = body.querySelector(
-        '.browser-status[data-mode="connecting"], .browser-frame:not([hidden], :has(.browser-still))',
-      );
-      if ((moving || (waiting && performance.now() < limit)) && item.body === body)
-        return (timer = setTimeout(done, 250));
-      observer.disconnect();
-      if (item.body !== body) return;
-      item.settled = true;
-      if (!item.posing) return;
-      item.posing = false;
-      takeBack(item);
-      reconcile();
-    }
-    item.settled = false;
-    observer.observe(body, { childList: true, subtree: true, characterData: true });
-    wait();
   }
   const stills = createStills({
     load: (item) => panes.lastMessages(entryOf(item)),
@@ -698,26 +693,27 @@ export function createCanvas({
     item.body = body;
     onChange([pane.id]);
     panes.shown(pane.id);
-    if (item.tool) watch(item);
     // The picture stays in front until the real thing is drawn behind it.
     const uncover = () => {
       if (item.pane !== pane.id) return;
-      if (!(item.tool ? item.settled : panes.isDrawn(pane.id))) return requestAnimationFrame(uncover);
-      if (item.tool) scrollBack(body);
+      if (!item.tool && !panes.isDrawn(pane.id)) return requestAnimationFrame(uncover);
       item.node.dataset.live = '';
       item.still?.remove();
-      item.pictured = null;
+      item.still = item.pictured = null;
     };
     uncover();
   }
-  /** `quick` puts the last picture back instead of taking a new one. */
-  function unmount(item, quick = false) {
-    if (!quick) panes.remember(item.pane);
+  function unmount(item, picture = true) {
+    panes.remember(item.pane);
+    calm(item, false);
     if (item.body.contains(document.activeElement)) item.node.focus({ preventScroll: true });
-    for (const text of item.body.querySelectorAll('.canvas-list-text')) text.remove();
-    if (quick && item.still) item.node.append(item.still);
-    else if (!item.tool || item.settled) stills.capture(item);
+    thawLists(item);
+    if (picture && !item.tool) stills.capture(item);
     panes.close(item.pane);
+    release(item);
+  }
+  function release(item) {
+    calm(item, false);
     item.body.remove();
     item.pane = item.body = null;
     delete item.node.dataset.live;
@@ -796,6 +792,8 @@ export function createCanvas({
 
   // ---------------------------------------------------------------- gestures
   const LIVE = '.canvas-window-live';
+  // From afar, the windows are only a picture of their project.
+  const itemOf = (target) => (level === 'far' ? null : target.closest('.canvas-window')?.canvasItem);
   // A window can become real under a wheel that is still zooming: the notches
   // that follow go on zooming, until the pointer moves or the wheel pauses.
   let wheeling = { until: 0, x: 0, y: 0 };
@@ -836,7 +834,7 @@ export function createCanvas({
       halt();
       typeIn = null;
       const edges = middle ? '' : target.dataset.edges || '';
-      const item = middle ? null : edges ? resized : target.closest('.canvas-window')?.canvasItem;
+      const item = middle ? null : edges ? resized : itemOf(target);
       const group = middle || item ? null : target.closest('.canvas-frame-title')?.canvasGroup;
       const start = { x: event.clientX, y: event.clientY };
       const since = event.timeStamp;
@@ -1026,7 +1024,7 @@ export function createCanvas({
       halt();
       clearTimeout(following);
       typeIn = arrival = null;
-      const item = event.target.closest('.canvas-window')?.canvasItem;
+      const item = itemOf(event.target);
       if (item && !item.tool && event.target.closest(LIVE)) {
         clearTimeout(selecting);
         chosen = null;
@@ -1116,12 +1114,12 @@ export function createCanvas({
   }
   host.addEventListener('pointerover', (event) => {
     if (gesture || moving || event.pointerType === 'touch') return;
-    const item = event.target.closest('.canvas-window')?.canvasItem;
+    const item = itemOf(event.target);
     if (item && item !== resized) showResizer(item);
   });
   host.addEventListener('dblclick', (event) => {
     if (event.target.closest('button, .canvas-tools') || event.target.closest(LIVE)) return;
-    const item = event.target.closest('.canvas-window')?.canvasItem;
+    const item = itemOf(event.target);
     if (item) return toggleClose(item);
     const group = event.target.closest('.canvas-frame')?.canvasGroup;
     if (group) fitGroup(group);
@@ -1135,7 +1133,7 @@ export function createCanvas({
   // The keyboard opens it beside the focused window, or at the centre.
   let keyMenuUntil = 0;
   function showMenu(target, x, y) {
-    const item = target.closest('.canvas-window')?.canvasItem;
+    const item = itemOf(target);
     const group = target.closest('.canvas-frame-title')?.canvasGroup;
     if (!item && !group) return openAddMenu(x, y, target.closest('.canvas-frame')?.canvasGroup);
     // Studio menus open below an anchor: give them the pointer itself.
@@ -1448,6 +1446,8 @@ export function createCanvas({
     measure();
     load();
     empty.hidden = items.size > 0;
+    // Opened in a tab meanwhile, a conversation has left its window.
+    for (const item of live()) if (!item.body.firstElementChild) release(item);
     camera = cameraFrom(framing.camera) || fitRect(everything(), view);
     previous = cameraFrom(framing.back) || null;
     backButton.disabled = !previous;
@@ -1469,9 +1469,8 @@ export function createCanvas({
     chosen = typeIn = null;
     clearTimeout(mountTimer);
     hideResizer();
-    // Everything is read before anything moves: one layout, not one per window.
-    for (const item of live()) panes.remember(item.pane);
-    for (const item of live()) unmount(item, true);
+    // The tabs only take back their own conversations, and the active one.
+    for (const item of live()) if (panes.inTabs(item.pane) || isActive(item)) unmount(item, false);
     host.classList.remove('is-moving');
     framing = { camera: centerOf(camera), back: centerOf(previous) };
     persist();
@@ -1562,12 +1561,16 @@ export function createCanvas({
     get active() {
       return active;
     },
+    get moving() {
+      return moving;
+    },
     update,
     refresh,
     showGrid: grid.show,
     approach,
     setOpen,
-    visiblePanels: () => live().map((item) => item.pane),
+    /** The panes in its windows, which it keeps while the tabs are shown. */
+    panes: () => live().map((item) => item.pane),
     /** Shows a conversation: the camera joins it, once added if it was absent. */
     show(entry) {
       if (!active || !ready) return;
@@ -1641,7 +1644,7 @@ export function withCanvas(docking, canvas, { entryOf, isConversation, openTool 
   return Object.create(docking, {
     active: { get: () => canvas.active || docking.active },
     canvas: { get: () => canvas.active },
-    visiblePanels: { value: () => (canvas.active ? canvas.visiblePanels() : docking.visiblePanels()) },
+    visiblePanels: { value: () => (canvas.active ? canvas.panes() : docking.visiblePanels()) },
     openPanel: {
       value: (id, ...rest) => {
         if (!canvas.active) return docking.openPanel(id, ...rest);
