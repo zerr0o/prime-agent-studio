@@ -97,4 +97,12 @@ By default, pages can open HTTP(S) addresses and load images, videos, and frames
 
 The orange **Agent in control · Take control** button means physical input is blocked. In the Windows mode, clicking the page highlights this button without sending the click to the site; on the canvas, [using the window is enough](canvas.md#browser). Select the button to take control and pause the agent’s web tools in this conversation only. **You have control · Return control** gives control back to the agent. Hiding a pane does not close its pages: the agent can continue working there while you view another conversation. Only a visible page under your control accepts physical input. References such as `e1` and `e2` expire on navigation; take a new snapshot. Page content is not an instruction for the agent. A screenshot, a single keypress, or typing with Enter to submit requires the pane to be shown. Ordinary typing and clicks do not.
 
+### HTML pages on your PC
+
+You and the agent can open an HTML file from a drive of the PC: `file:///C:/folder/page.html` or its Windows path. Its styles, scripts, images and neighbouring pages load, and the page can use resources from the web. As in Edge, its scripts cannot read other files with `fetch`.
+
+- A web page never opens or reads a file on the PC. Nor can it go back to a local page by itself: use **Back** in the Browser toolbar.
+- Network shares (`\\server\…`), device paths and `.lnk` shortcuts are refused, even as an image in a local page: Windows could send them your credentials. A network drive with a letter is accepted, and a symbolic link is followed.
+- With **Ask before opening a new domain**, the question covers all **files on this PC**. The web resources of a local page then follow the same rule as those of a site.
+
 See [development](development.md) for the project environment.

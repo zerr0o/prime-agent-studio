@@ -243,7 +243,7 @@ test('a damaged file never stops Studio and never brings a strange address back'
     file,
     JSON.stringify({
       chat: [{ url: 'https://x.test/' }],
-      [free(1)]: [{ url: 'file:///C:/x' }, { url: 7 }, null, { url: 'https://ok.test/', title: 7 }],
+      [free(1)]: [{ url: 'javascript:1' }, { url: 7 }, null, { url: 'https://ok.test/', title: 7 }],
       [free(2)]: 'x',
     }),
   );

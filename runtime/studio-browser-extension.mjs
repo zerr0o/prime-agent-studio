@@ -12,7 +12,7 @@ const tools = [
   ['tab_new', 'Open a new tab; omit the URL for a blank page.', { url: Type.Optional(Type.String({ maxLength:8192 })) }],
   ['tab_select', 'Switch to an existing conversation tab.', { id }],
   ['tab_close', 'Close a conversation tab and discard its page state.', { id }],
-  ['open', 'Open an HTTP(S) page in this conversation’s isolated browser. New domains may need user approval if domain confirmation is enabled.', { url: Type.String({ maxLength: 8192 }) }],
+  ['open', 'Open an HTTP(S) page, or an HTML file on a drive of this PC (file:///C:/… or its Windows path), in this conversation’s isolated browser. New domains and files may need user approval if domain confirmation is enabled.', { url: Type.String({ maxLength: 8192 }) }],
   ['snapshot', 'Read compact accessibility text and current interactive element references. Take a new snapshot after navigation.', {}],
   ['click', 'Click a referenced element. Never replay a click blindly after a timeout.', { ref }],
   ['type', 'Focus a referenced field and insert text; optionally submit with Enter.', { ref, text: Type.String({ maxLength: 16000 }), submit: Type.Optional(Type.Boolean()) }],

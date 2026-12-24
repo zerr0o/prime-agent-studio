@@ -97,4 +97,12 @@ Par défaut, une page peut ouvrir des adresses HTTP(S) et charger des images, vi
 
 Le bouton orange **L’agent pilote · Prendre la main** indique que la saisie physique est bloquée. En mode Fenêtres, un clic sur la page attire l’attention sur ce bouton sans être transmis au site ; sur le Canvas, [utiliser la fenêtre suffit](canvas.md#navigateur). Cliquez sur le bouton pour prendre la main et suspendre les outils web de l’agent dans cette conversation seulement. **Vous avez la main · Rendre la main** redonne le contrôle à l’agent. Masquer un volet ne ferme pas ses pages : l’agent peut continuer dans sa conversation pendant que vous en consultez une autre. Seule une page visible sous votre contrôle accepte la saisie physique. Les références `e1`, `e2`… expirent à la navigation : prenez alors un nouvel instantané. Le contenu de la page ne constitue pas des instructions pour l’agent. Une capture, un appui sur une touche ou une saisie avec validation par Entrée nécessite un volet affiché. La saisie sans validation et les clics restent possibles dans un volet masqué.
 
+### Pages HTML de votre PC
+
+Vous et l’agent pouvez ouvrir un fichier HTML d’un lecteur du PC : `file:///C:/dossier/page.html` ou son chemin Windows. Ses styles, scripts, images et pages voisines se chargent, et la page peut utiliser des ressources du Web. Comme dans Edge, ses scripts ne lisent pas les autres fichiers avec `fetch`.
+
+- Une page web n’ouvre et ne lit jamais un fichier du PC. Elle ne peut pas non plus revenir d’elle-même à une page locale : utilisez **Précédent** dans la barre du Navigateur.
+- Les partages réseau (`\\serveur\…`), les chemins de périphérique et les raccourcis `.lnk` sont refusés, même comme image d’une page locale : Windows pourrait y envoyer vos identifiants. Un lecteur réseau associé à une lettre est accepté, et un lien symbolique est suivi.
+- Avec **Demander avant d’ouvrir un nouveau domaine**, la question porte sur l’ensemble des **fichiers de ce PC**. Les ressources du Web d’une page locale suivent alors la même règle que celles d’un site.
+
 Consultez le guide de [développement](development.md) pour l’environnement du projet.

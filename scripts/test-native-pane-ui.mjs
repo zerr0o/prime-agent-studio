@@ -263,6 +263,13 @@ try {
   assert.equal(await page.evaluate(()=>bodies.some(body=>body?.url)),false);
   await address.fill(' google.com ');await address.press('Enter');
   assert.equal(await page.evaluate(()=>bodies.at(-1)?.url),'https://google.com/');
+  await address.fill(' "C:\\dossier\\ma page.html" ');await address.press('Enter');
+  assert.equal(await page.evaluate(()=>bodies.at(-1)?.url),'file:///C:/dossier/ma%20page.html');
+  // A missing file: its address stays, with the reason instead of a blank page.
+  await address.blur();
+  await page.evaluate(()=>emitState({transport:'native',url:'about:blank',missing:'file:///C:/absent.html',pendingApproval:{id:'files',host:'file://'}}));
+  assert.match(await page.locator('.browser-empty p').innerText(),/^File not found/);assert.equal(await address.inputValue(),'file:///C:/absent.html');
+  assert.equal(await page.locator('.browser-approval strong').innerText(),'Open a new domain: files on this PC?');
   // Closing an inactive page must target that page, without selecting it or closing the panel.
   await page.evaluate(()=>emitState({transport:'native',tabs:[{id:'one'},{id:'two'}],activeTab:'one'}));
   const second=page.locator('.browser-tab[data-tab-id="two"]');
@@ -287,7 +294,7 @@ try {
   await page.waitForFunction(()=>!document.querySelector('.browser-frame').hidden);
   await page.evaluate(()=>emitState({nativeOnly:true,transport:'native',nativeReason:'proxy'}));
   assert.equal(await retry.isVisible(),true);assert.match(await page.locator('.browser-empty p').innerText(),/proxy unavailable/);
-  assert.deepEqual(await page.evaluate(()=>posts),['/api/browser/native-report','/api/browser/native-retry','/api/browser/mount','/api/browser/navigate','/api/browser/tab-close','/api/browser/tab-close','/api/browser/tab-reopen','/api/browser/overlay']);
+  assert.deepEqual(await page.evaluate(()=>posts),['/api/browser/native-report','/api/browser/native-retry','/api/browser/mount','/api/browser/navigate','/api/browser/navigate','/api/browser/tab-close','/api/browser/tab-close','/api/browser/tab-reopen','/api/browser/overlay']);
   assert.deepEqual(await page.evaluate(()=>sources.map(s=>s.types)),Array(2).fill(['live-ready','live-sessions','state','shortcut']));
   // Sample the real CSS animation, not nominal token values: text must remain readable between peaks.
   const pulse=await browser.newPage();

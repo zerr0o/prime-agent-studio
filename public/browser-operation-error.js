@@ -14,7 +14,7 @@ const nativeKeys = new Map(Object.entries({
   hidden:'browser.paneRequired', capture_size:'browser.captureSize', capture_busy:'browser.captureBusy',
 }));
 export const nativeBrowserErrorKey = code => nativeKeys.get(code);
-const operationKeys = new Set([...nativeKeys.values(), 'browser.operationCancelled', 'browser.userHasControl']);
+const operationKeys = new Set([...nativeKeys.values(), 'browser.operationCancelled', 'browser.userHasControl', 'browser.fileUnavailable']);
 
 // Only classify browser operation errors, never website text or arbitrary timeout substrings.
 export function browserOperationErrorKey(error) {

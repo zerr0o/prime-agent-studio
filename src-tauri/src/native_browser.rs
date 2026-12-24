@@ -396,7 +396,7 @@ impl Tab {
         on_lost: Rc<dyn Fn() -> Box<dyn FnOnce() + Send>>,
         gate: Gate,
         resource: Rc<dyn Fn(&str) -> bool>,
-        popup: Box<dyn Fn(&str)>,
+        popup: Box<dyn Fn(&str, &str)>,
         on_failed: Box<dyn Fn(bool, i32)>,
         shortcut: Box<dyn Fn(&str)>,
         on_visibility: Box<dyn Fn(bool)>,
@@ -480,7 +480,7 @@ impl Tab {
         &self,
         gate: Gate,
         resource: Rc<dyn Fn(&str) -> bool>,
-        popup: Box<dyn Fn(&str)>,
+        popup: Box<dyn Fn(&str, &str)>,
         on_failed: Box<dyn Fn(bool, i32)>,
     ) -> Result<()> {
         let settings = self.view.Settings()?;
@@ -574,7 +574,11 @@ impl Tab {
                 if user.as_bool() {
                     let mut uri = PWSTR::null();
                     a.Uri(&mut uri)?;
-                    popup(&CoTaskMemPWSTR::from(uri).to_string());
+                    // The frame that asks: a site shown inside a page of this PC is still a site.
+                    let mut from = PWSTR::null();
+                    let _ = a.cast::<ICoreWebView2NewWindowRequestedEventArgs3>()
+                        .and_then(|a| a.OriginalSourceFrameInfo()?.Source(&mut from));
+                    popup(&CoTaskMemPWSTR::from(uri).to_string(), &CoTaskMemPWSTR::from(from).to_string());
                 }
                 Ok(())
             })),
@@ -708,6 +712,12 @@ impl Tab {
             let _ = handler.Invoke(&self.view, None);
             Ok(())
         }
+    }
+    /// Address of the page shown: a page still on its way does not count.
+    pub fn source(&self) -> String {
+        let mut uri = PWSTR::null();
+        let _ = unsafe { self.view.Source(&mut uri) };
+        CoTaskMemPWSTR::from(uri).to_string()
     }
     pub fn mute(&self, muted: bool) -> Result<()> {
         unsafe {

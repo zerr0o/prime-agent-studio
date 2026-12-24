@@ -1,4 +1,4 @@
-import { normalizeBrowserAddress } from './browser-address.js';
+import { browserOrigin, LOCAL_FILES, normalizeBrowserAddress } from './browser-address.js';
 import { createBrowserDirectory, createBrowserFeed, createBrowserSessionMenu } from './browser-session-menu.js';
 import { createNativePane, nativeCore } from './browser-native.js';
 import { t as tr, bindText, bindAttribute } from './i18n.js';
@@ -6,7 +6,7 @@ import { t as tr, bindText, bindAttribute } from './i18n.js';
 export function browserReference(item, url) {
   try {
     const parsed = new URL(url);
-    url = /^https?:$/.test(parsed.protocol) ? parsed.origin + parsed.pathname : '';
+    url = /^(?:https?|file):$/.test(parsed.protocol) ? browserOrigin(parsed) + parsed.pathname : '';
   } catch { url = ''; }
   const label = item.name ? `${item.role} « ${item.name} »` : item.role;
   return { source: 'browser', name: `${item.ref} · ${label}`, description: url,
@@ -246,14 +246,14 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     const why=()=>tr('browser.nativeUnavailable',{reason:tr(`browser.reason.${reason}`)});
     bindText(message, () => !sid ? tr('browser.session') : native.errorKey ? tr(native.errorKey) : reason ? why() : unavailable ?
       tr(ro ? 'browser.desktopOnly' : 'browser.connecting') :
-      evicted ? tr({policy:'browser.policyClosed',restart:'browser.restartClosed'}[selected.evictionReason] || 'browser.memoryClosed') : tr(free ? 'browser.freeEmpty' : 'browser.empty'));
+      evicted ? tr({policy:'browser.policyClosed',restart:'browser.restartClosed'}[selected.evictionReason] || 'browser.memoryClosed') : tr(state.missing ? 'browser.fileUnavailable' : free ? 'browser.freeEmpty' : 'browser.empty'));
     // Coming back, it stays as it was left until its page answers.
     const back=kept && !native.reason;
     frame.hidden = !page || unavailable && !back || !!native.errorKey; empty.hidden = !frame.hidden;
     retry.hidden=!sid || !native.reason || ro;
     reopen.hidden=!evicted || unavailable || ro;
     if (document.activeElement !== field) typing=false;
-    if (!typing) field.value = (evicted ? selected.url : page && state.url) || '';
+    if (!typing) field.value = (evicted ? selected.url : page ? state.url : state.missing) || '';
     field.disabled = !sid || ro || evicted || unavailable || (page && !user);
     actions[0].disabled = field.disabled || !user || !selected?.canGoBack;
     actions[1].disabled = field.disabled || !user || !selected?.canGoForward;
@@ -278,7 +278,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     approval.hidden = !p;
     if (p && (approval.dataset.id !== p.id || approval.dataset.ro !== String(ro))) {
       approval.replaceChildren(); const title = document.createElement('strong');
-      bindText(title, () => tr(p.fresh ? 'browser.freshDomain' : 'browser.newDomain', {host:p.host})); approval.append(title);
+      bindText(title, () => tr(p.fresh ? 'browser.freshDomain' : 'browser.newDomain', {host:p.host===LOCAL_FILES ? tr('browser.localFiles') : p.host})); approval.append(title);
       for (const choice of ['once','always','deny']) button(approval,choice,null,() => post('approval',{id:p.id,choice}),true).disabled = ro;
       approval.dataset.id = p.id; approval.dataset.ro = String(ro);
     }

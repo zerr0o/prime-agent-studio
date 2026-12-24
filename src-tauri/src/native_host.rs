@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
+    path::{Component, PathBuf, Prefix},
     rc::Rc,
     sync::Arc,
     time::Duration,
@@ -38,6 +39,8 @@ struct Entry {
     epoch: u64,
     view: RefCell<Option<Rc<Tab>>>,
     grants: RefCell<HashSet<(String, u8)>>,
+    /// The file Studio is about to open here, for the user or the agent.
+    file: RefCell<Option<PathBuf>>,
     subs: RefCell<HashSet<String>>,
     proxy: u16,
     project: String,
@@ -64,6 +67,20 @@ fn origin(s: &str) -> Option<String> {
 fn http_origin(u: &tauri::Url) -> Option<String> {
     (matches!(u.scheme(), "http" | "https") && u.username().is_empty() && u.password().is_none())
         .then(|| u.origin().ascii_serialization())
+}
+// Every file of this PC has the same origin for Studio.
+const FILES: &str = "file://";
+const HELD: &str = "Fetch.requestPaused";
+/// On a drive, never on a network share or a device; nor a shortcut, which Edge follows to one.
+fn local_file(url: &str) -> Option<PathBuf> {
+    let u = tauri::Url::parse(url).ok()?;
+    let raw = u.path().to_ascii_lowercase();
+    if u.scheme() != "file" || u.host().is_some() || raw.contains("%2f") || raw.contains("%5c") { return None; }
+    let path = u.to_file_path().ok()?;
+    let drive = matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)));
+    let name = path.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+    let name = name.split(':').next().unwrap_or_default().trim_end_matches(|c| c <= ' ' || c == '.');
+    (drive && !name.ends_with(".lnk")).then_some(path)
 }
 fn policy_allows(strict: bool, grants: &HashSet<(String, u8)>, origin: &str, scope: u8) -> bool {
     !strict || grants.iter().any(|(o, g)| o == origin && (scope == 2 || *g == scope))
@@ -94,12 +111,35 @@ impl Entry {
     }
     fn destination(&self, url: &str) -> Option<String> {
         let u = tauri::Url::parse(url).ok()?;
+        if u.scheme() == "file" {
+            // Only Studio, or a page of this PC, leads to a file of this PC.
+            let file = local_file(url)?;
+            let known = self.file.borrow().as_ref() == Some(&file) || self.view().is_ok_and(|v| local_file(&v.source()).is_some());
+            return known.then(|| FILES.into());
+        }
         let port = u.port_or_known_default()?;
         if self.protected.contains(&port) || HOST.with(|h| h.borrow().environments.values().any(|(p, _, _)| *p == port)) { return None; }
         http_origin(&u)
     }
     fn allows(&self, url: &str, scope: u8) -> bool {
         self.destination(url).is_some_and(|o| policy_allows(self.strict, &self.grants.borrow(), &o, scope))
+    }
+    /// WebView2 no longer reports the files a page asks for once this page has asked for a window.
+    /// Chromium holds them all, and nothing else: a page of the web never waits here.
+    fn hold_files(self: &Rc<Self>, v: &Tab, held: native_browser::Ready<String>) -> windows::core::Result<()> {
+        if !self.subs.borrow().contains(HELD) {
+            let w = Rc::downgrade(self);
+            v.subscribe(HELD, Box::new(move |_, s| {
+                let Some((e, v)) = w.upgrade().filter(|e| current(e)).and_then(|e| e.view().ok().map(|v| (e, v))) else { return };
+                let m: Value = serde_json::from_str(&s).unwrap_or_default();
+                let (id, allowed) = (&m["requestId"], m["request"]["url"].as_str().is_some_and(|url| e.allows(url, 2)));
+                let (method, args) = if allowed { ("Fetch.continueRequest", json!({"requestId":id})) }
+                    else { ("Fetch.failRequest", json!({"requestId":id,"errorReason":"BlockedByClient"})) };
+                let _ = v.cdp(None, method, &args.to_string(), Box::new(|_| ()));
+            }))?;
+            self.subs.borrow_mut().insert(HELD.into());
+        }
+        v.cdp(None, "Fetch.enable", r#"{"patterns":[{"urlPattern":"file://*"}]}"#, held)
     }
     fn view(&self) -> R<Rc<Tab>> {
         self.view.borrow().clone().ok_or("stale")
@@ -440,6 +480,8 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
                 return true;
             }
             let allowed = e.allows(url, u8::from(frame));
+            // Going elsewhere, the page does not come back to that file by itself.
+            if !frame && *e.file.borrow() != local_file(url) { e.file.take(); }
             if !allowed {
                 e.event("deniedNavigation", json!({"url":url,"frame":frame}), None)
             }
@@ -450,8 +492,9 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
                 e.allows(url, 2)
             })
         }),
-        Box::new(move |url| {
-            if let Some(e) = popup.upgrade().filter(|e| active(e) && url.len() <= 8192 && e.destination(url).is_some()) {
+        Box::new(move |url, from| {
+            let allowed = |e: &Entry| e.destination(url).is_some_and(|o| o != FILES || local_file(from).is_some());
+            if let Some(e) = popup.upgrade().filter(|e| active(e) && url.len() <= 8192 && allowed(e)) {
                 e.event("popupRequested", json!({"url":url}), None);
             }
         }),
@@ -547,6 +590,7 @@ fn open(app: &AppHandle, p: Arc<Peer>, tab: &str, epoch: u64, data: &Value, id: 
         epoch,
         view: RefCell::default(),
         grants: RefCell::default(),
+        file: RefCell::default(),
         subs: RefCell::default(),
         shown: Cell::default(),
         seq: Cell::default(),
@@ -719,9 +763,9 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
             "policy/grant" | "policy/revoke" => {
                 let o = d["origin"]
                     .as_str()
-                    .filter(|s| s.len() <= 2048 && origin(s).as_deref() == Some(*s))
+                    .filter(|s| s.len() <= 2048 && (*s == FILES || origin(s).as_deref() == Some(*s)))
                     .ok_or("invalid")?;
-                if e.destination(o).is_none() {
+                if o != FILES && e.destination(o).is_none() {
                     return Err("denied");
                 }
                 let frame = match d["scope"].as_str() {
@@ -740,6 +784,19 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
                 } else {
                     g.remove(&key);
                 }
+            }
+            "policy/file" => {
+                let file = d["url"].as_str().filter(|s| s.len() <= 8192).and_then(local_file).ok_or("invalid")?;
+                if e.strict { // The backend already holds every request.
+                    e.file.replace(Some(file));
+                    return Ok(true);
+                }
+                let (p, tab) = (p.clone(), e.clone());
+                e.hold_files(&v, Box::new(move |r| {
+                    let held = r.map_err(|_| "host").map(|_| { tab.file.replace(Some(file)); Value::Null });
+                    p.reply(id, held);
+                })).map_err(|_| "host")?;
+                return Ok(false);
             }
             "capture" => {
                 let crop = capture_crop(d)?;
@@ -925,6 +982,20 @@ mod tests {
             origin("http://example.test:123/a"),
             origin("http://example.test/a")
         );
+    }
+    #[test]
+    fn a_file_is_on_a_drive_and_never_leads_to_a_share() {
+        for (url, path) in [
+            ("file:///C:/dossier/ma%20page%20%C3%A9%20%231%20100%25.html?a=1#b", r"C:\dossier\ma page é #1 100%.html"),
+            ("file://localhost/C:/a.html", r"C:\a.html"), ("file:///C:/../..//serveur/x", r"C:\serveur\x"),
+            ("file:///Z:/", r"Z:\"), ("file:///C:/a.lnk.html", r"C:\a.lnk.html"), ("file:///C:/a%zz.html", r"C:\a%zz.html"),
+        ] { assert_eq!(local_file(url), Some(path.into()), "{url}"); }
+        for url in [
+            "file://serveur/partage/x", "file:////serveur/partage/x", "file://///serveur/x", r"file:\\\\serveur\x", "file://localhost//serveur/x", "file://127.0.0.1/c$/x",
+            "file:///%5C%5Cserveur/x", "file:///C:/%5C%5Cserveur/x", "file:///C:/a%2Fb", "file://./pipe/x", "file:///%3F/C:/x", "file://%3F/C:/x", "file:///pipe/x", "file:///",
+            "file:///C:/a.lnk", "file:///C:/a.LnK?x#y", "file:///C:/a.%6Cnk", "file:///C:/a%2Elnk", "file:///C:/a.lnk.", "file:///C:/a.lnk%20", "file:///C:/a.lnk::$DATA",
+            "file:///C:/a.lnk%00", "file:///C:/a.lnk/", "http://127.0.0.1/C:/x", "about:blank", "",
+        ] { assert_eq!(local_file(url), None, "{url}"); }
     }
     #[test]
     fn static_cdp_surface_excludes_cross_target_calls() {

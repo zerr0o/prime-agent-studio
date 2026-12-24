@@ -1474,6 +1474,8 @@ export const messages = {
   'browser.frame': { fr: "Page du navigateur isolé", en: "Isolated browser page" },
   'browser.keys': { fr: "Flèches pour sélectionner · Entrée pour insérer · Échap pour annuler", en: "Arrows to select · Enter to insert · Escape to cancel" },
   'browser.freshDomain': { fr: "Ouvrir une nouvelle page sur {host} ? Les données du formulaire ne seront pas envoyées.", en: "Open a new page on {host}? Form data will not be sent." },
+  'browser.localFiles': { fr: 'fichiers de ce PC', en: 'files on this PC' },
+  'browser.fileUnavailable': { fr: 'Fichier introuvable ou illisible. Vérifiez son adresse.', en: 'File not found or unreadable. Check its address.' },
   'browser.newDomain': { fr: "Ouvrir un nouveau domaine : {host} ?", en: "Open a new domain: {host}?" },
   'browser.once': { fr: "Autoriser une fois", en: "Allow once" },
   'browser.always': { fr: "Toujours pour ce domaine", en: "Always allow this domain" },
