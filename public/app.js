@@ -4666,9 +4666,9 @@ function syncCanvasStreams() {
   }
   const from = runs.map((run) => `${run.id}:${run.lastSeq || 0}`).join();
   const connection = new EventSource(`/api/runs/events?${new URLSearchParams({ runs: from })}`);
-  // The end of one agent leaves the connection to the others.
-  const feed = { connection, close() {} };
   const followed = () => runs.filter((run) => run.source === feed);
+  // One agent that ends leaves the connection to the others.
+  const feed = { connection, close: () => followed().length > 1 || closeCanvasFeed() };
   canvasFeed = feed;
   for (const run of runs) {
     run.source = feed;
@@ -4739,7 +4739,6 @@ async function finishRun(run, e) {
   run.endedAt = new Date().toISOString();
   run.source?.close();
   run.source = null;
-  if (canvasFeed && ![...state.runs.values()].some((other) => other.source === canvasFeed)) closeCanvasFeed();
   for (const m of run.messages) m.streaming = false;
   if (e.sessionId) {
     run.sessionId = e.sessionId;

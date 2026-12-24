@@ -439,7 +439,6 @@
 .canvas-window-live {
   cursor: auto;
   user-select: text;
-  content-visibility: auto;
 }
 .canvas-window-still {
   z-index: 1;
