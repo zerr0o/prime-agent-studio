@@ -286,6 +286,7 @@ pub fn native_pane_layout(
     let input = visible && e.human() && e.pick_generation.get().is_none();
     v.human_input(input);
     if input { v.follow_click(); }
+    if v.keeps_focus() { let _ = window.as_ref().set_focus(); }
     Ok(seq)
 }
 // Only the compressed PNG bytes leave the WebView STA. The display path does not
@@ -440,15 +441,15 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
                 let (event, detail) = if let Some(generation) = e.pick_generation.get() {
                     ("browser-pick", json!({"binding":e.tab,"epoch":e.epoch,"generation":generation,"x":x,"y":y}))
                 } else if !e.human() {
-                    ("browser-control-hint", json!({"binding":e.tab,"epoch":e.epoch}))
+                    ("browser-control-hint", json!({"binding":e.tab,"epoch":e.epoch,"x":x,"y":y}))
                 } else { return };
                 let _ = window.eval(format!("window.dispatchEvent(new CustomEvent('studio:{event}',{{detail:{detail}}}))"));
             }
         }),
-        Box::new(move |x, y, delta| {
+        Box::new(move |kind, x, y, delta| {
             if let Some(e) = zoom.upgrade().filter(|e| active(e) && e.shown.get() && trusted(&main).is_ok()) {
-                let detail = json!({"binding":e.tab,"epoch":e.epoch,"x":x,"y":y,"delta":delta});
-                let _ = main.eval(format!("window.dispatchEvent(new CustomEvent('studio:browser-zoom',{{detail:{detail}}}))"));
+                let detail = json!({"binding":e.tab,"epoch":e.epoch,"kind":kind,"x":x,"y":y,"delta":delta});
+                let _ = main.eval(format!("window.dispatchEvent(new CustomEvent('studio:browser-canvas',{{detail:{detail}}}))"));
             }
         }),
         Box::new(move |r| {

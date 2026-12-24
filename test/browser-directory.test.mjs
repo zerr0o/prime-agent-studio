@@ -24,7 +24,7 @@ function fixture() {
     receive({tab:'',epoch:0,event:'directoryTicket',params:{ticket}}); return ticket;
   }
   const event = (page,event,params,epoch=page.epoch) => receive({tab:page.tab,epoch,event,params});
-  return {api:browser.manager,close:browser.close,pipe,runs,post,stream,offer,event};
+  return {api:browser.manager,tool:browser.tool,close:browser.close,pipe,runs,post,stream,offer,event};
 }
 
 test('directory promotion requires a private fresh grant; reset, stream close and pair loss revoke it',async () => {
@@ -48,6 +48,22 @@ test('directory promotion requires a private fresh grant; reset, stream close an
     f.offer(''); assert.deepEqual(d.rows(),[]); await assert.rejects(mute(last),{status:403});
     const e = await f.stream(), final = f.offer(); await watch(e,final);
     f.pipe.disconnect(); assert.deepEqual(e.rows(),[]); await assert.rejects(mute(final),{status:403});
+  } finally { await f.close(); }
+});
+
+test('the page follows its window, except while the agent of the current message has used it',async () => {
+  const f = fixture(), run = {id:'run',sessionId:'s',cwd:'.',status:'running',browser:true}, caller = {ownerId:'run',rootSessionId:'s'};
+  const control = (owner,borrow) => f.post('control',{sessionId:'s',control:owner,borrow}), now = () => f.api.state('s').control;
+  try {
+    await f.api.mount('s',f.pipe.offerMount('s')); await f.api.tabNew('s','.');
+    await control('user',true); assert.equal(now(),'user');
+    // At work without the browser, the agent does not hold it; it takes it back when it needs it.
+    f.runs.set('run',run); await control('agent'); await control('user',true); assert.equal(now(),'user');
+    await f.tool('browser_snapshot',caller,{}); assert.equal(now(),'agent');
+    await assert.rejects(control('user',true),{status:409}); assert.equal(now(),'agent');
+    // Taken with the button, it stays with the user.
+    await control('user'); await assert.rejects(f.tool('browser_snapshot',caller,{}),/Return browser control/); assert.equal(now(),'user');
+    await control('agent'); f.runs.clear(); await control('user',true); assert.equal(now(),'user');
   } finally { await f.close(); }
 });
 

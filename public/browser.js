@@ -63,7 +63,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   let mountable=false, lastOverlay='', wantedOverlay, paintingOverlay=false;
   const native=createNativePane({stage,frame,
     retryPair:id=>api('/api/browser/native-retry',{method:'POST',body:{sessionId:id}}),
-    mount:(id,ticket)=>api('/api/browser/mount',{method:'POST',body:{sessionId:id,ticket}}),
+    mount:(id,ticket)=>api('/api/browser/mount',{method:'POST',body:{sessionId:id,ticket}}),input:mouse,onUse:()=>follow(),
     report:(id,reason)=>api('/api/browser/native-report',{method:'POST',body:{sessionId:id,reason}}).catch(()=>{}), refresh:()=>{ update(); paint(); }});
   const blocked=()=>!ready || !native.local || state.transport!=='native' || !!state.nativeReason;
   function syncOverlay() {
@@ -143,30 +143,56 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const pick = button(tools,'pick','crosshair', () => { setPick(!picking); if (picking) { if (!state.refs?.length) void refreshRefs(); input.focus(); } }, true);
   const retry = button(empty,'retry',null,() => { native.retry(sid); update(); paint(); },true);
   const reopen = button(empty,'reopen',null,() => tabAction('reopen',state.activeTab),true);
-  const control = button(tools,'take','hand', () => post('control', { tabId:state.activeTab, control: state.control === 'user' ? 'agent' : 'user' }), true);
+  const control = button(tools,'take','hand', () => { borrowed=false; refusal.remove(); void setControl(state.control === 'user' ? 'agent' : 'user'); }, true);
+  const setControl=(owner,more)=>post('control',{tabId:state.activeTab,control:owner,...more},!!more);
   let hintTimer;
   function clearHint() { clearTimeout(hintTimer); control.classList.remove('browser-control-hint'); }
   function hint(e) {
     if (!native.local || native.blocked || control.disabled || state.control!=='agent' ||
       !state.binding || state.binding!==e.detail?.binding || state.epoch!==e.detail.epoch) return;
-    showHint();
+    if (native.used) void follow(e.detail); else showHint();
   }
   function showHint() {
     clearHint(); void control.offsetWidth; control.classList.add('browser-control-hint');
     hintTimer=setTimeout(clearHint,matchMedia('(prefers-reduced-motion: reduce)').matches ? 1500 : 1200);
   }
   window.addEventListener('studio:browser-control-hint',hint);
-  // On the canvas, the first click lands on the picture of the page: hand it over.
-  frame.addEventListener('click',e=>{
-    const page=e.target===frame && native.picture;
-    if (!page || !write()) return;
-    if (state.control!=='user') { if (!control.disabled) showHint(); return; }
-    const r=frame.getBoundingClientRect();
-    const zoom=r.width/stage.offsetWidth;
-    void post('click-at',{x:(e.clientX-r.x)/zoom,y:(e.clientY-r.y)/zoom,
-      tabId:state.activeTab,generation:state.generation,ticket:native.pickTicket},true);
-    page.clicked();
-  });
+  // On the canvas, the page of the window in use is the user's, and its agent's again once the
+  // user goes elsewhere. An agent at work in it keeps it: a click there says so, where it is.
+  let borrowed=false, borrowing, asked;
+  async function follow(click) {
+    if (!native.used) {
+      asked=null; refusal.remove();
+      if (borrowed) { borrowed=false; await setControl('agent',{}); }
+      return;
+    }
+    if (free || state.control!=='agent' || control.disabled || asked===state.binding && !click) return;
+    asked=state.binding;
+    borrowing=setControl('user',{borrow:true});
+    if (await borrowing) {
+      borrowed=true;
+      if (!native.used) void follow();
+      else if (click) void mouse(['mousePressed','mouseReleased'].map(type=>({type,x:click.x,y:click.y,button:'left',buttons:1,clickCount:1})));
+    } else if (click) refuse(click);
+  }
+  /** The mouse made on the picture of the page. */
+  async function mouse(events) {
+    await borrowing;
+    const press=events.find(event=>event.type==='mousePressed');
+    if (state.control==='user' || borrowed) await post('mouse',{events,tabId:state.activeTab,generation:state.generation,ticket:native.pickTicket},true);
+    else if (press) await follow(press);
+  }
+  const refusal=document.createElement('div'), refusalText=document.createElement('p');
+  refusal.className='browser-refusal'; refusal.setAttribute('role','status'); refusal.append(refusalText);
+  bindText(refusalText,()=>tr('browser.agentInPage'));
+  button(refusal,'takeOver','hand',()=>control.click(),true);
+  let refusalTimer;
+  // At the size of the screen: readable at every zoom.
+  function refuse({x,y}) {
+    const box=stage.getBoundingClientRect(), zoom=box.width/stage.offsetWidth;
+    refusal.style.left=`${Math.min(box.left+x*zoom,innerWidth-250)}px`; refusal.style.top=`${Math.min(box.top+y*zoom,innerHeight-90)}px`;
+    document.body.append(refusal); clearTimeout(refusalTimer); refusalTimer=setTimeout(()=>refusal.remove(),4000);
+  }
   function setPick(value) { picking = value; hit = null; ++seq; paint(); }
   async function describe(item, id) {
     if (!item?.ref || !picking || id !== seq || !write()) return;
@@ -233,7 +259,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     const cLabel = () => tr(`browser.${user ? 'release' : 'take'}`);
     bindText(control.lastChild,cLabel); bindAttribute(control,'title',cLabel); bindAttribute(control,'aria-label',cLabel);
     control.dataset.owner=user ? 'user' : 'agent';
-    if (user || control.disabled) clearHint();
+    if (user || control.disabled) { clearHint(); refusal.remove(); }
     if (mute) {
       const key=state.muted ? 'browser.unmute' : 'browser.mute';
       mute.hidden=!page || unavailable; mute.setAttribute('aria-pressed',String(!!state.muted)); mute.dataset.playing=String(!!state.playing);
@@ -250,7 +276,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
       for (const choice of ['once','always','deny']) button(approval,choice,null,() => post('approval',{id:p.id,choice}),true).disabled = ro;
       approval.dataset.id = p.id; approval.dataset.ro = String(ro);
     }
-    resize(); syncOverlay();
+    resize(); syncOverlay(); void follow();
   }
   let readOnly, previousEligibility;
   function update() {
@@ -273,6 +299,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
       state(nextState) {
         const switched=nextState.activeTab!==state.activeTab;
         if(switched){clearHint();invalidAddress(false);field.value='';picking=false;hit=null;++seq;}
+        if (state.control==='user' && nextState.control==='agent') borrowed=false;
         if (nextState.url !== state.url || nextState.generation !== state.generation) { hit = null; ++seq; }
         state = nextState; ready = true; kept = false;
         if (native.local && (state.nativeReason || state.transport!=='native')) native.unavailable(state.nativeReason || 'binding');
@@ -334,9 +361,9 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     leave() {
       if (away) return;
       away=kept=true; unwatch(); clearHint(); setPick(false);
-      state={...state,binding:null}; native.release(true);
+      state={...state,binding:null}; native.release(true); void follow();
     },
-    dispose() { clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); native.release(); unwatch(); ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',native.schedule); root.remove(); }
+    dispose() { clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); native.release(); void follow(); unwatch(); ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',native.schedule); root.remove(); }
   };
 }
 

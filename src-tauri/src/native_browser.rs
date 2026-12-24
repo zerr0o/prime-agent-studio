@@ -81,21 +81,9 @@ unsafe extern "system" fn page_message(code: i32, wp: WPARAM, lp: LPARAM) -> LRE
                 }
             }
         }
-        // Control + wheel zooms the canvas everywhere, never the page alone.
-        const MK_CONTROL: usize = 8;
-        if msg.message == WM_MOUSEWHEEL {
-            let tab = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade())
-                .find(|t| t.container.0 == msg.hwnd || IsChild(t.container.0, msg.hwnd).as_bool()));
-            if let Some(t) = tab.filter(|t| t.passive() || t.canvas.get().is_some() && msg.wParam.0 & MK_CONTROL != 0) {
-                msg.message = WM_NULL;
-                let mut place = RECT::default();
-                if GetWindowRect(t.container.0, &mut place).is_ok() {
-                    let scale = GetDpiForWindow(t.parent) as f64 / 96.;
-                    let [x, y, ..] = t.rect.get();
-                    let (left, top) = (msg.lParam.0 as i16 as i32 - place.left, (msg.lParam.0 >> 16) as i16 as i32 - place.top);
-                    (t.on_zoom)(x + left as f64 / scale, y + top as f64 / scale, (msg.wParam.0 >> 16) as i16);
-                }
-            }
+        if let Some(t) = WATCHED.with(|tabs| tabs.borrow().iter().filter_map(|t| t.upgrade())
+            .find(|t| t.canvas.get().is_some() && (t.container.0 == msg.hwnd || IsChild(t.container.0, msg.hwnd).as_bool()))) {
+            t.drive_canvas(msg);
         }
         if matches!(msg.message, WM_XBUTTONDOWN | WM_XBUTTONDBLCLK | WM_XBUTTONUP) {
             let button = (msg.wParam.0 >> 16) as u16;
@@ -237,6 +225,10 @@ fn a_zoomed_page_fills_its_window_exactly() {
     }
 }
 
+/// Control over a page: nothing yet, moves sent to the canvas, or a shortcut of the page.
+#[derive(Clone, Copy, PartialEq)]
+enum Held { No, Moving, Shortcut }
+
 struct Child(HWND);
 impl Drop for Child {
     fn drop(&mut self) {
@@ -258,7 +250,8 @@ pub struct Tab {
     drawn: Cell<Option<[f64; 3]>>,
     on_visibility: Box<dyn Fn(bool)>,
     on_disabled_click: Box<dyn Fn(f64, f64)>,
-    on_zoom: Box<dyn Fn(f64, f64, i16)>,
+    on_canvas: Box<dyn Fn(&str, f64, f64, i16)>,
+    held: Cell<Held>,
     shortcut: Rc<dyn Fn(&str)>,
     _mouse: Rc<MouseFilter>,
     surface: Cell<bool>,
@@ -282,7 +275,7 @@ impl Tab {
         shortcut: Box<dyn Fn(&str)>,
         on_visibility: Box<dyn Fn(bool)>,
         on_disabled_click: Box<dyn Fn(f64, f64)>,
-        on_zoom: Box<dyn Fn(f64, f64, i16)>,
+        on_canvas: Box<dyn Fn(&str, f64, f64, i16)>,
         ready: Ready<Rc<Self>>,
     ) -> Result<()> {
         unsafe {
@@ -323,7 +316,7 @@ impl Tab {
                                 parent,
                                 child,
                                 container,
-                                on_disabled_click, on_zoom, shortcut: shortcut.clone(), _mouse: mouse,
+                                on_disabled_click, on_canvas, held: Cell::new(Held::No), shortcut: shortcut.clone(), _mouse: mouse,
                                 controller,
                                 view,
                                 rect: Cell::default(),
@@ -663,6 +656,53 @@ impl Tab {
                 &CapturePreviewCompletedHandler::create(Box::new(move |hr| { done(hr.map(|_| image)); Ok(()) })))
         }
     }
+    /// Control and the middle button drive the canvas over a page as they do everywhere else: the
+    /// wheel zooms, moves travel. A shortcut such as Control + C stays with the page.
+    unsafe fn drive_canvas(&self, msg: &mut MSG) {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
+        let (left, right, control, middle) = (1, 2, 8, 0x10);
+        let keys = msg.wParam.0;
+        let (kind, taken) = match msg.message {
+            WM_MOUSEWHEEL if self.passive() || keys & control != 0 => ("wheel", true),
+            // A notch goes as far in the page as at 100 %, however small it is seen.
+            WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+                let delta = (keys >> 16) as i16 as f64;
+                let seen = (delta.abs() * self.shown()).max(1.).copysign(delta) as i16;
+                msg.wParam = WPARAM(keys & 0xffff | (seen as u16 as usize) << 16);
+                return;
+            }
+            WM_MBUTTONDOWN => ("down", true),
+            WM_MBUTTONUP => ("up", true),
+            WM_MOUSEMOVE if keys & middle != 0 => ("move", true),
+            WM_MOUSEMOVE if keys & control == 0 => return self.held.set(Held::No),
+            WM_MOUSEMOVE if keys & (left | right) == 0 && self.held.get() != Held::Shortcut =>
+                (if self.held.replace(Held::Moving) == Held::No { "hold" } else { "travel" }, false),
+            // The mouse is over its picture, the keyboard still here.
+            WM_KEYDOWN if keys == VK_CONTROL.0 as usize => {
+                if !self.canvas.get().is_some_and(|c| c.parked) || self.held.get() != Held::No { return; }
+                self.held.set(Held::Moving);
+                ("hold", false)
+            }
+            WM_KEYDOWN if GetKeyState(VK_CONTROL.0 as i32) < 0 => {
+                if self.held.replace(Held::Shortcut) != Held::Moving { return; }
+                ("cancel", false)
+            }
+            WM_KEYUP if keys == VK_CONTROL.0 as usize => {
+                if self.held.replace(Held::No) != Held::Moving { return; }
+                ("release", false)
+            }
+            _ => return,
+        };
+        let mut at = windows::Win32::Foundation::POINT { x: msg.pt.x, y: msg.pt.y };
+        if !matches!(msg.message, WM_KEYDOWN | WM_KEYUP) {
+            at = windows::Win32::Foundation::POINT { x: msg.lParam.0 as i16 as i32, y: (msg.lParam.0 >> 16) as i16 as i32 };
+            if msg.message != WM_MOUSEWHEEL { let _ = windows::Win32::Graphics::Gdi::ClientToScreen(msg.hwnd, &mut at); }
+        }
+        if taken { msg.message = WM_NULL; }
+        let _ = windows::Win32::Graphics::Gdi::ScreenToClient(self.parent, &mut at);
+        let scale = GetDpiForWindow(self.parent) as f64 / 96.;
+        (self.on_canvas)(kind, at.x as f64 / scale, at.y as f64 / scale, (keys >> 16) as i16);
+    }
     pub fn has_focus(&self) -> bool {
         unsafe {
             let focus = windows::Win32::UI::Input::KeyboardAndMouse::GetFocus();
@@ -688,6 +728,10 @@ impl Tab {
     }
     fn passive(&self) -> bool {
         self.canvas.get().is_some_and(|c| c.passive && !c.parked)
+    }
+    /// Another window is in use, and the keyboard is still here.
+    pub fn keeps_focus(&self) -> bool {
+        self.canvas.get().is_some_and(|c| c.passive) && self.has_focus()
     }
     /// Gives the keyboard to a page the user just clicked, never taken from another application.
     pub fn follow_click(&self) {

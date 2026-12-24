@@ -9,7 +9,7 @@ export function nativeCore(w) {
 }
 const surfaces = ['dialog[open]', '[popover]:popover-open:not(.toasts)', '[role=menu]', '[role=dialog]', '[role=tooltip]',
   '.browser-session-menu', '.popover-menu', '.dock-menu', '.dock-drop-preview', '.dock-tab-insertion', '.command-suggestions', '.rm-menu-list',
-  '.roadmap-expanded .roadmap-panel', '.sidebar.mobile-open', '.explorer-popup', '.inspector-file-menu', '.inspector-viewer', '.details-panel.mobile-open', '.mobile-backdrop', '.toast'];
+  '.browser-refusal','.roadmap-expanded .roadmap-panel', '.sidebar.mobile-open', '.explorer-popup', '.inspector-file-menu', '.inspector-viewer', '.details-panel.mobile-open', '.mobile-backdrop', '.toast'];
 const selector = surfaces.join(',');
 const gating=new Set();
 let paneNumber=0, sequence=Date.now()*1000;
@@ -31,7 +31,7 @@ export function paneRect(stage) {
   }
   return [r.left,r.top,r.width,r.height];
 }
-export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
+export function createNativePane({stage,frame,mount,retryPair,report,refresh,input,onUse}) {
   const paneId=`browser-${++paneNumber}`;
   let core, ticket='', sid='', mounted=false, mountVersion=0, desired, binding, epoch, generation, raf, version=0, busy=false, again=false;
   let picking=false, last='', sent=0, frozen=false, covered=false, opener, dragPoint, freezeError=null, listeners, observer;
@@ -87,7 +87,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     observer=new MutationObserver(schedule); observer.observe(document.body,{subtree:true,childList:true,attributes:true,
       attributeFilter:['class','style','open','hidden','aria-expanded']});
     if (!stage.closest('.canvas')) { pages.add(docked); return gate(true); }
-    page=createCanvasPage({stage,frame,isPicking:()=>picking,update:schedule,
+    page=createCanvasPage({stage,frame,isPicking:()=>picking,update:schedule,input,onUse,
       place:(rect,canvas)=>offer(true,rect,canvas),
       capture:jpeg=>core.invoke('native_pane_freeze',{binding,epoch,paneId,ticket,jpeg}),
       reachable:()=>{ const rect=!document.hidden && paneRect(stage); return rect && !coveredAt(rect) ? rect : null; },
@@ -95,7 +95,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
         const key=error && (nativeBrowserErrorKey(error) || 'browser.previewUnavailable');
         if (key!==freezeError) { freezeError=key; refresh(); }
       }});
-    window.addEventListener('studio:browser-zoom',({detail})=>{ if (detail?.binding===binding && detail.epoch===epoch) page.zoom(detail); },opts);
+    window.addEventListener('studio:browser-canvas',({detail})=>{ if (detail?.binding===binding && detail.epoch===epoch) page.drive(detail); },opts);
   }
   async function reconcile() {
     if (busy) { again=true; return; }
@@ -185,9 +185,9 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh}) {
     get errorKey() { return failures.get(desired)?.key || freezeError; },
     get local() { return mounted; },
     get pickTicket() { return mounted ? ticket : undefined; },
-    /** On the canvas, the picture of the page is what the user sees and clicks. */
-    get picture() { return page && !page.used ? page : null; },
-    get blocked() { return page ? !page.used : covered || frozen; },
+    /** On the canvas: its window is the one in use, whether the real page is there or not. */
+    get used() { return !!page?.used; },
+    get blocked() { return page ? !page.open : covered || frozen; },
   };
   return api;
 }

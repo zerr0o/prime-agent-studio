@@ -1412,6 +1412,8 @@ export const messages = {
   'browser.elementNoCrop': { fr: "Aucune image jointe.", en: "No image attached." },
   'browser.elementPreviewIntro': { fr: "Aperçu avant envoi", en: "Preview before sending" },
   'browser.take': { fr: 'L’agent pilote · Prendre la main', en: 'Agent in control · Take control' },
+  'browser.takeOver': { fr: 'Prendre la main', en: 'Take control' },
+  'browser.agentInPage': { fr: 'L’agent se sert de cette page.', en: 'The agent is using this page.' },
   'browser.release': { fr: 'Vous avez la main · Rendre la main', en: 'You have control · Return control' },
   'browser.shownElsewhere': { fr: 'Affiché dans un autre panneau', en: 'Shown in another panel' },
   'browser.showHere': { fr: 'Afficher ici', en: 'Show here' },

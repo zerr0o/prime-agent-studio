@@ -126,7 +126,7 @@ test('only the window that shows it can ask anything', async (t) => {
       ['tab-close', { id }],
       ['mute', { muted: true }],
       ['end', {}],
-      ['click-at', { x: 1, y: 1, tabId: id, generation }],
+      ['mouse', { events: [], tabId: id, generation }],
     ])
       await assert.rejects(post(action, sid, { ...data, ticket: bad }), { status: 403 }, action);
   await assert.rejects(post('watch', sid, { streamId: 'x' }), { status: 403 });
