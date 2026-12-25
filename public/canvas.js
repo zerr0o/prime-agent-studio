@@ -1769,6 +1769,9 @@ export function createCanvas({
   toggle.onclick = switchMode;
   new ResizeObserver(() => {
     if (!active) return;
+    // What is being written in, where it is on the surface.
+    const field = used?.body?.contains(document.activeElement) && document.activeElement.getBoundingClientRect();
+    const fieldTop = field && (field.top - view.top - camera.y) / camera.z;
     // The point at the centre stays at the centre.
     const center = centerOf(camera);
     const back = centerOf(previous);
@@ -1784,8 +1787,9 @@ export function createCanvas({
       const rect = rectOf(read);
       const bottom = view.h - 12 - (rect.y + rect.h) * camera.z;
       camera = bring(rect, view, camera);
-      // Taller than what the keyboard leaves: the end, where the message box is.
-      if (rect.h * camera.z > view.h - 24) camera.y = bottom;
+      // Taller than what the keyboard leaves: the end, where the message box is, or what is
+      // being written in, if it is higher.
+      if (rect.h * camera.z > view.h - 24) camera.y = field ? Math.max(bottom, 60 - fieldTop * camera.z) : bottom;
     }
     paintCamera();
     rest(140);

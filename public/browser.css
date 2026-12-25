@@ -108,6 +108,29 @@
 .browser-live { position:absolute; inset:0 auto auto 0; pointer-events:none; }
 /* From a middle distance the header grows over the buttons, never over the page: nothing to push down. */
 [data-level=mid] .is-tool > .canvas-window-live:has(.browser-frame) { translate:none; }
+/* On a phone or a tablet: the page of the computer, at its size, moved up when a keyboard is over it. */
+.is-device .browser-stage,.is-device .browser-frame { overflow:clip; }
+.is-device .browser-frame { background:#000; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.browser-panel.is-device .browser-foot { display:none; }
+.browser-device { position:absolute; inset:0 auto auto 0; transform-origin:0 0; object-fit:fill; pointer-events:none; }
+.is-lost .browser-device { opacity:.45; }
+.browser-device-veil { position:absolute; z-index:2; left:50%; top:50%; translate:-50% -50%; width:max-content; max-width:min(300px,86%); margin:0; padding:8px 14px; border-radius:8px; background:color-mix(in srgb,var(--surface) 92%,transparent); color:var(--text); font-size:13px; text-align:center; pointer-events:none; }
+/* What the keyboard of the device writes in: there, but never seen. */
+.browser-device-field { position:absolute; margin:0; padding:0; border:0; opacity:0; font-size:16px; resize:none; pointer-events:none; }
+.browser-device-field.is-shown { z-index:2; opacity:1; padding:0 8px; border:2px solid var(--accent); border-radius:6px; background:var(--surface); color:var(--text); pointer-events:auto; }
+.browser-hold { display:flex; flex:none; margin-inline-start:auto; padding:0 0 3px!important; }.browser-panel .browser-hold button { width:auto; max-width:none; }
+.is-device .browser-empty { max-width:320px; padding:16px; }.is-device .browser-empty button { margin-top:4px; }
+/* In the drawer of the tools, a page takes the whole width. */
+@media (max-width:1080px) { #details-panel.mobile-open:has(#inspector-browser:not([hidden]) .is-device) { width:100vw; } }
+@media (pointer:coarse) {
+  .browser-panel.is-device :is(.browser-nav,.browser-tools,.browser-strip) button { min-width:38px; min-height:38px; justify-content:center; }
+  .browser-panel.is-device .browser-tab-close { min-width:32px; }
+  .is-device .browser-nav { gap:2px; padding:4px 6px; }.is-device .browser-nav button { display:grid; place-items:center; padding:0; }
+  .is-device .browser-row svg { width:18px; height:18px; }.is-device .browser-url svg { width:12px; height:12px; }
+  .is-device .browser-url { height:38px; }.is-device .browser-url input { font-size:16px; }
+  .is-device .browser-tab { max-width:200px; }.is-device .browser-tab-title,.is-device .browser-tools button,.is-device .browser-status { font-size:13px; }
+  .is-device .browser-empty button { min-height:44px; padding:0 18px; font-size:14px; }.is-device .browser-approval button { min-height:40px; font-size:13px; }
+}
 .browser-refusal { position:fixed; z-index:150; width:230px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); box-shadow:0 8px 24px #0006; font-size:12px; }
 .browser-refusal p { margin:0 0 8px; }
 .browser-refusal button { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border:0; border-radius:6px; background:var(--accent); color:var(--bg); font:inherit; font-weight:600; cursor:pointer; }.browser-refusal svg { width:14px; height:14px; }
