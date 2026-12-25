@@ -107,6 +107,14 @@ print("actions", done["executed"], done["frame"]["width"])`,
     };
   if (/attends une fenêtre/i.test(prompt))
     return { code: `print(await prime_studio.computer_windows(action="wait", title="Absente", timeoutMs=20000))` };
+  if (/crée un ancien/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Compte les pages.', name='ancien', model='fixture/demo')\nprint(agent.name)` };
+  if (/retrouve ton ancien sous-agent/i.test(prompt))
+    return {
+      code: `print("connus", await rlm.list_subagents())
+receipt = await agent_message.send('Où en es-tu ?', receiver_role='child', receiver_name='ancien')
+print("message", receipt['deliveryStatus'])`,
+    };
   if (/ouvre une conversation/i.test(prompt))
     return { code: `session = await rlm.create_session('Bonjour')\nprint('ouverte')` };
   // The project folder, given explicitly: the engine then records it in another form.

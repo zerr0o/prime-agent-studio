@@ -4,9 +4,11 @@
 // PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-migration-native.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAgentRuntime } from '../lib/agent.mjs';
+import { getImageDimensions } from '../runtime/computer-use-image-safety.mjs';
+import { png } from './fixtures/png.mjs';
 import { rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
 
 const cliPath = process.env.PRIME_RUST_CLI;
@@ -102,6 +104,39 @@ const saved = [
 ].map((entry, index) => JSON.stringify({ ...entry, timestamp: at(index) })).join('\n') + '\n';
 await writeFile(sessionFile, saved);
 
+// A sub-agent of this conversation, recorded as the previous engine did: plain Windows paths, in a
+// file named after them.
+const childId = '01a2aeaa-2bb2-775a-9c89-34c0aa4070e5';
+const childFolder = join(agentHome, 'session-artifacts', id, 'sub-0ld0ld00');
+const childFile = join(childFolder, `${childId}.jsonl`);
+await mkdir(childFolder, { recursive: true });
+await writeFile(
+  childFile,
+  [
+    { type: 'session', version: 3, id: childId, timestamp: at(1), cwd, parentSession: sessionFile, rlmDepth: 1 },
+    { type: 'model_change', id: 'b1', parentId: null, timestamp: at(1), provider: 'fixture', modelId: 'demo' },
+    {
+      type: 'message',
+      id: 'b2',
+      parentId: 'b1',
+      timestamp: at(2),
+      message: { role: 'user', content: [{ type: 'text', text: 'Compte les pages.' }], timestamp: Date.parse(at(2)) },
+    },
+  ]
+    .map((entry) => JSON.stringify(entry))
+    .join('\n') + '\n',
+);
+await mkdir(join(agentHome, 'rlm-ledger'), { recursive: true });
+await writeFile(
+  join(agentHome, 'rlm-ledger', '0123456789abcdef.jsonl'),
+  [
+    { v: 1, op: 'meta', at: at(0), sessionsDir: sessionDir },
+    { v: 1, op: 'spawn', at: at(1), childId: 'sub-0ld0ld00', parent: sessionFile, child: childFile, depth: 1, name: 'ancien' },
+  ]
+    .map((row) => JSON.stringify(row))
+    .join('\n') + '\n',
+);
+
 const runtime = createAgentRuntime({
   cliPath,
   agentHome,
@@ -142,12 +177,34 @@ try {
   assert.match(headers['anthropic-beta'], /oauth-2025-04-20/);
   assert.equal(body.thinking.type, 'adaptive');
   assert.equal(body.output_config.effort, 'max');
+  // The engine alone would cut the answers, thinking included, at 32 000 tokens.
+  assert.equal(body.max_tokens, 128000);
   assert.match(JSON.stringify(body.messages), /mirabelle/);
   assert.match(JSON.stringify(body.messages), /signature-de-claude/);
   const text = await readFile(sessionFile, 'utf8');
   assert.ok(text.startsWith(saved), 'nothing of the old conversation was rewritten');
   assert.match(text, /Reprise faite\./);
   pass('An old conversation goes on with this model, its account and its full history.');
+
+  const found = await runtime.start({ cwd, message: 'Retrouve ton ancien sous-agent', model: 'fixture/demo', sessionFile });
+  assert.equal((await found.done).status, 'completed');
+  assert.match(await readFile(sessionFile, 'utf8'), /session_name='ancien'.*message delivered/);
+  const wentOn = () =>
+    provider.requests
+      .map(({ messages }) => JSON.stringify(messages))
+      .some((text) => text.includes('Compte les pages.') && text.includes('Où en es-tu ?'));
+  for (const end = Date.now() + 15000; !wentOn() && Date.now() < end; )
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.ok(wentOn());
+  assert.match(await readFile(childFile, 'utf8'), /Où en es-tu \?/);
+  assert.equal((await readdir(join(agentHome, 'rlm-ledger'))).length, 2);
+  pass('It finds its sub-agent of before, which goes on with its own history.');
+
+  const image = { type: 'image', mimeType: 'image/png', data: png({ width: 2560, height: 1440 }, Buffer.alloc(2560 * 1440, 90)).toString('base64') };
+  await (await runtime.start({ cwd, message: 'Décris', model: 'fixture/demo', images: [image] })).done;
+  const [, mimeType, data] = /data:(image\/[a-z]+);base64,([^"]+)/.exec(JSON.stringify(provider.requests.at(-1).messages));
+  assert.equal(getImageDimensions({ mimeType, data }).width, 2000);
+  pass('A large image is reduced before it leaves.');
 
   // Muse Code answers on its own address: the local server takes its place.
   const file = join(agentHome, 'models.json');

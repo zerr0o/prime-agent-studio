@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DaemonClient } from '../lib/daemon-client.mjs';
-import { readRustEdges, supportedThinking } from '../lib/rust-engine.mjs';
+import { supportedThinking } from '../lib/rust-engine.mjs';
 import { hiddenSkill, prepareRustPackage } from '../lib/rust-package.mjs';
 import { agentEnvironment, discoverCli } from '../lib/agent.mjs';
 
@@ -192,38 +192,3 @@ test('hidden skill: same skill, out of the prompt, with the folder of the origin
   assert.notEqual(await hiddenSkill({ name: 'notes', path: other, root }), file);
 });
 
-test('delegations: verbatim Windows paths, renames, deletions and other folders', async (t) => {
-  const home = await mkdtemp(join(tmpdir(), 'studio-ledger-'));
-  t.after(() => rm(home, { recursive: true, force: true }));
-  const sessions = join(home, 'sessions');
-  await mkdir(join(home, 'rlm-ledger'));
-  await mkdir(sessions);
-  const file = async (name) => {
-    await writeFile(join(sessions, name), '{}\n');
-    return join(sessions, name);
-  };
-  const [parent, kept, deleted] = await Promise.all(['p.jsonl', 'kept.jsonl', 'deleted.jsonl'].map(file));
-  const verbatim = (path) => (process.platform === 'win32' ? `\\\\?\\${path}` : path);
-  const spawn = (child, name) => ({ op: 'spawn', childId: `sub-${name}`, parent: verbatim(parent), child: verbatim(child), depth: 1, name });
-  const ledger = (name, rows, tail = '') =>
-    writeFile(join(home, 'rlm-ledger', name), rows.map((row) => JSON.stringify(row)).join('\n') + '\n' + tail);
-  await ledger(
-    'ours.jsonl',
-    [
-      { op: 'meta', sessionsDir: verbatim(sessions) },
-      spawn(kept, 'avant'),
-      spawn(deleted, 'supprime'),
-      spawn(join(sessions, 'missing.jsonl'), 'absent'),
-      { op: 'rename', child: verbatim(kept), name: 'après' },
-      { op: 'delete', child: verbatim(deleted) },
-    ],
-    '{"op":"spawn","chi',
-  );
-  await ledger('other.jsonl', [{ op: 'meta', sessionsDir: join(home, 'ailleurs') }, spawn(deleted, 'etranger')]);
-  const edges = await readRustEdges(home, sessions);
-  assert.deepEqual(
-    edges.map(({ name, child, parent: from }) => ({ name, child, from })),
-    [{ name: 'après', child: kept, from: parent }],
-  );
-  assert.deepEqual(await readRustEdges(join(home, 'nowhere'), sessions), []);
-});

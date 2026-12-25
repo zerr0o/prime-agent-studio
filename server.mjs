@@ -76,8 +76,7 @@ import { createConversationSync } from './lib/conversation-sync.mjs';
 import { alignGit } from './lib/git-align.mjs';
 import { createProjectGit } from './lib/project-git.mjs';
 import { createProjectGitSuggest, SUGGEST_TIMEOUT_MS } from './lib/project-git-suggest.mjs';
-import { discoverCli } from './lib/agent.mjs';
-import { readRustEdges } from './lib/rust-engine.mjs';
+import { readSpawnEdges } from './lib/spawn-ledger.mjs';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
 import { gzip } from 'node:zlib';
@@ -391,10 +390,7 @@ export function createApp(options = {}) {
       onChange: () => syncSoon(2000),
     });
   const sessionGate = createSessionGate({ store, runs, pushEvent });
-  // The Rust engine has no JavaScript ledger to import: Studio reads its file.
-  const readEdges =
-    options.readInspectorEdges ||
-    (discoverCli(process.env.PRIME_AGENT_CLI)?.rustDir ? () => readRustEdges(agentHome, sessionDir) : undefined);
+  const readEdges = options.readInspectorEdges || (() => readSpawnEdges(agentHome, sessionDir));
   const roadmapBridge =
     options.roadmapBridge ||
     createRoadmapBridge({

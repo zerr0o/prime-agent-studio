@@ -370,9 +370,8 @@ test('muse-code warning, consent and billing texts exist in both languages', asy
 
 test('no environment or builtin fallback can resolve the muse-code id', async () => {
   const { readFile } = await import('node:fs/promises');
-  const agentSource = await readFile(new URL('../lib/agent.mjs', import.meta.url), 'utf8');
-  const modelEnv = agentSource.slice(agentSource.indexOf('const MODEL_ENV'), agentSource.indexOf('};', agentSource.indexOf('const MODEL_ENV')) + 2);
-  assert.doesNotMatch(modelEnv, /muse-code/);
+  const { MODEL_ENV } = await import('../lib/model-env.mjs');
+  assert.equal(MODEL_ENV['muse-code'], undefined);
   const configSource = await readFile(new URL('../lib/model-config.mjs', import.meta.url), 'utf8');
   const builtins = configSource.slice(configSource.indexOf('const BUILTIN_PROVIDERS'), configSource.indexOf(']);', configSource.indexOf('const BUILTIN_PROVIDERS')) + 3);
   assert.doesNotMatch(builtins, /muse-code/);

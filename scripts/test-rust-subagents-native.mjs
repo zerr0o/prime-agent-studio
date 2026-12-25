@@ -200,6 +200,17 @@ try {
   assert.match(seen.system('demo'), /suggest adding it to their personal instructions/);
   pass('personal instructions: from the next message of a conversation, in every agent');
 
+  // The engine wakes a sub-agent at rest a few seconds after a message only: the turn must last.
+  const reused = await turn('Crée un ancien');
+  index = provider.requests.length;
+  await turn('Retrouve ton ancien sous-agent', { sessionId: reused.sessionId });
+  const answered = provider.requests
+    .slice(index)
+    .map(({ messages }) => JSON.stringify(messages))
+    .filter((text) => !text.includes('Retrouve ton') && /Compte les pages\..*Où en es-tu \?/.test(text));
+  assert.equal(answered.length, 1);
+  pass('a later message: the same sub-agent goes on, with its own history');
+
   assert.equal(await readFile(join(agentHome, 'settings.json'), 'utf8'), settings);
   pass('settings of the user unchanged');
 } catch (error) {

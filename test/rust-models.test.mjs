@@ -141,6 +141,40 @@ test('Muse Code comes with its account, and only with the models that it opens',
   assert.deepEqual((await place.read()).providers, {});
 });
 
+test('long answers: the limit of the model, where the conversation keeps most of the context', async (t) => {
+  const model = (provider, id, contextWindow, maxTokens) => ({ provider, id, contextWindow, maxTokens });
+  const catalog = [
+    ...everything.filter(({ id }) => id !== 'gpt-6.3-astra'),
+    model('anthropic', 'long', 1000000, 128000),
+    model('anthropic', 'court', 200000, 64000),
+    model('anthropic', 'a-moi', 1000000, 128000),
+    model('openai-codex', 'long', 1000000, 128000),
+    model('groq', 'long', 1000000, 128000),
+    model('mistral', 'long', 1000000, 128000),
+  ];
+  const models = {
+    providers: { anthropic: { modelOverrides: { 'a-moi': { maxTokens: 50000 }, long: { name: 'Long' } } } },
+  };
+  const place = await home(t, {
+    catalog,
+    models,
+    auth: { 'openai-codex': { type: 'oauth' } },
+    env: { GROQ_API_KEY: 'x' },
+  });
+  await place.sync();
+  const { providers } = await place.read();
+  assert.deepEqual(providers.anthropic.modelOverrides, {
+    'a-moi': { maxTokens: 50000 },
+    long: { name: 'Long', maxTokens: 128000 },
+  });
+  assert.deepEqual(providers.groq.modelOverrides, { long: { maxTokens: 128000 } });
+  assert.equal(providers.mistral, undefined);
+  // An added model: 272 000 tokens of context would leave too little next to 128 000.
+  assert.equal(providers['openai-codex'].modelOverrides, undefined);
+  assert.equal(providers['openai-codex'].models[0].maxTokens, 32000);
+  assert.deepEqual(withoutStudioModels(await place.read()), models);
+});
+
 test('a header that the user chose is kept', async (t) => {
   const models = { providers: { anthropic: { headers: { 'user-agent': 'moi/1.0', 'x-equipe': 'a' } } } };
   const place = await home(t, { catalog: everything, auth: { anthropic: { type: 'oauth' } }, models });

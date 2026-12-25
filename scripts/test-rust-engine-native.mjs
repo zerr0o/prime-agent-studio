@@ -5,7 +5,7 @@ import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAgentRuntime } from '../lib/agent.mjs';
 import { createLiveSessionClient } from '../lib/live-session-client.mjs';
-import { readRustEdges } from '../lib/rust-engine.mjs';
+import { readSpawnEdges } from '../lib/spawn-ledger.mjs';
 import { createStore } from '../lib/store.mjs';
 import { rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
 
@@ -144,7 +144,7 @@ try {
   await until(() => parent.events.some((e) => e.kind === 'tool_end'), 'the delegation', 60000);
   const outcome = await parent.handle.done;
   assert.equal(outcome.status, 'completed', outcome.error);
-  const edges = await readRustEdges(agentHome, sessionDir);
+  const edges = await readSpawnEdges(agentHome, sessionDir);
   assert.deepEqual(edges.map((edge) => [edge.name, edge.depth]), [['assistant-de-test', 1]]);
   assert.equal(JSON.parse((await readFile(edges[0].child, 'utf8')).split('\n')[0]).rlmDepth, 1);
   pass('sub-agent delegated, finished and recorded');
