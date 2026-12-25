@@ -87,8 +87,18 @@ fn local_file(url: &str) -> Option<PathBuf> {
 }
 /// Written by the page itself, from no address. A frame has the origin of the page around it, or
 /// none in a sandbox: WebView2 does not report here what that one asks for, the proxy refuses it.
+/// None either for data, nor for what a page of this PC or a sandbox makes: it can reach no file.
 fn written(url: &str, frame: bool) -> bool {
-    url == "about:blank" || frame && url == "about:srcdoc"
+    url == "about:blank" || frame && (url == "about:srcdoc" || url.starts_with("data:") || url.starts_with("blob:null/"))
+}
+/// Where a frame may go, `to` telling the origin of an address a page could open. The backend holds
+/// the request and asks if needed: refused here, before that, it stayed empty whatever the answer.
+/// Nothing is asked for a blob: the origin which made it is already allowed here, or not.
+fn frame_allows(url: &str, strict: bool, grants: &HashSet<(String, u8)>, to: impl Fn(&str) -> Option<String>) -> bool {
+    match url.strip_prefix("blob:") {
+        Some(made) => to(made).is_some_and(|o| policy_allows(strict, grants, &o, 2)),
+        None => to(url).is_some(),
+    }
 }
 fn policy_allows(strict: bool, grants: &HashSet<(String, u8)>, origin: &str, scope: u8) -> bool {
     !strict || grants.iter().any(|(o, g)| o == origin && (scope == 2 || *g == scope))
@@ -562,9 +572,7 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
             if written(url, frame) {
                 return true;
             }
-            // For a frame, the backend holds the request and asks: refused here, before that, it
-            // stayed empty whatever the answer.
-            let allowed = if frame { e.destination(url).is_some() } else { e.allows(url, 0) };
+            let allowed = if frame { frame_allows(url, e.strict, &e.grants.borrow(), |url| e.destination(url)) } else { e.allows(url, 0) };
             // Going elsewhere, the page does not come back to that file by itself.
             if !frame && *e.file.borrow() != local_file(url) { e.file.take(); }
             if !allowed {
@@ -1080,10 +1088,20 @@ mod tests {
     #[test]
     fn only_a_frame_is_written_in_its_page() {
         assert!(written("about:blank", false) && written("about:blank", true) && written("about:srcdoc", true));
-        assert!(!written("about:srcdoc", false));
-        for url in ["about:srcdoc?x", "about:srcdoc/", "about:config", "ABOUT:SRCDOC", "blob:http://a.test/x", "data:text/html,x", "file:///C:/a.html", "javascript:1", ""] {
+        for url in ["about:srcdoc", "data:text/html,x", "blob:null/x"] { assert!(written(url, true) && !written(url, false), "{url}"); }
+        for url in ["about:srcdoc?x", "about:srcdoc/", "about:config", "ABOUT:SRCDOC", "blob:http://a.test/x", "blob:nullx/x", "blob:file:///x", "blob:data:text/html,x", "file:///C:/a.html", "javascript:1", ""] {
             assert!(!written(url, true), "{url}");
         }
+    }
+    #[test]
+    fn a_blob_is_framed_only_where_its_maker_is_allowed() {
+        let grants = HashSet::from([("https://a.test".into(), 1)]);
+        for (url, strict, expected) in [
+            ("blob:https://a.test/x", true, true), ("blob:https://b.test/x", true, false), ("blob:http://a.test/x", true, false), ("blob:https://a.test:8443/x", true, false),
+            ("blob:https://b.test/x", false, true), ("https://b.test/x", true, true), // Held by the backend, which asks.
+            ("blob:file:///C:/a.html", false, false), ("blob:file://server/x", false, false), ("blob:blob:https://a.test/x", false, false), ("blob:data:text/html,x", false, false),
+            ("blob:https://u:p@a.test/x", false, false), ("blob:", false, false), ("filesystem:https://a.test/x", false, false),
+        ] { assert_eq!(frame_allows(url, strict, &grants, origin), expected, "{url} {strict}"); }
     }
     #[test]
     fn a_file_is_on_a_drive_and_never_leads_to_a_share() {
