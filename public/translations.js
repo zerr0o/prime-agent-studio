@@ -5888,6 +5888,10 @@ export const messages = {
     fr: 'Le dossier de Prime Agent est introuvable.',
     en: 'The Prime Agent folder could not be found.',
   },
+  'server.session_fermee_par_le_moteur': {
+    fr: 'Le moteur a fermé cette conversation avant la fin.',
+    en: 'The engine closed this conversation before it finished.',
+  },
   'server.le_moteur_est_en_cours_d_arret': {
     fr: 'Le moteur est en cours d’arrêt.',
     en: 'The engine is shutting down.',

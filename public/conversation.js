@@ -30,6 +30,11 @@ const technicalTypes = new Set([
   // in a row after an answer. They join the activity group instead of one card each.
   'rlm_child_terminal_notice',
   'rlm_child_completion_context',
+  // The Rust engine groups those notices, and the end of a background cell, in its inbox.
+  'inbox_notice',
+  'async_background_cell',
+  // Repeats the provider error shown just above.
+  'provider_retry_outcome',
 ]);
 export function isTechnicalMessage(message) {
   if (message.role !== 'system' || message.error || message.isError) return false;

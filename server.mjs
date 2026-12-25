@@ -75,7 +75,8 @@ import { createConversationSync } from './lib/conversation-sync.mjs';
 import { alignGit } from './lib/git-align.mjs';
 import { createProjectGit } from './lib/project-git.mjs';
 import { createProjectGitSuggest, SUGGEST_TIMEOUT_MS } from './lib/project-git-suggest.mjs';
-import { discoverCli } from './lib/agent.mjs';
+import { discoverCli, discoverLibrary } from './lib/agent.mjs';
+import { readRustEdges } from './lib/rust-engine.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
@@ -389,6 +390,10 @@ export function createApp(options = {}) {
       onChange: () => syncSoon(2000),
     });
   const sessionGate = createSessionGate({ store, runs, pushEvent });
+  // The Rust engine has no JavaScript ledger to import: Studio reads its file.
+  const readEdges =
+    options.readInspectorEdges ||
+    (discoverCli(process.env.PRIME_AGENT_CLI)?.rustDir ? () => readRustEdges(agentHome, sessionDir) : undefined);
   const roadmapBridge =
     options.roadmapBridge ||
     createRoadmapBridge({
@@ -399,7 +404,7 @@ export function createApp(options = {}) {
         store,
         agentHome,
         sessionDir,
-        readEdges: options.readInspectorEdges,
+        readEdges,
       }),
       isOwnerActive: (id) => runs.get(id)?.status === 'running',
     });
@@ -407,7 +412,7 @@ export function createApp(options = {}) {
     store,
     agentHome,
     sessionDir,
-    readEdges: options.readInspectorEdges,
+    readEdges,
   });
   // Computer Use: opt-in real desktop lease, one shared controller. Never
   // cancels agent runs: disable/stop only clear desktop input. Tests inject
@@ -422,7 +427,7 @@ export function createApp(options = {}) {
     store,
     agentHome,
     sessionDir,
-    readEdges: options.readInspectorEdges,
+    readEdges,
     includeModel: true,
   });
   const browser = createStudioBrowser({ store, runs, pushEvent, askBeforeNewDomain: async () => (await store.getStudioPreferences?.())?.askBeforeNewDomain === true, connectNative: options.connectNative, freePages: createFreePages(join(dataDir, 'independent-browsers.json')), protectedPorts: () => [server.address()?.port, ...remoteNetwork.listenerPorts(), 9222, 9223].filter(Boolean) });
@@ -606,7 +611,7 @@ export function createApp(options = {}) {
     });
   const execFileAsync = promisify(execFile);
   async function runSuggestModel({ system, user }) {
-    const cli = discoverCli(process.env.PRIME_AGENT_CLI);
+    const cli = discoverLibrary();
     if (!cli?.packageDir) throw new HttpError(409, tr('git.suggest_no_model'));
     // Removed settings are never read here: suggestions use the normal
     // default model path, as when the auxiliary model was unset.
@@ -664,12 +669,13 @@ export function createApp(options = {}) {
       const endpoint = runtime.getLiveEndpoint?.();
       return liveClient(endpoint);
     },
-    readEdges: options.readInspectorEdges,
+    readEdges,
   });
   const commands =
     options.commands ||
     createCommandService({
       agentHome,
+      readNative: runtime.listCommands,
       getLiveClient: (sessionId, cwd) => {
         if (
           ![...runs.values()].some(
