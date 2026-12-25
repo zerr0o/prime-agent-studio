@@ -262,7 +262,8 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     native.state(ready && page && !blocked() ? state : {});
     const unavailable=blocked();
     paintTabs(unavailable);
-    const reason=native.reason || state.nativeReason;
+    // What the PC lacks is not what a device waits for: it says so itself.
+    const reason=native.reason || !remote && state.nativeReason;
     const why=()=>tr('browser.nativeUnavailable',{reason:tr(`browser.reason.${reason}`)});
     const lent=!!sid && !!afar?.shows(sid);
     bindText(message, () => !sid ? tr('browser.session') : lent ? tr('browser.onDevice') : native.errorKey ? tr(native.errorKey) : reason ? why() : unavailable ?

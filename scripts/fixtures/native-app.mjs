@@ -70,7 +70,7 @@ function bridge() {
 
 /** `browser`: the Chromium that plays the pages. The interface is given with `attach`. */
 export function createNativeApp(browser) {
-  let [emit, connected, interfacePage, context] = [() => {}, true, null, null];
+  let [emit, connected, frozen, interfacePage, context] = [() => {}, true, false, null, null];
   const [tabs, panes, active, humans, asked] = [new Map(), new Map(), new Map(), new Set(), new Map()];
   let questions = 0;
   const event = (tab, name, params) => emit({ event: name, tab: tab.binding, epoch: tab.epoch, params });
@@ -239,7 +239,7 @@ export function createNativeApp(browser) {
   return {
     connectNative(onEvent) {
       emit = onEvent;
-      return { get connected() { return connected; }, call, reset() {}, close() {}, retry: async () => connected };
+      return { get connected() { return connected; }, get silent() { return frozen; }, call, reset() {}, close() {}, retry: async () => connected };
     },
     /** `target`: the window of the application. Called before it opens Studio. */
     async attach(target) {
@@ -262,6 +262,8 @@ export function createNativeApp(browser) {
       for (const kept of [tabs, panes, active, humans]) kept.clear();
       emit({ event: 'disconnected', tab: '', epoch: 0, params: {} });
     },
+    /** Closed for the server, it still takes its calls without a word. */
+    freeze: (on) => void (frozen = on),
     page: (sid) => tabs.get(active.get(sid))?.page,
     /** The page starts or stops making a sound. */
     play: (sid, playing) => event(tabs.get(active.get(sid)), 'audioChanged', { playing }),

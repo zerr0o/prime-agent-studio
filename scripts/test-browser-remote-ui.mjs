@@ -203,10 +203,15 @@ try {
   await fits(tool);
   await native.setOpen(false);
   await until(tool.note, 'Ouvrez Prime Agent Studio sur l’ordinateur pour utiliser le navigateur ici.');
+  native.freeze(true);
+  await tool.button('retry').tap();
+  await until(tool.note, 'Connexion…', 'the attempt is seen');
+  await until(tool.note, 'L’application de l’ordinateur ne répond pas. Réessayez.');
+  native.freeze(false);
   await native.setOpen(true);
   await until(tool.note, 'L’agent n’a pas encore ouvert de page');
   await phone.context.close();
-  ok('Taken back on the PC, then on the phone; the application closed, then open again.');
+  ok('Taken back on the PC, then on the phone; the application closed, frozen, then open again.');
 
   // ------------------------------------------- a tablet held flat, its tabs
   const tablet = await device({ width: 1440, height: 718 });

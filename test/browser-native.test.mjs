@@ -38,6 +38,16 @@ test('native v1: no ops before proof; malformed ack, either-direction EOF or dup
   }
 });
 
+test('an application that takes the call and never answers is silent, not closed', async t => {
+  t.mock.timers.enable({ apis:['setTimeout'] });
+  const { pipe, streams, read, hello } = sockets();
+  try {
+    await setImmediate(); read(hello); await setImmediate(); assert.deepEqual([pipe.connected,pipe.silent],[true,false]);
+    pipe.reset(); t.mock.timers.tick(250); await setImmediate(); assert.deepEqual([pipe.connected,pipe.silent],[false,true]);
+    t.mock.timers.tick(30000); assert.equal(pipe.silent,true,'still so between two calls');
+    t.mock.timers.tick(4000); await setImmediate(); streams.at(-1).destroy(); await setImmediate(); assert.equal(pipe.silent,false,'nobody there any more');
+  } finally { pipe.close(); }
+});
 test('automatic re-pair with backoff; Retry shares one immediate fresh handshake and never replays a command', async t => {
   t.mock.timers.enable({ apis:['setTimeout'] });
   const { pipe, streams, read, writes, hello } = sockets();

@@ -10,6 +10,7 @@ const SILENT = 3500;
 const CONNECTING = 12000;
 const RETRY = [300, 1000, 2000, 4000];
 const APP_RETRY = 5000;
+const ATTEMPT = 600;
 // The application of the computer is closed, or does not answer yet.
 const ASLEEP = ['app', 'silent'];
 // Out of sight, the page goes back to the computer.
@@ -407,7 +408,13 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
       if (own()) watcher.observe(own(), { attributes: true, attributeFilter: ['class'] });
       sight.observe(stage);
     },
-    retry: () => ((failures = 0), void open()),
+    retry() {
+      failures = 0;
+      if (!ASLEEP.includes(phase)) return void open();
+      // The answer may come at once: the attempt has to be seen.
+      to('connecting');
+      retry(ATTEMPT);
+    },
     state(next) {
       playing = !!next.playing;
     },
