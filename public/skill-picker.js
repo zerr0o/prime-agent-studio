@@ -16,7 +16,7 @@ export function skillsLabel(value, inherit) {
   return value.length ? tr('count.skills', { count: value.length }) : tr('skills.none');
 }
 
-export const skillsField = (id) => `<div class="skills-field"><label for="${id}" data-i18n="skills.title">Skills</label>
+export const skillsField = (id, subagent) => `<div class="skills-field${subagent ? ' is-subagent' : ''}"><label for="${id}" data-i18n="skills.title">Skills</label>
   <button id="${id}" class="model-picker-button" type="button" aria-haspopup="dialog" aria-controls="skills-dialog">
     <span class="subagent-model-icon"></span>
     <span class="model-picker-selection"><span class="model-picker-name"></span></span>

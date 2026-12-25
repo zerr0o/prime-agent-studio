@@ -9,7 +9,7 @@ import {
 import { thinkingLabels } from './reasoning.js';
 import { setupSkillsField, skillsField } from './skill-picker.js';
 
-export const modelThinkingFields = (prefix) => `<div class="subagent-controls">
+export const modelThinkingFields = (prefix, { subagent = true } = {}) => `<div class="subagent-controls">
           <div class="subagent-model-field"><label id="${prefix}-model-label" data-i18n="ui.modele">Modèle</label>
             <button id="${prefix}-model" class="model-picker-button" type="button" aria-haspopup="dialog" aria-controls="model-dialog" aria-expanded="false">
               <span class="subagent-model-icon"></span>
@@ -21,7 +21,7 @@ export const modelThinkingFields = (prefix) => `<div class="subagent-controls">
             <label for="${prefix}-thinking" data-i18n="ui.reflexion_3">Réflexion</label>
             <select id="${prefix}-thinking"></select>
           </div>
-          ${skillsField(`${prefix}-skills`)}
+          ${skillsField(`${prefix}-skills`, subagent)}
         </div>`;
 
 export function paintThinking(thinkingSelect, draft, model, defaultKey, preserve = true) {

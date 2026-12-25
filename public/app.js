@@ -5512,6 +5512,8 @@ function applyBootstrapCore(data) {
   state.subagentModel = typeof data.subagentModel === 'string' ? data.subagentModel : undefined;
 }
 function renderEngineState() {
+  // The skills of the sub-agents are not a setting with every engine: see skills.css.
+  document.documentElement.toggleAttribute('data-shared-skills', state.version?.subagentSkills === false);
   bindText($('cli-version'), () => (state.version?.version ? `v${state.version.version}` : ''));
   bindText($('settings-runtime'), () =>
     state.version?.available === false

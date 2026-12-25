@@ -69,7 +69,7 @@ export function createPresetEditor({ $, api, state, icon, openModelPicker, apply
     add.hidden = list.hidden = true;
     form.hidden = false;
     form.innerHTML = `<label for="preset-name" data-i18n="presets.name"></label><input id="preset-name" required maxlength="60" />` +
-      Object.entries(levels).map(([id, title]) => `<fieldset><legend data-i18n="${title}"></legend>${modelThinkingFields(`preset-${id}`)}</fieldset>`).join('') +
+      Object.entries(levels).map(([id, title]) => `<fieldset><legend data-i18n="${title}"></legend>${modelThinkingFields(`preset-${id}`, { subagent: id !== 'main' })}</fieldset>`).join('') +
       `<div class="preset-actions"><button type="button" class="secondary-button" data-i18n="ui.retour"></button></div>`;
     translateDOM(form);
     const name = $('preset-name');
@@ -146,7 +146,8 @@ export function createPresetCards({ api, state, icon, toast, openEditor, refresh
       same(main, mainFor(p)) && (!cwd || (project && same(p.level2, project) && same(p.level3, project.level3))));
     const isDefault = (!cwd || project === null) && same(main, defaults());
     const busy = pending.has(cwd || view) || !state.online || state.sending;
-    const signature = JSON.stringify([view?.id, view?.token, cwd, presets, active, isDefault, busy, document.documentElement.lang, defaults()]);
+    const subagentSkills = state.version?.subagentSkills !== false;
+    const signature = JSON.stringify([subagentSkills, view?.id, view?.token, cwd, presets, active, isDefault, busy, document.documentElement.lang, defaults()]);
     if (signatures.get(grid) === signature) return;
     signatures.set(grid, signature);
     const focused = grid.contains(document.activeElement) ? document.activeElement?.dataset.preset : null;
@@ -164,7 +165,7 @@ export function createPresetCards({ api, state, icon, toast, openEditor, refresh
           preset.level3.model ? modelName(preset.level3.model) : tr('agents.inherit_level2'),
         ].map((name, i) => {
           const { skills } = [preset.main, preset.level2, preset.level3][i];
-          return skills === undefined ? name : `${name} · ${skillsLabel(skills)}`;
+          return skills === undefined || (i && !subagentSkills) ? name : `${name} · ${skillsLabel(skills)}`;
         });
         const chain = document.createElement('span');
         chain.className = 'preset-chain';

@@ -6522,6 +6522,7 @@ export const messages = {
     fr: 'L’agent voit seulement les skills cochés. Les autres restent disponibles avec /skill:nom.',
     en: 'The agent sees only the checked skills. The others remain available with /skill:name.',
   },
+  'skills.subagentsSeeAll': { fr: 'Les sous-agents voient tous les skills.', en: 'Sub-agents see all skills.' },
   'skills.inherit_main': { fr: 'Hériter de l’agent principal', en: 'Inherit from the main agent' },
   'skills.search': { fr: 'Rechercher un skill', en: 'Search skills' },
   'skills.count': { fr: '{value1} sur {value2}', en: '{value1} of {value2}' },

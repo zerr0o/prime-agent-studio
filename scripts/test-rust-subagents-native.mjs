@@ -1,5 +1,6 @@
-// The user's sub-agent settings with the real Rust engine and the real Studio server: one model,
-// one thinking level and one list of skills per level. Local models, isolated folders, no cost.
+// The user's sub-agent settings with the real Rust engine and the real Studio server: one model
+// and one thinking level per level, and the skills of the main agent. Local models, isolated
+// folders, no cost.
 // PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-subagents-native.mjs
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -86,7 +87,6 @@ try {
   // Every skill is listed without a choice, and nothing is said about them.
   const everything = [...provider.requests[0].messages[0].content.matchAll(/<name>([^<]*)<\/name>/g)].map((m) => m[1]);
   assert.ok(SKILLS.every((name) => everything.includes(name)));
-  assert.doesNotMatch(JSON.stringify(provider.requests), /lets you use|may use the built-in/);
   const { commands } = await api('GET', `/api/commands?cwd=${encodeURIComponent(cwd)}`);
   const mine = commands.filter(({ source, builtin }) => source === 'skill' && !builtin).map(({ name }) => name.slice(6));
   const builtin = everything.filter((name) => !mine.includes(name) && name !== 'prime-studio');
@@ -142,24 +142,13 @@ try {
   // Skills of the computer (~/.agents) are hidden too; those of the engine never are.
   assert.deepEqual(visible.filter((name) => !['alpha', 'prime-studio'].includes(name)), builtin);
   assert.ok(visible.includes('alpha'));
-  assert.doesNotMatch(seen.system('demo'), /Your sub-agents may use/);
-  for (const model of ['niveau2', 'niveau3'])
-    assert.match(seen.task(model), /lets you use the built-in skills and these ones: alpha\. /, model);
-  pass('skills: hidden from the main agent, the same choice given to its sub-agents');
-
-  await policy('/api/subagent-defaults', {
-    model: 'fixture/niveau2',
-    thinking: 'high',
-    skills: ['beta'],
-    level3: { model: 'fixture/niveau3', thinking: 'low', skills: [] },
-  });
-  index = provider.requests.length;
+  // This engine cannot hide a skill from a sub-agent: they see all of them, and Studio says so.
+  for (const model of ['niveau2', 'niveau3']) assert.ok(SKILLS.every((name) => seen.listed(model).includes(name)), model);
+  assert.equal((await api('GET', '/api/version')).subagentSkills, false);
+  await policy('/api/subagent-defaults', { ...level2, skills: ['beta'], level3: { ...level3, skills: [] } });
   await turn('Délègue sur trois niveaux', { skills: ['alpha', 'beta'] });
-  seen = since(index);
-  assert.match(seen.system('demo'), /Your sub-agents may use the built-in skills and these ones: beta\. /);
-  assert.match(seen.task('niveau2'), /these ones: beta\. /);
-  assert.match(seen.task('niveau3'), /lets you use the built-in skills only\. /);
-  pass('skills: one list per level, and the main agent knows it');
+  assert.doesNotMatch(JSON.stringify(provider.requests), /lets you use|may use the built-in/);
+  pass('skills: hidden from the main agent only, no instruction to the sub-agents');
 
   index = provider.requests.length;
   await turn('/skill:beta Bonjour', { sessionId: inherit.sessionId });

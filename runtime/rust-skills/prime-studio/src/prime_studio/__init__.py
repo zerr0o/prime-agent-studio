@@ -96,15 +96,12 @@ _engine_spawn = _rlm._spawn
 
 
 async def _spawn(prompt, **arguments):
-    """rlm.spawn, with the model, the thinking level and the skills that the user chose for this level."""
+    """rlm.spawn, with the model and the thinking level that the user chose for this level."""
     given = {name: value for name, value in arguments.items() if value is not None}
     if "kind" in given:  # The engine has its own rules for these agents.
         return await _engine_spawn(prompt, **given)
     named = {name: given[name] for name in ("name", "model", "thinking") if name in given}
-    chosen = await _call("subagent", named)
-    if note := chosen.pop("note", None):
-        prompt = f"{prompt}\n\n{note}"
-    handle = await _engine_spawn(prompt, **{**given, **chosen})
+    handle = await _engine_spawn(prompt, **{**given, **await _call("subagent", named)})
     try:
         started = {"session_dir": str(handle.session_dir), "model": handle.model}
         await _call("subagent", {**named, "started": started})
