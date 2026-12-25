@@ -79,6 +79,8 @@ async function device({ width, height, state = {} }) {
   return { context, page, cdp, touch, inside };
 }
 const size = (id = sid) => native.page(id)?.evaluate(() => [innerWidth, innerHeight]);
+/** The page has the size of the place it has on the device. */
+const fits = (where, what) => until(async () => JSON.stringify(await size()) === JSON.stringify(await where.size()), true, what);
 const read = (selector) => native.page(sid).locator(selector).inputValue();
 
 try {
@@ -92,7 +94,7 @@ try {
   await phone.page.locator('#inspector-tab-browser').tap();
   await tool.go(site);
   await until(tool.shown, true);
-  await until(size, await tool.size(), 'the page has the size of the screen');
+  await fits(tool, 'the page has the size of the screen');
   ok('A page of the PC on a phone, at the size of its screen.');
 
   await tool.button('take').tap();
@@ -148,6 +150,46 @@ try {
   await until(() => tool.panel.locator('.browser-tab').count(), 1);
   ok('It scrolls, and a link opens in a new tab of the same browser.');
 
+  // Its sound: only while the page makes some, and the phone is not silent.
+  await phone.page.evaluate(() => {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    let source = null;
+    window.tone = () => {
+      const video = document.querySelector('video.browser-device');
+      if (video.srcObject !== source) context.createMediaStreamSource((source = video.srcObject)).connect(analyser);
+      const levels = new Uint8Array(analyser.frequencyBinCount);
+      analyser.getByteFrequencyData(levels);
+      const top = levels.indexOf(Math.max(...levels));
+      return levels[top] > 100 ? Math.round((top * context.sampleRate) / analyser.fftSize / 50) * 50 : 0;
+    };
+  });
+  const tone = () => phone.page.evaluate(() => tone());
+  assert.equal(native.heard(sid), false, 'a silent page is not listened to');
+  native.play(sid, true);
+  await until(tone, 450, 'the 440 Hz of the page');
+  assert.equal(await tool.panel.locator('video').evaluate((node) => node.muted), false);
+  await phone.page.setViewportSize({ width: 844, height: 390 });
+  await until(async () => (await size())[0], 843);
+  await phone.page.setViewportSize({ width: 390, height: 844 });
+  await fits(tool);
+  await until(tone, 450, 'still there once turned');
+  await tool.button('mute').tap();
+  await until(() => native.heard(sid), false, 'nothing is listened to for a silent phone');
+  assert.equal(await tool.panel.locator('video').evaluate((node) => node.muted), true);
+  await tool.button('mute').tap();
+  await until(tone, 450);
+  native.play(sid, false);
+  await until(() => native.heard(sid), false);
+  native.play(sid, true);
+  await until(tone, 450);
+  await phone.page.locator('#close-inspector').tap();
+  await until(() => native.heard(sid), false, 'the tool is closed');
+  native.play(sid, false);
+  await phone.page.locator('#toggle-details').tap();
+  await until(tool.shown, true);
+  ok('Its sound is heard on the phone, and taken from Windows only while someone listens.');
+
   // ------------------------------------------- the PC, then its application
   await pc.locator(`.session-row[data-session-id="${sid}"] .session-select`).click();
   await pc.locator('button[data-dock-tab="browser"]').click();
@@ -158,7 +200,7 @@ try {
   await until(async () => (await size())[0] !== 389, true, 'the size of the PC');
   await tool.button('retry').tap();
   await until(tool.shown, true);
-  await until(size, await tool.size());
+  await fits(tool);
   await native.setOpen(false);
   await until(tool.note, 'Ouvrez Prime Agent Studio sur l’ordinateur pour utiliser le navigateur ici.');
   await native.setOpen(true);
@@ -174,7 +216,7 @@ try {
   await tablet.page.locator('button[data-dock-tab="browser"] .dock-tab-label').tap();
   await tab.go(site);
   await until(tab.shown, true);
-  await until(size, await tab.size());
+  await fits(tab);
   await tab.button('take').tap();
   await until(async () => tab.button('take').getAttribute('data-owner'), 'user');
   await tab.tap('#name');
@@ -185,7 +227,7 @@ try {
   await tab.button('fullscreen').tap();
   await until(size, [1440, 718]);
   await tablet.page.evaluate(() => document.exitFullscreen());
-  await until(size, await tab.size());
+  await fits(tab);
   // Another tab in front: the page goes back to the PC, and comes again with its tab.
   await tablet.page.locator('button[data-dock-tab="files"] .dock-tab-label').tap();
   await until(async () => (await size())[0] !== (await tab.size())[0], true);
@@ -212,7 +254,7 @@ try {
   const box = await window_.boundingBox();
   await flat.page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await until(nav.shown, true);
-  await until(size, await nav.size());
+  await fits(nav);
   await wait(500);
   await until(() => sandbox.app.browserManager.state(sid).control, 'user');
   await nav.tap('#add');

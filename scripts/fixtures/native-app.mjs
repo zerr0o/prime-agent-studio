@@ -48,6 +48,24 @@ function bridge() {
     new Uint32Array(feed.memory, 0, 4).set([feed.count, slot, width, height]);
   };
   window.nativeForget = (name) => feeds.delete(name);
+  // The sound as the application writes it: a counter, then the last second. Here, a tone.
+  const tones = new Map();
+  window.nativeSound = (name, heard) => {
+    clearInterval(tones.get(name));
+    tones.delete(name);
+    if (!heard) return;
+    const rate = 48000;
+    const memory = new ArrayBuffer(head + rate * 8);
+    const event = new Event('sharedbufferreceived');
+    event.additionalData = { studioSound: name, head, rate };
+    event.getBuffer = () => memory;
+    webview.dispatchEvent(event);
+    const [counter, samples, start] = [new Uint32Array(memory, 0, 1), new Float32Array(memory, head), performance.now()];
+    tones.set(name, setInterval(() => {
+      for (const end = ((performance.now() - start) / 1000) * rate; counter[0] < end; counter[0]++)
+        samples.fill(Math.sin((counter[0] * 2 * Math.PI * 440) / rate) / 4, (counter[0] % rate) * 2, (counter[0] % rate) * 2 + 2);
+    }, 5));
+  };
 }
 
 /** `browser`: the Chromium that plays the pages. The interface is given with `attach`. */
@@ -82,10 +100,12 @@ export function createNativeApp(browser) {
     });
     return { binding, proxyPort, projectKey };
   }
-  async function hide(tab) {
+  async function hide(tab, resized = false) {
     if (!tab?.shown) return;
     tab.shown = null;
+    if (!resized) tab.heard = false;
     await tab.cdp.send('Page.stopScreencast').catch(() => {});
+    if (!resized) await interfacePage?.evaluate((name) => nativeSound(name, false), tab.binding).catch(() => {});
     await interfacePage?.evaluate((name) => nativeForget(name), tab.binding).catch(() => {});
   }
   const operations = {
@@ -155,7 +175,7 @@ export function createNativeApp(browser) {
         const deviceScaleFactor = canvas?.draw || 1;
         const shown = `${width} ${height} ${deviceScaleFactor}`;
         if (tab.shown !== shown) {
-          await hide(tab);
+          await hide(tab, true);
           await tab.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false });
           tab.shown = shown;
           await tab.cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90 });
@@ -195,8 +215,10 @@ export function createNativeApp(browser) {
       const place = await tab.cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'studio' });
       return (await tab.cdp.send('Runtime.evaluate', { expression, contextId: place.executionContextId, returnByValue: true })).result.value;
     },
-    async native_pane_sound(request) {
-      owned(request);
+    async native_pane_sound({ heard, ...request }) {
+      const tab = owned(request);
+      tab.heard = heard;
+      await interfacePage.evaluate(([name, on]) => nativeSound(name, on), [tab.binding, heard]);
     },
     native_pane_freeze: async (request) => ({ data: (await owned(request).cdp.send('Page.captureScreenshot')).data }),
     async native_browser_answer({ id, result }) {
@@ -236,5 +258,9 @@ export function createNativeApp(browser) {
       emit({ event: 'disconnected', tab: '', epoch: 0, params: {} });
     },
     page: (sid) => tabs.get(active.get(sid))?.page,
+    /** The page starts or stops making a sound. */
+    play: (sid, playing) => event(tabs.get(active.get(sid)), 'audioChanged', { playing }),
+    /** Whether the sound of the page is being taken from Windows. */
+    heard: (sid) => !!tabs.get(active.get(sid))?.heard,
   };
 }

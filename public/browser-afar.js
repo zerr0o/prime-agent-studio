@@ -20,7 +20,9 @@ const STEPS = { down: 0, move: 1, up: 2, cancel: 3 };
 const sounds = new Map();
 globalThis.chrome?.webview?.addEventListener?.('sharedbufferreceived', (event) => {
   const { studioSound, head, rate } = event.additionalData || {};
-  if (studioSound) sounds.set(studioSound, { memory: event.getBuffer(), head, rate });
+  if (!studioSound) return;
+  free(sounds.get(studioSound));
+  sounds.set(studioSound, { memory: event.getBuffer(), head, rate });
 });
 let paneNumber = 0;
 
@@ -35,7 +37,7 @@ function clock(look) {
 function pumpImages(getFeed, write, sized) {
   let [seen, last, again, size] = [0, 0, 0, ''];
   let from = null;
-  return clock(() => {
+  return () => {
     const feed = getFeed();
     if (!feed) return;
     if (feed !== from) [from, seen] = [feed, 0];
@@ -64,19 +66,20 @@ function pumpImages(getFeed, write, sized) {
         timestamp: Math.round(now * 1000),
       }),
     );
-  });
+  };
 }
 /** The sound of a page, ten milliseconds at a time. */
 function pumpSound(getSound, write) {
-  let from = null;
+  let from = 0;
   let source = null;
-  return clock(() => {
+  return () => {
     const sound = getSound();
     if (!sound) return;
     const { memory, head, rate } = sound;
     const written = new Uint32Array(memory, 0, 1)[0];
-    // Another page, or too late: what was not read is already replaced.
-    if (source !== sound || written - from > rate / 2) [source, from] = [sound, written];
+    // Another page, or too late: what was not read is already replaced. Once a day, the counter
+    // starts again.
+    if (source !== sound || written < from || written - from > rate / 2) [source, from] = [sound, written];
     const step = rate / 100;
     const all = new Float32Array(memory, head, rate * 2);
     for (; written - from >= step; from += step) {
@@ -85,7 +88,7 @@ function pumpSound(getSound, write) {
       const timestamp = Math.round((from / rate) * 1e6);
       write(new AudioData({ format: 'f32', sampleRate: rate, numberOfFrames: step, numberOfChannels: 2, timestamp, data }));
     }
-  });
+  };
 }
 
 /** The speed of a network is only guessed from what is sent, and a page at rest sends nothing: on a
@@ -180,14 +183,12 @@ async function connect({ getFeed, getSound, sized, heard, over }) {
     if (!connected || stops.length || closed) return;
     const [images, samples] = [image, sound].map((track) => track.writable.getWriter());
     const quiet = () => {};
-    stops = [
-      pumpImages(getFeed, (frame) => images.write(frame).catch(quiet), (width, height) => {
-        drawn = [width & ~1, height & ~1];
-        sized();
-      }),
-      pumpSound(getSound, (data) => samples.write(data).catch(quiet)),
-      keepPace(pc, video.sender, () => drawn),
-    ];
+    const lookAt = pumpImages(getFeed, (frame) => images.write(frame).catch(quiet), (width, height) => {
+      drawn = [width & ~1, height & ~1];
+      sized();
+    });
+    const listenTo = pumpSound(getSound, (data) => samples.write(data).catch(quiet));
+    stops = [clock(() => (lookAt(), listenTo())), keepPace(pc, video.sender, () => drawn)];
   };
   await pc.setLocalDescription();
   // Described at once, with every address: nothing more to exchange.
@@ -221,6 +222,7 @@ export function createAfar({ api, feed, changed }) {
     let size = { w: 0, h: 0, dpr: 1 };
     let images = null;
     let stopImages = null;
+    let [playing, silent, heard] = [false, false, false];
     let link = null;
     let patience = 0;
     let closed = false;
@@ -233,13 +235,26 @@ export function createAfar({ api, feed, changed }) {
       const draw = Math.max(1, Math.min(2, dpr / devicePixelRatio, Math.sqrt(PIXELS / (w * h)) / devicePixelRatio));
       const canvas = { zoom: 1, draw, parked: true, afar: true };
       await pane('native_pane_layout', { seq: nextSequence(), rect: [0, 0, w, h], visible: true, canvas, pickGeneration: null });
-      await pane('native_pane_sound', { heard: true });
+      await hear();
+    }
+    /** Windows listens to a page that plays, for a device that is not silent, and only then. */
+    async function hear() {
+      const wanted = playing && !silent;
+      if (!binding || heard === wanted) return;
+      heard = wanted;
+      if (!wanted) hush();
+      await pane('native_pane_sound', { heard }).catch(() => (heard = false));
+    }
+    function hush() {
+      free(sounds.get(binding));
+      sounds.delete(binding);
     }
     function letGo() {
       stopImages?.();
       free(images);
-      sounds.delete(binding);
+      hush();
       stopImages = images = binding = null;
+      heard = false;
     }
     const watcher = {
       ticket: () => ticket,
@@ -247,8 +262,8 @@ export function createAfar({ api, feed, changed }) {
       state(state) {
         // Its pane was taken, here or by the application: nothing more is sent.
         if (state.afar !== viewer) return void (closed || close());
-        control = state.control;
-        if (state.binding === binding && state.epoch === epoch) return;
+        ({ control, playing } = state);
+        if (state.binding === binding && state.epoch === epoch) return void hear();
         letGo();
         if (!state.binding) return;
         [binding, epoch] = [state.binding, state.epoch];
@@ -304,6 +319,9 @@ export function createAfar({ api, feed, changed }) {
         } else if (event.w) {
           size = { w: Math.round(event.w), h: Math.round(event.h), dpr: event.dpr };
           await place().catch(() => {});
+        } else if ('silent' in event) {
+          silent = event.silent === true;
+          await hear();
         } else if (event.text || event.key) {
           if (control !== 'user') link?.say({ refused: 'agent' });
           else await pane('native_pane_type', { text: event.text, key: event.key, times: event.times }).catch(() => {});
@@ -366,7 +384,8 @@ export function createAfar({ api, feed, changed }) {
           feed.watch(sid, watcher);
         } else await place();
         link?.close();
-        known = {};
+        [known, silent] = [{}, false];
+        void hear();
         const mine = await connect({
           getFeed: () => images,
           getSound: () => sounds.get(binding),

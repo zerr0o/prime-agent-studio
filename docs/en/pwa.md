@@ -56,6 +56,7 @@ On an Android tablet or phone with full control, the [Browser](navigation.md#bro
 - **Keyboard**: it opens when you tap a field. For a field that does not open it, such as one in a frame of another site, use the **Keyboard** button. Lists and dates open with the picker of the device.
 - **Full screen** gives the whole screen to the page. The Back gesture of Android leaves it.
 - **When you leave**, the page goes back to the PC: 10 seconds after leaving the tool, 20 seconds after leaving the app, unless you are listening to sound. After sleep or a network cut, it comes back by itself.
+- **Sound**: it comes out of the device and of the PC too. For a quiet room, mute the PC with its keyboard: the device goes on. The speaker button only mutes the device. All the pages of the same project are heard together; an independent browser is never mixed with a project.
 - **Protected video** (Netflix, for example): its picture stays black on the device.
 - **Select an element** and **References** stay on the PC.
 

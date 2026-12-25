@@ -133,6 +133,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
       // No sound before the first touch: the image does not wait for it.
       if (node.muted) return;
       silenced = node.muted = true;
+      say({ silent: true });
       refresh();
       void node.play().catch(() => {});
     }
@@ -140,6 +141,8 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
   function hear() {
     silenced = false;
     if (link) link.video.muted = muted;
+    // Nothing is listened to on the computer for a device that is silent.
+    say({ silent: muted });
     refresh();
   }
 
@@ -241,6 +244,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
     pc.ondatachannel = ({ channel }) => {
       if (channel.label === 'input') {
         mine.queue = createQueue(channel);
+        channel.onopen = () => mine === link && pane.muted && say({ silent: true });
         channel.onmessage = ({ data }) => mine.queue.done(JSON.parse(data).done);
       } else channel.onmessage = ({ data }) => mine === link && heard(JSON.parse(data));
     };

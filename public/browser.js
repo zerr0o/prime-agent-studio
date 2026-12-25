@@ -132,7 +132,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const actions = ['back','forward','reload'].map((action,i) => button(nav, action,
     ['arrow-left','arrow-right','refresh'][i], () => post('navigate', { action, tabId:state.activeTab })));
   nav.append(field.parentElement);
-  const mute = (free || remote) && button(nav,'mute','speaker',()=>remote ? native.mute() : post('mute',{muted:!state.muted}));
+  const mute = (free || remote) && button(nav,'mute','speaker',()=>remote && !state.muted ? native.mute() : post('mute',{muted:!state.muted}));
   // A field of the page in a frame of another site is not known here: its keyboard is asked for.
   const keys = remote && button(nav,'keyboard','keyboard',()=>native.keyboard());
   if (keys) keys.onmousedown=e=>e.preventDefault();
@@ -288,7 +288,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     control.dataset.owner=user ? 'user' : 'agent';
     if (user || control.disabled) { clearHint(); refusal.remove(); }
     if (mute) {
-      const muted=!!(remote ? native.muted : state.muted), key=muted ? 'browser.unmute' : 'browser.mute';
+      const muted=!!state.muted || remote && native.muted, key=muted ? 'browser.unmute' : 'browser.mute';
       mute.hidden=!page || unavailable; mute.setAttribute('aria-pressed',String(muted)); mute.dataset.playing=String(!!state.playing);
       mute.replaceChildren(icon(muted ? 'speaker-muted' : 'speaker'));
       for (const name of ['title','aria-label']) bindAttribute(mute,name,()=>tr(key));
