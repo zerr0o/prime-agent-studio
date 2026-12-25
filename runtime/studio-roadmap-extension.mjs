@@ -33,9 +33,12 @@ const step = stepSchema(3);
 // This configuration is installed before the shared native daemon starts.
 // RLM children inherit the native resource loader and call the same writer;
 // neither tools nor their arguments can choose another project or identity.
-export default function studioRoadmap(pi) {
-  if (!process.env.PRIME_STUDIO_ROADMAP_CONFIG) return;
-  const config = JSON.parse(process.env.PRIME_STUDIO_ROADMAP_CONFIG);
+// Studio itself gives the configuration when it hosts this extension for the Rust engine.
+export default function studioRoadmap(
+  pi,
+  config = JSON.parse(process.env.PRIME_STUDIO_ROADMAP_CONFIG || 'null'),
+) {
+  if (!config) return;
   if (typeof config.socketPath !== 'string' || typeof config.token !== 'string') return;
   const states = new Map();
 

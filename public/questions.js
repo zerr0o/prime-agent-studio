@@ -22,6 +22,10 @@ export function questionAnchorMessageId(run, request) {
   return anchor;
 }
 
+const isPending = (request, run) => request.status === 'pending' && run?.status === 'running';
+// The Rust engine receives the answer as a message of the conversation, which already shows it.
+const gone = (request, run) => request.answeredInMessage && !isPending(request, run);
+
 export function createQuestions({ root, api, getContext, icon }) {
   const nodes = new Map();
   const prefix = `question-${Math.random().toString(36).slice(2)}`;
@@ -266,7 +270,7 @@ export function createQuestions({ root, api, getContext, icon }) {
         root.append(form);
         nodes.set(request.id, entry);
       }
-      const pending = request.status === 'pending' && run.status === 'running';
+      const pending = isPending(request, run);
       entry.anchorMessageId = questionAnchorMessageId(run, request);
       entry.form.hidden = !!hidden;
       entry.statusKey = pending ? 'pending' : request.status;
@@ -277,6 +281,10 @@ export function createQuestions({ root, api, getContext, icon }) {
         entry.previous.hidden = entry.next.hidden = !pending;
         entry.navigation.classList.toggle('is-resolved', !pending);
         entry.setOpen(pending);
+      }
+      if (gone(request, run)) {
+        entry.form.remove();
+        continue;
       }
       entry.fields.disabled = !!readOnly || entry.pending;
       entry.actions
@@ -305,6 +313,7 @@ export function createQuestions({ root, api, getContext, icon }) {
       .filter(
         (request) =>
           nodes.has(request.id) &&
+          !gone(request, run) &&
           ((request.toolId && toolIds.has(request.toolId)) ||
             (request.status !== 'pending' && nodes.get(request.id).anchorMessageId === message.id)),
       )

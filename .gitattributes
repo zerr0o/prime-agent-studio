@@ -1,2 +1,4 @@
 # Preserve the exact bytes covered by the updater test signature on Windows checkouts.
 /test/fixtures/updater/payload.txt -text
+# Read by the Rust engine, on every platform.
+/runtime/rust-skills/** text eol=lf

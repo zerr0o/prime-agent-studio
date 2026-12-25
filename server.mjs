@@ -524,6 +524,7 @@ export function createApp(options = {}) {
       metricsDir: metrics.rawDir,
       knowledge: { dataDir },
       roadmap: { config: roadmapBridge.config },
+      authorizeSession: sessionGate.authorize,
       computer: { config: computerBridge.config },
     });
   const modelConfig = options.modelConfig || createModelConfigStore({ agentHome });

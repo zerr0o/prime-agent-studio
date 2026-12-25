@@ -7,10 +7,12 @@ const worker = fileURLToPath(new URL('../scripts/studio-knowledge-worker.mjs', i
 
 // Loaded through Prime Agent's native --extension option. Its resource loader is
 // also used by native RLM children; the executing context supplies their project.
-export default function studioKnowledge(pi) {
-  const configuration = process.env.PRIME_STUDIO_KNOWLEDGE_CONFIG;
-  if (!configuration) return;
-  const config = JSON.parse(configuration);
+// Studio itself gives the configuration when it hosts this extension for the Rust engine.
+export default function studioKnowledge(
+  pi,
+  config = JSON.parse(process.env.PRIME_STUDIO_KNOWLEDGE_CONFIG || 'null'),
+) {
+  if (!config) return;
 
   function timersFor(ctx) {
     if (ctx && typeof ctx.setTimeout === 'function' && typeof ctx.clearTimeout === 'function')

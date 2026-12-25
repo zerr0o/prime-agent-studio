@@ -5,6 +5,59 @@ import { join } from 'node:path';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+export const QUESTION = {
+  question: 'Quelle présentation préférez-vous pour la page d’accueil ?',
+  options: [
+    { label: 'Vue compacte', description: 'Les informations essentielles, visibles immédiatement.' },
+    { label: 'Vue détaillée', description: 'Davantage de contexte pour chaque élément.' },
+  ],
+};
+const SECOND = { ...QUESTION, question: 'Quelle couleur pour le bouton ?' };
+const ask = (questions) => `await prime_studio.question(questions=${JSON.stringify(questions)})`;
+/** Python that uses Studio's functions, by message. */
+function studioScript(prompt) {
+  if (/pose deux questions/i.test(prompt)) return { text: 'Deux points à préciser.', code: ask([QUESTION, SECOND]) };
+  if (/pose une question/i.test(prompt)) return { text: 'Il reste un choix à préciser.', code: ask([QUESTION]) };
+  if (/crée la roadmap/i.test(prompt))
+    return {
+      code: `state = await prime_studio.roadmap_read()
+state = await prime_studio.roadmap_plan(action="init", expectedRevision=state["revision"])
+state = await prime_studio.roadmap_plan(action="create", expectedRevision=state["revision"], title="Plan du moteur Rust", steps=[{"text": "Première étape"}, {"text": "Deuxième étape"}])
+print("plan", state["mutation"]["planId"])`,
+    };
+  if (/avance sur la roadmap/i.test(prompt))
+    return {
+      code: `import asyncio
+plan = (await prime_studio.roadmap_read())["plans"][0]["id"]
+await prime_studio.roadmap_work(targets=[{"kind": "plan", "planId": plan}])
+await asyncio.sleep(3)
+detail = await prime_studio.roadmap_read(target="plan", planId=plan)
+state = await prime_studio.roadmap_check(expectedRevision=detail["revision"], planId=plan, stepId=detail["plan"]["steps"][0]["id"], done=True)
+print("coché")`,
+    };
+  if (/lis la roadmap en sous-agent/i.test(prompt))
+    return {
+      code: `import prime_studio
+print((await prime_studio.roadmap_read())["plans"][0]["title"])
+try:
+    ${ask([QUESTION])}
+except Exception as error:
+    print(error)`,
+    };
+  if (/confie la roadmap/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Lis la roadmap en sous-agent.', name='lecteur')\nprint(agent.name)` };
+  if (/ouvre une conversation/i.test(prompt))
+    return { code: `session = await rlm.create_session('Bonjour', name='suite')\nprint('ouverte')` };
+  if (/cherche dans les connaissances/i.test(prompt))
+    return {
+      code: `found = await prime_studio.studio_knowledge_search(q="vue compacte accueil")
+source = await prime_studio.studio_knowledge_read(id=found["items"][0]["id"])
+print(found["total"], source["id"] == found["items"][0]["id"], "Vue compacte" in str(found) + str(source))`,
+    };
+  if (/arguments invalides/i.test(prompt)) return { code: `await prime_studio.roadmap_read(target="ailleurs", page=2)` };
+  return null;
+}
+
 /** Deterministic local model for the Rust engine. The last user message picks the behaviour. */
 export async function rustProvider({ port = 0 } = {}) {
   const requests = [];
@@ -50,8 +103,15 @@ export async function rustProvider({ port = 0 } = {}) {
         });
         frame({}, 'tool_calls');
       };
+      const script = result ? null : studioScript(prompt);
       frame({ role: 'assistant' });
-      if (/lance python/i.test(prompt) && !result) {
+      if (script) {
+        frame({ content: script.text || '' });
+        run(script.code);
+      } else if (/→ /.test(prompt)) {
+        frame({ content: `C’est noté : ${JSON.parse(prompt).at?.(-1)?.text ?? JSON.parse(prompt)}` });
+        frame({}, 'stop');
+      } else if (/lance python/i.test(prompt) && !result) {
         frame({ reasoning_content: 'Je vérifie avec Python.' });
         frame({ content: 'Je calcule.' });
         run('print(6 * 7)');
