@@ -187,7 +187,7 @@ function createScriptedRuntime(sessionDir) {
   };
 }
 
-export async function createCanvasSandbox({ root, port = 0, agents = 0 }) {
+export async function createCanvasSandbox({ root, port = 0, agents = 0, connectNative }) {
   const agentHome = join(root, 'agent');
   const sessionDir = join(agentHome, 'sessions');
   const dataDir = join(root, 'studio');

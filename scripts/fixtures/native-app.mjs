@@ -26,7 +26,8 @@ function bridge() {
   const canvas = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true, alpha: false });
   // As the application writes them: a counter, the last image and its size, then three images.
   window.nativeImage = async (name, picture) => {
-    const image = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${picture}`)).blob());
+    const bytes = Uint8Array.from(atob(picture), (letter) => letter.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }));
     const { width, height } = image;
     let feed = feeds.get(name);
     if (!feed || feed.room < width * height * 4) {
@@ -43,7 +44,7 @@ function bridge() {
     const { data } = canvas.getImageData(0, 0, width, height);
     const slot = ++feed.count % 3;
     const pixels = new Uint8Array(feed.memory, head + slot * feed.room, data.length);
-    for (let i = 0; i < data.length; i += 4) [pixels[i], pixels[i + 1], pixels[i + 2]] = [data[i + 2], data[i + 1], data[i]];
+    for (let i = 0; i < data.length; i += 4) pixels.set([data[i + 2], data[i + 1], data[i], 255], i);
     new Uint32Array(feed.memory, 0, 4).set([feed.count, slot, width, height]);
   };
   window.nativeForget = (name) => feeds.delete(name);
