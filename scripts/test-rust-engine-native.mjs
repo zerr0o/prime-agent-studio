@@ -176,6 +176,7 @@ try {
 
   const { commands } = await runtime.listCommands(cwd);
   assert.ok(commands.some((command) => command.name === 'skill:edit' && command.builtin));
+  assert.ok(!commands.some((command) => command.name === 'skill:prime-studio'));
   const same = { sessionId: id, sessionFile: (await store.history(id)).file };
   // The engine refuses to compact a short conversation.
   for (let index = 0; index < 4; index++) await (await turn('mot '.repeat(9000), same)).handle.done;

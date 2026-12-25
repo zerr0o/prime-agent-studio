@@ -1,8 +1,9 @@
-"""Prime Agent Studio, from the agent's Python.
+"""Prime Agent Studio, from the Python of every agent.
 
 Studio starts the engine with PRIME_STUDIO_TOOLS=<port>:<token>, a loopback port of the
 application (lib/studio-tools.mjs). Studio checks that the calling session belongs to a
-conversation in progress.
+conversation in progress. The engine loads this module in every session, sub-agents included,
+because Studio adds it to the skills that come with the engine (lib/rust-package.mjs).
 """
 
 import asyncio
@@ -11,6 +12,9 @@ import os
 from pathlib import Path
 
 import rlm as _rlm
+
+# For the engine only: another Prime Agent started from here has its own package folder.
+os.environ.pop("PI_PACKAGE_DIR", None)
 
 __all__ = [
     "help",
@@ -87,3 +91,24 @@ async def _create_session(prompt, name=None, model=None, thinking=None, cwd=None
 
 # The engine would open a session that Studio knows nothing about, whatever the user chose.
 _rlm.create_session = _create_session
+
+_engine_spawn = _rlm._spawn
+
+
+async def _spawn(prompt, **arguments):
+    """rlm.spawn, with the model and the thinking level that the user chose for this level."""
+    given = {name: value for name, value in arguments.items() if value is not None}
+    if "kind" in given:  # The engine has its own rules for these agents.
+        return await _engine_spawn(prompt, **given)
+    named = {name: given[name] for name in ("name", "model", "thinking") if name in given}
+    handle = await _engine_spawn(prompt, **{**given, **await _call("subagent", named)})
+    try:
+        started = {"session_dir": str(handle.session_dir), "model": handle.model}
+        await _call("subagent", {**named, "started": started})
+    except Exception:
+        pass  # Only a trace for the Agents tab: the agent is at work.
+    return handle
+
+
+# rlm.spawn, rlm.spawn_many and the factory all go through this one.
+_rlm._spawn = _spawn

@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DaemonClient } from '../lib/daemon-client.mjs';
 import { readRustEdges, supportedThinking } from '../lib/rust-engine.mjs';
+import { prepareRustPackage } from '../lib/rust-package.mjs';
 import { agentEnvironment, discoverCli } from '../lib/agent.mjs';
 
 const hello = { type: 'daemon_hello', supervisorPid: 42, serverCapabilities: ['queue_message_mutation'] };
@@ -128,6 +129,40 @@ test('Rust binary: discovered without a JavaScript package, launched without Stu
   assert.equal(plain.PRIME_AGENT_KERNEL_PYTHON, undefined);
   assert.equal(plain.PRIME_AGENT_CODING_AGENT_DIR, 'home');
   assert.equal(plain.PRIME_AGENT_SESSION_DIR, 'sessions');
+});
+
+test('engine package: the files of the engine plus the skill of Studio, rebuilt when one of them changes', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-package-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const rustDir = join(root, 'engine');
+  await mkdir(join(rustDir, 'skills', 'edit', '__pycache__'), { recursive: true });
+  const cli = { path: join(rustDir, 'prime-agent.exe'), rustDir, version: '0.10.10' };
+  for (const [name, text] of [
+    ['prime-agent.exe', 'binary'],
+    ['package.json', '{"version":"0.10.10"}'],
+    ['skills/edit/SKILL.md', 'one'],
+    ['skills/edit/__pycache__/edit.pyc', 'cache'],
+  ])
+    await writeFile(join(rustDir, name), text);
+  const before = await readdir(rustDir, { recursive: true });
+
+  const target = await prepareRustPackage({ cli, root });
+  assert.deepEqual((await readdir(target)).sort(), ['package.json', 'skills', 'studio-package']);
+  assert.deepEqual(await readdir(join(target, 'skills', 'edit')), ['SKILL.md']);
+  assert.match(await readFile(join(target, 'skills/prime-studio/src/prime_studio/__init__.py'), 'utf8'), /_rlm\._spawn = _spawn/);
+  assert.deepEqual(await readdir(rustDir, { recursive: true }), before);
+
+  const { mtimeMs } = await stat(join(target, 'studio-package'));
+  assert.equal(await prepareRustPackage({ cli, root }), target);
+  assert.equal((await stat(join(target, 'studio-package'))).mtimeMs, mtimeMs, 'the same package is kept');
+  // Another version may bring other skills: nothing of the previous one stays.
+  await rm(join(rustDir, 'skills', 'edit'), { recursive: true });
+  await mkdir(join(rustDir, 'skills', 'artifact'));
+  await prepareRustPackage({ cli: { ...cli, version: '0.10.11' }, root });
+  assert.deepEqual((await readdir(join(target, 'skills'))).sort(), ['artifact', 'prime-studio']);
+
+  await assert.rejects(prepareRustPackage({ cli: { ...cli, version: '0.10.12', rustDir: join(root, 'absent') }, root }));
+  assert.deepEqual(await readdir(join(root, '.local')), ['rust-package'], 'a failure keeps the previous package');
 });
 
 test('delegations: verbatim Windows paths, renames, deletions and other folders', async (t) => {

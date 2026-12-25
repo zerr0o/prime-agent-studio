@@ -37,8 +37,7 @@ print("coché")`,
     };
   if (/lis la roadmap en sous-agent/i.test(prompt))
     return {
-      code: `import prime_studio
-print((await prime_studio.roadmap_read())["plans"][0]["title"])
+      code: `print((await prime_studio.roadmap_read())["plans"][0]["title"])
 try:
     ${ask([QUESTION])}
 except Exception as error:
@@ -46,6 +45,17 @@ except Exception as error:
     };
   if (/confie la roadmap/i.test(prompt))
     return { code: `agent = await rlm.spawn('Lis la roadmap en sous-agent.', name='lecteur')\nprint(agent.name)` };
+  if (/délègue sur trois niveaux/i.test(prompt))
+    return {
+      code: `import os
+first = await rlm.spawn('Délègue encore.', name='niveau-2')
+second = await rlm.spawn_many([{'prompt': 'Réponds bonjour.', 'name': 'explicite', 'model': 'fixture/explicite', 'thinking': 'low'}])
+print(first.model, second[0].model, os.environ.get('PI_PACKAGE_DIR'))`,
+    };
+  if (/délègue encore/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Réponds bonjour.', name='niveau-3')\nprint(agent.model)` };
+  if (/délègue pour ce projet/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Réponds bonjour.', name='projet')\nprint(agent.model)` };
   if (/ouvre une conversation/i.test(prompt))
     return { code: `session = await rlm.create_session('Bonjour')\nprint('ouverte')` };
   // The project folder, given explicitly: the engine then records it in another form.
@@ -177,8 +187,8 @@ export async function rustProvider({ port = 0 } = {}) {
   return { requests, server, baseUrl: `http://127.0.0.1:${server.address().port}/v1` };
 }
 
-/** Isolated agent folder with one local model. Nothing points at the user's own folder. */
-export async function rustHome(baseUrl, root) {
+/** Isolated agent folder with local models. Nothing points at the user's own folder. */
+export async function rustHome(baseUrl, { root, models = ['demo'] } = {}) {
   root ||= await mkdtemp(join(tmpdir(), 'prime-rust-'));
   const home = {
     root,
@@ -206,16 +216,14 @@ export async function rustHome(baseUrl, root) {
           api: 'openai-completions',
           baseUrl,
           apiKey: 'fixture-only',
-          models: [
-            {
-              id: 'demo',
-              name: 'Agent de démonstration',
-              reasoning: true,
-              input: ['text', 'image'],
-              contextWindow: 131072,
-              maxTokens: 4096,
-            },
-          ],
+          models: models.map((id) => ({
+            id,
+            name: id === 'demo' ? 'Agent de démonstration' : `Modèle ${id}`,
+            reasoning: true,
+            input: ['text', 'image'],
+            contextWindow: 131072,
+            maxTokens: 4096,
+          })),
         },
       },
     }),

@@ -50,7 +50,7 @@
     "test:commands": "node scripts/test-commands-ui.mjs && node scripts/test-command-chips.mjs && node scripts/test-composer-slash-ui.mjs",
     "test:goal": "node --test test/goal.test.mjs && node scripts/test-goal-ui.mjs",
     "test:goal:native": "node scripts/test-goal-native.mjs",
-    "test:rust:native": "node scripts/test-rust-engine-native.mjs && node scripts/test-rust-tools-native.mjs",
+    "test:rust:native": "node scripts/test-rust-engine-native.mjs && node scripts/test-rust-tools-native.mjs && node scripts/test-rust-subagents-native.mjs",
     "test:commands:native": "node scripts/test-commands-native.mjs",
     "test:continuation:native": "node scripts/test-continuation-native.mjs",
     "test:subagents:native": "node scripts/test-subagents-native.mjs && node scripts/test-kernel-messaging-native.mjs",
