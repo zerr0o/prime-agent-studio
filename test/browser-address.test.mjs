@@ -18,7 +18,7 @@ test('address entry supplies a protocol without changing an explicit URL', () =>
 
 test('invalid address text is not a search, a path or a credentials shortcut', () => {
   for (const raw of [null, '', '  ', 'words here', 'localhost x', 'fruit', '42', '/path', '//intranet',
-    'my..example', '999.0.0.1', 'h.example:65536', 'login:pass@host.test', 'file:///path', 'javascript:1', 'data:text/plain,x']) {
+    'my..example', '999.0.0.1', 'h.example:65536', 'login:pass@host.test', 'file:///path', 'javascript:1', 'data:text/plain,x', 'about:srcdoc']) {
     assert.equal(address(raw), '', String(raw));
   }
 });

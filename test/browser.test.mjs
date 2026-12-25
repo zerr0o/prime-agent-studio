@@ -6,7 +6,7 @@ import { inspectPage, clickHidden } from '../lib/browser-page.mjs';
 import { browserUrl, createBrowserManager } from '../lib/browser.mjs';
 
 test('agent URL boundary accepts only web URLs without embedded credentials, and files on a drive', () => {
-  for (const raw of ['file://server/test', 'javascript:1', 'http://user:password@localhost', 'data:text/plain,x', 'about:config', '']) assert.throws(() => browserUrl(raw));
+  for (const raw of ['file://server/test', 'javascript:1', 'http://user:password@localhost', 'data:text/plain,x', 'about:config', 'about:srcdoc', '']) assert.throws(() => browserUrl(raw));
   for (const raw of ['http://localhost/', 'https://example.com/', 'file:///C:/test', 'about:blank']) assert.equal(browserUrl(raw).href, raw);
 });
 

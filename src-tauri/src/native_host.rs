@@ -85,6 +85,11 @@ fn local_file(url: &str) -> Option<PathBuf> {
     let name = name.trim_end_matches(|c| c <= ' ' || c == '.');
     (drive && !name.contains(':') && !name.ends_with(".lnk")).then_some(path)
 }
+/// Written by the page itself, from no address. A frame has the origin of the page around it, or
+/// none in a sandbox: WebView2 does not report here what that one asks for, the proxy refuses it.
+fn written(url: &str, frame: bool) -> bool {
+    url == "about:blank" || frame && url == "about:srcdoc"
+}
 fn policy_allows(strict: bool, grants: &HashSet<(String, u8)>, origin: &str, scope: u8) -> bool {
     !strict || grants.iter().any(|(o, g)| o == origin && (scope == 2 || *g == scope))
 }
@@ -554,7 +559,7 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
             let Some(e) = gate.upgrade().filter(|e| current(e)) else {
                 return false;
             };
-            if url == "about:blank" {
+            if written(url, frame) {
                 return true;
             }
             let allowed = e.allows(url, u8::from(frame));
@@ -1069,6 +1074,14 @@ mod tests {
             origin("http://example.test:123/a"),
             origin("http://example.test/a")
         );
+    }
+    #[test]
+    fn only_a_frame_is_written_in_its_page() {
+        assert!(written("about:blank", false) && written("about:blank", true) && written("about:srcdoc", true));
+        assert!(!written("about:srcdoc", false));
+        for url in ["about:srcdoc?x", "about:srcdoc/", "about:config", "ABOUT:SRCDOC", "blob:http://a.test/x", "data:text/html,x", "file:///C:/a.html", "javascript:1", ""] {
+            assert!(!written(url, true), "{url}");
+        }
     }
     #[test]
     fn a_file_is_on_a_drive_and_never_leads_to_a_share() {
