@@ -152,13 +152,25 @@ try {
   await lent.waitFor({ state: 'hidden' });
   ok('one device at a time, and the page comes back to this PC after the last one');
 
+  // The tablet begins, slower to get ready than the phone that takes its place.
+  await pc.evaluate(() => {
+    const { prototype } = RTCPeerConnection, real = prototype.setLocalDescription;
+    prototype.setLocalDescription = async function (...args) {
+      prototype.setLocalDescription = real;
+      await real.apply(this, args);
+      await new Promise((done) => setTimeout(done, 1500));
+    };
+  });
+  const late = tablet.open().then(() => 'open', (error) => error.message);
+  await tablet.page.waitForTimeout(300);
   await phone.open(400, 700);
+  assert.match(await late, /409/);
   await phone.said('size');
   const salt = randomBytes(16).toString('hex');
   sandbox.gateway.setAccessCode({ salt, codeHash: hashAccessCode('00000000', salt) });
   await until('the images to stop with the access', () => phone.get('closed'), 8000);
   await until('the size of this PC again', () => inside(() => innerWidth !== 400));
-  ok('a new access code also ends the images, which do not go through the gateway');
+  ok('a new access code also ends the images, which do not go through the gateway, even after two devices at once');
 } finally {
   await sandbox.close();
 }

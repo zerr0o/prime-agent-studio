@@ -367,13 +367,17 @@ export function createAfar({ api, feed, changed }) {
         } else await place();
         link?.close();
         known = {};
-        const mine = (link = await connect({
+        const mine = await connect({
           getFeed: () => images,
           getSound: () => sounds.get(binding),
           sized: () => mine.say({ size: [size.w, size.h] }),
           heard: (events) => mine === link && void work(events),
           over: (lost) => mine === link && wait(lost),
-        }));
+        });
+        // Another opening may have come meanwhile, or another device.
+        link?.close();
+        link = mine;
+        if (closed) link.close();
         look();
         return { ticket, offer: link.offer };
       },
@@ -391,12 +395,15 @@ export function createAfar({ api, feed, changed }) {
         changed();
       }
       view = views.get(sid);
-      try {
-        return await view.open(size);
-      } catch (error) {
+      const mine = () => views.get(sid) === view;
+      const given = await view.open(size).catch((error) => {
+        if (!mine()) return;
         view.close();
         throw error;
-      }
+      });
+      // Told as open, a view already over would hide the one that has the place from the server,
+      // which could then no longer end it.
+      return mine() ? given : { stale: true };
     }
     if (!view || view.ticket !== ticket) return { stale: true };
     if (action === 'answer') await view.accept(answer);
