@@ -98,7 +98,7 @@ Les actions de gestion sont disponibles sur le PC et depuis un appareil distant 
 
 ## Onglet Navigateur
 
-Dans l’espace modulable, faites un clic droit sur un onglet puis choisissez **Ajouter un onglet → Navigateur**. En mode classique, choisissez **Navigateur** dans le panneau **Espace de travail**. Sur téléphone ou dans un client web, ce panneau vous indique où retrouver la page sur le PC. Activez l’icône **Navigateur** sous le champ de message pour autoriser les outils web de l’agent ; ouvrir le panneau seul ne les autorise pas. Voir [le profil isolé et les autorisations](computer-use.md).
+Dans l’espace modulable, faites un clic droit sur un onglet puis choisissez **Ajouter un onglet → Navigateur**. En mode classique, choisissez **Navigateur** dans le panneau **Espace de travail**. Sur [un téléphone ou une tablette](pwa.md#le-navigateur-du-pc-sur-lappareil), ce panneau montre la page du PC. Activez l’icône **Navigateur** sous le champ de message pour autoriser les outils web de l’agent ; ouvrir le panneau seul ne les autorise pas. Voir [le profil isolé et les autorisations](computer-use.md).
 
 - Sans verrou, le panneau suit la conversation active. Utilisez son cadenas pour le fixer sur une conversation et ouvrez un autre Navigateur pour en consulter une deuxième. Une même page native ne s’affiche pas deux fois : **Afficher ici** la déplace vers le panneau choisi.
 - Quand l’agent ouvre une page dans la conversation active, Studio affiche le Navigateur. Fermez l’onglet du dock pour masquer le panneau ; ses pages restent ouvertes. Studio respecte cette fermeture jusqu’à ce que vous rouvriez un Navigateur pour cette conversation. Une conversation en arrière-plan ne prend pas le focus.
