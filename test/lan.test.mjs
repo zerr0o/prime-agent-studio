@@ -929,6 +929,7 @@ test('LAN control authenticates and validates writes before reaching the agent',
     ['GET', '/api/health'],
     // A device in full control gets a pane of its own, never one of this PC nor its directory.
     ['POST', '/api/browser/mount'],
+    ['POST', '/api/browser/freeze'],
     ['POST', '/api/browser/native-retry'],
     ['POST', '/api/browser/native-report'],
     ['POST', '/api/browser/overlay'],

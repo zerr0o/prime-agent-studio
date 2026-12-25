@@ -182,6 +182,11 @@ test('a ticket is worth nothing in other hands, nor once another device has the 
   assert.equal(next.status, 200);
   assert.equal((await go(tablet, mine.ticket)).status, 409);
   assert.equal((await go(phone, next.ticket)).status, 200);
+  // Its window closed on the device, an independent browser ends; a conversation keeps its pages.
+  assert.equal((await tablet.post('end', { sessionId: free, ticket: mine.ticket })).status, 409);
+  assert.equal((await phone.post('end', { sessionId: free, ticket: next.ticket })).status, 200);
+  assert.deepEqual(s.browser.manager.state(free).tabs, []);
+  assert.equal((await phone.post('end', { ticket: undefined })).status, 404);
   // A pane of this PC is not one of a device.
   const here = s.pipe.offerMount(free);
   await s.browser.manager.mount(free, here);
