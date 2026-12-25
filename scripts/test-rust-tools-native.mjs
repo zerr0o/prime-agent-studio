@@ -3,7 +3,7 @@
 // PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-tools-native.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createApp } from '../server.mjs';
 import { QUESTION, rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
@@ -292,6 +292,12 @@ try {
   run = await finished(await start('Relance la conversation', { sessionId: main.sessionId }));
   assert.match(outputs(run), /No sibling matches/);
   pass('an archived conversation no longer receives messages');
+
+  // Except for the one that Studio had to stop, the engine keeps them all as they were.
+  for (const name of await readdir(sessionDir))
+    if (!name.includes(hidden))
+      assert.doesNotMatch(await readFile(join(sessionDir, name), 'utf8'), /"status":"archived"/, name);
+  pass('released conversations are not archived for the engine');
 } catch (error) {
   console.error(root);
   throw error;
