@@ -247,6 +247,7 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0 }) {
     initialCwd: folder(PROJECTS[0][0]),
     desktopRoot: '',
     runtime: createScriptedRuntime(sessionDir),
+    connectNative,
   });
   if (fresh)
     for (const [name, color] of [...PROJECTS].reverse())
