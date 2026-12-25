@@ -108,6 +108,8 @@ import {
   openDesktopComponents,
 } from './desktop-components-action.js';
 import { needsComponentsUpdate, readComponentsStatus } from './desktop-components.js';
+// Browsers only have it on HTTPS or on this PC: a device can come by plain HTTP.
+crypto.randomUUID ||= requestId;
 // Internal Back/Forward: meaningful pushState/replaceState + popstate, no dummy traps.
 // Guard routes Backspace-outside-text, Alt+Left/Right, BrowserBack/Fwd, mouse 3/4 internally.
 const navHistory = createNavigationHistory({ max: 50 });

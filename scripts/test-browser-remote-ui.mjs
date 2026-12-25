@@ -31,6 +31,8 @@ async function device({ width, height, state = {}, address = sandbox.device }) {
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(String(error.stack || error)));
   await page.addInitScript((entries) => {
+    // As on a real device, which comes by http.
+    delete Crypto.prototype.randomUUID;
     for (const [key, value] of Object.entries(entries)) localStorage.setItem(`prime-studio.${key}`, JSON.stringify(value));
   }, state);
   await page.goto(address);

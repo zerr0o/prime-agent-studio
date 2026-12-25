@@ -53,6 +53,8 @@ async function device({ width, height, state = {}, readOnly = false }) {
     await route.fulfill({ response, json: { ...data, preferences: { ...data.preferences, remote: true, readOnly } } });
   });
   await page.addInitScript((entries) => {
+    // As on a real device, which comes by http.
+    delete Crypto.prototype.randomUUID;
     for (const [key, value] of Object.entries(entries)) localStorage.setItem(`prime-studio.${key}`, JSON.stringify(value));
     // Out of sight for long enough, without waiting for it.
     const real = window.setTimeout;
