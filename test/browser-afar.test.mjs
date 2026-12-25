@@ -71,8 +71,10 @@ async function studio(t, { silent = false } = {}) {
     response.writeHead(status, { 'content-type': 'application/json' });
     response.end(JSON.stringify(data));
   };
+  const names = new Set();
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (req.headers['x-prime-lan-session']) names.add(req.headers['x-prime-lan-session']);
     const readBody = async () => {
       let text = '';
       for await (const chunk of req) text += chunk;
@@ -124,7 +126,7 @@ async function studio(t, { silent = false } = {}) {
       logout: () => fetch(`${base}/lan/logout`, { method: 'POST', headers }),
     };
   }
-  return { asked, browser, pipe, runs, server, upstreamPort, full: gateways[0], reading: gateways[1], device, closes: () => asked.filter((a) => a.action === 'close').length };
+  return { asked, names, browser, pipe, runs, server, upstreamPort, full: gateways[0], reading: gateways[1], device, closes: () => asked.filter((a) => a.action === 'close').length };
 }
 
 test('a device in full control gets a pane of its own, by the address it came by', async (t) => {
@@ -239,6 +241,31 @@ test('agents and the public interface cannot reach it', async (t) => {
   const tablet = await s.device(s.full);
   for (const path of ROUTES) assert.ok((await tablet.get(`/api/v1/browser/${path}`)).status >= 400);
   assert.deepEqual(s.asked, []);
+});
+
+test('a program of this PC that calls the server itself is not a device', async (t) => {
+  const s = await studio(t);
+  const direct = async (action, name, more) => {
+    const response = await fetch(`http://127.0.0.1:${s.upstreamPort}/api/browser/${action}`, {
+      method: 'POST',
+      headers: name ? { 'x-prime-lan-session': name } : {},
+      body: JSON.stringify({ sessionId: `_free-${'1'.repeat(32)}`, viewer: VIEWER, ...size, ticket: 'c'.repeat(64), answer: SDP, ...more }),
+    });
+    return response.status;
+  };
+  const tablet = await s.device(s.full);
+  await tablet.post('afar-close', { ticket: 'c'.repeat(64) });
+  const [name] = s.names;
+  assert.match(name, /^[a-f0-9]{32}$/);
+  assert.equal(await direct('afar-close', name), 409, 'known while its session is open');
+  await tablet.logout();
+  const again = await s.device(s.full);
+  await again.post('afar-close', { ticket: 'c'.repeat(64) });
+  const [, second] = s.names;
+  s.full.disconnectClients();
+  for (const who of [undefined, 'mine', 'a'.repeat(32), name, second]) for (const action of ROUTES) assert.equal(await direct(action, who), 403, `${action} ${who}`);
+  assert.deepEqual(s.asked, []);
+  assert.equal(await direct('navigate', undefined, { url: 'https://a.test' }), 403, 'and has no ticket for an independent browser');
 });
 
 test('the application closed, silent, or asked too often is said as such', async (t) => {

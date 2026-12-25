@@ -152,11 +152,12 @@ try {
 
   // Browsers: only their place travels.
   const card = tablet.window(await tablet.idOf(FREE));
-  assert.match(await card.innerText(), /Touchez la fenêtre pour afficher la page/);
+  assert.match(await card.innerText(), /Le navigateur s’affiche sur l’ordinateur/);
+  assert.equal(await card.locator('.browser-panel').count(), 0);
   assert.equal(await pc.page.locator('.canvas-window .browser-panel').count(), 1);
   const ended = () => pc.page.evaluate(() => window.ended || []);
   assert.deepEqual(await ended(), []);
-  ok('An independent browser keeps its place on the tablet, which only shows its page once touched, and nothing ends it.');
+  ok('An independent browser keeps its place on the tablet, as a card, and nothing ends it.');
 
   await pc.fit();
   await pc.drag('demo-2-0', 120, 40);
@@ -216,14 +217,14 @@ try {
   ok('Added or removed on one device, a window is on the other one, and its tool is let go.');
 
   await tablet.close(FREE);
-  assert.ok(!tablet.sent.some((line) => line.includes('/api/browser/end')));
+  assert.ok(!tablet.sent.some((line) => line.includes('/api/browser/')));
   assert.deepEqual(await tablet.toasts(), []);
   assert.deepEqual(await ended(), []);
   await pc.refresh();
   await pc.page.waitForTimeout(500);
   assert.deepEqual(await ended(), [`_free-${'a1'.repeat(16)}`]);
   assert.ok(!(FREE in (await pc.places())));
-  ok('Closing the window of an independent browser ends it on the computer, by the computer.');
+  ok('Closing the card of an independent browser ends it on the computer, by the computer.');
 
   // Offline
   await tablet.context.setOffline(true);

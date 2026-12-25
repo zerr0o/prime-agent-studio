@@ -18,8 +18,10 @@ const HIDDEN = 20000;
 // A field that is not asked for by a touch opens no keyboard.
 const ASKED = 2500;
 
-/** Another device than the computer that has the pages, and one that can show them. */
-export const seesPages = () => window.__PRIME_STUDIO_DESKTOP__ !== true && typeof RTCPeerConnection === 'function';
+/** Another device than the computer that has the pages, and one that can show them. A web browser
+    of that computer cannot: nothing would tell it from an agent. */
+export const seesPages = () =>
+  window.__PRIME_STUDIO_DESKTOP__ !== true && document.documentElement.dataset.remote === 'true' && typeof RTCPeerConnection === 'function';
 let viewer;
 const bounded = (size) => Math.round(Math.min(SIZE[1], Math.max(SIZE[0], size)));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));

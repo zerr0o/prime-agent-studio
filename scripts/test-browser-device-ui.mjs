@@ -46,12 +46,12 @@ async function device({ width, height, state = {}, readOnly = false }) {
   });
   const page = await context.newPage();
   page.on('pageerror', (error) => errors.push(String(error.stack || error)));
-  if (readOnly)
-    await page.route('**/api/bootstrap*', async (route) => {
-      const response = await route.fetch();
-      const data = await response.json();
-      await route.fulfill({ response, json: { ...data, preferences: { ...data.preferences, remote: true, readOnly: true } } });
-    });
+  // As the gateway says it.
+  await page.route('**/api/bootstrap*', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({ response, json: { ...data, preferences: { ...data.preferences, remote: true, readOnly } } });
+  });
   await page.addInitScript((entries) => {
     for (const [key, value] of Object.entries(entries)) localStorage.setItem(`prime-studio.${key}`, JSON.stringify(value));
     // Out of sight for long enough, without waiting for it.

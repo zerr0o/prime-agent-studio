@@ -101,7 +101,7 @@ Dans l’application Windows, le Navigateur est une fenêtre du Canvas : adresse
 - **Vous ou l’agent.** Dans un Navigateur lié, vous avez la main tant que sa fenêtre est celle que vous utilisez. L’agent la retrouve dès que vous allez ailleurs, ou quand il en a besoin. S’il s’est déjà servi de la page depuis votre message, il la garde : un clic affiche alors un message et **Prendre la main**. Prise avec ce bouton, la main reste à vous jusqu’à **Rendre la main**.
 - **Agent.** Quand il ouvre une page dans la conversation active, un Navigateur lié apparaît à côté d’elle. Vu de près, le cadrage recule si besoin pour montrer les deux. L’agent continue pendant vos déplacements, de loin, hors de l’écran et même en mode Fenêtres.
 
-Sur un appareil en lecture seule, la page n’est pas affichée.
+La page n’est pas affichée sur un appareil en lecture seule, ni dans un navigateur web ouvert sur le PC lui-même.
 
 ### Navigateur indépendant
 

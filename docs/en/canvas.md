@@ -101,7 +101,7 @@ In the Windows application, the Browser is a window of the canvas: address, page
 - **You or the agent.** In a linked Browser, you have control as long as its window is the one you are using. The agent gets it back as soon as you go elsewhere, or when it needs it. If it has already used the page since your message, it keeps it: a click then shows a message and **Take control**. Taken with this button, control stays yours until **Return control**.
 - **Agent.** When it opens a page in the active conversation, a tied Browser appears next to it. Seen from close, the view steps back if needed to show both. The agent goes on while you move around, from a distance, off screen and even in the Windows mode.
 
-On a device with read-only access, the page is not shown.
+The page is not shown on a device with read-only access, nor in a web browser opened on the PC itself.
 
 ### Independent browser
 
