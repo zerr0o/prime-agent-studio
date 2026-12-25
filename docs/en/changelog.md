@@ -4,6 +4,16 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 5.1.0
+
+- **The Browser of the PC on your tablet and phone (Android)**: with full remote control, the Browser shows the real page running on the PC. Touch it, scroll it, write in it and hear it, even when Studio is minimized on the PC. The sound also comes out of the PC. See [the browser of the PC on the device](pwa.md#the-browser-of-the-pc-on-the-device).
+- **Canvas under your finger**: pull the bottom right corner of a window to resize it. A window you hold rises, and one you add comes in front of you.
+- **Auto zoom**: at the top right of the canvas, this button chooses whether the view comes to the window you select or stays where it is.
+- **Independent browser on a tablet**: on the canvas and as a tab.
+- **Empty frames**: previews, PDFs and contents that a site writes in its own page are now shown.
+- **Freeze fixed**: a drag started in a web page while no mouse button was held could freeze Studio until the mouse moved.
+- **Empty canvas fixed**: after loading again, the windows could stay empty until the view moved.
+
 ## 5.0.2
 
 - **Drag and drop in a web page**: in the Browser, you can move an item inside a page, such as a card of a board or a row of a list, in Windows mode and on the canvas. Nothing can be dropped into a page from outside.

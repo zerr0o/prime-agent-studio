@@ -4,6 +4,16 @@
 
 Les changements par version. Retrouvez les installateurs et les archives du code source dans les [releases GitHub](https://github.com/zerr0o/prime-agent-studio/releases).
 
+## 5.1.0
+
+- **Le Navigateur du PC sur votre tablette et votre téléphone (Android)** : en contrôle complet à distance, le Navigateur montre la vraie page qui tourne sur le PC. Touchez-la, faites-la défiler, écrivez dedans et écoutez-la, même si Studio est réduit sur le PC. Le son sort aussi du PC. Voir [le Navigateur du PC sur l’appareil](pwa.md#le-navigateur-du-pc-sur-lappareil).
+- **Canvas au doigt** : tirez le coin en bas à droite d’une fenêtre pour la redimensionner. Une fenêtre tenue se soulève, et celle que vous ajoutez vient devant vous.
+- **Zoom auto** : en haut à droite du Canvas, ce bouton choisit si la vue vient à la fenêtre sélectionnée ou reste où elle est.
+- **Navigateur indépendant sur tablette** : sur le Canvas et comme onglet.
+- **Cadres vides** : les aperçus, les PDF et les contenus qu’un site écrit dans sa propre page s’affichent maintenant.
+- **Blocage corrigé** : un glissement lancé dans une page web sans bouton de souris tenu pouvait figer Studio jusqu’au prochain mouvement de la souris.
+- **Canvas vide corrigé** : après un rechargement, les fenêtres pouvaient rester vides jusqu’au prochain mouvement de la vue.
+
 ## 5.0.2
 
 - **Glisser-déposer dans une page web** : dans le Navigateur, vous pouvez déplacer un élément à l’intérieur d’une page, comme une carte d’un tableau ou une ligne d’une liste, en mode Fenêtres et sur le Canvas. Rien ne peut être déposé dans une page depuis l’extérieur.
