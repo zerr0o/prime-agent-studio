@@ -1,0 +1,156 @@
+// What an installation with Prime Agent 0.9.8 leaves behind, taken over by the real Rust engine:
+// default model, accounts, models of the user, MCP servers and conversations. The accounts are
+// false and Claude is a local server: nothing leaves this computer.
+// PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-migration-native.mjs
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createAgentRuntime } from '../lib/agent.mjs';
+import { rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
+
+const cliPath = process.env.PRIME_RUST_CLI;
+if (!cliPath) throw new Error('Set PRIME_RUST_CLI to the prime-agent binary.');
+const provider = await rustProvider();
+const { root, cwd, agentHome, sessionDir } = await rustHome(provider.baseUrl);
+const started = Date.now();
+const pass = (label) => console.log(`${String(Date.now() - started).padStart(6)} ms  ${label}`);
+
+const requests = [];
+const claude = createServer(async (request, response) => {
+  let raw = '';
+  for await (const chunk of request) raw += chunk;
+  const body = JSON.parse(raw || '{}');
+  requests.push({ headers: request.headers, body });
+  response.writeHead(200, { 'content-type': 'text/event-stream' });
+  const send = (type, data) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+  send('message_start', {
+    message: { id: 'msg_1', type: 'message', role: 'assistant', model: body.model, content: [], usage: { input_tokens: 10, output_tokens: 1 } },
+  });
+  send('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+  send('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Reprise faite.' } });
+  send('content_block_stop', { index: 0 });
+  send('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 3 } });
+  send('message_stop', {});
+  response.end();
+});
+await new Promise((resolve) => claude.listen(0, '127.0.0.1', resolve));
+
+const later = Date.now() + 30 * 24 * 3600 * 1000;
+const auth = {
+  anthropic: { type: 'oauth', refresh: 'faux', access: 'sk-ant-oat01-faux', expires: later },
+  meta: { type: 'api_key', key: 'fausse-cle' },
+  'mcp:Notes': {
+    type: 'oauth',
+    access: 'faux',
+    refresh: 'faux',
+    expires: later,
+    endpoint: 'https://notes.example/mcp',
+    clientId: 'client',
+    clientSecret: 'secret',
+    clientAuthMethod: 'client_secret_basic',
+  },
+};
+await writeFile(join(agentHome, 'auth.json'), JSON.stringify(auth));
+const settings = {
+  ...JSON.parse(await readFile(join(agentHome, 'settings.json'), 'utf8')),
+  defaultProvider: 'anthropic',
+  defaultModel: 'claude-opus-5-6',
+  defaultThinkingLevel: 'max',
+  recentModels: ['anthropic/claude-sonnet-5-6', 'openai-codex/gpt-6.3-astra'],
+  mcpServers: { Notes: { type: 'http', url: 'https://notes.example/mcp', oauth: true, oauthScopes: ['read'] } },
+};
+await writeFile(join(agentHome, 'settings.json'), JSON.stringify(settings));
+// The user sends Claude through an address of their own: the models that Studio adds follow.
+const models = JSON.parse(await readFile(join(agentHome, 'models.json'), 'utf8'));
+models.providers.anthropic = { baseUrl: `http://127.0.0.1:${claude.address().port}` };
+await writeFile(join(agentHome, 'models.json'), JSON.stringify(models));
+
+const id = '01a2aeaa-1aa1-775a-9c89-34c0aa4070e5';
+const at = (second) => new Date(Date.UTC(2026, 11, 1, 10, 0, second)).toISOString();
+const sessionFile = join(sessionDir, `${id}.jsonl`);
+const signed = { type: 'thinking', thinking: 'Je réfléchis.', thinkingSignature: 'signature-de-claude' };
+const saved = [
+  { type: 'session', version: 3, id, timestamp: at(0), cwd, rlmDepth: 0 },
+  { type: 'model_change', id: 'a1', parentId: null, provider: 'anthropic', modelId: 'claude-opus-5-6' },
+  { type: 'thinking_level_change', id: 'a2', parentId: 'a1', thinkingLevel: 'max' },
+  { type: 'custom', customType: 'studio.shared-memories', data: { sharedMemories: false }, id: 'a3', parentId: 'a2' },
+  { type: 'message', id: 'a4', parentId: 'a3', message: { role: 'user', content: [{ type: 'text', text: 'Le mot secret est mirabelle.' }], timestamp: Date.parse(at(4)) } },
+  {
+    type: 'message',
+    id: 'a5',
+    parentId: 'a4',
+    message: {
+      role: 'assistant',
+      content: [signed, { type: 'text', text: 'Noté.' }],
+      api: 'anthropic-messages',
+      provider: 'anthropic',
+      model: 'claude-opus-5-6',
+      usage: { input: 10, output: 3, cacheRead: 0, cacheWrite: 0, totalTokens: 13, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      stopReason: 'stop',
+      timestamp: Date.parse(at(5)),
+    },
+  },
+].map((entry, index) => JSON.stringify({ ...entry, timestamp: at(index) })).join('\n') + '\n';
+await writeFile(sessionFile, saved);
+
+const runtime = createAgentRuntime({
+  cliPath,
+  agentHome,
+  sessionDir,
+  kernelRoot: process.env.PRIME_RUST_KERNEL_ROOT || root,
+  env: rustTestEnvironment({ PI_OFFLINE: '1' }),
+});
+try {
+  const list = await runtime.getModels();
+  const byId = new Map(list.models.map((model) => [model.id, model]));
+  assert.equal(list.default.model, 'anthropic/claude-opus-5-6');
+  for (const name of ['anthropic/claude-opus-5-6', 'anthropic/claude-sonnet-5-6']) {
+    const model = byId.get(name);
+    assert.equal(model?.availability, undefined, `${name} is available`);
+    assert.equal(model.contextWindow, 1000000);
+    assert.ok(model.thinkingLevels.includes('max'));
+    assert.deepEqual(model.input, ['text', 'image']);
+  }
+  assert.equal(list.models.filter(({ provider }) => provider === 'meta').length, 3);
+  // No account: the model that this account would open stays unavailable.
+  assert.equal(byId.get('openai-codex/gpt-6.3-astra').availability, 'unavailable');
+  pass('The default model and the models that Studio added are still there.');
+
+  const run = await runtime.start({
+    cwd,
+    message: 'Quel est le mot secret ?',
+    model: 'anthropic/claude-opus-5-6',
+    thinking: 'max',
+    sessionFile,
+  });
+  const { status } = await run.done;
+  assert.equal(status, 'completed');
+  const { headers, body } = requests.at(-1);
+  assert.equal(body.model, 'claude-opus-5-6');
+  assert.equal(headers.authorization, 'Bearer sk-ant-oat01-faux');
+  assert.equal(headers['user-agent'], 'claude-cli/2.1.321');
+  assert.match(headers['anthropic-beta'], /oauth-2025-04-20/);
+  assert.equal(body.thinking.type, 'adaptive');
+  assert.equal(body.output_config.effort, 'max');
+  assert.match(JSON.stringify(body.messages), /mirabelle/);
+  assert.match(JSON.stringify(body.messages), /signature-de-claude/);
+  const text = await readFile(sessionFile, 'utf8');
+  assert.ok(text.startsWith(saved), 'nothing of the old conversation was rewritten');
+  assert.match(text, /Reprise faite\./);
+  pass('An old conversation goes on with this model, its account and its full history.');
+
+  assert.deepEqual(JSON.parse(await readFile(join(agentHome, 'auth.json'), 'utf8')), auth);
+  assert.deepEqual(
+    JSON.parse(await readFile(join(agentHome, 'settings.json'), 'utf8')).mcpServers,
+    settings.mcpServers,
+  );
+  pass('Accounts and MCP servers are unchanged.');
+  console.log('Rust engine migration integration PASS', root);
+} finally {
+  await runtime.close();
+  for (const server of [provider.server, claude]) {
+    server.closeAllConnections();
+    server.close();
+  }
+}
