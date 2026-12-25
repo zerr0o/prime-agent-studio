@@ -384,6 +384,24 @@ for (const strict of [false,true]) test(`stale or unsupported children do not re
   } finally {await api.shutdown();}
 });
 
+test('a frame gone before the answer does not retire its page, nor lets anything through',async()=>{
+  const gone=()=>Promise.reject(Object.assign(new Error('gone'),{nativeCode:'host'}));
+  const pipe=fakeBrowserPipe({intercept:({op,payload})=>op==='cdp' && (payload.params?.requestId==='gone' || payload.sessionId==='child' && payload.method==='Network.setBlockedURLs' && payload.params.urlPatterns.length>1) ? gone() : undefined});
+  const api=createBrowserManager({connectNative:pipe.connectNative,askBeforeNewDomain:true,ask:async()=>'once'});
+  const settle=async()=>{for (let i=0;i<20;i++) await setImmediate();};
+  const ask=async(requestId,url,sessionId)=>{pipe.event('Fetch.requestPaused',{requestId,frameId:'frame',resourceType:'Document',request:{url}},sessionId); await settle();};
+  const answered=id=>pipe.calls.some(x=>x.params?.requestId===id);
+  try {
+    await api.open('s','.','https://site.test/'); const tab=api.list('s').activeTab;
+    pipe.event('Target.attachedToTarget',{sessionId:'child',targetInfo:{type:'iframe'},waitingForDebugger:true}); await settle();
+    assert.ok(pipe.calls.some(x=>x.method==='Runtime.runIfWaitingForDebugger' && x.sessionId==='child'));
+    await ask('gone','https://site.test/a'); await ask('gone','file:///C:/a.html');
+    await ask('near','https://other.test/'); assert.ok(answered('near'));
+    await ask('late','https://site.test/b','child'); assert.ok(!answered('late')); // Forgotten: held for good.
+    assert.equal(api.list('s').activeTab,tab); assert.ok(!pipe.calls.some(x=>x.op==='close'));
+  } finally {await api.shutdown();}
+});
+
 test('strict admission overflow refuses just the extra request',async()=>{
   const pipe=fakeBrowserPipe(), decision=Promise.withResolvers();
   const api=createBrowserManager({connectNative:pipe.connectNative,askBeforeNewDomain:true,ask:()=>decision.promise});
