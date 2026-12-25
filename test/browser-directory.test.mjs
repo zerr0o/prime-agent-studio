@@ -14,6 +14,7 @@ function fixture() {
   async function stream() {
     const frames = [], res = new EventEmitter();
     Object.assign(res,{writeHead(){},write(text){
+      if (text.startsWith('retry: ')) return true;
       const [,type,data] = /^event: (.+)\ndata: (.+)\n\n$/.exec(text);
       frames.push({type,...JSON.parse(data)});
     },end(){ this.writableEnded = true; this.emit('close'); }});
