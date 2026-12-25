@@ -56,6 +56,29 @@ print(first.model, second[0].model, os.environ.get('PI_PACKAGE_DIR'))`,
     return { code: `agent = await rlm.spawn('Réponds bonjour.', name='niveau-3')\nprint(agent.model)` };
   if (/délègue pour ce projet/i.test(prompt))
     return { code: `agent = await rlm.spawn('Réponds bonjour.', name='projet')\nprint(agent.model)` };
+  const [address] = /https?:\/\/[^\s"\\]+/.exec(prompt) || [];
+  if (/utilise le navigateur/i.test(prompt))
+    return {
+      code: `import re
+await prime_studio.browser_open(url="${address}")
+page = await prime_studio.browser_snapshot()
+ref = lambda name: re.search(f'"{name}" \\[(e[0-9]+)\\]', page).group(1)
+await prime_studio.browser_type(ref=ref("Nom"), text="Ada")
+await prime_studio.browser_click(ref=ref("Ajouter"))
+print(await prime_studio.browser_snapshot())
+import asyncio
+for attempt in range(60):
+    try:
+        print(await prime_studio.browser_screenshot())
+        break
+    except prime_studio.StudioError as error:
+        print(error) if attempt == 59 else await asyncio.sleep(0.25)`,
+    };
+  if (/ouvre la page/i.test(prompt)) return { code: `print(await prime_studio.browser_open(url="${address}"))` };
+  if (/appuie sur une touche/i.test(prompt)) return { code: `print(await prime_studio.browser_press(key="Enter"))` };
+  if (/confie le navigateur/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Liste les onglets.', name='navigateur')\nprint(agent.name)` };
+  if (/liste les onglets/i.test(prompt)) return { code: `print(await prime_studio.browser_tabs())` };
   if (/ouvre une conversation/i.test(prompt))
     return { code: `session = await rlm.create_session('Bonjour')\nprint('ouverte')` };
   // The project folder, given explicitly: the engine then records it in another form.

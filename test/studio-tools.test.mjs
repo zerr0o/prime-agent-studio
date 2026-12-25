@@ -91,6 +91,14 @@ test('the agent sees the offered tools and their rules, only the rules of the in
   assert.doesNotMatch(tools.describe({ sessionId: 'other' }), /echo|Echo/);
 });
 
+test('images come next to the result, for the agent to see', async (t) => {
+  const image = { type: 'image', mimeType: 'image/png', data: 'aGk=' };
+  const { call } = await host(t, (pi) =>
+    pi.registerTool({ ...echo, execute: async () => ({ content: [{ type: 'text', text: '{"w":1}' }, image] }) }),
+  );
+  assert.deepEqual(await call('echo', { text: '' }), { status: 200, result: { w: 1 }, images: [image] });
+});
+
 test('activity: starts with the first call, ends when the session is idle, starts again', async (t) => {
   const log = [];
   const { tools, call } = await host(t, (pi) => {

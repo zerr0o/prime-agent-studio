@@ -5,7 +5,7 @@ import {
   diagnoseComponents,
   prepareComponents,
   quickComponentReceipt,
-  COMPONENT_POLICY,
+  requiredEngine,
 } from '../lib/desktop-components.mjs';
 import { isDirectInvocation, acquireLock, readJson } from './launcher-common.mjs';
 import { desktopServerStatus, restartDesktop } from './desktop-control.mjs';
@@ -30,7 +30,7 @@ async function runtimeVersion(port, fetcher, timeout = 4000) {
 async function describe(options, result, deps) {
   const installed = await readJson(join(options.dataRoot, 'engine/installation.json'));
   const app = options.resourceDir ? await readJson(join(options.resourceDir, 'desktop-resource.json')) : null;
-  result.requiredEngine = COMPONENT_POLICY.engine;
+  result.requiredEngine = await requiredEngine(options);
   result.installedEngine = installed?.components?.engine?.version || null;
   result.appVersion = app?.version || null;
   result.needsUpdate = !result.ready;

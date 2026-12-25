@@ -526,6 +526,11 @@ export function createApp(options = {}) {
       metricsDir: metrics.rawDir,
       knowledge: { dataDir },
       roadmap: { config: roadmapBridge.config },
+      // The agents of the Rust engine reach the browser without the bridge of the extensions.
+      browserTool: (action, sessionId, params, signal) => {
+        const run = [...runs.values()].find((run) => run.sessionId === sessionId && run.status === 'running');
+        return browser.tool(action, { ownerId: run?.id, rootSessionId: sessionId }, params, signal);
+      },
       openConversation,
       onSessionWoken: (session) => void followSession(session),
       computer: { config: computerBridge.config },
@@ -1281,6 +1286,7 @@ export function createApp(options = {}) {
       allowQuestions: settings?.allowQuestions ?? preferences.allowQuestionsByDefault,
       sharedMemories: settings?.sharedMemories === true,
       ...(settings?.skills !== undefined ? { skills: settings.skills } : {}),
+      browser: settings?.browser === true,
       browserLanguage: runsOfSession.at(-1)?.browserLanguage || 'fr',
       prompt: '',
       goal: announcedGoal('', saved?.goal),
@@ -1289,6 +1295,9 @@ export function createApp(options = {}) {
     try {
       run.handle = runtime.follow({
         ...run,
+        get browser() {
+          return run.browser;
+        },
         activeSessionId,
         onEvent(event) {
           if (event.startedAt) run.startedAt = event.startedAt;
@@ -1541,6 +1550,9 @@ export function createApp(options = {}) {
       await authorize?.();
       run.handle = await runtime.start({
         cwd,
+        get browser() {
+          return run.browser;
+        },
         browserLanguage: run.browserLanguage,
         message: engineMessage(run.prompt),
         ...(images.length ? { images } : {}),

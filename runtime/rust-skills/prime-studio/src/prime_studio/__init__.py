@@ -7,8 +7,10 @@ because Studio adds it to the skills that come with the engine (lib/rust-package
 """
 
 import asyncio
+import base64
 import json
 import os
+import tempfile
 from pathlib import Path
 
 import rlm as _rlm
@@ -17,6 +19,17 @@ import rlm as _rlm
 os.environ.pop("PI_PACKAGE_DIR", None)
 
 __all__ = [
+    "browser_click",
+    "browser_navigate",
+    "browser_open",
+    "browser_press",
+    "browser_screenshot",
+    "browser_snapshot",
+    "browser_tab_close",
+    "browser_tab_new",
+    "browser_tab_select",
+    "browser_tabs",
+    "browser_type",
     "help",
     "question",
     "roadmap_backlog",
@@ -57,12 +70,28 @@ async def _call(name, arguments):
     reply = json.loads(answer.partition(b"\r\n\r\n")[2] or b'{"error": "Prime Agent Studio does not answer."}')
     if "error" in reply:
         raise StudioError(reply["error"])
+    if images := reply.get("images"):
+        await _show(images)
     return reply["result"]
+
+
+async def _show(images):
+    """Give images to the model, reduced as the engine does for any image."""
+    import attach_image
+
+    with tempfile.TemporaryDirectory(prefix="prime-studio-") as folder:
+        for index, image in enumerate(images):
+            path = Path(folder, f"{index}.png")
+            path.write_bytes(base64.b64decode(image["data"]))
+            await attach_image.run(str(path))
 
 
 def _function(name):
     async def call(**arguments):
-        return await _call(name, arguments)
+        try:
+            return await _call(name, arguments)
+        except StudioError as error:
+            raise error.with_traceback(None) from None  # The agent has no use for the frames below.
 
     call.__name__ = call.__qualname__ = name
     return call

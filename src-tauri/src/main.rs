@@ -1210,7 +1210,7 @@ fn main() {
                     .into(),
                 ),
             )
-            .title("Prime Agent Studio")
+            .title(&app.package_info().name)
             .inner_size(1280.0, 860.0)
             .min_inner_size(860.0, 620.0)
             // Shown once its saved position and size are applied.
@@ -1352,7 +1352,7 @@ fn main() {
             let menu = Menu::with_items(app, &[&open, &settings, &separator, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("Prime Agent Studio")
+                .tooltip(&app.package_info().name)
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| match event.id.as_ref() {

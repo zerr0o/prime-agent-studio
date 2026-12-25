@@ -20,6 +20,7 @@ import {
   checkNode,
   inspectEngineStatic,
   quickComponentReceipt,
+  requiredEngine,
 } from '../lib/desktop-components.mjs';
 import { acquireLock } from '../scripts/launcher-common.mjs';
 
@@ -99,6 +100,23 @@ test('explicit environment beats saved selection, which beats the managed manife
   assert.equal((await selectedEnvironment(root, {})).PRIME_AGENT_CLI, 'saved');
   assert.equal(env.UV_PYTHON_DOWNLOADS, 'automatic');
   assert.equal(env.UV_PYTHON_PREFERENCE, 'only-managed');
+});
+test('a Rust engine given by its path needs no component, and is the version to run', async (t) => {
+  const root = await fixture(t);
+  const folder = join(root, 'rust');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'package.json'), JSON.stringify({ name: 'prime-agent', version: '0.10.10' }));
+  const path = join(folder, 'prime-agent.exe');
+  await writeFile(path, '');
+  const env = { PRIME_AGENT_CLI: path };
+  assert.deepEqual(await quickComponentReceipt({ dataRoot: root, env }), { ok: true });
+  const selected = await selectedEnvironment(root, env);
+  assert.equal(selected.PRIME_STUDIO_COMPONENTS_REQUIRED, '0');
+  assert.equal(selected.UV_PYTHON_PREFERENCE, undefined, 'it prepares its own Python');
+  assert.equal(await requiredEngine({ dataRoot: root, env }), '0.10.10');
+  assert.equal(await requiredEngine({ dataRoot: root, env: {} }), COMPONENT_POLICY.engine);
+  const { ready, components } = await diagnoseComponents({ dataRoot: root, env });
+  assert.deepEqual([ready, components.engine.version, components.engine.path], [true, '0.10.10', path]);
 });
 test('invalid explicit CLI is reported and never replaced or downloaded', async (t) => {
   const dataRoot = await fixture(t);
