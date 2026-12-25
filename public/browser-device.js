@@ -31,7 +31,6 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
   const { signal } = life;
   const veil = document.createElement('p');
   veil.className = 'browser-device-veil';
-  let desired = null;
   let sid = null;
   let ticket = '';
   // '' while the page is there, or else why it is not.
@@ -220,7 +219,7 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
         return retry(APP_RETRY);
       }
       // Refused for good, or the network is not there.
-      if (error.status && error.status !== 500) return close(error.status === 409 ? 'ask' : 'failed');
+      if (error.status && ![429, 500].includes(error.status)) return close(error.status === 409 ? 'ask' : 'failed');
       lost();
     }
   }
@@ -323,9 +322,10 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
       const { w, h, dpr } = wanted();
       const next = [w, h, dpr].join();
       if (next === asked) return;
-      // The keyboard takes room on the screen, not in the page. Turned, the device closes it.
-      if (keyboard.open) {
-        if (asked.split(',')[0] !== String(w)) keyboard.hide();
+      if (!link?.queue) return resized();
+      // A keyboard takes room on the screen, not in the page. Turned, the device closes its own.
+      if (document.activeElement?.matches('input, textarea, [contenteditable]')) {
+        if (keyboard.open && asked.split(',')[0] !== String(w)) keyboard.hide();
         return;
       }
       asked = next;
@@ -334,8 +334,8 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
   }
   new ResizeObserver(resized).observe(stage);
   visualViewport?.addEventListener('resize', place, { signal });
-  // The keyboard gives the room back a little after it is closed.
-  frame.addEventListener('focusout', () => setTimeout(resized, 300), { signal });
+  // A keyboard gives the room back a little after it is closed.
+  document.addEventListener('focusout', () => setTimeout(resized, 300), { signal });
   /** On the canvas, from the first touch on its window; in a panel, as soon as it is in sight. Not
       when Studio opens by itself: the computer may be in use. */
   function look() {
@@ -352,8 +352,10 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
   });
   const sight = new IntersectionObserver((seen) => {
     clearTimeout(leaving);
-    if (seen.at(-1).isIntersecting) look();
-    else leaving = setTimeout(() => ticket && close('touch'), AWAY);
+    if (seen.at(-1).isIntersecting) return look();
+    // Shown again, it will be by hand.
+    if (phase === 'ask') phase = 'touch';
+    leaving = setTimeout(() => ticket && close('touch'), AWAY);
   });
   let background = 0;
   document.addEventListener(
@@ -362,7 +364,7 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
       clearTimeout(background);
       if (document.hidden) {
         // What is listened to goes on.
-        const rest = () => (playing && !muted ? (background = setTimeout(rest, HIDDEN)) : ticket && close('lost'));
+        const rest = () => (playing && !pane.muted ? (background = setTimeout(rest, HIDDEN)) : ticket && close('lost'));
         background = setTimeout(rest, HIDDEN);
       } else if (['lost', 'connecting', ...ASLEEP].includes(phase)) void open();
       else lastImage = performance.now();
@@ -376,9 +378,9 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
 
   const pane = {
     mount(id) {
-      if (desired === id) return;
+      if (sid === id) return;
       leave();
-      desired = sid = id;
+      sid = id;
       phase = 'touch';
       dress();
       if (!id) return;
@@ -406,7 +408,7 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
     },
     release(keep) {
       leave();
-      desired = sid = null;
+      sid = null;
       phase = 'touch';
       dress();
       if (!keep) {

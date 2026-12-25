@@ -127,7 +127,7 @@
   .browser-panel.is-device .browser-tab-close { min-width:32px; }
   .is-device .browser-nav { gap:2px; padding:4px 6px; }.is-device .browser-nav button { display:grid; place-items:center; padding:0; }
   .is-device .browser-row svg { width:18px; height:18px; }.is-device .browser-url svg { width:12px; height:12px; }
-  .is-device .browser-url { height:38px; }.is-device .browser-url input { font-size:16px; }
+  .is-device .browser-url { height:38px; }.is-device .browser-url input { font-family:inherit; font-size:16px; }
   .is-device .browser-tab { max-width:200px; }.is-device .browser-tab-title,.is-device .browser-tools button,.is-device .browser-status { font-size:13px; }
   .is-device .browser-empty button { min-height:44px; padding:0 18px; font-size:14px; }.is-device .browser-approval button { min-height:40px; font-size:13px; }
 }

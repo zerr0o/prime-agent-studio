@@ -115,6 +115,15 @@ try {
   assert.ok(await phone.button('take').evaluate((node) => node.classList.contains('browser-control-hint')));
   await phone.button('take').tap();
   await until(() => manager.state(sid).control, 'user');
+  const whole = await stage();
+  await field.focus();
+  await phone.page.setViewportSize({ width: 390, height: 500 });
+  await phone.page.waitForTimeout(700);
+  assert.deepEqual(await see((it) => it.size), whole, 'writing an address changes nothing for the page');
+  await field.blur();
+  await phone.page.setViewportSize({ width: 390, height: 844 });
+  await phone.page.waitForTimeout(700);
+  assert.deepEqual(await see((it) => [it.size, it.seen]), [whole, []]);
   await phone.tap(100, 300);
   await until(() => see((it) => it.taps), [{ x: 100, y: 300 }]);
   ok('A touch waits for the hand to be taken, then lands on its exact point.');
