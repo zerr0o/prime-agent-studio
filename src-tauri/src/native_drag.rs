@@ -7,7 +7,7 @@ use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, POINT, S_OK, WPARAM},
         System::Com::IDataObject,
-        UI::WindowsAndMessaging::{PostMessageW, WM_APP},
+        UI::{Input::KeyboardAndMouse::{GetKeyState, VK_LBUTTON, VK_RBUTTON}, WindowsAndMessaging::{PostMessageW, WM_APP}},
     },
 };
 use windows_core::{interface, IUnknown_Vtbl, BOOL};
@@ -32,8 +32,12 @@ pub struct Origin {
     pub asking: Rc<Cell<bool>>,
     /// Windows is leading it.
     pub led: Rc<Cell<bool>>,
-    waiting: Rc<RefCell<Option<(ICoreWebView2Deferral, IUnknown, u32)>>>,
+    waiting: Rc<RefCell<Option<(Waiting, IUnknown, u32)>>>,
 }
+/// WebView2 goes on with the drag once `Complete`, unless it is told that it was handled here.
+pub struct Waiting(ICoreWebView2Deferral, StartingArgs);
+/// As the messages read so far leave the mouse: a release still to be read ends the drag itself.
+pub fn button_held() -> bool { [VK_LBUTTON, VK_RBUTTON].iter().any(|button| unsafe { GetKeyState(button.0 as i32) } < 0) }
 impl Origin {
     pub fn object(&self) -> Option<IDataObject> { self.object.borrow().as_ref()?.cast().ok() }
     pub fn lasts(&self) -> bool { self.object.borrow().is_some() }
@@ -41,7 +45,7 @@ impl Origin {
         data.and_then(|data| data.cast().ok()).is_some_and(|data| self.object.borrow().as_ref() == Some(&data))
     }
     /// The one before has to be over.
-    pub fn begin(&self) -> Option<ICoreWebView2Deferral> {
+    pub fn begin(&self) -> Option<Waiting> {
         let (waiting, object, allowed) = self.waiting.take()?;
         self.object.replace(Some(object));
         self.allowed.set(allowed);
@@ -51,11 +55,15 @@ impl Origin {
         Some(waiting)
     }
     /// WebView2 leads the drag and only comes back once it is over, whatever its end.
-    pub fn lead(&self, waiting: ICoreWebView2Deferral, controller: &ICoreWebView2Controller) {
+    pub fn lead(&self, Waiting(waiting, _): Waiting, controller: &ICoreWebView2Controller) {
         self.led.set(true);
         allow(controller, true);
         let _ = unsafe { waiting.Complete() };
         self.led.set(false);
+    }
+    /// Windows never hears of it, and WebView2 tells the page that it is over.
+    pub fn refuse(&self, Waiting(waiting, args): Waiting) {
+        let _ = unsafe { (args.set_handled(true.into()), waiting.Complete()) };
     }
     /// Nothing can be dropped in the page any more.
     pub fn forget(&self, controller: &ICoreWebView2Controller) {
@@ -103,7 +111,7 @@ impl Starting {
         args.allowed_effects(&mut allowed).ok()?;
         let object = IDataObject::from_raw(data).cast()?;
         args.deferral(&mut waiting).ok()?;
-        self.origin.waiting.replace(Some((ICoreWebView2Deferral::from_raw(waiting), object, allowed)));
+        self.origin.waiting.replace(Some((Waiting(ICoreWebView2Deferral::from_raw(waiting), args.clone()), object, allowed)));
         PostMessageW(Some(self.window), START, WPARAM(0), LPARAM(0))
     }
 }
@@ -131,4 +139,20 @@ fn a_page_only_takes_back_what_it_drags() {
     assert!(!origin.is(Some(&elsewhere)) && !origin.is(None) && !other_page.is(Some(&ours)));
     origin.object.take();
     assert!(!origin.lasts() && !origin.is(Some(&ours)));
+}
+
+#[cfg(test)]
+#[test]
+fn windows_only_leads_a_drag_while_a_button_is_held() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetKeyboardState;
+    let held = |keys: &[usize]| {
+        let mut all = [0; 256];
+        for key in keys { all[*key] = 0x80; }
+        unsafe { SetKeyboardState(&all) }.unwrap();
+        button_held()
+    };
+    // A finger holds no button, whatever else is down.
+    assert!(!held(&[]) && !held(&[0x11, 0x20]));
+    assert!(held(&[VK_LBUTTON.0 as usize]) && held(&[VK_RBUTTON.0 as usize]));
+    assert!(!held(&[]));
 }

@@ -950,7 +950,14 @@ impl Tab {
             }
             native_drag::START => {
                 self.drag_ended();
+                // Windows leads it until the button is released, and only looks when the mouse says
+                // something: without a button, as with a finger, the application would wait for ever.
                 if let Some(waiting) = self.origin.begin() {
+                    if self.afar() || !native_drag::button_held() {
+                        self.origin.refuse(waiting);
+                        self.origin.forget(&self.controller);
+                        return Some(LRESULT(0));
+                    }
                     // On the canvas, it goes over the image of the page, which is in the interface.
                     (self.on_canvas)("drag", 0., 0., 1);
                     self.origin.lead(waiting, &self.controller);
