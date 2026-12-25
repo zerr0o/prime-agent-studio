@@ -124,7 +124,52 @@ async function cachedResizeAttachment(resizeImage, part) {
   return result;
 }
 
-export default function studioComputerUse(pi) {
+function boundedDetailsText(body) {
+  if (!body || typeof body !== 'object') return '';
+  let details = null;
+  if (body.details && typeof body.details === 'object' && !Array.isArray(body.details)) {
+    details = body.details;
+  } else if (body.details !== undefined) {
+    details = { details: body.details };
+  } else {
+    const rest = {};
+    for (const [key, value] of Object.entries(body)) {
+      if (key === 'error' || key === 'code') continue;
+      if (value === undefined) continue;
+      rest[key] = value;
+    }
+    if (Object.keys(rest).length > 0) details = rest;
+  }
+  if (!details) return '';
+  try {
+    let text = JSON.stringify(details);
+    // Bounded: native journal keeps content only, so keep the visible detail small.
+    if (text.length > 1200) text = `${text.slice(0, 1200)}…`;
+    return ` details ${text}`;
+  } catch {
+    return '';
+  }
+}
+
+function bridgeError(statusCode, body) {
+  const message =
+    body && typeof body.error === 'string' && body.error ? body.error : 'Computer Use request failed.';
+  const code = body && typeof body.code === 'string' && body.code ? body.code : 'computer_use_failed';
+  // Native engine wrapping ignores Error.details and provider adapters read
+  // msg.content only, so bridge details must live inside the thrown message
+  // (bounded) in addition to Error.code/details properties. Throwing keeps isError true.
+  const suffix = boundedDetailsText(body);
+  const text =
+    code && code !== 'computer_use_failed' ? `${message} [${code}]${suffix}` : `${message}${suffix}`;
+  return Object.assign(new Error(text), {
+    code,
+    status: Number.isInteger(statusCode) ? statusCode : 500,
+    details: body,
+  });
+}
+
+/** The private socket that Studio gives to the extensions of the TypeScript engine. */
+function socketTransport(pi) {
   // Normalize only the transient provider context. Never rewrite session logs.
   // Computer Use screenshots are dropped (rescaling them without updating the
   // stored coordinate frame would corrupt frame safety); user attachments are
@@ -144,141 +189,15 @@ export default function studioComputerUse(pi) {
     }
     return undefined;
   });
-  if (!process.env.PRIME_STUDIO_COMPUTER_USE_CONFIG) return;
+  if (!process.env.PRIME_STUDIO_COMPUTER_USE_CONFIG) return null;
   let config;
   try {
     config = JSON.parse(process.env.PRIME_STUDIO_COMPUTER_USE_CONFIG);
   } catch {
-    return;
+    return null;
   }
-  if (typeof config?.socketPath !== 'string' || typeof config?.token !== 'string') return;
-  const states = new Map();
-
-  function modelRefOf(model) {
-    if (!model || typeof model !== 'object') return undefined;
-    const provider = typeof model.provider === 'string' ? model.provider.trim() : '';
-    const id =
-      typeof model.id === 'string'
-        ? model.id.trim()
-        : typeof model.model === 'string'
-          ? model.model.trim()
-          : '';
-    if (!provider || !id) return undefined;
-    const ref = `${provider}/${id}`;
-    return ref.length <= 500 ? ref : undefined;
-  }
-
-  // Identity preserves only native cwd/sessionId/sessionFile.
-  // Bridge ignores wire model hints and trusts resolveCaller provenance only;
-  // modelRefOf(ctx.model) is used locally for child guidance.
-  function identity(ctx) {
-    return {
-      cwd: ctx?.cwd,
-      sessionId: ctx?.sessionManager?.getSessionId?.(),
-      sessionFile: ctx?.sessionManager?.getSessionFile?.(),
-    };
-  }
-
-  function boundedDetailsText(body) {
-    if (!body || typeof body !== 'object') return '';
-    let details = null;
-    if (body.details && typeof body.details === 'object' && !Array.isArray(body.details)) {
-      details = body.details;
-    } else if (body.details !== undefined) {
-      details = { details: body.details };
-    } else {
-      const rest = {};
-      for (const [key, value] of Object.entries(body)) {
-        if (key === 'error' || key === 'code') continue;
-        if (value === undefined) continue;
-        rest[key] = value;
-      }
-      if (Object.keys(rest).length > 0) details = rest;
-    }
-    if (!details) return '';
-    try {
-      let text = JSON.stringify(details);
-      // Bounded: native journal keeps content only, so keep the visible detail small.
-      if (text.length > 1200) text = `${text.slice(0, 1200)}…`;
-      return ` details ${text}`;
-    } catch {
-      return '';
-    }
-  }
-
-  function bridgeError(statusCode, body) {
-    const message =
-      body && typeof body.error === 'string' && body.error ? body.error : 'Computer Use request failed.';
-    const code = body && typeof body.code === 'string' && body.code ? body.code : 'computer_use_failed';
-    // Native engine wrapping ignores Error.details and provider adapters read
-    // msg.content only, so bridge details must live inside the thrown message
-    // (bounded) in addition to Error.code/details properties. Throwing keeps isError true.
-    const suffix = boundedDetailsText(body);
-    const text =
-      code && code !== 'computer_use_failed' ? `${message} [${code}]${suffix}` : `${message}${suffix}`;
-    return Object.assign(new Error(text), {
-      code,
-      status: Number.isInteger(statusCode) ? statusCode : 500,
-      details: body,
-    });
-  }
-
-  function mainDelegationPrompt(routing) {
-    const hasModel = routing && typeof routing.model === 'string' && routing.model;
-    const hasThinking = routing && typeof routing.thinking === 'string' && routing.thinking;
-    const configured = hasModel
-      ? `Configured CU model ${routing.model}${hasThinking ? `, thinking ${routing.thinking}` : ''} overrides general subagent defaults.`
-      : 'Use the configured Computer Use model/thinking from status routing; it overrides general subagent defaults.';
-    // Exact native call shape is Python with named kwargs and JSON-quoted strings.
-    const spawnLine = hasModel
-      ? `For whole-task desktop work only, create one normal subagent via await rlm.spawn(task, name="unique-name", model=${JSON.stringify(routing.model)}${hasThinking ? `, thinking=${JSON.stringify(routing.thinking)}` : ''}) and reuse via agent_message when suitable.`
-      : 'For whole-task desktop work only, create one normal subagent via await rlm.spawn(task, name="unique-name", model=<configured routing model>) and reuse via agent_message when suitable.';
-    return [
-      'Computer Use desktop is enabled for on-demand delegation only.',
-      'Main never calls desktop tools; any desktop action returns computer_use_delegate_required.',
-      configured,
-      spawnLine,
-      'Do not auto-create computer subagents on ordinary tasks.',
-      'Collect result/blocker via parent messages; do not poll.',
-    ].join(' ');
-  }
-
-  function childDelegationPrompt(routing, ownModel, matched) {
-    const routingModel = routing && typeof routing.model === 'string' && routing.model ? routing.model : null;
-    const routingThinking =
-      routing && typeof routing.thinking === 'string' && routing.thinking ? routing.thinking : null;
-    const where = routingModel
-      ? `routing ${routingModel}${routingThinking ? ` (thinking ${routingThinking})` : ''}`
-      : 'status routing';
-    if (matched) {
-      return (
-        `Computer Use is available to this subagent ONLY if this task requires desktop interaction (model ${ownModel} matches ${where}). ` +
-        'Otherwise use normal tools and do not touch desktop tools. ' +
-        'First desktop use acquires the exclusive lock; report result/blocker to parent via messages. ' +
-        'Recoverable refusals keep the lock until task end; lock releases at task end.'
-      );
-    }
-    const you = ownModel ? `you are ${ownModel}` : 'your model is unknown';
-    return (
-      `You are not the configured Computer Use model (need ${routingModel || 'status routing model'}, ${you}). ` +
-      'Do not use desktop tools or switch models silently; delegate to the configured model or ask parent. ' +
-      'Desktop actions as non-holder return computer_use_delegate_required.'
-    );
-  }
-
-  function stateFor(ctx) {
-    const value = identity(ctx);
-    let state = states.get(value.sessionId);
-    if (!state) {
-      state = { identity: value, ended: false };
-      states.set(value.sessionId, state);
-    } else {
-      state.identity = value;
-    }
-    return state;
-  }
-
-  function requestIpc(action, params, ide, signal) {
+  if (typeof config?.socketPath !== 'string' || typeof config?.token !== 'string') return null;
+  return function requestIpc(action, params, ide, signal) {
     return new Promise((resolve, reject) => {
       if (signal?.aborted)
         return reject(
@@ -351,6 +270,103 @@ export default function studioComputerUse(pi) {
       signal?.addEventListener('abort', cancel, { once: true });
       req.end(payload);
     });
+  };
+}
+
+/** Studio in the same process, for the Rust engine: `call(action, params, identity, signal)`. */
+const directTransport = (call) => (action, params, ide, signal) =>
+  call(action, params, ide, signal).catch((error) => {
+    const known = Number.isInteger(error.status) && error.status <= 504;
+    throw bridgeError(error.status, {
+      error: known ? error.message : 'Computer Use operation failed.',
+      code: error.code,
+      ...(error.details ? { details: error.details } : {}),
+    });
+  });
+
+export default function studioComputerUse(pi, call) {
+  const requestIpc = call ? directTransport(call) : socketTransport(pi);
+  if (!requestIpc) return;
+  const states = new Map();
+
+  function modelRefOf(model) {
+    if (!model || typeof model !== 'object') return undefined;
+    const provider = typeof model.provider === 'string' ? model.provider.trim() : '';
+    const id =
+      typeof model.id === 'string'
+        ? model.id.trim()
+        : typeof model.model === 'string'
+          ? model.model.trim()
+          : '';
+    if (!provider || !id) return undefined;
+    const ref = `${provider}/${id}`;
+    return ref.length <= 500 ? ref : undefined;
+  }
+
+  // Identity preserves only native cwd/sessionId/sessionFile.
+  // Bridge ignores wire model hints and trusts resolveCaller provenance only;
+  // modelRefOf(ctx.model) is used locally for child guidance.
+  function identity(ctx) {
+    return {
+      cwd: ctx?.cwd,
+      sessionId: ctx?.sessionManager?.getSessionId?.(),
+      sessionFile: ctx?.sessionManager?.getSessionFile?.(),
+    };
+  }
+
+  function mainDelegationPrompt(routing) {
+    const hasModel = routing && typeof routing.model === 'string' && routing.model;
+    const hasThinking = routing && typeof routing.thinking === 'string' && routing.thinking;
+    const configured = hasModel
+      ? `Configured CU model ${routing.model}${hasThinking ? `, thinking ${routing.thinking}` : ''} overrides general subagent defaults.`
+      : 'Use the configured Computer Use model/thinking from status routing; it overrides general subagent defaults.';
+    // Exact native call shape is Python with named kwargs and JSON-quoted strings.
+    const spawnLine = hasModel
+      ? `For whole-task desktop work only, create one normal subagent via await rlm.spawn(task, name="unique-name", model=${JSON.stringify(routing.model)}${hasThinking ? `, thinking=${JSON.stringify(routing.thinking)}` : ''}) and reuse via agent_message when suitable.`
+      : 'For whole-task desktop work only, create one normal subagent via await rlm.spawn(task, name="unique-name", model=<configured routing model>) and reuse via agent_message when suitable.';
+    return [
+      'Computer Use desktop is enabled for on-demand delegation only.',
+      'Main never calls desktop tools; any desktop action returns computer_use_delegate_required.',
+      configured,
+      spawnLine,
+      'Do not auto-create computer subagents on ordinary tasks.',
+      'Collect result/blocker via parent messages; do not poll.',
+    ].join(' ');
+  }
+
+  function childDelegationPrompt(routing, ownModel, matched) {
+    const routingModel = routing && typeof routing.model === 'string' && routing.model ? routing.model : null;
+    const routingThinking =
+      routing && typeof routing.thinking === 'string' && routing.thinking ? routing.thinking : null;
+    const where = routingModel
+      ? `routing ${routingModel}${routingThinking ? ` (thinking ${routingThinking})` : ''}`
+      : 'status routing';
+    if (matched) {
+      return (
+        `Computer Use is available to this subagent ONLY if this task requires desktop interaction (model ${ownModel} matches ${where}). ` +
+        'Otherwise use normal tools and do not touch desktop tools. ' +
+        'First desktop use acquires the exclusive lock; report result/blocker to parent via messages. ' +
+        'Recoverable refusals keep the lock until task end; lock releases at task end.'
+      );
+    }
+    const you = ownModel ? `you are ${ownModel}` : 'your model is unknown';
+    return (
+      `You are not the configured Computer Use model (need ${routingModel || 'status routing model'}, ${you}). ` +
+      'Do not use desktop tools or switch models silently; delegate to the configured model or ask parent. ' +
+      'Desktop actions as non-holder return computer_use_delegate_required.'
+    );
+  }
+
+  function stateFor(ctx) {
+    const value = identity(ctx);
+    let state = states.get(value.sessionId);
+    if (!state) {
+      state = { identity: value, ended: false };
+      states.set(value.sessionId, state);
+    } else {
+      state.identity = value;
+    }
+    return state;
   }
 
   function send(action, params, state, signal) {

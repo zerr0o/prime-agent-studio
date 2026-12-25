@@ -1002,3 +1002,48 @@ test('real bridge ignores spoofed identity model, trusts resolver provenance onl
   const shot = await tools.get('computer_observe').execute('id', {}, null, null, spoofedCtx);
   assert.equal(shot.content[0].type, 'image');
 });
+
+test('in the process of Studio: same tools, without a socket or a hook on the messages', async () => {
+  const { default: studioComputerUse } = await import('../runtime/studio-computer-use-extension.mjs');
+  const tools = new Map();
+  const events = [];
+  const calls = [];
+  let failure;
+  studioComputerUse(
+    {
+      registerTool: (tool) => tools.set(tool.name, tool),
+      on: (event) => events.push(event),
+    },
+    async (action, params, identity) => {
+      calls.push({ action, params, identity });
+      if (failure) throw failure;
+      return { enabled: true };
+    },
+  );
+  assert.deepEqual([...tools.keys()].sort(), [
+    'computer_act',
+    'computer_observe',
+    'computer_release',
+    'computer_status',
+    'computer_windows',
+  ]);
+  assert.ok(!events.includes('context'));
+  const ctx = {
+    cwd: 'C:/projet',
+    sessionManager: { getSessionId: () => 'enfant', getSessionFile: () => 'C:/sessions/enfant.jsonl' },
+  };
+  const status = () => tools.get('computer_status').execute('1', {}, undefined, undefined, ctx);
+  assert.equal((await status()).content[0].text, '{"enabled":true}');
+  assert.deepEqual(calls, [
+    {
+      action: 'status',
+      params: {},
+      identity: { cwd: 'C:/projet', sessionId: 'enfant', sessionFile: 'C:/sessions/enfant.jsonl' },
+    },
+  ]);
+  // The agent reads the reason and its code; an unexpected failure stays in Studio.
+  failure = Object.assign(new Error('Observe again.'), { status: 409, code: 'computer_use_stale_frame' });
+  await assert.rejects(status(), /^Error: Observe again\. \[computer_use_stale_frame\]$/);
+  failure = new Error('C:/secret');
+  await assert.rejects(status(), /^Error: Computer Use operation failed\.$/);
+});

@@ -79,6 +79,23 @@ for attempt in range(60):
   if (/confie le navigateur/i.test(prompt))
     return { code: `agent = await rlm.spawn('Liste les onglets.', name='navigateur')\nprint(agent.name)` };
   if (/liste les onglets/i.test(prompt)) return { code: `print(await prime_studio.browser_tabs())` };
+  if (/regarde le bureau/i.test(prompt)) return { code: `print(await prime_studio.computer_observe())` };
+  if (/confie le bureau à un autre modèle/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Regarde le bureau.', name='autre-modele', model='fixture/demo')\nprint(agent.name)` };
+  if (/confie le bureau/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Clique au milieu.', name='bureau', model='fixture/bureau', thinking='low')\nprint(agent.name)` };
+  if (/confie une longue tâche/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Attends une fenêtre.', name='attente', model='fixture/bureau')\nprint(agent.name)` };
+  if (/clique au milieu/i.test(prompt))
+    return {
+      code: `print(await prime_studio.help())
+seen = (await prime_studio.computer_observe())["frame"]
+middle = {"type": "click", "x": seen["width"] // 2, "y": seen["height"] // 2}
+done = await prime_studio.computer_act(frameId=seen["frameId"], actions=[middle], observeAfter=True)
+print("actions", done["executed"], done["frame"]["width"])`,
+    };
+  if (/attends une fenêtre/i.test(prompt))
+    return { code: `print(await prime_studio.computer_windows(action="wait", title="Absente", timeoutMs=20000))` };
   if (/ouvre une conversation/i.test(prompt))
     return { code: `session = await rlm.create_session('Bonjour')\nprint('ouverte')` };
   // The project folder, given explicitly: the engine then records it in another form.

@@ -30,6 +30,11 @@ __all__ = [
     "browser_tab_select",
     "browser_tabs",
     "browser_type",
+    "computer_act",
+    "computer_observe",
+    "computer_release",
+    "computer_status",
+    "computer_windows",
     "help",
     "question",
     "roadmap_backlog",
@@ -70,20 +75,26 @@ async def _call(name, arguments):
     reply = json.loads(answer.partition(b"\r\n\r\n")[2] or b'{"error": "Prime Agent Studio does not answer."}')
     if "error" in reply:
         raise StudioError(reply["error"])
-    if images := reply.get("images"):
-        await _show(images)
+    for image in reply.get("images", []):
+        # Clicks use the pixels of a desktop screenshot: it must reach the model as it is.
+        await (_attach if name.startswith("computer_") else _show)(image)
     return reply["result"]
 
 
-async def _show(images):
-    """Give images to the model, reduced as the engine does for any image."""
+async def _show(image):
+    """Give an image to the model, reduced as the engine does for any image."""
     import attach_image
 
     with tempfile.TemporaryDirectory(prefix="prime-studio-") as folder:
-        for index, image in enumerate(images):
-            path = Path(folder, f"{index}.png")
-            path.write_bytes(base64.b64decode(image["data"]))
-            await attach_image.run(str(path))
+        path = Path(folder, "image.png")
+        path.write_bytes(base64.b64decode(image["data"]))
+        await attach_image.run(str(path))
+
+
+async def _attach(image):
+    """Give an image to the model at its exact size, with what attach_image itself sends."""
+    data = {"mime_type": image["mimeType"], "data": image["data"], "path": "screenshot"}
+    _rlm.emit({"application/vnd.prime-agent.attachment+json": data, "text/plain": "Screenshot"})
 
 
 def _function(name):

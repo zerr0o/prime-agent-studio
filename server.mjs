@@ -530,6 +530,7 @@ export function createApp(options = {}) {
         const run = [...runs.values()].find((run) => run.sessionId === sessionId && run.status === 'running');
         return browser.tool(action, { ownerId: run?.id, rootSessionId: sessionId }, params, signal);
       },
+      computerTool: (...args) => computerBridge.call(...args),
       openConversation,
       onSessionWoken: (session) => void followSession(session),
       computer: { config: computerBridge.config },
@@ -1522,6 +1523,10 @@ export function createApp(options = {}) {
         cwd,
         get browser() {
           return run.browser;
+        },
+        // The model that drives the desktop, once the user has turned Computer Use on.
+        get computer() {
+          return computer.permissionFor({ ownerId: run.id, rootSessionId: run.sessionId });
         },
         browserLanguage: run.browserLanguage,
         message: engineMessage(run.prompt),
