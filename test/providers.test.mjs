@@ -338,7 +338,11 @@ test('OAuth methods follow the native registry including xAI Grok without a froz
       }),
     },
   };
-  const store = await createProviderAuth({ agentHome, native: fakeNative });
+  const store = await createProviderAuth({
+    agentHome,
+    native: fakeNative,
+    createRegistry: fakeNative.ModelRegistry.create,
+  });
   const list = store.list();
   const methods = Object.fromEntries(list.providers.map((p) => [p.id, p.methods]));
   // Registry-driven: xAI/Grok exposes both subscription (OAuth) and API-key entry.
@@ -355,7 +359,11 @@ test('OAuth methods follow the native registry including xAI Grok without a froz
     getProviderDisplayName: (id) => id,
     getError: () => undefined,
   });
-  const extended = await createProviderAuth({ agentHome, native: fakeNative });
+  const extended = await createProviderAuth({
+    agentHome,
+    native: fakeNative,
+    createRegistry: fakeNative.ModelRegistry.create,
+  });
   assert.ok(extended.list().providers.some((p) => p.id === 'future-oauth' && p.methods.includes('oauth')));
 });
 
@@ -403,7 +411,11 @@ test('ordinary writes never enable the Prime CLI candidate', async (t) => {
       }),
     },
   };
-  const store = await createProviderAuth({ agentHome, native: fakeNative });
+  const store = await createProviderAuth({
+    agentHome,
+    native: fakeNative,
+    createRegistry: fakeNative.ModelRegistry.create,
+  });
   const revision = store.list().providers.find((p) => p.id === 'deepseek').revision;
   await store.save({ provider: 'deepseek', revision, kind: 'key', value: 'test-isolated-secret' });
   assert.ok(seen.length >= 2);
@@ -440,7 +452,11 @@ test('legacy prime_cli source stays readable for older engines', async (t) => {
       }),
     },
   };
-  const store = await createProviderAuth({ agentHome, native: fakeNative });
+  const store = await createProviderAuth({
+    agentHome,
+    native: fakeNative,
+    createRegistry: fakeNative.ModelRegistry.create,
+  });
   assert.equal(store.list().providers[0].source, 'prime_cli');
 });
 

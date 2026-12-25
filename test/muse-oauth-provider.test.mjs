@@ -364,7 +364,7 @@ test('corrupt muse-code credential cannot break listing or leak into paid keys',
   await writeFile(
     join(agentHome, 'auth.json'),
     JSON.stringify({
-      'muse-code': { type: 'oauth', access: 'corrupt-not-json', refresh: rawIdentity, expires: Date.now() + 3600000 },
+      'muse-code': { type: 'oauth', access: '{corrupt-not-json', refresh: rawIdentity, expires: Date.now() + 3600000 },
       openai: { type: 'api_key', key: 'valid-openai-key' },
       meta: { type: 'api_key', key: paidMetaKey },
     }),

@@ -206,6 +206,11 @@ test('missing or invalid adapter stays invisible without throwing', async () => 
   assert.equal(await loadMuseCodeConfig(() => { throw new Error('sync boom'); }), null);
 });
 
+const faked = (options) => {
+  const native = fakeNative(options);
+  return { native, createRegistry: native.ModelRegistry.create };
+};
+
 function fakeNative({ baseModels = [], oauthIds = [], names = {}, statusMap = {}, data = {} } = {}) {
   const registered = [];
   return {
@@ -257,7 +262,7 @@ test('real adapter registers gated muse-code as oauth-only without stored key', 
   const { agentHome, createProviderAuth, credentialRevision } = await providerFixture(t);
   const store = await createProviderAuth({
     agentHome,
-    native: fakeNative({ oauthIds: ['muse-code'], names: { 'muse-code': 'Muse Code (browser login)' } }),
+    ...faked({ oauthIds: ['muse-code'], names: { 'muse-code': 'Muse Code (browser login)' } }),
   });
   const list = store.list();
   const entry = list.providers.find((p) => p.id === 'muse-code');
@@ -277,7 +282,7 @@ test('stored oauth marks muse-code configured without leaking secrets', async (t
   const stored = { type: 'oauth', access: 'test-opaque-access', refresh: 'test-opaque-refresh', expires: 4102444800000 };
   const store = await createProviderAuth({
     agentHome,
-    native: fakeNative({
+    ...faked({
       oauthIds: ['muse-code'],
       names: { 'muse-code': 'Muse Code (browser login)' },
       statusMap: { 'muse-code': { source: 'stored' } },
@@ -297,7 +302,7 @@ test('wrong-typed stored credential under muse-code reads as unconfigured', asyn
   const { agentHome, createProviderAuth } = await providerFixture(t);
   const store = await createProviderAuth({
     agentHome,
-    native: fakeNative({
+    ...faked({
       oauthIds: ['muse-code'],
       names: { 'muse-code': 'Muse Code (browser login)' },
       statusMap: { 'muse-code': { source: 'stored' } },
@@ -315,7 +320,7 @@ test('user models.json muse-code entry wins and stays generic without adapter oa
   await writeFile(agentHome + '/models.json', JSON.stringify({ providers: { 'muse-code': {} } }));
   const store = await createProviderAuth({
     agentHome,
-    native: fakeNative({ baseModels: [{ provider: 'muse-code' }] }),
+    ...faked({ baseModels: [{ provider: 'muse-code' }] }),
   });
   const entry = store.list().providers.find((p) => p.id === 'muse-code');
   assert.ok(entry);

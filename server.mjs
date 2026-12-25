@@ -76,9 +76,8 @@ import { createConversationSync } from './lib/conversation-sync.mjs';
 import { alignGit } from './lib/git-align.mjs';
 import { createProjectGit } from './lib/project-git.mjs';
 import { createProjectGitSuggest, SUGGEST_TIMEOUT_MS } from './lib/project-git-suggest.mjs';
-import { discoverCli, discoverLibrary } from './lib/agent.mjs';
+import { discoverCli } from './lib/agent.mjs';
 import { readRustEdges } from './lib/rust-engine.mjs';
-import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
 import { gzip } from 'node:zlib';
@@ -543,7 +542,8 @@ export function createApp(options = {}) {
   // Check synchronously at the point of admission, not before async validation.
   const desktopRoot = options.desktopRoot ?? process.env.PRIME_STUDIO_DESKTOP_DATA_ROOT;
   const cleaning = () => !!desktopRoot && !!lstatSync(join(desktopRoot, 'engine/storage.lock'), { throwIfNoEntry: false });
-  const mcp = options.mcp || createMcpService({ agentHome, cleaning });
+  const mcp =
+    options.mcp || createMcpService({ agentHome, cleaning, enginePython: runtime.enginePython });
   const directoryPicker = options.directoryPicker || createDirectoryPicker();
   const providers =
     options.providers ||
@@ -619,45 +619,15 @@ export function createApp(options = {}) {
       resolveProject: async (cwd) => worktreeFileStore.findProject(cwd),
       protectedRoots: [agentHome, sessionDir, dataDir],
     });
-  const execFileAsync = promisify(execFile);
   async function runSuggestModel({ system, user }) {
-    const cli = discoverLibrary();
-    if (!cli?.packageDir) throw new HttpError(409, tr('git.suggest_no_model'));
-    // Removed settings are never read here: suggestions use the normal
-    // default model path, as when the auxiliary model was unset.
-    const defaultModel = (await modelDefaults.get().catch(() => null))?.mainModel?.trim() || '';
-    const payload = JSON.stringify({
-      packageDir: cli.packageDir,
-      agentHome,
-      defaultModel,
-      system,
-      user,
-    });
-    let output;
-    try {
-      // execFile ignores `input`: write the request to stdin and close it.
-      const pending = execFileAsync(process.execPath, [join(ROOT, 'scripts', 'git-suggest-worker.mjs')], {
-        windowsHide: true,
-        timeout: SUGGEST_TIMEOUT_MS,
-        maxBuffer: 1 << 20,
-      });
-      pending.child.stdin.end(payload);
-      output = String((await pending).stdout || '');
-    } catch (error) {
-      if (error?.killed) throw new HttpError(504, tr('git.suggest_failed'));
-      throw new HttpError(502, tr('git.suggest_failed'));
-    }
-    let parsed = null;
-    try {
-      parsed = JSON.parse(output);
-    } catch {
-      parsed = null;
-    }
-    if (!parsed?.ok) {
-      if (parsed?.code === 'NO_MODEL') throw new HttpError(409, tr('git.suggest_no_model'));
-      throw new HttpError(502, tr('git.suggest_failed'));
-    }
-    return String(parsed.text || '');
+    // Suggestions use the default model, like a new conversation.
+    const model = (await modelDefaults.get().catch(() => null))?.mainModel?.trim();
+    if (!model || !runtime.complete) throw new HttpError(409, tr('git.suggest_no_model'));
+    const text = await runtime
+      .complete({ system, user, model, timeout: SUGGEST_TIMEOUT_MS })
+      .catch(({ message }) => console.error(`[git-suggest] ${message}`));
+    if (!text) throw new HttpError(502, tr('git.suggest_failed'));
+    return text;
   }
   const projectGitSuggest =
     options.projectGitSuggest ||

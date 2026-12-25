@@ -40,6 +40,14 @@ const later = Date.now() + 30 * 24 * 3600 * 1000;
 const auth = {
   anthropic: { type: 'oauth', refresh: 'faux', access: 'sk-ant-oat01-faux', expires: later },
   meta: { type: 'api_key', key: 'fausse-cle' },
+  // As Studio saved it for 0.9.8: the account and its key together.
+  'muse-code': {
+    type: 'oauth',
+    access: JSON.stringify({ oauthAccessToken: 'faux-compte', apiKey: 'fausse-cle-muse' }),
+    refresh: 'faux-compte',
+    expires: later,
+    accountId: 'faux',
+  },
   'mcp:Notes': {
     type: 'oauth',
     access: 'faux',
@@ -113,6 +121,7 @@ try {
     assert.deepEqual(model.input, ['text', 'image']);
   }
   assert.equal(list.models.filter(({ provider }) => provider === 'meta').length, 3);
+  assert.equal(byId.get('muse-code/muse-spark-1.3-contributor').availability, undefined);
   // No account: the model that this account would open stays unavailable.
   assert.equal(byId.get('openai-codex/gpt-6.3-astra').availability, 'unavailable');
   pass('The default model and the models that Studio added are still there.');
@@ -140,6 +149,22 @@ try {
   assert.match(text, /Reprise faite\./);
   pass('An old conversation goes on with this model, its account and its full history.');
 
+  // Muse Code answers on its own address: the local server takes its place.
+  const file = join(agentHome, 'models.json');
+  const local = `http://127.0.0.1:${claude.address().port}`;
+  await writeFile(file, (await readFile(file, 'utf8')).replaceAll('https://api.meta.ai/v1', local));
+  await (await runtime.start({ cwd, message: 'Bonjour', model: 'muse-code/muse-spark-1.3-contributor' })).done;
+  assert.equal(requests.at(-1).body.model, 'muse-spark-1.3-contributor');
+  assert.equal(requests.at(-1).headers.authorization, 'Bearer fausse-cle-muse');
+  assert.equal(requests.at(-1).headers['x-api-version'], '1.0.0');
+  pass('Muse Code answers with the key of its account.');
+
+  const text2 = await runtime.complete({ system: 'Écris en un mot.', user: 'Résume.', model: 'fixture/demo', timeout: 30000 });
+  assert.match(text2, /\S/);
+  assert.match(await runtime.enginePython(), /python/);
+  pass('One answer outside any conversation, and the Python of the engine.');
+
+  auth['muse-code'].access = 'fausse-cle-muse';
   assert.deepEqual(JSON.parse(await readFile(join(agentHome, 'auth.json'), 'utf8')), auth);
   assert.deepEqual(
     JSON.parse(await readFile(join(agentHome, 'settings.json'), 'utf8')).mcpServers,

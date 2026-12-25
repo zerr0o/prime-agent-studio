@@ -1,15 +1,14 @@
-// Native 0.9.6 DCR confidential OAuth proof: exchange AND refresh send the
-// client secret through the REAL isolated engine modules. Local HTTPS fake
+// DCR confidential OAuth proof: exchange AND refresh send the client secret
+// through the real account modules of Prime Agent (lib/vendor). Local HTTPS fake
 // server only (cert/key passed in); prints one JSON summary line on stdout.
-// Usage: node scripts/mcp-096-dcr-proof.mjs <pkgDir> <certPem> <keyPem>
+// Usage: node scripts/mcp-096-dcr-proof.mjs <certPem> <keyPem>
 import { createServer } from 'node:https';
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
-import { join } from 'node:path';
+import { loadPrimeNative } from '../lib/prime-native.mjs';
 
-const [pkgDir, certPem, keyPem] = process.argv.slice(2);
-if (!pkgDir || !certPem || !keyPem) {
-  console.log(JSON.stringify({ ok: false, error: 'usage: <pkgDir> <certPem> <keyPem>' }));
+const [certPem, keyPem] = process.argv.slice(2);
+if (!certPem || !keyPem) {
+  console.log(JSON.stringify({ ok: false, error: 'usage: <certPem> <keyPem>' }));
   process.exitCode = 2;
   process.exit(2);
 }
@@ -112,7 +111,7 @@ await new Promise((done) => server.listen(0, 'localhost', done));
 const origin = `https://localhost:${server.address().port}`;
 const summary = { originBound: true };
 try {
-  const sc = await import(pathToFileURL(join(pkgDir, 'dist', 'core', 'mcp', 'service-catalog.js')).href);
+  const sc = await loadPrimeNative();
   const endpoint = `${origin}/mcp`;
   // Byte-identical identity at login and refresh time.
   const idLogin = sc.resolveMcpOAuthIdentity({ type: 'http', url: endpoint, oauth: true });

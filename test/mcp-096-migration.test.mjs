@@ -6,22 +6,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { createServer } from 'node:https';
 import { createMcpConfigStore, builtinCatalog, mcpOAuthIdentity } from '../lib/mcp-config.mjs';
-import { discoverCli } from '../lib/agent.mjs';
 import { stubNative, wait } from './helpers.mjs';
 import { localKernelPython } from '../lib/kernel.mjs';
 
-// Configured target engine with the 0.9.6 MCP surface (service catalog +
-// provider factory). Null on older/unsupported installs: native proof skips.
-function targetEngine096() {
-  const cli = discoverCli();
-  if (!cli?.packageDir) return null;
-  if (
-    !existsSync(join(cli.packageDir, 'dist', 'core', 'mcp', 'service-catalog.js')) ||
-    !existsSync(join(cli.packageDir, 'node_modules', '@earendil-works', 'pi-ai'))
-  )
-    return null;
-  return cli.packageDir;
-}
 const python =
   process.env.PRIME_AGENT_KERNEL_PYTHON || localKernelPython(process.env.PRIME_AGENT_GUI_KERNEL_ROOT);
 
@@ -217,11 +204,9 @@ test('0.9.6 catalog mapping: legacy built-ins plus user settings only, no picker
   assert.doesNotMatch(JSON.stringify(listed), /MCP096_VALUE/);
 });
 
-const engine096 = targetEngine096();
-test('actual 0.9.6 preserves the native Linear/Notion catalog export', { skip: !engine096 }, async () => {
+test('the accounts of Prime Agent keep the Linear/Notion catalog export', async () => {
   const { loadPrimeNative } = await import('../lib/prime-native.mjs');
   const native = await loadPrimeNative();
-  assert.equal(native.cli.packageDir, engine096);
   const catalog = builtinCatalog(native);
   assert.equal(catalog, native.BUILTIN_MCP_CATALOG);
   assert.deepEqual(catalog.map(({ server }) => server).sort(), ['linear', 'notion']);
@@ -236,8 +221,8 @@ async function until(fn, { tries = 200, interval = 100, label = 'condition' } = 
 }
 
 test(
-  'native 0.9.6 DCR confidential login AND refresh send client_secret (real engine)',
-  { timeout: 90000, skip: !engine096 && '0.9.6 engine unavailable' },
+  'DCR confidential login AND refresh send client_secret',
+  { timeout: 90000 },
   async (t) => {
     const { execFile, spawn } = await import('node:child_process');
     const { promisify } = await import('node:util');
@@ -255,7 +240,7 @@ test(
     }
     const child = spawn(
       process.execPath,
-      [resolve('scripts/mcp-096-dcr-proof.mjs'), engine096, join(root, 'cert.pem'), join(root, 'key.pem')],
+      [resolve('scripts/mcp-096-dcr-proof.mjs'), join(root, 'cert.pem'), join(root, 'key.pem')],
       {
         env: { ...process.env, NODE_EXTRA_CA_CERTS: join(root, 'cert.pem') },
         windowsHide: true,
@@ -310,11 +295,11 @@ test(
 );
 
 test(
-  'native 0.9.6 configured secret identity matches Studio mirror (real engine)',
-  { timeout: 30000, skip: !engine096 && '0.9.6 engine unavailable' },
+  'configured secret identity matches Studio mirror',
+  { timeout: 30000 },
   async (t) => {
-    const { pathToFileURL } = await import('node:url');
-    const sc = await import(pathToFileURL(join(engine096, 'dist', 'core', 'mcp', 'service-catalog.js')).href);
+    const { loadPrimeNative } = await import('../lib/prime-native.mjs');
+    const sc = await loadPrimeNative();
     const config = {
       type: 'http',
       url: 'https://conf.test/mcp',
@@ -339,8 +324,8 @@ test(
 );
 
 test(
-  'Studio worker plumbing: service login, manual complete, stored grant, worker refresh (real engine)',
-  { timeout: 120000, skip: !engine096 && '0.9.6 engine unavailable' },
+  'Studio worker plumbing: service login, manual complete, stored grant, worker refresh',
+  { timeout: 120000 },
   async (t) => {
     if (!existsSync(python)) return t.skip('interpreter unavailable for fixtures');
     const { createMcpService } = await import('../lib/mcp-service.mjs');
@@ -351,11 +336,8 @@ test(
     const agentHome = join(root, 'agent');
     await mkdir(agentHome, { recursive: true });
     await writeFile(join(agentHome, 'settings.json'), '{}');
-    const previousCli = process.env.PRIME_AGENT_CLI;
     const previousCa = process.env.NODE_EXTRA_CA_CERTS;
     t.after(async () => {
-      if (previousCli === undefined) delete process.env.PRIME_AGENT_CLI;
-      else process.env.PRIME_AGENT_CLI = previousCli;
       if (previousCa === undefined) delete process.env.NODE_EXTRA_CA_CERTS;
       else process.env.NODE_EXTRA_CA_CERTS = previousCa;
       await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
@@ -368,7 +350,6 @@ test(
     } catch {
       return t.skip('fixture python cannot create certificates');
     }
-    process.env.PRIME_AGENT_CLI = join(engine096, 'dist', 'bundle', 'cli.js');
     process.env.NODE_EXTRA_CA_CERTS = join(root, 'cert.pem');
     const seen = [];
     let registration;

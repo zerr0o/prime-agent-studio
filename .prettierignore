@@ -3,3 +3,4 @@ node_modules/
 .backup/
 test-results/
 package-lock.json
+lib/vendor/

@@ -900,38 +900,13 @@ test('server close cancels owned executions and closes open SSE clients', async 
   await until(() => stream.response.destroyed || stream.response.complete);
 });
 
-test('commit message suggestion reaches the real worker over stdin and returns its text', async (t) => {
-  // Fake engine package: same module paths the worker imports, no network, no key leak.
-  const root = await mkdtemp(join(tmpdir(), 'studio-suggest-engine-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const write = async (path, text) => {
-    await mkdir(dirname(join(root, path)), { recursive: true });
-    await writeFile(join(root, path), text);
-  };
-  await write('package.json', '{"name":"prime-agent","version":"0.9.8"}');
-  await write('dist/bundle/cli.js', '');
-  await write('dist/core/auth-storage.js', 'export const AuthStorage = { create: () => ({}) };');
-  await write(
-    'dist/core/model-registry.js',
-    `export const ModelRegistry = { create: () => ({
-      getAvailable: () => [{ provider: 'fixture', id: 'writer' }],
-      getApiKeyAndHeaders: async () => ({ ok: true, apiKey: 'fixture-key', headers: {} }),
-    }) };`,
-  );
-  await write(
-    'node_modules/@earendil-works/pi-ai/dist/stream.js',
-    `export async function completeSimple(model, context) {
-      const sawDiff = context.messages[0].content[0].text.includes('package.json');
-      return { stopReason: 'stop', content: [{ type: 'text', text: sawDiff ? 'chore: met à jour la version' : 'missing diff' }] };
-    }`,
-  );
-  const previous = process.env.PRIME_AGENT_CLI;
-  process.env.PRIME_AGENT_CLI = join(root, 'dist/bundle/cli.js');
-  t.after(() => {
-    if (previous === undefined) delete process.env.PRIME_AGENT_CLI;
-    else process.env.PRIME_AGENT_CLI = previous;
-  });
+test('a commit message suggestion comes from the default model, outside any conversation', async (t) => {
+  const asked = [];
   const f = await fixture(t);
+  f.runtime.complete = async (request) => {
+    asked.push(request);
+    return 'chore: met à jour la version';
+  };
   await writeFile(join(f.cwd, 'package.json'), '{"version":"1.0.0"}\n');
   const git = (args) =>
     new Promise((done, fail) =>
@@ -939,12 +914,26 @@ test('commit message suggestion reaches the real worker over stdin and returns i
     );
   await git(['init', '-q']);
   await git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init']);
-  const result = await f.api('/api/project-git/suggest-message', {
-    method: 'POST',
-    body: { cwd: f.cwd, paths: ['package.json'] },
-  });
+  const suggest = () =>
+    f.api('/api/project-git/suggest-message', {
+      method: 'POST',
+      body: { cwd: f.cwd, paths: ['package.json'] },
+    });
+  assert.equal((await suggest()).status, 409);
+  await writeFile(
+    join(f.agentHome, 'settings.json'),
+    JSON.stringify({ defaultProvider: 'fixture', defaultModel: 'writer' }),
+  );
+  const result = await suggest();
   assert.equal(result.status, 200, JSON.stringify(result.json));
   assert.equal(result.json.message, 'chore: met à jour la version');
+  assert.equal(asked.length, 1);
+  assert.equal(asked[0].model, 'fixture/writer');
+  assert.match(asked[0].user, /package\.json/);
+  f.runtime.complete = async () => {
+    throw new Error('refusé');
+  };
+  assert.equal((await suggest()).status, 502);
 });
 
 test('message folder reveal accepts outside references without widening content reads or bearer access', async (t) => {

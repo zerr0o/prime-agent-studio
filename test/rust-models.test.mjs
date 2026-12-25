@@ -27,6 +27,7 @@ async function home(t, { catalog = [], auth = {}, models, env = {} } = {}) {
   if (models) await write(file, models);
   return {
     agentHome,
+    engineDir,
     file,
     bundled,
     downloaded: (list) =>
@@ -113,6 +114,29 @@ test('Meta and the version of Claude Code follow the accounts', async (t) => {
 
   // An API key announces the engine itself.
   await place.signIn({ anthropic: { type: 'api_key', key: 'x' } });
+  await place.sync();
+  assert.deepEqual((await place.read()).providers, {});
+});
+
+test('Muse Code comes with its account, and only with the models that it opens', async (t) => {
+  const place = await home(t, { catalog: everything, auth: { 'muse-code': { type: 'oauth', access: 'x', refresh: 'y' } } });
+  await place.sync();
+  const all = (await place.read()).providers['muse-code'];
+  assert.equal(all.api, 'openai-responses');
+  assert.equal(all.headers['x-api-version'], '1.0.0');
+  assert.equal(all.models.length, 5);
+  assert.ok(all.models.every(({ cost }) => cost.input === 0));
+  assert.equal(hasUserProviderConfig(place.file, 'muse-code'), false);
+
+  const opened = createRustModels({
+    agentHome: place.agentHome,
+    engineDir: place.engineDir,
+    env: {},
+    museModels: async () => new Set(['muse-spark-1.3']),
+  });
+  await opened.sync();
+  assert.deepEqual(ids(await place.read(), 'muse-code'), ['muse-spark-1.3']);
+  await place.signIn({});
   await place.sync();
   assert.deepEqual((await place.read()).providers, {});
 });
