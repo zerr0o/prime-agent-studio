@@ -188,6 +188,10 @@ h1 {
 .primary:hover {
   background: #cbc7f3;
 }
+a.primary {
+  text-align: center;
+  text-decoration: none;
+}
 button:disabled,
 input:disabled {
   opacity: 0.55;
@@ -541,11 +545,6 @@ footer svg {
   margin: 12px 0 8px;
   list-style: none;
 }
-#components-details {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #36373b;
-}
 #components-detail-list {
   padding: 0;
   list-style: none;
@@ -588,9 +587,6 @@ body.boot-ready #progress[hidden] {
   display: none;
 }
 @media (prefers-color-scheme: light) {
-  #components-details {
-    border-color: #d4d2d9;
-  }
 }
 
 /* Guided setup: one ordered list. Components before install, steps during it. */
@@ -710,27 +706,6 @@ body.boot-ready #progress[hidden] {
     transform: rotate(360deg);
   }
 }
-.setup-meter {
-  margin: 8px 0 4px;
-}
-.meter {
-  position: relative;
-  height: 4px;
-  border-radius: 4px;
-  overflow: hidden;
-  background: #303137;
-}
-.meter span {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: #b7b2e7;
-  transition: width 0.3s ease;
-}
-.setup-meter.indeterminate .meter span {
-  width: 32% !important;
-  animation: slide 1.6s ease-in-out infinite;
-}
 @keyframes slide {
   from {
     transform: translateX(-100%);
@@ -738,11 +713,6 @@ body.boot-ready #progress[hidden] {
   to {
     transform: translateX(320%);
   }
-}
-.setup-meter p {
-  margin: 8px 0 0;
-  font-size: 12px;
-  color: #c5c2df;
 }
 #components-status {
   font-size: 12px;
@@ -812,9 +782,6 @@ body.boot-ready #progress[hidden] {
     border-right-color: transparent;
   }
   .setup-row[data-state='active'] .setup-meta,
-  .setup-meter p {
-    color: #62588f;
-  }
   .setup-row[data-state='todo'] .setup-icon {
     border-color: #a8742c;
   }
@@ -828,11 +795,5 @@ body.boot-ready #progress[hidden] {
   .setup-row[data-state='failed'] .setup-meta,
   #components-status.failed {
     color: #963f4e;
-  }
-  .meter {
-    background: #e4e2ea;
-  }
-  .meter span {
-    background: #62588f;
   }
 }

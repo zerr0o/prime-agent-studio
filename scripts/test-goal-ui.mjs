@@ -193,7 +193,7 @@ try {
     await page.screenshot({ path: join(out, `compose-${mode}.png`) });
     await input.press('Enter');
     await expect.poll(() => controls.length).toBe(1);
-    assert.equal(controls[0].input.message, `/goal ${OBJECTIVE.replace('\n', '\v')}`);
+    assert.equal(controls[0].input.message, `/goal ${OBJECTIVE}`);
 
     // The bar follows the run and replaces its status line.
     const run = controls[0];
@@ -307,7 +307,7 @@ try {
     await dialog.locator('textarea').fill('Texte corrigé\nsur deux lignes');
     await dialog.getByRole('button', { name: 'Enregistrer' }).click();
     await expect.poll(() => sends.length).toBe(4);
-    assert.equal(sends[3].message, '/goal Texte corrigé\vsur deux lignes');
+    assert.equal(sends[3].message, '/goal Texte corrigé\nsur deux lignes');
     emit({ objective: 'Texte corrigé\nsur deux lignes' });
     await bar.getByRole('button', { name: 'Options de l’objectif' }).click();
     await page.getByRole('button', { name: 'Retirer l’objectif' }).click();

@@ -11,7 +11,7 @@ import {
   verifyServerProcess,
   verifyPortOwner,
 } from './desktop-server-identity.mjs';
-import { quickComponentReceipt } from '../lib/desktop-components.mjs';
+import { componentsStatus } from '../lib/desktop-components.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -182,12 +182,10 @@ export async function restartDesktop(options, deps = {}) {
     if (!before.canRestart) throw new Error('server_not_managed');
     if (before.activeRuns && !options.force) return { ...before, restarted: false, reason: 'agents_running' };
   }
-  // Never stop a working server before the newly installed backend has its
-  // required engine/Python receipt. Explicit Later remains allowed.
-  if (!options.allowUnconfigured) {
-    const receipt = await (deps.quickReceipt || quickComponentReceipt)(options);
-    if (!receipt.ok) return { ...before, restarted: false, reason: 'components_required' };
-  }
+  // Never stop a working server for a version without its engine. What else can be missing, the
+  // running server already lacks.
+  const { reason } = await (deps.componentsStatus || componentsStatus)(options);
+  if (reason === 'engine_missing') return { ...before, restarted: false, reason: 'components_required' };
   if (before.running) {
     const dataDir = join(resolve(options.dataRoot), 'data');
     emit('stopping', { pid: before.pid, ownership: before.ownership });
@@ -262,7 +260,7 @@ export async function restartDesktop(options, deps = {}) {
     }
   }
   emit('starting');
-  const result = await (deps.start || startDesktop)(options);
+  const result = await (deps.start || startDesktop)({ ...options, allowUnconfigured: true });
   const after = await (deps.probe || probeHealth)(options.port);
   if (after.state !== 'ready' || after.health.version !== manifest.version || result.reused) {
     throw new Error('server_version_mismatch');

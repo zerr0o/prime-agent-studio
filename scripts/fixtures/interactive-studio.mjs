@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createAgentRuntime } from '../../lib/agent.mjs';
 import { createApp } from '../../server.mjs';
+import { rustTestEnvironment } from './rust-studio.mjs';
 
 // Isolated real Prime Agent + deterministic loopback provider. No user account,
 // production server, real project, or paid model is involved.
@@ -24,13 +25,11 @@ export async function interactiveStudio({ beforeQuestion, questions } = {}) {
       for await (const chunk of req) raw += chunk;
       const body = JSON.parse(raw);
       requests.push(body);
-      const hasQuestion = body.tools?.some((tool) => tool.function.name === 'question');
       const lastUser = body.messages.findLastIndex((item) => item.role === 'user');
-      const result =
-        body.messages.slice(lastUser).findLast((item) => item.role === 'tool' && item.name === 'question') ||
-        body.messages.slice(lastUser).findLast((item) => item.role === 'tool');
-      const prompt = JSON.stringify(body.messages[lastUser]?.content || '');
-      const ask = hasQuestion && !result && !prompt.includes('Sans question');
+      const prompt = body.tools?.length ? JSON.stringify(body.messages[lastUser]?.content || '') : '';
+      const [, answer] = /→ (.*?)\\?"/.exec(prompt) || [];
+      const asked = body.messages.slice(lastUser).some((item) => item.role === 'tool');
+      const ask = prompt && !asked && answer === undefined && !prompt.includes('Sans question');
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const frame = (delta, finish_reason = null) =>
         res.write(
@@ -43,6 +42,21 @@ export async function interactiveStudio({ beforeQuestion, questions } = {}) {
             'L’aperçu est prêt. Il reste un choix à préciser.\n\n![Aperçu du projet](captures/apercu.png)\n\n',
         });
         await beforeQuestion?.();
+        const asking = JSON.stringify(
+          questions || [
+            {
+              question: 'Quelle présentation préférez-vous pour la page d’accueil ?',
+              options: [
+                {
+                  label: 'Vue compacte',
+                  description: 'Les informations essentielles, visibles immédiatement.',
+                },
+                { label: 'Vue détaillée', description: 'Davantage de contexte pour chaque élément.' },
+                { label: 'Vue en liste', description: 'Une lecture simple, ligne par ligne.' },
+              ],
+            },
+          ],
+        );
         frame({
           tool_calls: [
             {
@@ -50,18 +64,10 @@ export async function interactiveStudio({ beforeQuestion, questions } = {}) {
               id: `question-${requests.length}`,
               type: 'function',
               function: {
-                name: 'question',
-                arguments: JSON.stringify({ questions: questions || [{
-                  question: 'Quelle présentation préférez-vous pour la page d’accueil ?',
-                  options: [
-                    {
-                      label: 'Vue compacte',
-                      description: 'Les informations essentielles, visibles immédiatement.',
-                    },
-                    { label: 'Vue détaillée', description: 'Davantage de contexte pour chaque élément.' },
-                    { label: 'Vue en liste', description: 'Une lecture simple, ligne par ligne.' },
-                  ],
-                }] }),
+                name: body.tools[0].function.name,
+                arguments: JSON.stringify({
+                  code: `import json\nawait prime_studio.question(questions=json.loads(${JSON.stringify(asking)}))`,
+                }),
               },
             },
           ],
@@ -69,9 +75,11 @@ export async function interactiveStudio({ beforeQuestion, questions } = {}) {
         frame({}, 'tool_calls');
       } else {
         frame({
-          content: result
-            ? `Merci, votre réponse a bien été reçue.\n\nRésultat natif : ${result.content}\n\n![Aperçu du projet](captures/apercu.png)`
-            : 'Voici l’aperçu du projet.\n\n![Aperçu du projet](captures/apercu.png)',
+          content: asked
+            ? 'J’attends votre réponse.'
+            : answer !== undefined
+              ? `Merci, votre réponse a bien été reçue.\n\n${answer}\n\n![Aperçu du projet](captures/apercu.png)`
+              : 'Voici l’aperçu du projet.\n\n![Aperçu du projet](captures/apercu.png)',
         });
         frame({}, 'stop');
       }
@@ -119,7 +127,8 @@ export async function interactiveStudio({ beforeQuestion, questions } = {}) {
   const runtime = createAgentRuntime({
     agentHome,
     sessionDir,
-    env: { ...process.env, PRIME_AGENT_TELEMETRY: '0' },
+    kernelRoot: process.env.PRIME_STUDIO_TEST_KERNEL_ROOT || root,
+    env: rustTestEnvironment(),
   });
   // Complete first-message setup: provider, main and subagent default models.
   await mkdir(join(root, 'studio'), { recursive: true });

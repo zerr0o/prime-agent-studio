@@ -282,47 +282,14 @@ fn single_window_has_no_secondary_settings_label() {
 }
 
 #[test]
-fn components_prepare_is_allowed_without_auto_restart() {
-    assert!(super::components::is_component_action_allowed("prepare"));
-    assert!(super::components::is_component_action_allowed("install"));
-    assert!(super::components::is_component_action_allowed("diagnose"));
-    assert!(!super::components::is_component_action_allowed("restart"));
-    assert!(!super::components::is_component_action_allowed("prepare_now"));
-}
-
-#[test]
-fn components_readonly_status_and_diagnose_skip_mutation_state() {
-    // status/diagnose take no Updates guard, no Components busy, no global
-    // stdin and no tracker report; every mutation stays serialized.
-    assert!(super::components::is_component_action_readonly("status"));
-    assert!(super::components::is_component_action_readonly("diagnose"));
-    for action in ["install", "prepare", "select", "activate", "apply"] {
-        assert!(
-            !super::components::is_component_action_readonly(action),
-            "{action}"
-        );
+fn the_components_bridge_only_reads() {
+    for action in ["status", "diagnose"] {
+        assert!(super::components::is_component_action_allowed(action), "{action}");
     }
-}
-
-#[test]
-fn components_busy_guard_resets_on_every_return_path() {
-    // RAII: a tracker start error after swap(true) must not leave a permanent
-    // busy. Dropping the guard always resets and clears the stdin handle.
-    use super::components::{Components, ComponentsBusyGuard};
-    let state = Components::default();
-    assert!(!state.is_busy());
-    {
-        let _guard = ComponentsBusyGuard::claim(&state).unwrap();
-        assert!(state.is_busy());
-        assert!(matches!(
-            ComponentsBusyGuard::claim(&state),
-            Err(code) if code == "setup_busy"
-        ));
+    // The page of a server from before 6.0 can still ask for these.
+    for action in ["install", "prepare", "select", "activate", "apply", "restart", ""] {
+        assert!(!super::components::is_component_action_allowed(action), "{action}");
     }
-    assert!(!state.is_busy());
-    assert!(state.input.lock().map(|g| g.is_none()).unwrap_or(false));
-    // Reclaimable after drop: no permanent busy.
-    assert!(ComponentsBusyGuard::claim(&state).is_ok());
 }
 
 #[test]

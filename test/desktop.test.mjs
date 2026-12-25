@@ -91,9 +91,15 @@ test('desktop refuses an occupied port before changing data', async (t) => {
   await assert.rejects(startDesktop(f, { probe: async () => ({ state: 'occupied' }) }), /occupied/);
   await assert.rejects(readdir(f.dataRoot), { code: 'ENOENT' });
 });
-test('desktop cold start without receipt requires diagnose unless explicitly allowed', async (t) => {
+test('desktop cold start: something to install stops it, unless explicitly allowed', async (t) => {
   const f = await fixture(t);
-  await assert.rejects(startDesktop(f, { probe: async () => ({ state: 'absent' }) }), /components_required/);
+  await assert.rejects(
+    startDesktop(f, {
+      probe: async () => ({ state: 'absent' }),
+      componentsStatus: async () => ({ ready: false, reason: 'bash_missing' }),
+    }),
+    /components_required:bash_missing/,
+  );
   let options;
   const allowed = await startDesktop(
     { ...f, allowUnconfigured: true, env: { PATH: 'original' } },

@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG_BASE64 } from '../scripts/fixtures/pixel.mjs';
-import { createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
-import { createLiveSessionClient, resolveLiveSessionOwner } from '../lib/live-session-client.mjs';
+import { createLiveSessionClient } from '../lib/live-session-client.mjs';
 
 const sessionId = 'session-header-one';
 const cwd = resolve('test/live-project');
@@ -45,7 +42,8 @@ function fixture(options = {}) {
       const id = ++this.requestId;
       calls.push({ ...command, id, owner: this.protocolClientId });
       assert.equal(this.protocolClientId, owner.ownerClientId);
-      assert.equal(command.activeSessionId, owner.activeSessionId);
+      if (!['list', 'cancel_rlm_child'].includes(command.type))
+        assert.equal(command.activeSessionId, owner.activeSessionId);
       if (options.snapshotFailsAfterSend && changed)
         throw new Error('Unknown active session C:/private-path');
       switch (command.type) {
@@ -82,31 +80,52 @@ function fixture(options = {}) {
               children: options.children || [
                 {
                   id: 'child-one',
-                  parentId: sessionId,
+                  activeSessionId: 'active-child',
                   sessionName: 'Audit',
                   model: 'fixture/child',
-                  thinkingLevel: 'off',
+                  label: 'Check the result',
                   status: 'done',
-                  activity: { kind: 'executing', toolName: 'ipython', privateCredentials: 'secret' },
                   sessionDir: 'private-secret',
                   answerPreview: 'A result',
-                  progressNote: 'Checking the result',
-                  lastActivityAt: 1800000000000,
-                  activityStaleMs: 2000,
                 },
               ],
             },
           };
-        case 'get_commands':
+        case 'list':
           return {
             success: true,
             data: {
-              commands: [
+              sessions: [
+                { sessionId, activeSessionId: owner.activeSessionId, isRunningTools: true },
                 {
-                  name: 'skill:example',
-                  source: 'skill',
-                  description: 'A skill',
-                  sourceInfo: { path: 'skill.md', scope: 'project', secret: 'private' },
+                  sessionId: 'session-child',
+                  activeSessionId: 'active-child',
+                  parentSessionId: sessionId,
+                  parentActiveSessionId: owner.activeSessionId,
+                  rlmChildId: 'child-one',
+                  sessionFile: 'private-secret',
+                  thinkingLevel: 'off',
+                  isRunningTools: true,
+                  toolUseCount: 3,
+                  progressNote: 'Checking the result',
+                  lastActivityAt: '2027-01-15T08:00:00.000Z',
+                },
+                {
+                  sessionId: 'session-deeper',
+                  activeSessionId: 'active-deeper',
+                  parentSessionId: 'session-child',
+                  parentActiveSessionId: 'active-child',
+                  rlmChildId: 'child-two',
+                  sessionName: 'Reader',
+                  thinkingLevel: 'low',
+                  model: { provider: 'fixture', id: 'deeper', apiKey: 'secret-must-not-escape' },
+                  hasBackgroundWakeWork: true,
+                },
+                {
+                  sessionId: 'session-of-another',
+                  activeSessionId: 'active-another',
+                  parentSessionId: 'another-conversation',
+                  rlmChildId: 'child-of-another',
                 },
               ],
             },
@@ -144,15 +163,12 @@ function fixture(options = {}) {
       }
     }
   }
-  const client = createLiveSessionClient(
-    {
-      packageDir: resolve('test/fake-prime'),
-      socketPath,
-      supervisorPid: 11,
-      resolveOwner: async () => ({ ...owner, ...options.owner }),
-    },
-    { loadClient: async () => Client },
-  );
+  const client = createLiveSessionClient({
+    Client,
+    socketPath,
+    supervisorPid: 11,
+    resolveOwner: async () => ({ ...owner, ...options.owner }),
+  });
   return { client, queue, calls, instances };
 }
 
@@ -191,21 +207,41 @@ test('snapshot observes the exact native header without lifecycle commands or pr
   assert.ok(f.instances.every((instance) => instance.closed));
 });
 
-test('inspector observes sub-agents without attaching or exposing private metadata', async () => {
+test('inspector: what each sub-agent does, at every level, without attaching or exposing private metadata', async () => {
   const f = fixture();
   const snapshot = await f.client.getInspector(sessionId, cwd);
   assert.equal(snapshot.state.model, 'fixture/parent');
   assert.equal(snapshot.state.thinkingLevel, 'max');
-  assert.equal(snapshot.children[0].thinkingLevel, 'off');
   assert.equal(snapshot.state.isRunningTools, true);
-  assert.equal(snapshot.children[0].activity.kind, 'executing');
-  assert.equal(snapshot.children[0].progressNote, 'Checking the result');
-  assert.equal(snapshot.children[0].lastActivityAt, 1800000000000);
-  assert.equal(snapshot.children[0].activityStaleMs, 2000);
+  const visible = JSON.parse(JSON.stringify(snapshot.children));
+  assert.deepEqual(visible, [
+    {
+      id: 'child-one',
+      sessionName: 'Audit',
+      model: 'fixture/child',
+      thinkingLevel: 'off',
+      label: 'Check the result',
+      status: 'done',
+      answerPreview: 'A result',
+      toolUseCount: 3,
+      progressNote: 'Checking the result',
+      lastActivityAt: Date.UTC(2027, 0, 15, 8),
+      activity: { kind: 'executing', toolName: 'ipython' },
+    },
+    {
+      id: 'child-two',
+      parentId: 'child-one',
+      sessionName: 'Reader',
+      model: 'fixture/deeper',
+      thinkingLevel: 'low',
+      status: 'running',
+      activity: { kind: 'waiting' },
+    },
+  ]);
   assert.ok(!JSON.stringify(snapshot).includes('secret'));
   assert.deepEqual(
     f.calls.map((call) => call.type),
-    ['get_state', 'get_session_header', 'get_rlm_children', 'get_connection_state'],
+    ['get_state', 'get_session_header', 'get_rlm_children', 'list', 'get_connection_state'],
   );
   assert.ok(f.instances.every((instance) => instance.closed));
 });
@@ -219,16 +255,8 @@ test('a duplicate beyond the displayed roster marks its visible id ambiguous', a
   assert.ok(!snapshot.children[1].ambiguous);
 });
 
-test('native command catalogue is read-only and session commands use prompt admission in their chosen lane', async () => {
+test('session commands use prompt admission in their chosen lane', async () => {
   const f = fixture();
-  assert.deepEqual(await f.client.getCommands(sessionId, cwd), [
-    {
-      name: 'skill:example',
-      source: 'skill',
-      description: 'A skill',
-      sourceInfo: { path: 'skill.md', scope: 'project' },
-    },
-  ]);
   for (const mode of ['steer', 'follow_up']) {
     assert.equal((await f.client.send(sessionId, cwd, { message: '  /goal status  ', mode })).accepted, true);
   }
@@ -241,9 +269,9 @@ test('native command catalogue is read-only and session commands use prompt admi
   await assert.rejects(f.client.send(sessionId, cwd, { message: '/compact keep\nthis', mode: 'steer' }), {
     status: 400,
   });
-  // Only an objective spans several lines: the engine still reads one.
-  await f.client.send(sessionId, cwd, { message: '/goal first\r\n- second', mode: 'steer' });
-  assert.equal(f.calls.findLast((c) => c.type === 'prompt').message, '/goal first\v- second');
+  // Only an objective spans several lines.
+  await f.client.send(sessionId, cwd, { message: ' /goal first\n- second', mode: 'steer' });
+  assert.equal(f.calls.findLast((c) => c.type === 'prompt').message, '/goal first\n- second');
   assert.ok(f.instances.every((instance) => instance.closed));
 });
 
@@ -397,9 +425,12 @@ test('native errors are public-safe and an accepted send remains accepted if its
 test('cancel targets exactly one child of the running session', async () => {
   const f = fixture();
   assert.deepEqual(await f.client.cancelChild(sessionId, cwd, 'child-one'), { cancelled: true });
+  assert.deepEqual(await f.client.cancelChild(sessionId, cwd, 'child-two'), { cancelled: true });
   assert.deepEqual(f.calls.filter((call) => call.type === 'cancel_rlm_child')
-    .map(({ activeSessionId, childId }) => ({ activeSessionId, childId })),
-    [{ activeSessionId: owner.activeSessionId, childId: 'child-one' }]);
+    .map(({ activeSessionId, childId }) => ({ activeSessionId, childId })), [
+    { activeSessionId: owner.activeSessionId, childId: 'child-one' },
+    { activeSessionId: 'active-child', childId: 'child-two' },
+  ]);
   assert.deepEqual(await fixture({ cancelRefused: true }).client.cancelChild(sessionId, cwd, 'child-one'), {
     cancelled: false,
   });
@@ -416,38 +447,3 @@ test('close disconnects observers only and prevents later access', async () => {
   assert.ok(!f.calls.some((call) => /close|stop|shutdown|kill|detach|attach|create|resume/.test(call.type)));
 });
 
-test('descriptor discovery stays in the exact socket namespace and rejects stopped or ambiguous owners', async (t) => {
-  const agentDir = await mkdtemp(join(tmpdir(), 'prime-live-descriptors-'));
-  t.after(() => rm(agentDir, { recursive: true, force: true }));
-  const key = createHash('sha256')
-    .update(process.platform === 'win32' ? socketPath.toLowerCase() : resolve(socketPath))
-    .digest('hex')
-    .slice(0, 12);
-  const directory = join(agentDir, 'daemon-workers', key);
-  await mkdir(directory, { recursive: true });
-  const descriptor = {
-    rootSessionId: sessionId,
-    rootActiveSessionId: owner.activeSessionId,
-    ownerClientId: owner.ownerClientId,
-    supervisorSocketPath: socketPath,
-    sessionFile: owner.sessionFile,
-    lifecycle: 'ready',
-    authenticationToken: 'must-not-return',
-  };
-  await writeFile(join(directory, 'worker.json'), JSON.stringify(descriptor));
-  await writeFile(
-    join(directory, 'foreign.json'),
-    JSON.stringify({ ...descriptor, supervisorSocketPath: `${socketPath}-other` }),
-  );
-  const context = await resolveLiveSessionOwner({ socketPath, agentDir }, sessionId, cwd);
-  assert.deepEqual(context, owner);
-  assert.equal(context.authenticationToken, undefined);
-  await writeFile(
-    join(directory, 'worker.json'),
-    JSON.stringify({ ...descriptor, stopRequestedAt: new Date().toISOString() }),
-  );
-  await assert.rejects(resolveLiveSessionOwner({ socketPath, agentDir }, sessionId, cwd), { status: 409 });
-  await writeFile(join(directory, 'worker.json'), JSON.stringify(descriptor));
-  await writeFile(join(directory, 'duplicate.json'), JSON.stringify(descriptor));
-  await assert.rejects(resolveLiveSessionOwner({ socketPath, agentDir }, sessionId, cwd), { status: 409 });
-});

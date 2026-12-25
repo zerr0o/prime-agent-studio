@@ -33,13 +33,11 @@ const VIEWPORTS = {
 const TEXT = {
   'fr-FR': {
     update: 'Mettre \u00e0 jour Studio',
-    repair: 'R\u00e9parer Studio',
     restart: 'Red\u00e9marrer maintenant',
     back: 'Retour au Studio',
   },
   'en-US': {
     update: 'Update Studio',
-    repair: 'Repair Studio',
     restart: 'Restart now',
     back: 'Back to Studio',
   },
@@ -54,7 +52,6 @@ try {
         window.op = null;
         const params = new URLSearchParams(location.search);
         const recovery = params.has('recovery');
-        const readyComponents = params.get('components') !== 'missing';
         const startup = params.get('startup');
         window.restarted = false;
         window.__TAURI__ = {
@@ -91,26 +88,12 @@ try {
               if (command === 'desktop_update_operation') return { operation: window.op || null, log: [] };
               if (command === 'desktop_update_cancel') return { operation: null, log: [] };
               if (command === 'desktop_components')
-                return recovery
-                  ? {
-                      ready: readyComponents,
-                      appVersion: '2.8.0',
-                      requiredEngine: '0.9.8',
-                      installedEngine: '0.9.8',
-                      needsRestart: readyComponents && !window.restarted,
-                      serverUpdatePending: !window.restarted,
-                      server: {
-                        running: true,
-                        version: window.restarted ? '2.8.0' : '2.7.0',
-                        engineVersion: '0.9.8',
-                        engineAvailable: true,
-                      },
-                      components: {
-                        engine: { status: readyComponents ? 'ready' : 'missing', version: '0.9.8' },
-                      },
-                    }
-                  : { cancelled: true };
-              if (command === 'desktop_components_cancel') return {};
+                return {
+                  ready: true,
+                  appVersion: '2.8.0',
+                  serverUpdatePending: recovery && !window.restarted,
+                  components: { engine: { status: 'ready', version: '0.10.10' } },
+                };
               if (command === 'desktop_update_check') {
                 if (window.mode === 'offline') throw 'check_failed';
                 return {
@@ -138,7 +121,7 @@ try {
       await expect(page.locator('#updates')).toBeHidden();
       await page.goto(url + '/?settings');
       await expect(page.locator('#app-version')).toHaveText('v2.8.0');
-      // New single-window DOM: 3 actions + back, folded details, no migration,
+      // New single-window DOM: 3 actions + back, no migration,
       // no separate activation, no restart checkbox, single merged status.
       await expect(page.locator('#update-check')).toBeVisible();
       await expect(page.locator('#update-install')).toBeHidden();
@@ -147,8 +130,7 @@ try {
       await expect(page.locator('#server-restart')).toContainText(t.restart);
       await expect(page.locator('#back-studio')).toBeVisible();
       await expect(page.locator('#back-studio')).toContainText(t.back);
-      await expect(page.locator('#components-install')).toContainText(t.repair);
-      await expect(page.locator('#components-details')).toBeHidden();
+      await expect(page.locator('#components-actions')).toBeHidden();
       await expect(page.locator('#update-notes')).toBeHidden();
       await expect(page.locator('#migration-dialog')).toHaveCount(0);
       await expect(page.locator('#components-apply')).toHaveCount(0);
@@ -158,7 +140,7 @@ try {
       // A completed done/terminal op is not an active handoff, so Restart now
       // opens the confirmation instead of showing the downloading refusal.
       await page.evaluate(() => {
-        window.op = { terminal: true, done: true, cancellable: false, stage: 'done', kind: 'prepare' };
+        window.op = { terminal: true, done: true, cancellable: false, stage: 'done', kind: 'install' };
       });
       await page.locator('#server-restart').click();
       await expect(page.locator('#restart-confirm')).toBeVisible();
@@ -234,7 +216,7 @@ try {
         await expect(page.locator('#server-restart')).toBeVisible();
         await expect(page.locator('#server-restart')).toBeEnabled();
         await expect(page.locator('#components-status')).toContainText(
-          locale === 'fr-FR' ? 'composants sont déjà prêts' : 'Components are already ready',
+          locale === 'fr-FR' ? 'Redémarrez le serveur' : 'Restart the Studio server',
         );
         assert.deepEqual(
           await page.locator('#autostart').evaluate((el) => ({
@@ -263,7 +245,7 @@ try {
           locale === 'fr-FR' ? 'Ouvrir le Studio' : 'Open Studio',
         );
         await expect(page.locator('#components-status')).toHaveText(
-          locale === 'fr-FR' ? 'Tous les composants sont prêts.' : 'All components are ready.',
+          locale === 'fr-FR' ? 'Tout est prêt.' : 'Everything is ready.',
         );
         assert.equal((await page.evaluate(() => window.restartArguments)).force, true);
         assert.equal(
@@ -272,19 +254,13 @@ try {
         );
         assert.equal((await page.evaluate(() => window.calls)).includes('desktop_update_install'), false);
       }
-      await page.goto(`${url}/?recovery&components=missing`);
-      await expect(page.locator('#components-install')).toBeVisible();
-      await expect(page.locator('#components-status')).not.toContainText(
-        locale === 'fr-FR' ? 'prêts' : 'ready',
-      );
-      assert.equal((await page.evaluate(() => window.calls)).includes('desktop_server_restart'), false);
       assert.deepEqual(errors, []);
       await context.close();
-      console.log(`desktop updates ${locale} ${device}: 3 actions + back, folded details, update journey OK`);
+      console.log(`desktop updates ${locale} ${device}: 3 actions + back, update journey OK`);
     }
   }
   console.log(
-    'Updater UI passed in FR/EN x desktop/mobile: 3 actions + back, translated Update/Repair/Restart, safe notes, no update, offline, failure retry, progress and duplicate prevention.',
+    'Updater UI passed in FR/EN x desktop/mobile: 3 actions + back, translated Update/Restart, safe notes, no update, offline, failure retry, progress and duplicate prevention.',
   );
 } finally {
   await browser.close();

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, appendFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL, fileURLToPath } from 'node:url';
-import { discoverCli, agentEnvironment } from '../lib/agent.mjs';
+import { agentEnvironment } from '../lib/engine.mjs';
 import { createStore } from '../lib/store.mjs';
 import { readKnowledgeRequest } from '../scripts/studio-knowledge-worker.mjs';
 
@@ -121,45 +120,6 @@ test('model-visible refinement truncation is explicit on each snapshot and the w
   assert.equal(result.changes[0].after.truncated, false);
   assert.equal(result.truncated, true);
   assert.equal(result.changesTruncated, false, 'All edits are listed, but one snapshot is shortened');
-});
-
-test('native extension loader discovers tools; execution uses native cwd and supports cancellation', async (t) => {
-  const cli = discoverCli();
-  if (!cli?.packageDir) return t.skip('Prime Agent native runtime is not installed');
-  const { config, cwd, other } = await fixture(t);
-  const { loadExtensions } = await import(
-    pathToFileURL(join(cli.packageDir, 'dist/core/extensions/loader.js'))
-  );
-  const extension = fileURLToPath(new URL('../runtime/studio-knowledge-extension.mjs', import.meta.url));
-  const previous = process.env.PRIME_STUDIO_KNOWLEDGE_CONFIG;
-  let loaded;
-  try {
-    process.env.PRIME_STUDIO_KNOWLEDGE_CONFIG = JSON.stringify(config);
-    loaded = await loadExtensions([extension], cwd);
-  } finally {
-    if (previous === undefined) delete process.env.PRIME_STUDIO_KNOWLEDGE_CONFIG;
-    else process.env.PRIME_STUDIO_KNOWLEDGE_CONFIG = previous;
-  }
-  assert.deepEqual(loaded.errors, []);
-  const tools = loaded.extensions[0].tools;
-  assert.deepEqual([...tools.keys()], ['studio_knowledge_search', 'studio_knowledge_read']);
-  const search = tools.get('studio_knowledge_search').definition;
-  assert.equal(search.parameters.properties.cwd, undefined, 'Project selection is not model input');
-  const response = await search.execute('test', { q: 'BRIDGE_REFERENCE', cwd: other }, undefined, undefined, {
-    cwd,
-  });
-  const result = JSON.parse(response.content[0].text);
-  assert.ok(result.items.length);
-  const cancelled = new AbortController();
-  cancelled.abort();
-  await assert.rejects(
-    search.execute('test', { q: 'BRIDGE_REFERENCE' }, cancelled.signal, undefined, { cwd }),
-    /cancelled/,
-  );
-  const otherResult = await search.execute('test', { q: 'BRIDGE_REFERENCE' }, undefined, undefined, {
-    cwd: other,
-  });
-  assert.equal(JSON.parse(otherResult.content[0].text).items.length, 0);
 });
 
 test('agent knowledge defaults to local memories; opt-in is per request and cannot be spoofed in tool params', async (t) => {

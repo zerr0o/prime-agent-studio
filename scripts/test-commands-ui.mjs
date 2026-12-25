@@ -4,6 +4,7 @@ import { CLASSIC_LAYOUT } from './fixtures/ui-fix-shell-helpers.mjs';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createAgentRuntime } from '../lib/agent.mjs';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
 const root = await mkdtemp(join(tmpdir(), 'prime-command-ui-'));
@@ -32,7 +33,10 @@ const controls = [],
   opened = [],
   errors = [],
   checks = [];
+// The skills and the prompts come from the real engine. The turns do not.
+const engine = createAgentRuntime({ agentHome, sessionDir, kernelRoot: root });
 const runtime = {
+  listCommands: engine.listCommands,
   getStatus: async () => ({ available: true, version: 'fixture' }),
   getModels: async () => ({
     models: [{ id: 'fixture/luna', name: 'Luna', provider: 'fixture' }],
@@ -49,6 +53,7 @@ const runtime = {
   },
   async close() {
     for (const h of controls) await h.cancel();
+    await engine.close();
   },
 };
 const app = createApp({
@@ -137,11 +142,6 @@ try {
     await page.locator('#send-button').click();
     await expect(page.locator('#composer')).toHaveValue('/share');
     expect(controls).toHaveLength(0);
-    await page.locator('#open-commands').click();
-    await page.getByRole('button', { name: 'Terminal', exact: true }).click();
-    await expect(page.locator('#command-open-folder')).toBeHidden();
-    await expect(page.locator('.command-item').filter({ hasText: '/share' })).toBeDisabled();
-    await page.getByRole('button', { name: 'Terminé', exact: true }).click();
     await page.locator('#composer').fill('/skill:design Fais une page');
     const form = await page.locator('#composer-form').boundingBox();
     const buttons = await Promise.all(
@@ -161,7 +161,7 @@ try {
         'aria-pressed',
         'true',
       );
-      await expect(page.getByRole('button', { name: 'Terminal', exact: true })).toHaveAttribute(
+      await expect(page.getByRole('button', { name: 'Prompts', exact: true })).toHaveAttribute(
         'aria-pressed',
         'false',
       );
@@ -180,7 +180,7 @@ try {
     checks.push(
       mobile
         ? 'Mobile: catalogue, insertion tactile, composer complet et envoi natif'
-        : 'PC: complétion clavier, raccourcis Studio, skills et commandes terminal protégées',
+        : 'PC: complétion clavier, raccourcis Studio, skills et commandes inconnues refusées',
     );
     await context.close();
   }

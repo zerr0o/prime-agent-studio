@@ -1,5 +1,5 @@
 // Real Rust engine, local model, isolated folders: no account and no cost.
-// PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-engine-native.mjs
+// npm run setup:runtime && node scripts/test-rust-engine-native.mjs
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,8 +9,6 @@ import { readSpawnEdges } from '../lib/spawn-ledger.mjs';
 import { createStore } from '../lib/store.mjs';
 import { rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
 
-const cliPath = process.env.PRIME_RUST_CLI;
-if (!cliPath) throw new Error('Set PRIME_RUST_CLI to the prime-agent binary.');
 const provider = await rustProvider();
 const home = await rustHome(provider.baseUrl);
 const { cwd, agentHome, sessionDir } = home;
@@ -18,10 +16,9 @@ const { cwd, agentHome, sessionDir } = home;
 const decoy = join(home.root, 'autre', 'sessions');
 await mkdir(decoy, { recursive: true });
 const runtime = createAgentRuntime({
-  cliPath,
   agentHome,
   sessionDir,
-  kernelRoot: process.env.PRIME_RUST_KERNEL_ROOT || home.root,
+  kernelRoot: process.env.PRIME_STUDIO_TEST_KERNEL_ROOT || home.root,
   env: rustTestEnvironment({ PRIME_AGENT_SESSION_DIR: decoy, PRIME_AGENT_CODING_AGENT_DIR: join(home.root, 'autre') }),
 });
 const store = createStore({ sessionDir, dataDir: join(home.root, 'studio') });
@@ -156,7 +153,7 @@ try {
 
   const goals = (events) => events.filter((event) => event.kind === 'goal').map((event) => event.goal);
   let calls = provider.requests.length;
-  const idle = await turn('/goal Terminer\vsur deux lignes');
+  const idle = await turn('/goal Terminer\nsur deux lignes');
   assert.equal((await idle.handle.done).status, 'completed');
   assert.equal(goals(idle.events)[0].objective, 'Terminer\nsur deux lignes');
   assert.deepEqual([goals(idle.events).at(-1).status, goals(idle.events).at(-1).idle], ['paused', true]);

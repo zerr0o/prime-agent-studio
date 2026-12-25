@@ -131,11 +131,11 @@ await writeFile(
 const runtime = createAgentRuntime({
   agentHome,
   sessionDir,
-  kernelRoot: root,
+  kernelRoot: process.env.PRIME_STUDIO_TEST_KERNEL_ROOT || root,
   env: { ...process.env, PRIME_AGENT_TELEMETRY: '0' },
 });
 const store = createStore({ sessionDir, dataDir: join(root, 'data') });
-const catalog = createCommandService({ agentHome });
+const catalog = createCommandService({ readNative: runtime.listCommands });
 let client;
 try {
   const handle = await bounded(
@@ -166,11 +166,9 @@ try {
   assert.equal(inspected.state.isRunningTools, true);
   assert.ok(Array.isArray(inspected.children));
   assert.equal(completed, false, 'Inspecting agents never interrupts or attaches to the worker');
-  const loaded = await client.getCommands(handle.sessionId, cwd);
-  assert.ok(loaded.some((c) => c.name === 'skill:studio-check'));
-  assert.ok(loaded.some((c) => c.name === 'review'));
   const configured = await catalog.list({ cwd });
-  assert.ok(configured.commands.some((c) => c.name === 'skill:studio-check'));
+  for (const name of ['skill:studio-check', 'review'])
+    assert.ok(configured.commands.some((c) => c.name === name));
   const send = async (message, mode) =>
     assert.equal((await client.send(handle.sessionId, cwd, { message, mode })).accepted, true);
   await send('/goal status', 'steer');

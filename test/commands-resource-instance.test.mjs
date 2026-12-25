@@ -206,7 +206,7 @@ test('three resource pickers: dialog-only UI, distinct ids, no primary ids', () 
   }
 });
 
-test('catalog GET and folder POST use the caller own cwd/session', async () => {
+test('catalog GET and folder POST use the caller own cwd', async () => {
   const a = makePicker({ cwd: '/projA', sessionId: 'sess-A', readOnly: false, online: true });
   const c = makePicker({ cwd: '/projC', sessionId: 'sess-C', readOnly: false, online: true });
   try {
@@ -214,15 +214,13 @@ test('catalog GET and folder POST use the caller own cwd/session', async () => {
     await openAndLoad(c);
     const getA = a.calls.find((call) => call.url.startsWith('/api/commands?'));
     const getC = c.calls.find((call) => call.url.startsWith('/api/commands?'));
-    assert.ok(getA.url.includes(`cwd=${encodeURIComponent('/projA')}`), getA.url);
-    assert.ok(getA.url.includes(`sessionId=${encodeURIComponent('sess-A')}`), getA.url);
-    assert.ok(getC.url.includes(`cwd=${encodeURIComponent('/projC')}`), getC.url);
-    assert.ok(getC.url.includes(`sessionId=${encodeURIComponent('sess-C')}`), getC.url);
+    assert.equal(getA.url, `/api/commands?cwd=${encodeURIComponent('/projA')}`);
+    assert.equal(getC.url, `/api/commands?cwd=${encodeURIComponent('/projC')}`);
     // Folder action on C targets C only: filter skill + project scope.
     const filters = findAll(c.view.dialog, (el) => String(el.className).includes('command-filters'));
     assert.equal(filters.length, 1);
     const filterBtns = childButtons(filters[0]).filter((b) => !String(b.className).includes('command-refresh'));
-    assert.equal(filterBtns.length, 4);
+    assert.equal(filterBtns.length, 3);
     filterBtns[1].onclick(); // skill filter
     const folders = findAll(c.view.dialog, (el) => String(el.className).includes('command-folders'));
     const folderScope = folders[0].children.find((c) => c.tagName === 'SELECT');
@@ -273,12 +271,8 @@ test('unsupported commands stay disabled behind the standard guards', async () =
   const a = makePicker({ cwd: '/projA', sessionId: 'sess-A', readOnly: false, online: true });
   try {
     await openAndLoad(a);
-    const filters = findAll(a.view.dialog, (el) => String(el.className).includes('command-filters'));
-    const filterBtns = childButtons(filters[0]).filter((b) => !String(b.className).includes('command-refresh'));
-    filterBtns[3].onclick(); // terminal filter
     const rows = findAll(a.view.dialog, (el) => el.tagName === 'BUTTON' && String(el.className).includes('command-item'));
-    assert.ok(rows.length >= 1, 'terminal row rendered');
-    assert.ok(rows.every((row) => row.disabled), 'unsupported rows disabled');
+    assert.equal(rows.filter((row) => row.disabled).length, 1);
     assert.match(source, /if \(!command\.supported \|\| input\.disabled/, 'guard order in source');
   } finally {
     a.view.destroy();

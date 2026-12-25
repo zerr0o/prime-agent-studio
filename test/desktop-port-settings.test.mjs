@@ -98,7 +98,7 @@ function behaviorContext({ invoke, readOnly = false, available = true, systemVal
   const context = vm.createContext({
     $,
     getContext: () => ({ readOnly }),
-    isNewComponentsBridgeAvailable: () => available,
+    isDesktopApp: () => available,
     system: systemValue,
     window: { __TAURI__: { core: { invoke } } },
     error: (id, value) => {

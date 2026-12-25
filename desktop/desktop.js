@@ -1,123 +1,27 @@
 const messages = {
   fr: {
-    optionsHeading: 'Options',
-    setupFreshEyebrow: 'Première configuration',
-    setupFreshTitle: 'Préparons votre Studio',
-    setupFreshNote:
-      'Le Studio a besoin de quelques composants pour exécuter vos agents. Ils sont téléchargés depuis leurs sources officielles, vérifiés, puis installés pour votre compte Windows. Comptez quelques minutes.',
-    setupRepairEyebrow: 'Réparation',
-    setupRepairTitle: 'Quelques composants sont à remettre en état',
-    setupRepairNote:
-      'Certains composants manquent ou ne correspondent pas à cette version du Studio. La réparation télécharge uniquement ce qui est nécessaire. Vos projets et conversations ne sont pas modifiés.',
-    setupRunningEyebrow: 'Installation en cours',
-    setupRunningTitle: 'Installation des composants',
-    setupRunningNote:
-      'Vous pouvez laisser cette fenêtre ouverte. Le Studio s’ouvrira automatiquement à la fin.',
-    setupRunningNoteManual: 'Vous pouvez laisser cette fenêtre ouverte pendant l’installation.',
-    setupFailedEyebrow: 'Installation interrompue',
-    setupFailedTitle: 'L’installation s’est arrêtée',
-    setupFailedNote:
-      'Les éléments déjà vérifiés sont conservés. Corrigez le problème indiqué ci-dessous, puis réessayez : seule la suite sera téléchargée.',
-    setupStartingEyebrow: 'Presque terminé',
-    setupStartingTitle: 'Ouverture du Studio',
-    setupStartingNote: 'Les composants sont prêts. Le Studio démarre pour la première fois.',
-    setupInstall: 'Installer les composants',
-    setupRetry: 'Réessayer',
-    setupStepsHeading: 'Progression',
-    setupStep: 'Étape {n} sur {total}',
-    setupDone: 'Terminé',
-    setupSkipped: 'Déjà prêt',
-    setupFailed: 'Échec',
-    setupSteps: {
-      download: 'Télécharger Prime Agent',
-      engine: 'Installer le moteur et ses dépendances',
-      uv: 'Télécharger uv',
-      python: 'Préparer Python et les skills',
-      check: 'Vérifier l’installation',
-      start: 'Démarrer le Studio',
-    },
-    setupHints: {
-      download: 'Archives officielles, empreinte vérifiée avant installation.',
-      engine: 'Installation des paquets npm. Étape la plus longue : souvent plusieurs minutes.',
-      uv: 'Gestionnaire d’environnements Python.',
-      python: 'Création de l’environnement Python et installation des skills. Peut prendre plusieurs minutes.',
-      check: 'Tests rapides du moteur, de Python et du shell.',
-      start: 'Première ouverture : copie des fichiers du Studio puis démarrage du serveur.',
-    },
+    setupEyebrow: 'Avant de commencer',
+    setupTitle: 'Il manque Git pour Windows',
+    setupNote:
+      'Les agents exécutent leurs commandes avec Git Bash, fourni par Git pour Windows. Installez-le, puis vérifiez à nouveau. Vos projets et vos conversations ne changent pas.',
+    setupGit: 'Télécharger Git pour Windows',
+    engineMissing: 'Des fichiers de Studio manquent. Réinstallez Studio : vos conversations sont conservées.',
+    componentsFailed: 'La vérification a échoué. Réessayez.',
+    componentsBusy: 'Une autre opération est en cours. Réessayez après sa fin.',
     componentRoles: {
-      engine: 'Moteur des agents',
-      npm: 'Gestionnaire de paquets privé',
-      uv: 'Gestionnaire Python',
-      python: 'Exécution des skills',
-      bash: 'Commandes shell · installé séparément',
-      node: 'Exécution du Studio',
+      engine: 'Moteur des agents, fourni avec Studio',
+      python: 'S’installe tout seul au premier démarrage',
+      bash: 'Commandes des agents, fourni par Git pour Windows',
     },
-    componentTodo: {
-      missing: 'À installer',
-      pending: 'Installé avec le moteur',
-      error: 'À réparer',
-      ready: 'Prêt',
-      not_required: 'Non nécessaire',
-    },
+    componentStates: { ready: 'Prêt', pending: 'Automatique', error: 'Manquant' },
+    optionsHeading: 'Options',
     componentsHeading: 'Composants du Studio',
-    componentsDetails: 'Détails',
-    componentsHideDetails: 'Masquer les détails',
-    componentsNote:
-      'Cette version de Studio utilise Prime Agent 0.9.8. Le bouton télécharge les composants manquants ou la version requise du moteur, npm privé, uv et Python 3.11 si nécessaire. Une connexion Internet est nécessaire. Git Bash doit être installé séparément pour les commandes shell.',
-    componentsInstall: 'Réparer Studio',
-    componentsActivationFailed:
-      'Les composants sont prêts, mais le redémarrage a échoué. Réessayez Redémarrer maintenant ; aucun téléchargement supplémentaire n’est nécessaire.',
-    componentsValidation:
-      'La validation du composant a échoué. Vérifiez les détails et les journaux avant de réessayer.',
-    componentsServerMismatch:
-      'Le serveur utilise encore une autre version. Les composants sont conservés ; réessayez Redémarrer maintenant.',
-    componentsPort: 'Le port est occupé par un autre service. Libérez-le sans arrêter les agents du Studio.',
     updateGuideTitle: 'Terminer la mise à jour du Studio',
     updateGuideNote:
-      'La nouvelle version de Studio est installée, mais son serveur local doit encore être redémarré. Le moteur Prime Agent peut rester à la même version : réparez les composants seulement si besoin. Les agents en cours ne seront pas interrompus sans confirmation.',
+      'La nouvelle version de Studio est installée, mais son serveur local utilise encore l’ancienne. Redémarrez-le pour terminer. Les agents en cours ne seront pas interrompus sans confirmation.',
     componentsDiagnose: 'Vérifier à nouveau',
-    componentsExisting: 'Choisir une installation existante',
-    componentsExistingNote:
-      'Sélectionnez la racine du paquet Prime Agent (avec package.json), uv.exe ou python.exe. Les chemins définis dans les variables d’environnement restent prioritaires.',
     componentsLater: 'Plus tard : ouvrir le Studio',
-    componentsReady: 'Tous les composants sont prêts.',
-    componentsBusy: 'Une préparation est déjà en cours. Réessayez après sa fin.',
-    componentsFailed: 'La préparation a échoué. Réessayez ; les composants déjà validés sont conservés.',
-    componentsExplicit:
-      'Le chemin explicitement configuré est invalide ou incompatible. Corrigez la variable d’environnement ou choisissez une autre installation.',
-    componentsBash:
-      'Git Bash est requis pour les commandes shell. Installez Git pour Windows, ou configurez shellPath dans les réglages Prime Agent, puis vérifiez à nouveau.',
-    componentsUnsupported:
-      'Cette préparation nécessite Windows x64 et le Node compatible fourni avec Studio.',
-    componentsChecksum:
-      'L’intégrité ou la structure du téléchargement est invalide. Aucun composant altéré n’est activé.',
-    componentsCancelled: 'Préparation annulée. Vous pouvez réessayer.',
-    componentsLogPath: 'Journal de préparation : ',
-    componentsEngineVersion:
-      'Cette version de Studio nécessite Prime Agent 0.9.8 avec ses modules et ressources complets. Installez la version proposée, ou choisissez un paquet compatible.',
-    componentsNetwork: 'Le téléchargement a échoué. Vérifiez la connexion réseau et réessayez.',
-    componentsDisk:
-      'L’espace disque est insuffisant. Libérez de l’espace dans le dossier de données du Studio, puis réessayez.',
-    componentsWrite:
-      'Écriture refusée dans le dossier de préparation. Vérifiez ses autorisations, puis réessayez.',
-    componentStates: {
-      ready: 'Validé',
-      missing: 'Manquant',
-      error: 'À configurer',
-      pending: 'À vérifier après le moteur',
-      not_required: 'Non nécessaire',
-    },
-    componentStages: {
-      download: 'Téléchargement',
-      verify: 'Vérification de l’empreinte',
-      install: 'Installation',
-      dependencies: 'Installation des dépendances',
-      python: 'Préparation de Python et des skills',
-      validation: 'Validation des intégrations',
-      opening: 'Mise en route dans le serveur',
-      server_update_pending: 'Ancien serveur conservé jusqu’au redémarrage',
-      error: 'Échec',
-    },
+    componentsReady: 'Tout est prêt.',
     serverHeading: 'Serveur du Studio',
     serverVersion: 'Version active : {version}',
     serverStopped: 'Le serveur est arrêté.',
@@ -134,18 +38,14 @@ const messages = {
       'Le redémarrage peut interrompre les agents et déconnectera temporairement vos appareils. Vos projets et l’historique enregistré seront conservés.',
     restartCancel: 'Annuler',
     restartProceed: 'Redémarrer quand même',
-    operationHeading: 'Opération en cours',
     operationCancel: 'Annuler l’opération',
     backStudio: 'Retour au Studio',
     quitTitle: 'Quitter le Studio ?',
     quitNote: 'Le serveur sera arrêté avant de fermer. Les agents en cours peuvent être interrompus.',
     quitCancel: 'Annuler',
     quitProceed: 'Arrêter et quitter',
-    repairDone: 'Les composants sont prêts. Redémarrez maintenant pour les utiliser.',
-    studioRestart:
-      'Les composants sont déjà prêts. Redémarrez le serveur Studio pour terminer la mise à jour de l’application.',
+    studioRestart: 'Redémarrez le serveur du Studio pour terminer la mise à jour.',
     autostartUnavailable: 'Le réglage de démarrage Windows ne peut pas être lu. Il n’a pas été modifié.',
-    noOperation: 'Aucune opération en cours.',
     eyebrow: 'VOTRE APPLICATION DE BUREAU',
     title: 'Votre espace de travail, prêt à vous suivre.',
     description:
@@ -215,120 +115,28 @@ const messages = {
     updateInstallFailed: 'L’installation n’a pas pu démarrer. Vous pouvez réessayer.',
   },
   en: {
-    optionsHeading: 'Options',
-    setupFreshEyebrow: 'First-time setup',
-    setupFreshTitle: 'Let’s set up your Studio',
-    setupFreshNote:
-      'Studio needs a few components to run your agents. They are downloaded from their official sources, verified, then installed for your Windows account. It takes a few minutes.',
-    setupRepairEyebrow: 'Repair',
-    setupRepairTitle: 'Some components need a repair',
-    setupRepairNote:
-      'Some components are missing or do not match this Studio version. Repair downloads only what is needed. Your projects and conversations are not changed.',
-    setupRunningEyebrow: 'Setup in progress',
-    setupRunningTitle: 'Installing components',
-    setupRunningNote: 'You can leave this window open. Studio opens automatically when setup is done.',
-    setupRunningNoteManual: 'You can leave this window open during setup.',
-    setupFailedEyebrow: 'Setup interrupted',
-    setupFailedTitle: 'Setup stopped',
-    setupFailedNote:
-      'Components already verified are kept. Fix the problem shown below, then try again: only the remaining steps are downloaded.',
-    setupStartingEyebrow: 'Almost done',
-    setupStartingTitle: 'Opening Studio',
-    setupStartingNote: 'Components are ready. Studio is starting for the first time.',
-    setupInstall: 'Install components',
-    setupRetry: 'Try again',
-    setupStepsHeading: 'Progress',
-    setupStep: 'Step {n} of {total}',
-    setupDone: 'Done',
-    setupSkipped: 'Already ready',
-    setupFailed: 'Failed',
-    setupSteps: {
-      download: 'Download Prime Agent',
-      engine: 'Install the engine and its dependencies',
-      uv: 'Download uv',
-      python: 'Set up Python and skills',
-      check: 'Check the installation',
-      start: 'Start Studio',
-    },
-    setupHints: {
-      download: 'Official archives, checksum verified before install.',
-      engine: 'Installing npm packages. Longest step: often several minutes.',
-      uv: 'Python environment manager.',
-      python: 'Creating the Python environment and installing skills. May take several minutes.',
-      check: 'Quick checks of the engine, Python and the shell.',
-      start: 'First launch: copying Studio files, then starting the server.',
-    },
+    setupEyebrow: 'Before you start',
+    setupTitle: 'Git for Windows is missing',
+    setupNote:
+      'Agents run their commands with Git Bash, which comes with Git for Windows. Install it, then check again. Your projects and conversations do not change.',
+    setupGit: 'Download Git for Windows',
+    engineMissing: 'Some files of Studio are missing. Reinstall Studio: your conversations are kept.',
+    componentsFailed: 'The check failed. Try again.',
+    componentsBusy: 'Another operation is in progress. Try again when it finishes.',
     componentRoles: {
-      engine: 'Agent engine',
-      npm: 'Private package manager',
-      uv: 'Python manager',
-      python: 'Runs skills',
-      bash: 'Shell commands · installed separately',
-      node: 'Runs Studio',
+      engine: 'The engine of the agents, comes with Studio',
+      python: 'Installs by itself on the first start',
+      bash: 'Commands of the agents, comes with Git for Windows',
     },
-    componentTodo: {
-      missing: 'To install',
-      pending: 'Installed with the engine',
-      error: 'Needs repair',
-      ready: 'Ready',
-      not_required: 'Not required',
-    },
+    componentStates: { ready: 'Ready', pending: 'Automatic', error: 'Missing' },
+    optionsHeading: 'Options',
     componentsHeading: 'Studio components',
-    componentsDetails: 'Details',
-    componentsHideDetails: 'Hide details',
-    componentsNote:
-      'This Studio version uses Prime Agent 0.9.8. The button downloads missing components or the required engine version, private npm, uv and Python 3.11 when needed. An Internet connection is required. Git Bash must be installed separately for shell commands.',
-    componentsInstall: 'Repair Studio',
-    componentsActivationFailed:
-      'Components are ready, but restart failed. Retry Restart now; no further download is needed.',
-    componentsValidation: 'Component validation failed. Check the details and logs before trying again.',
-    componentsServerMismatch:
-      'The server is still using another version. Components are kept; retry Restart now.',
-    componentsPort: 'Another service is using the port. Free it without stopping Studio agents.',
     updateGuideTitle: 'Finish the Studio update',
     updateGuideNote:
-      'The new Studio version is installed, but its local server still needs to restart. The Prime Agent engine may stay on the same version; repair components only if needed. Running agents will not be interrupted without confirmation.',
+      'The new Studio version is installed, but its local server still uses the previous one. Restart it to finish. Running agents will not be interrupted without confirmation.',
     componentsDiagnose: 'Check again',
-    componentsExisting: 'Choose an existing installation',
-    componentsExistingNote:
-      'Select the Prime Agent package root (with package.json), uv.exe or python.exe. Environment variable paths take precedence.',
     componentsLater: 'Later: open Studio',
-    componentsReady: 'All components are ready.',
-    componentsBusy: 'Another preparation is in progress. Try again when it finishes.',
-    componentsFailed: 'Preparation failed. Try again; validated components are preserved.',
-    componentsExplicit:
-      'The explicitly configured path is invalid or incompatible. Correct the environment variable or choose another installation.',
-    componentsBash:
-      'Git Bash is required for shell commands. Install Git for Windows, or configure shellPath in Prime Agent settings, then check again.',
-    componentsUnsupported: 'Setup requires Windows x64 and the compatible Node supplied with Studio.',
-    componentsChecksum:
-      'The download integrity or archive structure is invalid. No altered component is activated.',
-    componentsCancelled: 'Preparation cancelled. You can try again.',
-    componentsLogPath: 'Setup log: ',
-    componentsEngineVersion:
-      'This Studio version requires Prime Agent 0.9.8 with complete modules and resources. Install the proposed version, or select a compatible package.',
-    componentsNetwork: 'Download failed. Check your network connection and try again.',
-    componentsDisk:
-      'There is not enough disk space. Free space in the Studio data directory, then try again.',
-    componentsWrite: 'Writing to the setup directory was denied. Check its permissions, then try again.',
-    componentStates: {
-      ready: 'Validated',
-      missing: 'Missing',
-      error: 'Needs setup',
-      pending: 'Check after engine setup',
-      not_required: 'Not needed',
-    },
-    componentStages: {
-      download: 'Downloading',
-      verify: 'Verifying checksum',
-      install: 'Installing',
-      dependencies: 'Installing dependencies',
-      python: 'Preparing Python and skills',
-      validation: 'Validating integrations',
-      opening: 'Starting in the server',
-      server_update_pending: 'Previous server kept until restart',
-      error: 'Failed',
-    },
+    componentsReady: 'Everything is ready.',
     serverHeading: 'Studio server',
     serverVersion: 'Running version: {version}',
     serverStopped: 'The server is stopped.',
@@ -345,17 +153,14 @@ const messages = {
       'Restarting may interrupt agents and will temporarily disconnect your devices. Your projects and saved history will be preserved.',
     restartCancel: 'Cancel',
     restartProceed: 'Restart anyway',
-    operationHeading: 'Current operation',
     operationCancel: 'Cancel operation',
     backStudio: 'Back to Studio',
     quitTitle: 'Quit Studio?',
     quitNote: 'The server will be stopped before closing. Running agents may be interrupted.',
     quitCancel: 'Cancel',
     quitProceed: 'Stop and quit',
-    repairDone: 'Components are ready. Restart now to use them.',
-    studioRestart: 'Components are already ready. Restart the Studio server to finish the app update.',
+    studioRestart: 'Restart the Studio server to finish the update.',
     autostartUnavailable: 'The Windows startup setting could not be read. It has not been changed.',
-    noOperation: 'No operation running.',
     eyebrow: 'YOUR DESKTOP APPLICATION',
     title: 'Your workspace, ready when you are.',
     description: 'Your projects and agents in a dedicated window. Studio starts for you, in the background.',
@@ -450,12 +255,8 @@ for (const [id, key] of Object.entries({
   'startup-label': 'startup',
   'components-heading': 'componentsHeading',
   'options-heading': 'optionsHeading',
-  'components-note': 'componentsNote',
-  'components-install': 'componentsInstall',
   'components-diagnose': 'componentsDiagnose',
-  'components-existing': 'componentsExisting',
-  'components-existing-note': 'componentsExistingNote',
-  'components-cancel': 'restartCancel',
+  'components-git': 'setupGit',
   'startup-note': 'startupNote',
   import: 'import',
   'import-note': 'importNote',
@@ -490,8 +291,7 @@ function isComponentsRequired(error) {
   return String(error || '').includes('components_required');
 }
 function setPhase(text) {
-  // The guided setup has its own status line.
-  if (text && !setup) {
+  if (text) {
     $('progress').hidden = false;
     $('progress-text').textContent = text;
   }
@@ -518,424 +318,78 @@ function showLauncher() {
   $('progress').hidden = true;
   $('start').disabled = false;
 }
-const componentNames = {
-  engine: 'Prime Agent',
-  uv: 'uv',
-  python: 'Python',
-  node: 'Node (Studio)',
-  npm: 'npm',
-  bash: 'Git Bash',
-  studio: 'Studio',
-};
-function componentError(code) {
-  if (code === 'engine_incompatible') return t.componentsEngineVersion;
-  if (code === 'download_failed') return t.componentsNetwork;
-  if (code === 'disk_full') return t.componentsDisk;
-  if (code === 'write_denied') return t.componentsWrite;
-  if (code === 'explicit_invalid') return t.componentsExplicit;
-  if (code === 'bash_missing') return t.componentsBash;
-  if (['architecture_unsupported', 'node_incompatible'].includes(code)) return t.componentsUnsupported;
-  if (['checksum_mismatch', 'checksum_missing', 'unsafe_archive'].includes(code)) return t.componentsChecksum;
-  if (code === 'cancelled') return t.componentsCancelled;
-  if (['setup_busy', 'update_busy'].includes(code)) return t.componentsBusy;
-  if (['server_validation_failed', 'server_version_mismatch'].includes(code))
-    return t.componentsServerMismatch;
-  if (code === 'server_not_managed') return t.serverUnmanaged;
-  if (code === 'server_port_occupied') return t.componentsPort;
-  if (code === 'validation_failed') return t.componentsValidation;
-  if (['server_activation_failed', 'server_status_failed', 'server_restart_failed'].includes(code))
-    return t.componentsActivationFailed;
-  return t.componentsFailed;
-}
+const componentNames = { engine: 'Prime Agent', python: 'Python', bash: 'Git Bash' };
 function renderComponents(result) {
-  if (!result || result.cancelled) {
-    latestComponents = undefined;
-    return;
-  }
-  if (result.failure) {
-    latestComponents = undefined;
-    $('components-status').textContent =
-      `${componentNames[result.failure.component] || ''} : ${componentError(result.failure.error)}${
-        typeof result.failure.logPath === 'string' ? ` ${t.componentsLogPath}${result.failure.logPath}` : ''
-      }`;
-    return;
-  }
-  latestComponents = result;
-  if (!setup) renderComponentRows(result);
-  $('components-detail-list').replaceChildren();
-  for (const [key, info] of Object.entries(result.components || {})) {
+  latestComponents = result?.components ? result : undefined;
+  if (!latestComponents) return;
+  const list = $('components-list');
+  list.replaceChildren();
+  for (const [key, info] of Object.entries(result.components)) {
     const row = document.createElement('li');
-    row.textContent = `${componentNames[key] || key}, ${t.componentStates[info.status] || info.status}${info.version ? ` · ${info.version}` : ''}`;
-    if (info.path) {
-      const path = document.createElement('small');
-      path.textContent = info.path;
-      row.append(path);
-    }
-    if (info.provenance) {
-      const source = document.createElement('small');
-      source.textContent = info.provenance;
-      row.append(source);
-    }
-    if (info.error && info.error !== 'missing') {
-      const error = document.createElement('small');
-      error.textContent = componentError(info.explicit ? 'explicit_invalid' : info.error);
-      row.append(error);
-    }
-    $('components-detail-list').append(row);
+    row.className = 'setup-row';
+    row.dataset.state = { ready: 'done', error: 'failed' }[info.status] || 'todo';
+    const icon = document.createElement('span');
+    icon.className = 'setup-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    const body = document.createElement('span');
+    body.className = 'setup-body';
+    const label = document.createElement('strong');
+    label.textContent = [componentNames[key] || key, info.version].filter(Boolean).join(' ');
+    const role = document.createElement('small');
+    role.textContent = t.componentRoles[key] || '';
+    body.append(label, role);
+    const meta = document.createElement('span');
+    meta.className = 'setup-meta';
+    meta.textContent = t.componentStates[info.status] || info.status;
+    row.append(icon, body, meta);
+    list.append(row);
   }
-  $('components-status').textContent =
-    result.activation === 'failed'
-      ? `${t.componentsActivationFailed} ${componentError(result.activationError)}`
-      : result.ready && result.serverUpdatePending
-        ? t.studioRestart
-        : result.ready &&
-            result.server?.running !== false &&
-            (result.needsRestart || result.activation === 'deferred')
-          ? t.repairDone
-          : result.ready
-            ? t.componentsReady
-            : Object.entries(result.components || {})
-                .filter(([, info]) => info.error && info.error !== 'missing')
-                .map(
-                  ([key, info]) =>
-                    `${componentNames[key] || key} : ${componentError(info.explicit ? 'explicit_invalid' : info.error)}`,
-                )
-                .join(' ');
-  $('components-install').hidden = result.ready;
-  // Single restart rule: no second activation button. Repair (prepare) then the
-  // one server Restart now below. Hide apply to avoid double activation.
+  const needsGit = result.components.bash?.status === 'error';
+  $('components-git').hidden = !needsGit;
   $('components-actions').hidden = result.ready;
+  $('components-status').textContent = !result.ready
+    ? needsGit
+      ? ''
+      : t.engineMissing
+    : result.serverUpdatePending || result.needsRestart
+      ? t.studioRestart
+      : t.componentsReady;
   $('start').textContent = updatePending || !result.ready ? t.componentsLater : t.start;
-  // One obvious primary action: "Later" stays a quiet text link while setup is due.
+  // One obvious primary action: "Later" stays a quiet text link while something is missing.
   $('start').className = updatePending || !result.ready ? 'text-button' : 'primary';
-  $('components-install').textContent = isFreshInstall(result) ? t.setupInstall : t.componentsInstall;
-  if (result.activation === 'failed') $('logs').hidden = false;
 }
-$('components-toggle').textContent = t.componentsDetails;
-$('components-toggle').onclick = () => {
-  const expanded = $('components-details').hidden;
-  $('components-details').hidden = !expanded;
-  $('components-toggle').setAttribute('aria-expanded', String(expanded));
-  $('components-toggle').textContent = expanded ? t.componentsHideDetails : t.componentsDetails;
-};
-async function componentsAction(action, component) {
+async function checkComponents() {
   if (componentsBusy) return;
   componentsBusy = true;
-  const installing = ['install', 'prepare'].includes(action);
-  // First launch with a stopped server: the Studio can open itself right
-  // after setup. A running server is never restarted implicitly.
-  const autoOpen =
-    installing && !settings && !updatePending && latestComponents?.server?.running === false;
-  const before = latestComponents;
-  // Concrete phase immediately, never silent frozen window.
   $('components').hidden = false;
-  document.body.classList.remove('boot-connecting');
+  document.body.classList.remove('boot', 'boot-connecting');
   document.body.classList.add('boot-ready');
-  document.body.classList.remove('boot');
-  if (installing) {
-    setupBegin(autoOpen);
-    $('components-install').hidden = true;
-  } else setPhase(t.checkingComponents);
-  $('components-status').textContent = installing ? '' : t.checkingComponents;
-  for (const el of $('components').querySelectorAll('button')) el.disabled = true;
-  $('components-cancel').hidden = !installing;
-  $('components-cancel').disabled = false;
+  $('components-status').textContent = t.checkingComponents;
+  $('components-diagnose').disabled = true;
   $('start').disabled = true;
-  let result;
   try {
-    result = await invoke('desktop_components', { action, component: component || null });
+    const result = await invoke('desktop_components', { action: 'diagnose' });
+    if (!result?.components) throw new Error('check_failed');
     renderComponents(result);
-    if (installing) {
-      if (result?.ready) {
-        setupAdvance('check');
-        setup.states.check = 'done';
-        if (autoOpen && !result.needsRestart) {
-          setupAdvance('start');
-          $('components-actions').hidden = true;
-          return result;
-        }
-        setupEnd(true);
-      } else {
-        // A failed run keeps the last diagnose, so "Later" still opens Studio.
-        if (!result?.ready && !latestComponents) latestComponents = before;
-        if (result?.cancelled || result?.failure?.error === 'cancelled') setupEnd(true);
-        else setupFail();
-      }
-    }
-    // Never auto restart an active agent. Prepare only installs/validates;
-    // the user triggers one explicit Restart now when idle (with force confirm).
     return result;
-  } catch (error) {
+  } catch {
     latestComponents = undefined;
-    const message = isComponentsRequired(error) ? t.checkingComponents : componentError(String(error));
-    $('components-status').textContent = message;
-    if (installing) setupFail();
-    else setPhase(message);
+    $('components-status').textContent = t.componentsFailed;
   } finally {
     componentsBusy = false;
-    for (const el of $('components').querySelectorAll('button')) el.disabled = false;
-    $('components-cancel').hidden = true;
+    $('components-diagnose').disabled = false;
     $('start').disabled = false;
-    if (installing && setup?.states.start === 'active') {
-      // Hand over to the normal start path; the step list stays visible
-      // until the native shell navigates to Studio.
-      // start() reports its own failure (title, error, Retry); only mark the step.
-      void start({ rethrow: true }).catch(() => {
-        if (!setup) return;
-        setup.states.start = 'failed';
-        clearInterval(setup.timer);
-        setup.timer = null;
-        $('start').hidden = false;
-        $('logs').hidden = false;
-        renderSetup();
-      });
-    }
   }
 }
-
-// Guided setup: one ordered step list instead of a single status line.
-// Progress events only move forward, so the final diagnose (which re-emits
-// earlier component stages) never sends the view back. Each active step shows
-// a live timer and a hint, so long silent work (npm install, Python) still
-// reads as progress.
-const SETUP_STEPS = ['download', 'engine', 'uv', 'python', 'check', 'start'];
-let setup = null;
-function setupPhase(payload) {
-  const { component, stage } = payload || {};
-  if (stage === 'opening') return 'start';
-  if (component === 'uv' && ['download', 'verify', 'install'].includes(stage)) return 'uv';
-  if (['npm', 'engine'].includes(component) && ['download', 'verify'].includes(stage)) return 'download';
-  if (component === 'npm' && stage === 'install') return 'download';
-  if (component === 'engine' && ['install', 'dependencies'].includes(stage)) return 'engine';
-  if (stage === 'python') return 'python';
-  // Only the final engine check of an install; diagnose-only checks
-  // (node, uv, bash) never move the setup forward.
-  if (stage === 'validation' && component === 'engine') return 'check';
-  return null;
-}
-function formatStepTime(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const m = Math.floor(s / 60);
-  return m ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`;
-}
-const formatSize = (bytes) =>
-  bytes < 1048576
-    ? `${Math.max(1, Math.round(bytes / 1024)).toLocaleString(language)} ${language === 'fr' ? 'Ko' : 'KB'}`
-    : `${(bytes / 1048576).toLocaleString(language, { maximumFractionDigits: 1, minimumFractionDigits: 1 })} ${language === 'fr' ? 'Mo' : 'MB'}`;
-function setIntro(kind) {
-  const prefix = { fresh: 'setupFresh', repair: 'setupRepair', running: 'setupRunning', failed: 'setupFailed', starting: 'setupStarting' }[kind];
-  if (!prefix) return;
-  $('eyebrow').textContent = t[prefix + 'Eyebrow'];
-  $('title').textContent = t[prefix + 'Title'];
-  $('description').textContent = t[prefix + 'Note'];
-}
-function isFreshInstall(result) {
-  if (!result || result.installedEngine) return false;
-  return !Object.entries(result.components || {}).some(
-    ([key, info]) => !['bash', 'node'].includes(key) && info.status === 'ready',
-  );
-}
-function setupBegin(autoOpen) {
-  clearInterval(setup?.timer);
-  const intro = setup?.intro || {
-    eyebrow: $('eyebrow').textContent,
-    title: $('title').textContent,
-    description: $('description').textContent,
-  };
-  setup = {
-    index: -1,
-    intro,
-    autoOpen,
-    touched: {},
-    states: Object.fromEntries(SETUP_STEPS.map((id) => [id, 'pending'])),
-    stepStartedAt: Date.now(),
-    received: undefined,
-    total: undefined,
-    timer: setInterval(renderSetup, 1000),
-  };
-  if (!autoOpen) setup.states.start = 'hidden';
-  $('components-status').classList.remove('failed');
-  setIntro('running');
-  if (!autoOpen) $('description').textContent = t.setupRunningNoteManual;
-  $('components-heading').textContent = t.setupStepsHeading;
-  $('choices').hidden = true;
-  $('start').hidden = true;
-  $('logs').hidden = true;
-  $('progress').hidden = true;
-  showError('');
-  setupAdvance('download');
-}
-function setupAdvance(id, payload = {}) {
-  if (!setup) return;
-  const next = SETUP_STEPS.indexOf(id);
-  if (next < setup.index) return;
-  if (next > setup.index) {
-    for (let i = Math.max(setup.index, 0); i < next; i++) {
-      const step = SETUP_STEPS[i];
-      // A step that never received an event was already in place.
-      if (setup.states[step] === 'active') setup.states[step] = setup.touched?.[step] ? 'done' : 'skipped';
-      else if (setup.states[step] === 'pending') setup.states[step] = 'skipped';
-      // 'hidden' (no auto open) stays hidden.
-    }
-    setup.index = next;
-    setup.states[id] = 'active';
-    if (id === 'start') setIntro('starting');
-    setup.stepStartedAt = Date.now();
-    setup.received = setup.total = undefined;
-  }
-  if (payload.component) (setup.touched ||= {})[id] = true;
-  if (payload.received !== undefined) {
-    setup.received = payload.received;
-    setup.total = payload.total;
-  } else if (payload.stage && payload.stage !== 'download') setup.received = setup.total = undefined;
-  renderSetup();
-}
-function setupFail() {
-  if (!setup) return;
-  const step = SETUP_STEPS[Math.max(setup.index, 0)];
-  setup.states[step] = 'failed';
-  clearInterval(setup.timer);
-  setup.timer = null;
-  setIntro('failed');
-  $('components-status').classList.add('failed');
-  $('components-install').textContent = t.setupRetry;
-  $('components-actions').hidden = false;
-  $('components-install').hidden = false;
-  $('start').hidden = false;
-  $('logs').hidden = false;
-  renderSetup();
-}
-// restore: put back the intro shown before setup (update guide, settings…).
-function setupEnd(restore) {
-  if (!setup) return;
-  clearInterval(setup.timer);
-  const intro = setup.intro;
-  setup = null;
-  $('setup-meter').hidden = true;
-  $('start').hidden = false;
-  $('components-heading').textContent = t.componentsHeading;
-  if (restore && intro) {
-    $('eyebrow').textContent = intro.eyebrow;
-    $('title').textContent = intro.title;
-    $('description').textContent = intro.description;
-  }
-  if (latestComponents) renderComponentRows(latestComponents);
-  $('components-install').hidden = Boolean(latestComponents?.ready);
-}
-function renderSetup() {
-  if (!setup) return;
-  const list = $('components-list');
-  list.className = 'setup-list steps';
-  list.replaceChildren();
-  const active = SETUP_STEPS[setup.index];
-  const visible = SETUP_STEPS.filter((id) => setup.states[id] !== 'hidden');
-  for (const id of visible) {
-    const state = setup.states[id];
-    const row = document.createElement('li');
-    row.className = 'setup-row';
-    row.dataset.state = state;
-    if (state === 'active') row.setAttribute('aria-current', 'step');
-    const icon = document.createElement('span');
-    icon.className = 'setup-icon';
-    icon.setAttribute('aria-hidden', 'true');
-    const body = document.createElement('span');
-    body.className = 'setup-body';
-    const label = document.createElement('strong');
-    label.textContent = t.setupSteps[id];
-    body.append(label);
-    if (state === 'active' || state === 'failed') {
-      const hint = document.createElement('small');
-      hint.textContent =
-        state === 'active' && setup.received !== undefined
-          ? `${formatSize(setup.received)}${setup.total ? ` / ${formatSize(setup.total)}` : ''}`
-          : t.setupHints[id];
-      body.append(hint);
-    }
-    const meta = document.createElement('span');
-    meta.className = 'setup-meta';
-    meta.textContent =
-      state === 'active'
-        ? formatStepTime(Date.now() - setup.stepStartedAt)
-        : { done: t.setupDone, skipped: t.setupSkipped, failed: t.setupFailed, pending: '' }[state];
-    row.append(icon, body, meta);
-    list.append(row);
-  }
-  const meter = $('setup-meter');
-  meter.hidden = !active || setup.states[active] !== 'active';
-  const determinate = setup.received !== undefined && setup.total > 0;
-  meter.classList.toggle('indeterminate', !determinate);
-  $('setup-meter-fill').style.width = determinate
-    ? `${Math.min(100, Math.round((setup.received / setup.total) * 100))}%`
-    : '';
-  // Status line changes only with the step (no per-second screen reader noise).
-  const label = active
-    ? `${t.setupStep.replace('{n}', visible.indexOf(active) + 1).replace('{total}', visible.length)} · ${t.setupSteps[active]}`
-    : '';
-  if ($('setup-meter-label').textContent !== label) $('setup-meter-label').textContent = label;
-}
-function renderComponentRows(result) {
-  const list = $('components-list');
-  list.className = 'setup-list';
-  list.replaceChildren();
-  for (const [key, info] of Object.entries(result.components || {})) {
-    const row = document.createElement('li');
-    row.className = 'setup-row';
-    // A missing engine is reported as status "error" with error "missing":
-    // that is something to install, not something broken.
-    const status = info.status === 'error' && info.error === 'missing' ? 'missing' : info.status;
-    row.dataset.state = status === 'ready' ? 'done' : status === 'error' ? 'failed' : 'todo';
-    const icon = document.createElement('span');
-    icon.className = 'setup-icon';
-    icon.setAttribute('aria-hidden', 'true');
-    const body = document.createElement('span');
-    body.className = 'setup-body';
-    const label = document.createElement('strong');
-    label.textContent = `${componentNames[key] || key}${info.version ? ` ${info.version}` : ''}`;
-    body.append(label);
-    if (t.componentRoles[key]) {
-      const role = document.createElement('small');
-      role.textContent = t.componentRoles[key];
-      body.append(role);
-    }
-    const meta = document.createElement('span');
-    meta.className = 'setup-meta';
-    meta.textContent = t.componentTodo[status] || t.componentStates[status] || status;
-    row.append(icon, body, meta);
-    list.append(row);
-  }
-}
-$('components-install').onclick = () => componentsAction('prepare');
-$('components-diagnose').onclick = () => componentsAction('diagnose');
-$('components-cancel').onclick = () => invoke('desktop_components_cancel');
+$('components-diagnose').onclick = async () => {
+  const result = await checkComponents();
+  // What was missing is there: open Studio.
+  if (result?.ready && !settings && !updatePending) await start().catch(() => {});
+};
 $('update-cancel').onclick = async () => {
-  try {
-    await invoke('desktop_update_cancel');
-  } catch {
-    try {
-      await invoke('desktop_components_cancel');
-    } catch {}
-  }
+  await invoke('desktop_update_cancel').catch(() => {});
   await pollOperationOnce();
 };
-for (const name of ['engine', 'uv', 'python'])
-  $('components-' + name).onclick = () => componentsAction('select', name);
-void window.__TAURI__?.event?.listen('components-progress', ({ payload }) => {
-  const received =
-    payload.received === undefined
-      ? ''
-      : ` · ${payload.received.toLocaleString(language)} ${language === 'fr' ? 'octets reçus' : 'bytes received'}${payload.total ? ` / ${payload.total.toLocaleString(language)}` : ''}`;
-  // Install: the ordered step list carries progress (bytes, timer, hint).
-  if (setup) {
-    const phase = setupPhase(payload);
-    if (phase) setupAdvance(phase, payload);
-    return;
-  }
-  // Detailed diagnose steps (engine/python/shell/uv) plus download progress.
-  const text = `${componentNames[payload.component] || payload.component || ''}, ${t.componentStages[payload.stage] || payload.stage || ''}${received}`;
-  $('components-status').textContent = text;
-  // Mirror diagnose phases in the main connecting line so the window never freezes silently.
-  if ($('components') && !$('components').hidden) setPhase(text);
-});
 // Launcher has no vendor marked/DOMPurify bundle. Escape first, then allow a
 // small markdown subset (headings, lists, bold, code, allowlisted links).
 // Raw HTML such as <img onerror=...> stays inert text, never an element.
@@ -1504,7 +958,7 @@ $('server-restart').onclick = async () => {
         restartedOk = true;
         if (updatePending) {
           updatePending = false;
-          await componentsAction('status');
+          await checkComponents();
           $('title').textContent = t.restarted;
           $('description').textContent = t.start;
           $('progress').hidden = true;
@@ -1557,18 +1011,13 @@ async function start(options = {}) {
   $('import').disabled = true;
   setPhase(t.connectingProbe);
   try {
-    // B3: decide on live probe only (inside desktop_start), not persisted
-    // prefs.started. Always persist validated components via activate when
-    // ready, so explicit paths survive to installation.json before strict start.
-    if (latestComponents?.ready) await invoke('desktop_components', { action: 'activate', component: null });
     setPhase(t.startingServer);
     const started = await invoke('desktop_start', { allowUnconfigured, background });
     if (started?.showUpdates && !allowUnconfigured && !background) {
-      setupEnd(false);
       updatePending = true;
       showLauncher();
       $('title').textContent = t.updateGuideTitle;
-      await componentsAction('diagnose');
+      await checkComponents();
       $('description').textContent = t.updateGuideNote;
       // The recovery guide must expose the restart action it asks the user to take.
       $('updates').hidden = false;
@@ -1703,15 +1152,11 @@ $('import').onclick = async () => {
     }
     const background = backgroundParam;
     if (settings) {
-      // Settings: visible launcher controls, no auto-start. Run the same
-      // read-only diagnose so components can be configured here; installs
-      // still require an explicit click and never start automatically.
+      // Settings: visible launcher controls, no auto-start.
       showLauncher();
       $('port-section').hidden = false;
       void refreshPortState();
-      const diagnosed = await componentsAction('diagnose');
-      // Explicit recovery surface: explain the 0.9.8 step when legacy
-      // evidence is present. Fresh installs have none, so stay silent.
+      await checkComponents();
       return;
     }
     if (background) {
@@ -1731,13 +1176,11 @@ $('import').onclick = async () => {
       await start({});
     } catch (error) {
       if (!isComponentsRequired(error)) throw error;
-      // Setup necessary: concrete diagnose phases. When ready, persist via
-      // activate before strict start so explicit paths are recorded (B3);
-      // otherwise show launcher with Later/install.
+      // The user has something to install: say what, and let them open Studio anyway.
       $('title').textContent = t.title;
       $('description').textContent = t.description;
       showLauncher();
-      await componentsAction('diagnose');
+      await checkComponents();
       $('choices').hidden = false;
       if (latestComponents?.ready) {
         try {
@@ -1749,10 +1192,11 @@ $('import').onclick = async () => {
       } else {
         $('components').hidden = false;
         $('progress').hidden = true;
-        setIntro(isFreshInstall(latestComponents) ? 'fresh' : 'repair');
-        // Cold foreground with a known older engine receipt and no running
-        // server: explain the 0.9.8 step. Empty fresh installs carry no
-        // legacy evidence, so the predicate stays silent there.
+        if (latestComponents?.components.bash?.status === 'error') {
+          $('eyebrow').textContent = t.setupEyebrow;
+          $('title').textContent = t.setupTitle;
+          $('description').textContent = t.setupNote;
+        }
       }
     }
   } catch (error) {

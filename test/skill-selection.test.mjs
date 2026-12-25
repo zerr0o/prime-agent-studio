@@ -7,7 +7,6 @@ import { decodeSkills, encodeSkills, sameSkills, validSkills } from '../public/s
 import { createSubagentDefaultsStore } from '../lib/subagent-defaults.mjs';
 import { skillPolicyFor } from '../runtime/subagent-policy.mjs';
 import { validPresets } from '../lib/presets.mjs';
-import { resolveSkills } from '../runtime/studio-skills-extension.mjs';
 import { createIsolatedApp } from '../scripts/fixtures/isolated-app.mjs';
 
 test('selections are strict and survive the launch flag', () => {
@@ -47,14 +46,6 @@ test('presets accept one selection per level', () => {
   const preset = (skills) => [{ name: 'P', main: { ...level, skills }, level2: level, level3: level }];
   assert.ok(validPresets(preset(['a'])) && validPresets(preset('all')));
   assert.equal(validPresets(preset('some')), false);
-});
-test('a conversation started before the choice existed keeps every skill', () => {
-  const session = (branch) => ({ cwd: '.', sessionManager: { getBranch: () => branch, getHeader: () => ({ rlmDepth: 0 }) } });
-  const saved = [];
-  const pi = { getFlag: () => 'only:a', appendEntry: (type, data) => saved.push({ type: 'custom', customType: type, data }) };
-  assert.equal(resolveSkills(pi, session([{ type: 'message', message: { role: 'assistant' } }])), 'all');
-  assert.deepEqual([resolveSkills(pi, session([])), saved.length], [['a'], 1]);
-  assert.deepEqual(resolveSkills({ ...pi, getFlag: () => 'all' }, session(saved)), ['a']);
 });
 test('the server validates the choice of a new conversation and passes it to the engine', async (t) => {
   const starts = [];

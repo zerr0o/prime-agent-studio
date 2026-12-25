@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir, mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { createNativeInteractions } from '../lib/native-interactions.mjs';
-import { transformStudioRpc } from '../runtime/studio-rpc-hook.mjs';
-import { discoverCli } from '../lib/agent.mjs';
 import { createProjectFiles } from '../lib/project-files.mjs';
 
 test('native answers are correlated, validated and only accepted once after acknowledgement', async () => {
@@ -56,28 +54,6 @@ test('generic engine selects reject arbitrary answers; expired and cancelled too
   await assert.rejects(pending);
   assert.equal(events.at(-1).request.status, 'interrupted');
   bridge.close();
-});
-
-test('RPC adapter matches actual packaged and source modules and fails on incompatible layouts', async () => {
-  const cli = discoverCli();
-  if (!cli?.packageDir) return;
-  const root = cli.packageDir;
-  let checked = 0;
-  for (const path of [
-    join(root, 'dist/modes/rpc/rpc-mode.js'),
-    ...(await readdir(join(root, 'dist/bundle')))
-      .filter((name) => name.endsWith('.js'))
-      .map((name) => join(root, 'dist/bundle', name)),
-  ]) {
-    const source = await readFile(path, 'utf8');
-    if (!source.includes('function runRpcModeWithConnectionInternal(')) continue;
-    const adapted = transformStudioRpc(source);
-    assert.equal(adapted.changed, true);
-    assert.ok(adapted.source.includes('waitForRlmQuiescence: true'));
-    assert.throws(() => transformStudioRpc(source.replaceAll('case "get_state": {', 'case "new_state": {')));
-    checked++;
-  }
-  assert.ok(checked >= 2);
 });
 
 test('referenced images read current project files, detect deletion and reject private/outside paths', async (t) => {

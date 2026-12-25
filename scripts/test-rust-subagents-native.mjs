@@ -1,22 +1,20 @@
 // The user's sub-agent settings with the real Rust engine and the real Studio server: one model
 // and one thinking level per level, the skills of the main agent, and the personal instructions
 // that replace the global memories. Local models, isolated folders, no cost.
-// PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-subagents-native.mjs
+// npm run setup:runtime && node scripts/test-rust-subagents-native.mjs
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createLiveSessionClient } from '../lib/live-session-client.mjs';
 import { createApp } from '../server.mjs';
 import { rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
 
-const cliPath = process.env.PRIME_RUST_CLI;
-if (!cliPath) throw new Error('Set PRIME_RUST_CLI to the prime-agent binary.');
 const provider = await rustProvider();
 const { root, cwd, agentHome, sessionDir } = await rustHome(provider.baseUrl, {
   models: ['demo', 'niveau2', 'niveau3', 'explicite', 'projet'],
 });
 const environment = rustTestEnvironment({
-  PRIME_AGENT_CLI: cliPath,
-  PRIME_AGENT_GUI_KERNEL_ROOT: process.env.PRIME_RUST_KERNEL_ROOT || root,
+  PRIME_AGENT_GUI_KERNEL_ROOT: process.env.PRIME_STUDIO_TEST_KERNEL_ROOT || root,
   // The policy of another Studio must stay out of this one.
   PRIME_STUDIO_SUBAGENT_POLICY: join(root, 'autre.json'),
 });
@@ -188,6 +186,27 @@ try {
   assert.match(seen.task('demo'), /BODY_OF_BETA/);
   assert.ok(seen.task('demo').includes(JSON.stringify(join(agentHome, 'skills', 'beta')).slice(1, -1)));
   pass('skills: the list of a conversation does not change, a hidden skill still answers to its name');
+
+  // Live: what each agent does, at every level, and the end of one that is not a direct sub-agent.
+  const running = await api('POST', '/api/runs', { cwd, message: 'Délègue longuement', model: 'fixture/demo' });
+  const live = createLiveSessionClient(app.runtime.getLiveEndpoint());
+  const seenLive = await (async () => {
+    for (const end = Date.now() + 60000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 100))) {
+      const { sessionId } = app.runs.get(running.id);
+      const found = sessionId && (await live.getInspector(sessionId, cwd).catch(() => null));
+      if (found?.children.length === 2 && found.children[1].activity) return { ...found, sessionId };
+    }
+    throw new Error('Timed out: live sub-agents');
+  })();
+  const [relay, writer] = seenLive.children;
+  assert.deepEqual([relay.sessionName, relay.thinkingLevel, relay.activity?.kind], ['relais', 'high', 'waiting']);
+  assert.deepEqual([writer.sessionName, writer.parentId, writer.activity.kind], ['rédacteur', relay.id, 'writing']);
+  assert.ok(relay.lastActivityAt > Date.now() - 60000 && relay.toolUseCount === 1);
+  assert.deepEqual(await live.cancelChild(seenLive.sessionId, cwd, writer.id), { cancelled: true });
+  live.close();
+  for (const end = Date.now() + 60000; !app.runs.get(running.id).finished; await new Promise((resolve) => setTimeout(resolve, 50)))
+    assert.ok(Date.now() < end, 'the conversation ends once its last agent is stopped');
+  pass('live agents: what each one does at every level, and any of them can be stopped');
 
   await api('POST', '/api/personal-instructions', { text: 'CONSIGNE_POUR_TOUS', revision: instructions.revision });
   index = provider.requests.length;

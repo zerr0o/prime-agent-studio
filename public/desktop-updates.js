@@ -1,8 +1,7 @@
 import { t, bindText, onLanguageChange } from './i18n.js';
 import { marked } from '/vendor/marked.js';
 import DOMPurify from '/vendor/purify.js';
-import { createDesktopComponentsPanel, componentsErrorKey, describeProgress } from './desktop-components.js';
-import { openUpdatesPane } from './desktop-components-action.js';
+import { createDesktopComponentsPanel, openUpdatesPane } from './desktop-components.js';
 import { updateView, operationActive, progressNumbers } from './desktop-update-state.js';
 
 export function createDesktopUpdates({
@@ -92,29 +91,11 @@ export function createDesktopUpdates({
       .trim();
   function failure(error) {
     errorCode = codeOf(error);
-    if (errorCode === 'components_required') components = { ...components, ready: false, needsUpdate: true };
     render();
   }
   const componentsPanel = createDesktopComponentsPanel({
-    getContext,
     onChange: (value) => {
       components = value;
-      render();
-    },
-    onProgress: (value) => {
-      if (localKind !== 'prepare') return;
-      operation = {
-        id: 'local-prepare',
-        kind: 'prepare',
-        stage: 'working',
-        startedAt: localStartedAt,
-        updatedAt: Date.now(),
-        receivedBytes: value.bytes ?? value.received ?? 0,
-        totalBytes: value.total,
-        percent: value.percent,
-        detail: describeProgress(value),
-        cancellable: true,
-      };
       render();
     },
   });
@@ -127,7 +108,7 @@ export function createDesktopUpdates({
     if (['stopping', 'starting', 'ready'].includes(stage)) return 'updates.phase_' + stage;
     if (['stopping', 'starting', 'ready', 'checking'].includes(op?.detail))
       return 'updates.phase_' + op.detail;
-    if (['restart', 'quit', 'prepare', 'components', 'start'].includes(op?.kind))
+    if (['restart', 'quit', 'start'].includes(op?.kind))
       return 'updates.operation_' + op.kind;
     return 'updates.working';
   }
@@ -147,14 +128,12 @@ export function createDesktopUpdates({
     $('native').setAttribute('aria-busy', String(v.busy));
     $('check').disabled = v.busy || !allowed();
     $('install').disabled = v.busy || !allowed();
-    $('repair').disabled = v.busy || !allowed();
     const prereleaseBox = $('prereleases');
     if (prereleaseBox) {
       prereleaseBox.checked = includePrereleases === true;
       prereleaseBox.disabled = v.busy || Boolean(actionFlight) || !allowed();
     }
     $('install').hidden = !version;
-    $('repair').hidden = !v.repair || Boolean(version);
     $('restart').disabled = v.restartDisabled || !allowed();
     message('restart', snapshot?.running === false ? 'updates.start_now' : 'updates.restart_now');
     // A persisted handoff has an unknown outcome after relaunch, not a confirmed failure.
@@ -164,17 +143,7 @@ export function createDesktopUpdates({
       errorCode ||
       (operation?.stage === 'error' && !interrupted ? codeOf(operation.code || operation.error) : '');
     $('error').hidden = !currentError;
-    if (currentError) {
-      const componentKey = componentsErrorKey(currentError);
-      message(
-        'error',
-        errors.has(currentError)
-          ? 'updates.' + currentError
-          : componentKey !== 'components.error_preparation'
-            ? componentKey
-            : 'updates.failed',
-      );
-    } else message('error', '');
+    message('error', currentError && 'updates.' + (errors.has(currentError) ? currentError : 'failed'));
     const statusKey = v.active
       ? stageKey(operation)
       : localKind
@@ -666,27 +635,6 @@ export function createDesktopUpdates({
       await endLocal(epoch);
     }
   };
-  $('repair').onclick = async () => {
-    if (view().busy || !allowed()) return;
-    const epoch = beginLocal('prepare');
-    try {
-      const result = await componentsPanel.prepare();
-      if (epoch !== localEpoch) return;
-      if (result?.failure) failure(result.failure.error);
-      else if (result?.cancelled) notice = 'updates.operation_cancelled';
-      else if (result?.ready) notice = 'updates.repair_ready';
-    } catch (error) {
-      if (epoch === localEpoch) failure(error);
-    } finally {
-      await endLocal(epoch);
-    }
-    if (epoch === localEpoch)
-      try {
-        await refresh();
-      } catch (error) {
-        failure(error);
-      }
-  };
   async function control(kind) {
     if (actionFlight || !allowed()) return;
     const gate = {};
@@ -755,8 +703,7 @@ export function createDesktopUpdates({
   }
   $('stop-operation').onclick = async () => {
     try {
-      if (['components', 'prepare'].includes(operation?.kind)) await core.invoke('desktop_components_cancel');
-      else await core.invoke('desktop_update_cancel');
+      await core.invoke('desktop_update_cancel');
       if (operation) operation = { ...operation, detail: 'cancel_requested' };
       render();
       schedulePoll();

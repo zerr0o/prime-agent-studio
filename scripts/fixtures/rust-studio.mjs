@@ -52,6 +52,16 @@ first = await rlm.spawn('Délègue encore.', name='niveau-2')
 second = await rlm.spawn_many([{'prompt': 'Réponds bonjour.', 'name': 'explicite', 'model': 'fixture/explicite', 'thinking': 'low'}])
 print(first.model, second[0].model, os.environ.get('PI_PACKAGE_DIR'))`,
     };
+  if (/délègue longuement/i.test(prompt))
+    return {
+      code: `agent = await rlm.spawn('Relaie longuement.', name='relais')\nprint(agent.name)`,
+    };
+  if (/relaie longuement/i.test(prompt))
+    return {
+      code: `await rlm.progress_note('Je relaie')
+agent = await rlm.spawn('Écris une longue réponse.', name='rédacteur')
+print(agent.name)`,
+    };
   if (/délègue encore/i.test(prompt))
     return { code: `agent = await rlm.spawn('Réponds bonjour.', name='niveau-3')\nprint(agent.model)` };
   if (/délègue pour ce projet/i.test(prompt))

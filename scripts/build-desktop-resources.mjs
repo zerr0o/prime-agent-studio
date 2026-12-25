@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { desktopRuntimeScripts, verifyDesktopRuntimeResources } from './desktop-runtime-resources.mjs';
 import { checkNode } from '../lib/desktop-components.mjs';
+import { prepareEngine } from './prepare-engine.mjs';
 
 checkNode();
 
@@ -30,13 +31,11 @@ for (const name of [
     recursive: true,
     filter: (path) => !path.includes('__pycache__') && !path.endsWith('.pyc'),
   });
+await cp(await prepareEngine(join(root, 'engine')), join(studio, 'engine'), { recursive: true });
 await mkdir(join(studio, 'scripts'));
 for (const name of desktopRuntimeScripts)
   await cp(join(root, 'scripts', name), join(studio, 'scripts', name));
 await verifyDesktopRuntimeResources(studio);
-// Native-only engine: never ship a legacy runtime/cua-driver dir that the
-// generic runtime copy above may have staged from the source tree.
-await rm(join(studio, 'runtime', 'cua-driver'), { recursive: true, force: true });
 const npmCli = process.env.npm_execpath || join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
 execFileSync(process.execPath, [npmCli, 'ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], {
   cwd: studio,

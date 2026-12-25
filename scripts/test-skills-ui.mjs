@@ -45,7 +45,9 @@ await writeFile(
 const controls = [];
 const errors = [];
 const checks = [];
+const skill = (name, path) => ({ name: `skill:${name}`, source: 'skill', sourceInfo: { scope: 'project', path } });
 const runtime = {
+  listCommands: async () => ({ commands: [skill('alpha', alphaPath), skill('beta', betaPath)] }),
   getStatus: async () => ({ available: true, version: 'fixture' }),
   getModels: async () => ({
     models: [{ id: 'fixture/luna', name: 'Luna', provider: 'fixture' }],

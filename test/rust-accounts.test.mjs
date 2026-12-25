@@ -36,6 +36,7 @@ async function home(t, auth, { servers = { Notes: { type: 'http', url: NOTES, oa
     onDiagnostic: ({ message }) => diagnostics.push(message),
     native: async () => ({
       FileAuthStorageBackend,
+      resolveMcpOAuthIdentity: () => ({}),
       createConfiguredMcpProvider: ({ server, url }) => ({
         refreshToken: async (credential) => {
           calls.push({ server, url, refresh: credential.refresh });

@@ -206,7 +206,7 @@ test('agent hierarchy reads only rooted native edges and overlays live activity 
       getInspector: async () => {
         calls++;
         return {
-          state: { hasRunningRlmChildren: true },
+          state: { hasRunningSubagents: true },
           children: [
             {
               id: childId,

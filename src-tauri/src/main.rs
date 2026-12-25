@@ -266,70 +266,22 @@ fn request_quit_confirmation(app: &tauri::AppHandle) {
         }
     }
 }
-fn request_components_cancel(app: &tauri::AppHandle) -> bool {
-    // Interruptible work today: components child stdin cancel line.
-    // Returns true when a cancel was requested (busy was observed).
-    let busy = app
-        .try_state::<components::Components>()
-        .map(|s| s.is_busy())
-        .unwrap_or(false);
-    if !busy {
-        return false;
-    }
-    if let Some(state) = app.try_state::<components::Components>() {
-        if let Ok(mut guard) = state.input.lock() {
-            if let Some(input) = guard.as_mut() {
-                use std::io::Write;
-                let _ = input.write_all(b"cancel\n");
-                return true;
-            }
-        }
-    }
-    busy
-}
 async fn cancel_interruptible_and_wait(app: &tauri::AppHandle, cancel_current: bool) -> Result<(), String> {
-    // Components holds Updates busy too (shared begin guard), so routing via
-    // operation kind first: components => stdin cancel + await settlement,
-    // check/install => worker Notify helper. Then shared guard. Never fake cancel.
-    let components_busy = app
-        .try_state::<components::Components>()
-        .map(|s| s.is_busy())
-        .unwrap_or(false);
-    let updates_busy = app
+    let busy = app
         .try_state::<updates::Updates>()
         .map(|s| s.is_busy())
         .unwrap_or(false);
-    if !components_busy && !updates_busy {
+    if !busy {
         return Ok(());
     }
     if !cancel_current {
         return Err("update_busy".into());
     }
-    // Route by kind: worker snapshot kind decides, components flag wins because
-    // components/prepare also holds the Updates guard.
     let kind = updates::operation_snapshot(app)
         .get("kind")
         .and_then(|k| k.as_str())
         .unwrap_or("")
         .to_string();
-    if components_busy || matches!(kind.as_str(), "components" | "prepare") {
-        let _ = request_components_cancel(app);
-        for _ in 0..50 {
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            let still_components = app
-                .try_state::<components::Components>()
-                .map(|s| s.is_busy())
-                .unwrap_or(false);
-            let still_updates = app
-                .try_state::<updates::Updates>()
-                .map(|s| s.is_busy())
-                .unwrap_or(false);
-            if !still_components && !still_updates {
-                return Ok(());
-            }
-        }
-        return Err("update_busy".into());
-    }
     // check/install path: worker Notify + bounded wait. verifying/installing
     // returns install_noncancellable explicitly so the shell offers retry.
     // Restart/quit kinds are not cancellable here: explicit busy, no fake cancel.
@@ -1041,12 +993,10 @@ fn main() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(directory_picker::DirectoryPicker::default())
-        .manage(components::Components::default())
         .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![
             desktop_state,
             components::desktop_components,
-            components::desktop_components_cancel,
             components::desktop_components_open,
             #[cfg(windows)]
             storage::desktop_storage_scan,
@@ -1141,7 +1091,6 @@ fn main() {
                     .permission("allow-desktop-update-cancel")
                     .permission("allow-desktop-components-open")
                     .permission("allow-desktop-components")
-                    .permission("allow-desktop-components-cancel")
                     .permission("allow-desktop-storage-scan")
                     .permission("allow-desktop-storage-clean")
                     .permission("allow-desktop-state")

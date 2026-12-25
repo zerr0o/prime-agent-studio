@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   updateView,
+  missingComponentKey,
   operationActive,
-  operationCancellable,
   progressNumbers,
 } from '../public/desktop-update-state.js';
 const server = {
@@ -26,16 +26,18 @@ test('foreign identity blocks restart with explicit presentation state', () => {
   assert.equal(v.canControl, false);
   assert.equal(v.restartDisabled, true);
 });
-test('busy download or repair does not prevent explicit restart', () => {
-  for (const kind of ['install', 'prepare', 'components']) {
-    const v = updateView({
-      server,
-      operation: { kind, stage: kind === 'install' ? 'downloading' : 'working', cancellable: true },
-    });
-    assert.equal(v.busy, true);
-    assert.equal(v.restartDisabled, false);
-    assert.equal(v.cancellable, true);
-  }
+test('busy download does not prevent explicit restart', () => {
+  const v = updateView({ server, operation: { kind: 'install', stage: 'downloading', cancellable: true } });
+  assert.equal(v.busy, true);
+  assert.equal(v.restartDisabled, false);
+  assert.equal(v.cancellable, true);
+});
+test('what the user has to install comes first, and a failed check is not something missing', () => {
+  const missing = (reason) => updateView({ server, components: { ready: false, reason } }).status;
+  assert.equal(missing('bash_missing'), 'components.error_bash');
+  assert.equal(missing('engine_missing'), 'server.moteur_introuvable');
+  for (const components of [undefined, { ready: true }, { failure: { error: 'preparation_failed' } }])
+    assert.equal(missingComponentKey(components), '');
 });
 test('installer handoff cannot be cancelled or restarted', () => {
   for (const stage of ['verifying', 'installing']) {
@@ -49,8 +51,8 @@ test('terminal snapshots survive without locking controls', () => {
   for (const stage of ['done', 'error', 'cancelled']) {
     const operation = { kind: 'install', stage, terminal: true, done: true, cancellable: false };
     assert.equal(operationActive(operation), false);
-    assert.equal(operationCancellable(operation), false);
-    assert.equal(updateView({ server, operation }).busy, false);
+    const v = updateView({ server, operation });
+    assert.deepEqual([v.busy, v.cancellable], [false, false]);
   }
 });
 test('progress reports bytes without inventing a total or percent', () => {

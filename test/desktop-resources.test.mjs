@@ -3,10 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, cp, rm, readdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
-import {
-  desktopRuntimeScripts,
-  verifyDesktopRuntimeResources,
-} from '../scripts/desktop-runtime-resources.mjs';
+import { desktopRuntimeScripts, verifyDesktopRuntimeResources } from '../scripts/desktop-runtime-resources.mjs';
 import { startDesktop } from '../scripts/desktop-start.mjs';
 
 async function fixture(t) {
@@ -38,8 +35,8 @@ test('packaging validates workers, transitive modules and future file references
   await assert.rejects(verifyDesktopRuntimeResources(f.studio), /computer-use-overlay/);
   await cp(resolve('runtime/computer-use-overlay.cs'), join(f.studio, 'runtime/computer-use-overlay.cs'));
   await verifyDesktopRuntimeResources(f.studio);
-  await rm(join(f.studio, 'scripts', 'native-skill-resources.mjs'));
-  await assert.rejects(verifyDesktopRuntimeResources(f.studio), /native-skill-resources/);
+  await rm(join(f.studio, 'scripts', 'mcp-probe-worker.mjs'));
+  await assert.rejects(verifyDesktopRuntimeResources(f.studio), /mcp-probe-worker/);
 });
 test('upgrading leaves an active 2.8.0 server and its resources untouched', async (t) => {
   const desktop280Identity = '3aaa070e42d268e555a705e67656c5428fc62478c07d86e1ba363be4e96fc6ef';

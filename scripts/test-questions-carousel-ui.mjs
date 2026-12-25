@@ -178,15 +178,12 @@ try {
       batch ? 'Réponse conservée' : 'Réponse libre seule',
     );
     if (batch) {
-      await desktop.locator('.activity-stack > summary').click();
-      await desktop.locator('.tool-block > summary').click();
-      await expect(desktop.locator('.tool-content')).toContainText('Question passée');
+      // The answers are the next message of the conversation, live and once reloaded.
+      await expect(desktop.locator('#messages')).toContainText('→ Question passée');
       await desktop.screenshot({ path: join(out, 'batch-resolved.png') });
       await desktop.reload();
       await expect(desktop.locator('#messages')).toContainText('Réponse conservée');
-      await desktop.locator('.activity-stack > summary').click();
-      await desktop.locator('.tool-block > summary').click();
-      await expect(desktop.locator('.tool-content')).toContainText('Question passée');
+      await expect(desktop.locator('#messages')).toContainText('→ Question passée');
     }
     for (const context of contexts) await context.close();
     await fixture.close();

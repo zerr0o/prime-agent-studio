@@ -3,7 +3,6 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "desktop_state",
             "desktop_components",
-            "desktop_components_cancel",
             "desktop_components_open",
             "desktop_storage_scan",
             "desktop_storage_clean",

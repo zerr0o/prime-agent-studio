@@ -102,12 +102,8 @@ import {
   refreshSyncNow,
   patchSyncSession,
 } from './sync-settings.js';
-import {
-  isDesktopComponentsAvailable,
-  isNewComponentsBridgeAvailable,
-  openDesktopComponents,
-} from './desktop-components-action.js';
-import { needsComponentsUpdate, readComponentsStatus } from './desktop-components.js';
+import { isDesktopApp, openUpdatesPane, readComponentsStatus } from './desktop-components.js';
+import { missingComponentKey } from './desktop-update-state.js';
 // Browsers only have it on HTTPS or on this PC: a device can come by plain HTTP.
 crypto.randomUUID ||= requestId;
 // Internal Back/Forward: meaningful pushState/replaceState + popstate, no dummy traps.
@@ -1192,24 +1188,13 @@ function renderConfigurationWarning() {
   const key =
     providerMissing && modelMissing ? 'bothMissing' : providerMissing ? 'providerMissing' : 'modelMissing';
   bindText($('configuration-warning-text'), () => tr(`configuration.${key}`));
-  // Missing provider keeps its direct target (provider config). Engine
-  // components use the separate app-settings target below.
   $('configuration-provider-action').hidden = !providerMissing || !state.providersAvailable || state.readOnly;
   $('configuration-model-action').hidden = !modelMissing || state.readOnly;
-  // Desktop-only shortcut to the app component settings. Browser/mobile stays
-  // hidden: no broken invoke. Opening never auto-installs.
-  const componentsAction = $('configuration-components-action');
-  if (componentsAction) componentsAction.hidden = state.readOnly || !isDesktopComponentsAvailable();
 }
 $('configuration-provider-action').onclick = () => $('open-provider-settings').click();
 $('configuration-model-action').onclick = () => $('model-picker-button').click();
-if ($('configuration-components-action'))
-  $('configuration-components-action').onclick = () => void openDesktopComponents({ toast });
-if ($('global-banner-components'))
-  $('global-banner-components').onclick = () => void openDesktopComponents({ toast });
-if ($('update-banner-action'))
-  $('update-banner-action').onclick = () => void openDesktopComponents({ toast });
-if ($('update-banner-dismiss')) $('update-banner-dismiss').onclick = () => hideComponentsUpdateBanner();
+$('update-banner-action').onclick = () => openUpdatesPane();
+$('update-banner-dismiss').onclick = () => ($('update-banner').hidden = true);
 function modelRow(model, favorite = false) {
   const id = model.id || '',
     defaultChoice = !id,
@@ -1452,135 +1437,34 @@ function toast(message, error = false) {
     error ? 6500 : 3200,
   );
 }
-let globalBannerTag = null;
-function banner(message, error = false, tag) {
+function banner(message, error = false) {
   const text = $('global-banner-text') || $('global-banner');
   bindText(text, () => translateKnown(message || ''));
   $('global-banner').hidden = !message;
   $('global-banner').classList.toggle('error', error);
-  if (!message) globalBannerTag = null;
-  else if (tag === 'engine-setup') globalBannerTag = 'engine-setup';
-  else globalBannerTag = 'other';
-  renderEngineComponentsAction();
-  if (message && $('update-banner') && !$('update-banner').hidden) hideComponentsUpdateBanner();
+  if (message) $('update-banner').hidden = true;
 }
-let componentsBannerState = null;
-function hideComponentsUpdateBanner() {
-  const bannerNode = $('update-banner');
-  if (bannerNode) bannerNode.hidden = true;
-  componentsBannerState = null;
-}
-function showComponentsUpdateBanner(result, kind) {
-  const bannerNode = $('update-banner');
-  const text = $('update-banner-text');
-  if (!bannerNode || !text) return;
-  if ($('global-banner') && !$('global-banner').hidden) return;
-  const required =
-    result.requiredEngine ||
-    (result.components && result.components.engine && result.components.engine.version);
-  const installed =
-    result.installedEngine !== undefined && result.installedEngine !== null
-      ? result.installedEngine
-      : result.components && result.components.engine && result.components.engine.version;
-  const mode =
-    kind !== 'install' &&
-    result.server?.canRestart === false &&
-    (result.server.running || result.server.restartReason === 'server_port_occupied')
-      ? 'unverified'
-      : kind;
-  componentsBannerState = {
-    required: required ? String(required) : '',
-    installed: installed ? String(installed) : '',
-    appVersion: result.appVersion || '',
-    serverVersion: result.server?.version || '',
-    mode,
-  };
-  bindText(text, () => {
-    if (!componentsBannerState) return '';
-    if (componentsBannerState.mode === 'unverified') return tr('updates.banner_unverified');
-    if (componentsBannerState.mode === 'studio')
-      return tr('updates.banner_studio_restart', {
-        version: componentsBannerState.appVersion || tr('components.banner_unknown'),
-        active: componentsBannerState.serverVersion || tr('components.banner_unknown'),
-      });
-    if (componentsBannerState.mode === 'start') return tr('updates.banner_server_start');
-    if (componentsBannerState.mode === 'failed') return tr('components.activation_failed');
-    if (componentsBannerState.mode === 'activate') {
-      return tr('components.banner_activate_text', {
-        required: componentsBannerState.required || tr('components.banner_unknown'),
-      });
-    }
-    return tr('components.banner_text', {
-      installed: componentsBannerState.installed || tr('components.banner_unknown'),
-      required: componentsBannerState.required || tr('components.banner_unknown'),
-    });
-  });
-  bannerNode.hidden = false;
-}
-function enrichEngineSetupBanner(requiredEngine) {
-  const text = $('global-banner-text');
-  const bannerNode = $('global-banner');
-  if (!bannerNode || !text || !requiredEngine) return false;
-  bindText(text, () => tr('components.banner_engine_missing', { required: String(requiredEngine) }));
-  bannerNode.hidden = false;
-  bannerNode.classList.add('error');
-  renderEngineComponentsAction();
-  hideComponentsUpdateBanner();
-  return true;
+/** What the Windows application has to say about its server and about what the agents need. */
+function componentsBanner(result) {
+  if (!result || result.failure) return null;
+  const missing = missingComponentKey(result);
+  if (missing) return () => tr(missing);
+  const { server, appVersion } = result;
+  if (!result.serverUpdatePending && !result.needsStart) return null;
+  if (server.canRestart === false && (server.running || server.restartReason === 'server_port_occupied'))
+    return () => tr('updates.banner_unverified');
+  if (result.needsStart) return () => tr('updates.banner_server_start');
+  return () => tr('updates.banner_studio_restart', { version: appVersion, active: server.version || '?' });
 }
 async function checkComponentsUpdateBanner() {
-  const bannerNode = $('update-banner');
-  if (!bannerNode) return;
-  bannerNode.hidden = true;
-  componentsBannerState = null;
-  try {
-    if (state.readOnly) return;
-    if (!isNewComponentsBridgeAvailable()) return;
-    const globalVisible = $('global-banner') && !$('global-banner').hidden;
-    const isEngineSetup = globalBannerTag === 'engine-setup';
-    if (globalVisible && !isEngineSetup) return;
-    const result = await readComponentsStatus();
-    if (!result || result.cancelled) return;
-    if (result.failure) return;
-    const required = result.requiredEngine;
-    const updateNeeded = needsComponentsUpdate(result);
-    const restartNeeded =
-      result.needsRestart === true ||
-      result.serverUpdatePending === true ||
-      result.activation === 'deferred' ||
-      result.activation === 'failed';
-    if (!result.ready || updateNeeded) {
-      if (isEngineSetup && required) {
-        enrichEngineSetupBanner(required);
-        return;
-      }
-      if (globalVisible) return;
-      showComponentsUpdateBanner(result, 'install');
-      return;
-    }
-    if (globalVisible) return;
-    if (result.serverUpdatePending === true) {
-      showComponentsUpdateBanner(result, 'studio');
-    } else if (result.server?.error && !['deferred', 'failed'].includes(result.activation)) {
-      // An unreadable runtime is not evidence that a new engine awaits activation.
-      return;
-    } else if (result.needsStart === true || result.server?.running === false) {
-      showComponentsUpdateBanner(result, 'start');
-    } else if (restartNeeded) {
-      showComponentsUpdateBanner(result, result.activation === 'failed' ? 'failed' : 'activate');
-    }
-  } catch {
-    // Lightweight read-only probe; never surface errors as a banner.
-  }
-}
-function renderEngineComponentsAction() {
-  const action = $('global-banner-components');
-  if (!action) return;
-  // Engine components target: desktop native only. Browser/mobile stays
-  // explanatory with no broken invoke. Opening never auto-installs.
-  const engineMissing = state.version?.available === false;
-  action.hidden =
-    $('global-banner').hidden || !engineMissing || state.readOnly || !isDesktopComponentsAvailable();
+  const node = $('update-banner');
+  node.hidden = true;
+  if (state.readOnly || !isDesktopApp() || !$('global-banner').hidden) return;
+  // A probe that fails says nothing: it is no news for the user.
+  const text = componentsBanner(await readComponentsStatus().catch(() => null));
+  if (!text || !$('global-banner').hidden) return;
+  bindText($('update-banner-text'), text);
+  node.hidden = false;
 }
 async function api(path, { method = 'GET', body, signal } = {}) {
   const pushWrite = path === '/api/push/subscriptions' || path === '/api/push/focus';
@@ -5521,11 +5405,7 @@ function renderEngineState() {
       : tr('ui.prime_agent_sessions_natives_conservees', { value1: state.version?.version || '' }),
   );
   if (state.version?.available === false) {
-    banner(
-      () => tr('ui.prime_agent_est_introuvable_installez_ou_configurez_le_cli_puis_r'),
-      true,
-      'engine-setup',
-    );
+    banner(() => tr('server.moteur_introuvable'), true);
     $('global-banner').dataset.persistent = 'true';
   }
 }
@@ -8179,8 +8059,6 @@ onLanguageChange(() => {
   projectNavigation?.invalidate();
   applyAccessMode();
   applyPreferences();
-  if ($('update-banner') && !$('update-banner').hidden && $('global-banner') && !$('global-banner').hidden)
-    hideComponentsUpdateBanner();
   setConnection(state.online);
   renderNavigation();
   setSelectedModel($('model-select').value, false, true, hostComposerView());

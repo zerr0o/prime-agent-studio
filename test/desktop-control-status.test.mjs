@@ -165,7 +165,6 @@ test('foreign process stays unverified and cannot restart', async (t) => {
         dataRoot: f.dataRoot,
         port: f.port,
         force: true,
-        allowUnconfigured: true,
       },
       {
         probe: async () => ({ state: 'ready', health }),
@@ -241,10 +240,10 @@ test('restart recoverable respects agents_running and double checks before kill'
       health.version = '2.9.3';
       return { reused: false };
     },
-    quickReceipt: async () => ({ ok: true }),
+    componentsStatus: async () => ({ ready: true }),
   };
   const held = await restartDesktop(
-    { resourceDir: f.resourceDir, dataRoot: f.dataRoot, port: f.port, allowUnconfigured: true },
+    { resourceDir: f.resourceDir, dataRoot: f.dataRoot, port: f.port },
     baseDeps,
   );
   assert.equal(held.reason, 'agents_running');
@@ -253,7 +252,7 @@ test('restart recoverable respects agents_running and double checks before kill'
   active = 0;
   const phases = [];
   const done = await restartDesktop(
-    { resourceDir: f.resourceDir, dataRoot: f.dataRoot, port: f.port, force: true, allowUnconfigured: true },
+    { resourceDir: f.resourceDir, dataRoot: f.dataRoot, port: f.port, force: true },
     { ...baseDeps, onProgress: (e) => phases.push(e.phase) },
   );
   assert.equal(done.restarted, true);
@@ -372,7 +371,6 @@ test('managed marker plus foreign OS process never kills', async (t) => {
         dataRoot: f.dataRoot,
         port: f.port,
         force: true,
-        allowUnconfigured: true,
       },
       { ...strict, stop: async () => ({ stopped: true }), start: async () => ({ reused: false }) },
     ),
@@ -441,7 +439,7 @@ test('PID reuse with identical declaratives but new OS process blocks the kill',
       throw new Error('kill must not run on reused PID');
     },
     start: async () => ({ reused: false }),
-    quickReceipt: async () => ({ ok: true }),
+    componentsStatus: async () => ({ ready: true }),
   };
   await assert.rejects(
     restartDesktop(
@@ -450,7 +448,6 @@ test('PID reuse with identical declaratives but new OS process blocks the kill',
         dataRoot: f.dataRoot,
         port: f.port,
         force: true,
-        allowUnconfigured: true,
       },
       reuseDeps,
     ),
@@ -485,7 +482,6 @@ test('unreadable activity fails closed, never defaults to zero', async (t) => {
         dataRoot: f.dataRoot,
         port: f.port,
         force: true,
-        allowUnconfigured: true,
       },
       {
         probe: async () => ({ state: 'ready', health }),
@@ -528,7 +524,7 @@ test('invalid marker never kills via restart or stop even when OS looks fine', a
     ...osDepsFor(f.dataRoot, { portPid: 26480 }),
     stop: async () => ({ stopped: true }),
     start: async () => ({ reused: false }),
-    quickReceipt: async () => ({ ok: true }),
+    componentsStatus: async () => ({ ready: true }),
     kill: async () => {
       throw new Error('kill must not run on invalid marker');
     },
@@ -540,7 +536,6 @@ test('invalid marker never kills via restart or stop even when OS looks fine', a
         dataRoot: f.dataRoot,
         port: f.port,
         force: true,
-        allowUnconfigured: true,
       },
       deps,
     ),

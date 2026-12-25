@@ -4,10 +4,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { createConversationSync, normalizeGitRemote } from '../lib/conversation-sync.mjs';
 import { mergeEntries, parse, serialize } from '../lib/sync-merge.mjs';
-import { discoverCli } from '../lib/agent.mjs';
+import { SessionFile } from './session-file.mjs';
 
 function localStore(root) {
   return {
@@ -204,11 +203,6 @@ test('merge keeps both offline branches, converges and remaps colliding short id
 });
 
 test('two machines sync through an encrypted passive store', async (t) => {
-  const cli = discoverCli();
-  if (!cli?.packageDir) return t.skip('Prime Agent engine unavailable');
-  const { SessionManager } = await import(
-    pathToFileURL(join(cli.packageDir, 'dist/core/session-manager.js')).href
-  );
   const root = await mkdtemp(join(tmpdir(), 'studio-sync-'));
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
   const objectStore = localStore(join(root, 'r2'));
@@ -245,16 +239,16 @@ test('two machines sync through an encrypted passive store', async (t) => {
   assert.equal(JSON.stringify(status).includes('secret"'), false, 'secrets are never returned');
   assert.equal(status.hasSecret, true);
 
-  const sm = SessionManager.create(A.cwd('Projet'), A.sessionDir);
+  const sm = SessionFile.create(A.cwd('Projet'), A.sessionDir);
   const image = randomBytes(120_000).toString('base64');
   sm.appendMessage(user('capture', image));
   sm.appendMessage(reply('vu'));
   const file = basename(sm.getSessionFile());
-  const hidden = SessionManager.create(A.cwd('Privé'), A.sessionDir);
+  const hidden = SessionFile.create(A.cwd('Privé'), A.sessionDir);
   hidden.appendMessage(user('privé'));
   hidden.appendMessage(reply('reste local'));
   const context = (m) =>
-    SessionManager.open(join(m.sessionDir, file), m.sessionDir)
+    SessionFile.open(join(m.sessionDir, file), m.sessionDir)
       .buildSessionContext()
       .messages.map((x) => JSON.stringify(x.content));
 
@@ -273,7 +267,7 @@ test('two machines sync through an encrypted passive store', async (t) => {
   }
   // Nothing changed: nothing sent. Same image again: only text is sent.
   assert.equal((await A.sync.run()).lastSync.sent, 0);
-  const a = SessionManager.open(join(A.sessionDir, file), A.sessionDir);
+  const a = SessionFile.open(join(A.sessionDir, file), A.sessionDir);
   await pause();
   a.appendMessage(user('encore', image));
   await pause();
@@ -285,7 +279,7 @@ test('two machines sync through an encrypted passive store', async (t) => {
   await pause();
   a.appendMessage(user('A hors ligne'));
   a.appendMessage(reply('A ok'));
-  const b = SessionManager.open(join(B.sessionDir, file), B.sessionDir);
+  const b = SessionFile.open(join(B.sessionDir, file), B.sessionDir);
   await pause();
   b.appendMessage(user('B hors ligne'));
   b.appendMessage(reply('B ok'));
@@ -382,11 +376,6 @@ test('git remotes normalize to the same project id', () => {
 });
 
 test('projects match across PCs by id, Git remote, then name, or an explicit link', async (t) => {
-  const cli = discoverCli();
-  if (!cli?.packageDir) return t.skip('Prime Agent engine unavailable');
-  const { SessionManager } = await import(
-    pathToFileURL(join(cli.packageDir, 'dist/core/session-manager.js')).href
-  );
   const root = await mkdtemp(join(tmpdir(), 'studio-sync-link-'));
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
   const objectStore = localStore(join(root, 'r2'));
@@ -409,7 +398,7 @@ test('projects match across PCs by id, Git remote, then name, or an explicit lin
   await A.sync.configure({ ...config, device: 'PC A' });
   await B.sync.configure({ ...config, device: 'PC B' });
   const talk = (m, project, text) => {
-    const sm = SessionManager.create(m.cwd(project), m.sessionDir);
+    const sm = SessionFile.create(m.cwd(project), m.sessionDir);
     sm.appendMessage(user(text));
     sm.appendMessage(reply(`${text} ok`));
     return sm.getSessionId();
@@ -453,11 +442,6 @@ test('projects match across PCs by id, Git remote, then name, or an explicit lin
 });
 
 test('read state follows the conversation to the other PC, including after an upgrade', async (t) => {
-  const cli = discoverCli();
-  if (!cli?.packageDir) return t.skip('Prime Agent engine unavailable');
-  const { SessionManager } = await import(
-    pathToFileURL(join(cli.packageDir, 'dist/core/session-manager.js')).href
-  );
   const root = await mkdtemp(join(tmpdir(), 'studio-sync-read-'));
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
   const objectStore = localStore(join(root, 'r2'));
@@ -471,7 +455,7 @@ test('read state follows the conversation to the other PC, including after an up
   };
   await A.sync.configure({ ...config, device: 'PC A' });
   await B.sync.configure({ ...config, device: 'PC B' });
-  const sm = SessionManager.create(A.cwd('Projet'), A.sessionDir);
+  const sm = SessionFile.create(A.cwd('Projet'), A.sessionDir);
   sm.appendMessage(user('question'));
   sm.appendMessage(reply('réponse'));
   const sid = sm.getSessionId();

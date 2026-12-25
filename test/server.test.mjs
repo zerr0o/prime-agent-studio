@@ -462,9 +462,9 @@ function decodeEvents(text) {
     .map((line) => JSON.parse(line.slice(6)));
 }
 
-test('slash API rejects terminal, unknown and malformed commands before a runtime can start', async (t) => {
+test('slash API rejects unknown and malformed commands before a runtime can start', async (t) => {
   const catalog = commandCatalog({
-    builtins: [{ name: 'goal' }, { name: 'compact' }, { name: 'share' }],
+    builtins: [{ name: 'goal' }, { name: 'compact' }],
     commands: [{ name: 'skill:example', source: 'skill' }],
   });
   const f = await fixture(t, { commands: { list: async () => catalog } });
@@ -494,7 +494,7 @@ test('a run shows its goal to every client and its end tells what became of the 
   assert.equal(refused.status, 400, 'a goal takes no attachment');
   const started = (await f.run({ message: `/goal ${objective}` })).json;
   const control = f.runtime.controls[0];
-  assert.equal(control.input.message, '/goal Première ligne\v- deuxième', 'one line for the engine');
+  assert.equal(control.input.message, `/goal ${objective}`);
   assert.deepEqual([started.goal.status, started.goal.objective], ['active', objective]);
   const goal = { ...started.goal, id: 'g1', continuations: 2 };
   control.emit({ kind: 'goal', goal });

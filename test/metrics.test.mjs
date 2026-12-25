@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, readdir, writeFile, appendFile, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
-import studioMetrics, { rateLimitHeaders } from '../runtime/studio-metrics-extension.mjs';
 import { createMetrics, metricsProjectId } from '../lib/metrics.mjs';
 import { createApp } from '../server.mjs';
 import { createLanGateway, hashAccessCode } from '../lib/lan.mjs';
@@ -11,93 +10,6 @@ import { createTemporary } from './helpers.mjs';
 const jsonl = (rows) => rows.map((row) => JSON.stringify(row)).join('\n') + '\n';
 const usage = { input: 20, output: 10, cacheRead: 60, cacheWrite: 20, cost: { total: 0.25 } };
 const temporary = createTemporary('studio-metrics-');
-function extension(t, directory) {
-  const old = process.env.PRIME_STUDIO_METRICS_DIR;
-  process.env.PRIME_STUDIO_METRICS_DIR = directory;
-  t.after(() => {
-    if (old === undefined) delete process.env.PRIME_STUDIO_METRICS_DIR;
-    else process.env.PRIME_STUDIO_METRICS_DIR = old;
-  });
-  const handlers = new Map();
-  studioMetrics({ on: (name, handler) => handlers.set(name, handler) });
-  const ctx = {
-    cwd: '/fixture/project',
-    model: { provider: 'fixture', id: 'model' },
-    sessionManager: {
-      getSessionId: () => 'session-one',
-      getHeader: () => ({ parentSession: '/sessions/root.jsonl', rlmDepth: 1 }),
-    },
-  };
-  return { handlers, emit: (name, event = {}, context = ctx) => handlers.get(name)(event, context) };
-}
-
-test('metrics extension records only metadata, own usage, timing and allowlisted numeric quota headers', async (t) => {
-  const root = await temporary(t);
-  const { emit, handlers } = extension(t, root);
-  for (const type of ['agent_start', 'agent_end', 'turn_start']) assert.equal(handlers.has(type), false);
-  emit('after_provider_response', {
-    status: 429,
-    headers: {
-      Authorization: 'secret-auth',
-      Cookie: 'secret-cookie',
-      'x-request-id': 'secret-id',
-      'x-ratelimit-secret-id': '123',
-      'x-ratelimit-limit-requests': '100',
-      'anthropic-ratelimit-input-tokens-remaining': '9000',
-      'retry-after': '2',
-      'x-ratelimit-reset-tokens': '1m2s',
-      'openai-ratelimit-remaining-tokens': '40',
-      'x-ratelimit-limit-tokens': 'secret-prompt',
-    },
-  });
-  emit('message_end', { message: { role: 'user', content: 'secret-prompt' } });
-  emit('message_end', {
-    message: {
-      role: 'assistant',
-      timestamp: Date.now(),
-      provider: 'fixture',
-      model: 'model',
-      usage,
-      stopReason: 'stop',
-      content: 'secret-response',
-    },
-  });
-  emit('tool_execution_end', { args: { secret: 'secret-args' }, result: 'secret-result', isError: true });
-  emit('session_compact', { summary: 'secret-summary' });
-  emit('turn_end');
-  await emit('session_shutdown');
-  const names = await readdir(root);
-  assert.equal(names.length, 1);
-  const raw = await readFile(join(root, names[0]), 'utf8');
-  assert.doesNotMatch(raw, /secret|content|args|Authorization|Cookie|request-id/);
-  const rows = raw.trim().split('\n').map(JSON.parse);
-  assert.equal(rows.length, 5);
-  assert.match(names[0], /^\d{4}-\d{2}-\d{2}--session-one-\d+\.jsonl$/);
-  assert.equal(rows[0].headers['retry-after'], '2');
-  assert.equal(rows[1].usage.cost, 0.25);
-  assert.equal(rows[1].parentSession, 'root.jsonl');
-  assert.equal(rows[1].depth, 1);
-  assert.ok(rows.every((row) => row.durationMs === undefined));
-  assert.equal(rows[2].toolCalls, 1);
-});
-
-test('metrics extension disabled or broken filesystem/context never breaks an event', async (t) => {
-  const root = await temporary(t);
-  const file = join(root, 'not-a-directory');
-  await writeFile(file, 'x');
-  const { emit } = extension(t, file);
-  assert.doesNotThrow(() => emit('turn_end'));
-  assert.doesNotThrow(() => emit('message_end', {}, { sessionManager: null }));
-  await assert.doesNotReject(() => emit('session_shutdown'));
-  delete process.env.PRIME_STUDIO_METRICS_DIR;
-  studioMetrics({
-    on() {
-      assert.fail('Disabled extension registered a handler');
-    },
-  });
-  assert.deepEqual(rateLimitHeaders({ 'set-cookie': 'secret', 'x-ratelimit-id': '123' }), {});
-});
-
 test('ledger backfill is incremental, idempotent and excludes child attribution overlays', async (t) => {
   const root = await temporary(t),
     sessionDir = join(root, 'sessions');
@@ -382,53 +294,6 @@ test('LAN consultation allows authenticated metrics GET, rejects anonymous reads
   );
 });
 
-test('summary usage is a separate bucket, included once in total cost and never counted as a turn', async (t) => {
-  const root = await temporary(t),
-    sessionDir = join(root, 'sessions');
-  await mkdir(sessionDir);
-  const ts = Date.now(),
-    timestamp = new Date(ts).toISOString();
-  const { emit } = extension(t, join(root, 'metrics', 'raw'));
-  emit('session_compact', {
-    compactionEntry: { id: 'compact', timestamp, usage, summary: 'secret-summary' },
-  });
-  emit('session_tree', { summaryEntry: { id: 'branch', timestamp, usage, summary: 'secret-summary' } });
-  await emit('session_shutdown');
-  await writeFile(
-    join(sessionDir, 'one.jsonl'),
-    jsonl([
-      { type: 'session', id: 'session-one', cwd: '/fixture/project' },
-      { type: 'compaction', id: 'compact', timestamp, usage, summary: 'secret-summary' },
-      { type: 'branch_summary', id: 'branch', timestamp, usage, summary: 'secret-summary' },
-    ]),
-  );
-  const metrics = createMetrics({ dataDir: root, sessionDir });
-  t.after(() => metrics.close());
-  await metrics.refresh();
-  const result = await metrics.summary();
-  assert.equal(result.totals.turns, 0);
-  assert.equal(result.totals.messages, 0);
-  assert.equal(result.totals.compactions, 1);
-  assert.equal(result.totals.summary.count, 2);
-  assert.equal(result.totals.summary.cost, 0.5);
-  assert.equal(result.totals.cost, 0.5);
-  assert.equal(result.totals.summary.tokens.input, 40);
-});
-
-test('metrics extension partitions a long-lived session by UTC event day', async (t) => {
-  const root = await temporary(t);
-  const { emit } = extension(t, root);
-  t.mock.method(Date, 'now', () => Date.parse('2026-05-01T23:59:59Z'));
-  emit('turn_end');
-  Date.now.mock.mockImplementation(() => Date.parse('2026-05-02T00:00:01Z'));
-  emit('turn_end');
-  await emit('session_shutdown');
-  const names = (await readdir(root)).sort();
-  assert.equal(names.length, 2);
-  assert.ok(names[0].startsWith('2026-05-01--'));
-  assert.ok(names[1].startsWith('2026-05-02--'));
-});
-
 test('summary waits for overlapping historical ingestion and shares identical in-flight work', async (t) => {
   const root = await temporary(t), sessionDir = join(root, 'sessions');
   await mkdir(sessionDir);
@@ -616,4 +481,31 @@ test('overview exposes the same opaque project id as filtered metrics', async (t
   const result = await (await fetch(`${base}/api/metrics/summary?project=${project.metricsId}`)).json();
   assert.equal(result.totals.runs, 2);
   assert.equal(result.totals.failedRuns, 1, 'stopped runs are not failures');
+});
+
+test('summary usage is a separate bucket, included once in total cost and never counted as a turn', async (t) => {
+  const root = await temporary(t),
+    sessionDir = join(root, 'sessions');
+  await mkdir(sessionDir);
+  const ts = Date.now(),
+    timestamp = new Date(ts).toISOString();
+  await writeFile(
+    join(sessionDir, 'one.jsonl'),
+    jsonl([
+      { type: 'session', id: 'session-one', cwd: '/fixture/project' },
+      { type: 'compaction', id: 'compact', timestamp, usage, summary: 'secret-summary' },
+      { type: 'branch_summary', id: 'branch', timestamp, usage, summary: 'secret-summary' },
+    ]),
+  );
+  const metrics = createMetrics({ dataDir: root, sessionDir });
+  t.after(() => metrics.close());
+  await metrics.refresh();
+  const result = await metrics.summary();
+  assert.equal(result.totals.turns, 0);
+  assert.equal(result.totals.messages, 0);
+  assert.equal(result.totals.compactions, 1);
+  assert.equal(result.totals.summary.count, 2);
+  assert.equal(result.totals.summary.cost, 0.5);
+  assert.equal(result.totals.cost, 0.5);
+  assert.equal(result.totals.summary.tokens.input, 40);
 });

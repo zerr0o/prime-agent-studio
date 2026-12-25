@@ -238,7 +238,7 @@ export function createLiveMessages({
   function openEditor(item) {
     if (mutating) return;
     edit = item;
-    editorText.value = queuedText(item.expectedText).replaceAll('\v', '\n');
+    editorText.value = queuedText(item.expectedText);
     editorLane.value = item.lane;
     queue.open = true;
     queueError.hidden = true;
@@ -281,7 +281,7 @@ export function createLiveMessages({
             return;
           }
           // An objective travels to the engine on one line.
-          row.append(node('p', 'live-queue-text', () => queuedText(text).replaceAll('\v', '\n')));
+          row.append(node('p', 'live-queue-text', () => queuedText(text)));
           if (queuedText(text) !== text)
             row.append(node('small', 'live-queue-file-note', () => tr('ui.fichier_s_joint_s_conserve_s')));
           const buttons = node('div', 'live-queue-item-actions');

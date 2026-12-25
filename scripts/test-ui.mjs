@@ -85,6 +85,7 @@ await writeFile(
 const handles = new Set();
 let serial = 0;
 const runtime = {
+  listCommands: async () => ({ commands: [], builtins: [{ name: 'compact' }, { name: 'goal' }] }),
   getStatus: async () => ({ version: '0.9.1', available: true, cli: 'fixture' }),
   async getModels() {
     const models = [

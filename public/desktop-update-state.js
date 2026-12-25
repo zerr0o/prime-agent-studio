@@ -7,24 +7,17 @@ export function operationActive(operation) {
     !['done', 'error', 'cancelled', 'idle'].includes(operation.stage),
   );
 }
-export function operationCancellable(operation) {
-  return (
-    operationActive(operation) &&
-    (operation.cancellable === true ||
-      (['components', 'prepare'].includes(operation.kind) && operation.stage === 'working'))
-  );
+/** The text about what the user has to install, or '' when nothing is missing. */
+export function missingComponentKey(components) {
+  if (!components || components.failure || components.ready !== false) return '';
+  return components.reason === 'bash_missing' ? 'components.error_bash' : 'server.moteur_introuvable';
 }
 export function updateView({ server, components, operation, available, checked = false, localKind } = {}) {
   const active = operationActive(operation);
   const busy = Boolean(localKind || active);
   const locked =
     active && operation.kind === 'install' && ['verifying', 'installing'].includes(operation.stage);
-  const repair = Boolean(
-    components &&
-    !components.failure &&
-    !components.cancelled &&
-    (!components.ready || components.needsUpdate),
-  );
+  const missing = missingComponentKey(components);
   const needsRestart =
     Boolean(server?.running && server.appVersion && server.version !== server.appVersion) ||
     Boolean(components?.needsRestart || components?.serverUpdatePending);
@@ -39,8 +32,8 @@ export function updateView({ server, components, operation, available, checked =
   if (known)
     status = !server.running
       ? 'updates.state_stopped'
-      : repair
-        ? 'updates.state_repair'
+      : missing
+        ? missing
         : needsRestart
           ? 'updates.state_restart'
           : available
@@ -52,12 +45,11 @@ export function updateView({ server, components, operation, available, checked =
     active,
     busy,
     locked,
-    repair,
     needsRestart,
     canControl,
     status,
     restartDisabled: locked || ['restart', 'quit'].includes(localKind) || (known && !canControl),
-    cancellable: operationCancellable(operation),
+    cancellable: active && operation.cancellable === true,
   };
 }
 export function progressNumbers(operation, now = Date.now()) {

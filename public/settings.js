@@ -7,12 +7,7 @@ import { createVoiceSettings } from './voice-settings.js';
 import { createSyncSettings } from './sync-settings.js';
 import { createPublicApiSettings } from './api-settings.js';
 import { createFilePreviewSettings } from './file-preview-settings.js';
-import {
-  isDesktopComponentsAvailable,
-  isNewComponentsBridgeAvailable,
-  openDesktopComponents,
-  registerDesktopComponentsOpener,
-} from './desktop-components-action.js';
+import { isDesktopApp, registerUpdatesOpener } from './desktop-components.js';
 import { isStorageAvailable, openStorageDialog } from './desktop-storage.js';
 
 export function createSettings({
@@ -59,11 +54,6 @@ export function createSettings({
   const publicApi = createPublicApiSettings({ api, getContext, copyText, toast, icon, ...scope });
   const filePreview = createFilePreviewSettings({ api, getContext, ...scope });
   filePreview.start();
-  const showLegacyComponentsRow = isDesktopComponentsAvailable() && !isNewComponentsBridgeAvailable();
-  if (showLegacyComponentsRow) {
-    $('settings-components-row').hidden = false;
-    $('settings-components').onclick = () => void openDesktopComponents({ toast });
-  }
   // Storage opens its own window on demand: preferences never measure the cache.
   $('settings-storage').onclick = () => void openStorageDialog();
   const dialog = $('settings-dialog'),
@@ -878,7 +868,7 @@ export function createSettings({
     } catch {
       return false;
     }
-    return isNewComponentsBridgeAvailable();
+    return isDesktopApp();
   }
   function portStatus(message) {
     const node = $('settings-port-status');
@@ -1144,36 +1134,17 @@ export function createSettings({
     if (!dialog.open) safeShowModal();
     else select(id);
   };
-  const openUpdatesPane = (focus) => {
+  const openUpdatesPane = () => {
     if (dock) {
       dock.onOpen?.();
       if (!dock.visible) return;
       showDocked();
-      select('updates', Boolean(focus));
-      return;
-    }
-    if (!dialog.open) safeShowModal();
-    select('updates', Boolean(focus));
-  };
-  const openComponentPanel = () => {
-    openUpdatesPane(false);
-    const reveal = () => {
-      try {
-        const panel = $('studio-update-components');
-        if (panel && !panel.hidden) panel.scrollIntoView({ block: 'start' });
-      } catch {}
-    };
-    // One layout frame after revealing the tab; never steal focus again later.
-    requestAnimationFrame(() => {
-      if (!disposed && dialog.open && selected === 'updates') reveal();
-    });
+    } else if (!dialog.open) safeShowModal();
+    select('updates');
   };
   // Global desktop surface hooks belong to the primary only: a single
-  // components opener, a single boot deep-link, no N duplicate registrations.
-  if (primary) registerDesktopComponentsOpener(() => openComponentPanel());
-  try {
-    if (primary) window.__PRIME_STUDIO_OPEN_UPDATES__ = () => openComponentPanel();
-  } catch {}
+  // updates opener, a single boot deep-link, no N duplicate registrations.
+  if (primary) registerUpdatesOpener(openUpdatesPane);
   if (primary && new URLSearchParams(location.search).get('settings') === 'updates') {
     selected = 'updates';
     bootUpdates = true;

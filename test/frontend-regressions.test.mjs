@@ -208,7 +208,7 @@ test('command filter labels use the current language, not the initial one', () =
   language = 'en';
   assert.deepEqual(
     [...filterButtons.values()].map((b) => b.label()),
-    ['en:common.all', 'en:commands.skills', 'en:commands.prompts', 'en:commands.terminal'],
+    ['en:common.all', 'en:commands.skills', 'en:commands.prompts'],
   );
 });
 

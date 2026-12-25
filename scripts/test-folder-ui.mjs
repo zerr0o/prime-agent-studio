@@ -52,6 +52,7 @@ async function newPage({ desktop = false, capability = false, remote = false } =
       window.__TAURI__ = {
         core: {
           invoke: (command, input) => {
+            if (command !== 'desktop_pick_directory') return Promise.resolve(null);
             const fixture = window.__folderPickerFixture;
             fixture.calls.push({ command, input });
             return new Promise((done, reject) => fixture.pending.push({ done, reject }));

@@ -21,36 +21,18 @@
       <section id="components" class="setup" aria-labelledby="components-heading" hidden>
         <div class="component-heading">
           <h2 id="components-heading"></h2>
-          <button
-            id="components-toggle"
-            class="text-button"
-            aria-expanded="false"
-            aria-controls="components-details"
-          ></button>
         </div>
         <ol id="components-list" class="setup-list"></ol>
-        <div id="setup-meter" class="setup-meter" hidden>
-          <div class="meter" aria-hidden="true"><span id="setup-meter-fill"></span></div>
-          <p id="setup-meter-label"></p>
-        </div>
         <p id="components-status" role="status" aria-live="polite"></p>
         <div id="components-actions" class="update-actions">
-          <button id="components-install" class="primary"></button>
-          <button id="components-cancel" class="text-button" hidden></button>
-        </div>
-        <div id="components-details" hidden>
-          <p id="components-note"></p>
-          <ul id="components-detail-list"></ul>
-          <button id="components-diagnose" class="text-button"></button>
-          <details>
-            <summary id="components-existing"></summary>
-            <p id="components-existing-note"></p>
-            <div class="update-actions">
-              <button id="components-engine" class="text-button">Prime Agent</button>
-              <button id="components-uv" class="text-button">uv</button>
-              <button id="components-python" class="text-button">Python</button>
-            </div>
-          </details>
+          <a
+            id="components-git"
+            class="primary"
+            href="https://git-scm.com/download/win"
+            target="_blank"
+            rel="noopener noreferrer"
+          ></a
+          ><button id="components-diagnose" class="text-button"></button>
         </div>
       </section>
       <section id="updates" class="updates" aria-labelledby="update-heading" hidden>

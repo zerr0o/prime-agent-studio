@@ -1,6 +1,6 @@
 // The browser of a conversation with the real Rust engine and the real Studio server. The pages are
 // real too, in a Chromium that plays the Windows application. Local model, no account, no cost.
-// PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-browser-native.mjs
+// npm run setup:runtime && node scripts/test-rust-browser-native.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -10,14 +10,11 @@ import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createNativeApp } from './fixtures/native-app.mjs';
 import { rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
 
-const cliPath = process.env.PRIME_RUST_CLI;
-if (!cliPath) throw new Error('Set PRIME_RUST_CLI to the prime-agent binary.');
 const chromium = await launchStudioBrowser();
 const provider = await rustProvider();
 const { root, cwd, agentHome, sessionDir } = await rustHome(provider.baseUrl);
 const environment = rustTestEnvironment({
-  PRIME_AGENT_CLI: cliPath,
-  PRIME_AGENT_GUI_KERNEL_ROOT: process.env.PRIME_RUST_KERNEL_ROOT || root,
+  PRIME_AGENT_GUI_KERNEL_ROOT: process.env.PRIME_STUDIO_TEST_KERNEL_ROOT || root,
 });
 for (const name of Object.keys(process.env)) if (!(name in environment)) delete process.env[name];
 Object.assign(process.env, environment);

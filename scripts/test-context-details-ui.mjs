@@ -48,6 +48,7 @@ const png = Buffer.from(
 
 const controls = [];
 const runtime = {
+  listCommands: async () => ({ commands: [], builtins: [{ name: 'compact' }] }),
   getStatus: async () => ({ available: true, version: 'fixture' }),
   getModels: async () => ({
     models: [{ id: 'fixture/m', name: 'Fixture', provider: 'fixture', contextWindow: 200 }],

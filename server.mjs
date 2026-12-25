@@ -40,7 +40,6 @@ import { createProviderService } from './lib/provider-service.mjs';
 import { announcedGoal } from './lib/goal.mjs';
 import {
   createCommandService,
-  engineMessage,
   parseCommand,
   parseInlineSkills,
   parseMultiSkillCommand,
@@ -648,25 +647,7 @@ export function createApp(options = {}) {
     },
     readEdges,
   });
-  const commands =
-    options.commands ||
-    createCommandService({
-      agentHome,
-      readNative: runtime.listCommands,
-      getLiveClient: (sessionId, cwd) => {
-        // The Rust engine reads the resources of the folder again at each turn.
-        if (
-          runtime.listCommands ||
-          ![...runs.values()].some(
-            (run) =>
-              run.sessionId === sessionId && cwdKey(run.cwd) === cwdKey(cwd) && run.status === 'running',
-          )
-        )
-          return null;
-        const endpoint = runtime.getLiveEndpoint?.();
-        return liveClient(endpoint);
-      },
-    });
+  const commands = options.commands || createCommandService({ readNative: runtime.listCommands });
   const getClient = () => {
     if (options.liveClient) return options.liveClient;
     const endpoint = runtime.getLiveEndpoint?.();
@@ -1525,10 +1506,11 @@ export function createApp(options = {}) {
           return computer.permissionFor({ ownerId: run.id, rootSessionId: run.sessionId });
         },
         browserLanguage: run.browserLanguage,
-        message: engineMessage(run.prompt),
+        message: run.prompt,
         ...(images.length ? { images } : {}),
         sessionId: existing?.id,
         sessionFile: existing?.file,
+        goal: existing?.goal,
         model: selectedModel || undefined,
         thinking: selectedThinking || undefined,
         allowQuestions,
@@ -2043,10 +2025,7 @@ export function createApp(options = {}) {
         return json(
           res,
           200,
-          await commands.list({
-            cwd: url.searchParams.get('cwd'),
-            sessionId: url.searchParams.get('sessionId') || undefined,
-          }),
+          await commands.list({ cwd: url.searchParams.get('cwd') }),
         );
       if (path === '/api/commands/open-directory' && method === 'POST') {
         const body = await readBody(req);
@@ -2829,6 +2808,8 @@ if (isDirectInvocation(import.meta.url)) {
   app.server.listen(port, '127.0.0.1', () => {
     console.log(`Prime Agent Studio ${VERSION} — http://127.0.0.1:${port}`);
     void startNetwork();
+    // The engine installs its Python the first time: not while the user waits for an answer.
+    app.runtime.enginePython?.().catch(({ message }) => console.warn(`[python] ${message}`));
   });
   for (const signal of ['SIGINT', 'SIGTERM'])
     process.once(signal, () => {

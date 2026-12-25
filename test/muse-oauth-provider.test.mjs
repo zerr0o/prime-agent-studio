@@ -3,41 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { discoverCli } from '../lib/agent.mjs';
-import {
-  MUSE_OAUTH_PROVIDER_ID,
-  MUSE_CODE_PROVIDER_ID,
-  MUSE_AUTH_URL,
-  MUSE_CLIENT_ID,
-  MUSE_DEVICE_AUTHZ_PATH,
-  MUSE_DEVICE_TOKEN_PATH,
-  MUSE_GRANT_DEVICE_CODE,
-  MUSE_KEY_URL,
-  MUSE_API_VERSION,
-  MUSE_BASE_URL,
-  MUSE_API,
-  MUSE_ALLOWED_VERIFICATION_HOSTS,
-  MUSE_CODE_MODELS,
-  fetchServedMuseModelIds,
-  museCodeModels,
-  startDeviceAuthorization,
-  pollDeviceToken,
-  requestMuseKey,
-  encodeMuseCredential,
-  parseMuseCredential,
-  getInferenceApiKey,
-  buildInferenceHeaders,
-  isMuseCredentialExpired,
-  refreshMuseCredential,
-  refreshMuseKey,
-  museCodeLogin,
-  museCodeRefresh,
-  museCodeGetApiKey,
-  museCodeOAuthAdapter,
-  oauth,
-  MUSE_OAUTH_ADAPTER,
-} from '../lib/muse-oauth-provider.mjs';
+import { fileURLToPath } from 'node:url';
+import { MUSE_OAUTH_PROVIDER_ID, MUSE_CODE_PROVIDER_ID, MUSE_AUTH_URL, MUSE_CLIENT_ID, MUSE_DEVICE_AUTHZ_PATH, MUSE_DEVICE_TOKEN_PATH, MUSE_GRANT_DEVICE_CODE, MUSE_KEY_URL, MUSE_API_VERSION, MUSE_BASE_URL, MUSE_API, MUSE_ALLOWED_VERIFICATION_HOSTS, MUSE_CODE_MODELS, fetchServedMuseModelIds, museCodeModels, startDeviceAuthorization, pollDeviceToken, requestMuseKey, encodeMuseCredential, parseMuseCredential, getInferenceApiKey, buildInferenceHeaders, isMuseCredentialExpired, refreshMuseCredential, refreshMuseKey, museCodeLogin, museCodeRefresh, museCodeGetApiKey, museCodeOAuthAdapter, oauth, MUSE_OAUTH_ADAPTER } from '../lib/muse-oauth-provider.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const jsonResponse = (body, status = 200) => ({
@@ -356,6 +323,26 @@ test('sync accessor never throws and strict low level still rejects', () => {
   assert.throws(() => parseMuseCredential('corrupt'));
 });
 
+test('served model ids come from GET /v1/models with the minted key only', async () => {
+  const stored = { type: 'oauth', access: encodeMuseCredential('identity-abc', 'minted-key-123'), refresh: 'identity-abc' };
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, json: async () => ({ object: 'list', data: [{ id: 'muse-wonder-1.0' }, { id: 'muse-spark-1.3' }] }) };
+  };
+  const served = await fetchServedMuseModelIds(stored, { fetchImpl });
+  assert.deepEqual([...served].sort(), ['muse-spark-1.3', 'muse-wonder-1.0']);
+  assert.equal(calls.length, 1, 'read-only: no key minting or refresh');
+  assert.equal(calls[0].url, 'https://api.meta.ai/v1/models');
+  assert.equal(calls[0].init.method, undefined, 'GET');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer minted-key-123');
+  // Fail open: any failure keeps the full static catalog (null).
+  assert.equal(await fetchServedMuseModelIds(stored, { fetchImpl: async () => ({ ok: false, status: 401 }) }), null);
+  assert.equal(await fetchServedMuseModelIds(stored, { fetchImpl: async () => { throw new Error('offline'); } }), null);
+  assert.equal(await fetchServedMuseModelIds(stored, { fetchImpl: async () => ({ ok: true, json: async () => ({ data: [] }) }) }), null);
+  assert.equal(await fetchServedMuseModelIds({ access: 'not-json' }, { fetchImpl }), null);
+});
+
 test('corrupt muse-code credential cannot break listing or leak into paid keys', async (t) => {
   const agentHome = await mkdtemp(join(tmpdir(), 'prime-muse-corrupt-'));
   t.after(() => rm(agentHome, { recursive: true, force: true }));
@@ -386,24 +373,9 @@ test('corrupt muse-code credential cannot break listing or leak into paid keys',
     assert.equal(muse.credentialType, 'oauth');
     assert.equal(muse.stored, true);
   }
-  const cli = discoverCli();
-  if (!cli?.packageDir) {
-    t.skip('Prime Agent engine unavailable');
-    return;
-  }
-  const localImport = (path) => import(pathToFileURL(join(cli.packageDir, path)).href);
-  const [authMod, regMod] = await Promise.all([
-    localImport('dist/core/auth-storage.js'),
-    localImport('dist/core/model-registry.js'),
-  ]);
-  const { ensureMetaProvider } = await import('../lib/meta-provider.mjs');
-  const { ensureMuseCodeProvider, loadMuseCodeConfig } = await import('../lib/muse-code-gate.mjs');
-  const auth = authMod.AuthStorage.create(join(agentHome, 'auth.json'), { usePrimeCliConfig: false });
-  const registry = regMod.ModelRegistry.create(auth, join(agentHome, 'models.json'));
-  ensureMetaProvider(registry, {});
-  const loaded = await loadMuseCodeConfig(() => import('../lib/muse-oauth-provider.mjs'));
-  assert.ok(loaded);
-  ensureMuseCodeProvider(registry, loaded.config, {});
+  const { loadPrimeNative } = await import('../lib/prime-native.mjs');
+  const { AuthStorage } = await loadPrimeNative();
+  const auth = AuthStorage.create(join(agentHome, 'auth.json'), { usePrimeCliConfig: false });
   let museKey;
   try {
     museKey = await auth.getApiKey('muse-code');
@@ -414,25 +386,4 @@ test('corrupt muse-code credential cannot break listing or leak into paid keys',
   assert.notEqual(museKey, paidMetaKey);
   const metaKey = await auth.getApiKey('meta');
   assert.equal(metaKey, paidMetaKey);
-});
-
-
-test('served model ids come from GET /v1/models with the minted key only', async () => {
-  const stored = { type: 'oauth', access: encodeMuseCredential('identity-abc', 'minted-key-123'), refresh: 'identity-abc' };
-  const calls = [];
-  const fetchImpl = async (url, init) => {
-    calls.push({ url, init });
-    return { ok: true, json: async () => ({ object: 'list', data: [{ id: 'muse-wonder-1.0' }, { id: 'muse-spark-1.3' }] }) };
-  };
-  const served = await fetchServedMuseModelIds(stored, { fetchImpl });
-  assert.deepEqual([...served].sort(), ['muse-spark-1.3', 'muse-wonder-1.0']);
-  assert.equal(calls.length, 1, 'read-only: no key minting or refresh');
-  assert.equal(calls[0].url, 'https://api.meta.ai/v1/models');
-  assert.equal(calls[0].init.method, undefined, 'GET');
-  assert.equal(calls[0].init.headers.Authorization, 'Bearer minted-key-123');
-  // Fail open: any failure keeps the full static catalog (null).
-  assert.equal(await fetchServedMuseModelIds(stored, { fetchImpl: async () => ({ ok: false, status: 401 }) }), null);
-  assert.equal(await fetchServedMuseModelIds(stored, { fetchImpl: async () => { throw new Error('offline'); } }), null);
-  assert.equal(await fetchServedMuseModelIds(stored, { fetchImpl: async () => ({ ok: true, json: async () => ({ data: [] }) }) }), null);
-  assert.equal(await fetchServedMuseModelIds({ access: 'not-json' }, { fetchImpl }), null);
 });

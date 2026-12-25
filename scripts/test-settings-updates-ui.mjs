@@ -48,14 +48,12 @@ const reopenPanel = async (page) => {
 const mockPrereleaseUpdates = async (context, seed = {}) => {
   await context.addInitScript((seed) => {
     window.__PRIME_STUDIO_DESKTOP__ = true;
-    window.__PRIME_STUDIO_COMPONENTS__ = true;
     window.updateFixture = {
       activeRuns: seed.activeRuns ?? 2,
       ownership: seed.ownership ?? 'managed',
       running: seed.running ?? true,
       mode: seed.mode ?? 'available',
       operation: seed.operation ?? null,
-      componentsReady: seed.componentsReady ?? true,
       oldNative: seed.oldNative === true,
       checkChannel: null,
       calls: [],
@@ -113,17 +111,7 @@ const mockPrereleaseUpdates = async (context, seed = {}) => {
           });
           if (command === 'desktop_update_status') return snapshot();
           if (command === 'desktop_update_operation') return { operation: f.operation };
-          if (command === 'desktop_components') {
-            const action = args?.action;
-            if (action === 'status') {
-              if (f.componentsReady)
-                return { ready: true, components: { engine: { version: '9', status: 'ready' } } };
-              return { ready: false, components: { engine: { version: '9', status: 'missing' } } };
-            }
-            f.componentsReady = true;
-            return { ready: true, components: { engine: { version: '9', status: 'ready' } } };
-          }
-          if (command === 'desktop_components_cancel') return true;
+          if (command === 'desktop_components') return { ready: true, components: {} };
           if (command === 'desktop_update_check') {
             if (
               f.mode === 'prerelease_metadata_failed' ||
@@ -202,7 +190,6 @@ try {
     await expect($('check')).toBeVisible();
     await expect($('restart')).toBeVisible();
     await expect($('install')).toBeHidden();
-    await expect($('repair')).toBeHidden();
     await expect($('details')).not.toHaveAttribute('open');
     // A previous installer handoff has an unknown outcome, not a fresh failure.
     await setOperation(page, {
@@ -494,32 +481,6 @@ try {
     assert.deepEqual(errors, []);
     await context.close();
   }
-  // Cancelled prepare then restart: stale prepare settlement never fails.
-  {
-    const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 960 } });
-    await mockDesktopUpdates(context, { componentsReady: false });
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    const $ = (id) => page.locator('#studio-update-' + id);
-    await openPanel(page, fixture.url);
-    await expect($('repair')).toBeVisible();
-    await page.evaluate(() => {
-      window.updateFixture.prepareHang = true;
-    });
-    await $('repair').click();
-    await expect($('native')).toHaveAttribute('aria-busy', 'true');
-    await $('restart').click();
-    await expect($('confirm-title')).toHaveText(TITLES.restart['en-US']);
-    await $('proceed').click();
-    await expect.poll(async () => (await calls(page, 'desktop_server_restart')).length).toBe(1);
-    assert.equal((await calls(page, 'desktop_server_restart'))[0].cancelCurrent, true);
-    await page.evaluate(() => window.updateFixture.resolvePrepare({ ready: true, components: {} }));
-    await expect($('error')).toBeHidden();
-    await expect($('native')).toHaveAttribute('aria-busy', 'false');
-    assert.deepEqual(errors, []);
-    await context.close();
-  }
   // Quit during the noncancellable handoff is refused; failed stop never claims closure.
   {
     const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 960 } });
@@ -579,18 +540,6 @@ try {
       0,
     );
     await foreign.close();
-  }
-  // Repair appears only when components need it.
-  {
-    const context = await browser.newContext({ locale: 'fr-FR' });
-    await mockDesktopUpdates(context, { componentsReady: false });
-    const page = await context.newPage();
-    const $ = (id) => page.locator('#studio-update-' + id);
-    await openPanel(page, fixture.url);
-    await expect($('repair')).toBeVisible();
-    await $('repair').click();
-    await expect($('repair')).toBeHidden();
-    await context.close();
   }
   // Prerelease opt-in: default off, explicit channel, persistence, stale clear, busy guards, old native fallback.
   for (const locale of ['fr-FR', 'en-US']) {
@@ -851,7 +800,7 @@ try {
   await expect(web.locator('#studio-update-browser')).toBeVisible();
   await web.close();
   console.log(
-    'Updates preferences passed in FR/EN: versions, 3 buttons, repair, collapsed details, confirmations, idle restart, restart-during-download cancelCurrent plus stale install settlement, prepare-then-restart, quit noncancellable refusal, quit failure without closure claim, quit cancel/force/already-stopped, race refusal, progress, cancel, bytes, errors, recoverable vs foreign, sanitized notes, mobile captures, browser fallback.',
+    'Updates preferences passed in FR/EN: versions, 3 buttons, collapsed details, confirmations, idle restart, restart-during-download cancelCurrent plus stale install settlement, quit noncancellable refusal, quit failure without closure claim, quit cancel/force/already-stopped, race refusal, progress, cancel, bytes, errors, recoverable vs foreign, sanitized notes, mobile captures, browser fallback.',
   );
 } finally {
   await browser.close();

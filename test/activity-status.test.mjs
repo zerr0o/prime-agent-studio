@@ -141,11 +141,11 @@ test('snapshot flags alone mean honest background, never deduced service', () =>
   assert.equal(agentStatus({ isStreaming: true, isSessionActive: true }), 'working');
   assert.equal(agentStatus({ isRunningTools: true, isSessionActive: true }), 'tool');
   assert.equal(agentStatus({ isBashRunning: true }), 'tool');
-  assert.equal(agentStatus({ hasRunningRlmChildren: true, isSessionActive: true }), 'children');
+  assert.equal(agentStatus({ hasRunningSubagents: true, isSessionActive: true }), 'children');
   assert.equal(agentStatus({ isCompacting: true, isSessionActive: true }), 'compacting');
   // A long tool or subagent wait keeps its own label, it is not flattened to background.
   assert.equal(agentStatus({ isBashRunning: true, isSessionActive: true }), 'tool');
-  assert.equal(agentStatus({ hasRunningRlmChildren: true }), 'children');
+  assert.equal(agentStatus({ hasRunningSubagents: true }), 'children');
 });
 
 async function inspectWith(liveState, runStatus = 'running') {
@@ -179,7 +179,7 @@ test('root idle with a maintained run waits, root background differs from workin
 test('live tool and child overlays keep working without regression', async () => {
   const tool = await inspectWith({ isBashRunning: true, isSessionActive: true });
   assert.equal(tool.session.status, 'tool');
-  const children = await inspectWith({ hasRunningRlmChildren: true });
+  const children = await inspectWith({ hasRunningSubagents: true });
   assert.equal(children.session.status, 'children');
   const working = await inspectWith({ isStreaming: true });
   assert.equal(working.session.status, 'working');

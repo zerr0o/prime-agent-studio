@@ -3,14 +3,13 @@
 export async function mockDesktopUpdates(context, seed = {}) {
   await context.addInitScript((seed) => {
     window.__PRIME_STUDIO_DESKTOP__ = true;
-    window.__PRIME_STUDIO_COMPONENTS__ = true;
     window.updateFixture = {
       activeRuns: seed.activeRuns ?? 2,
       ownership: seed.ownership ?? 'managed',
       running: seed.running ?? true,
       mode: seed.mode ?? 'available',
       operation: seed.operation ?? null,
-      componentsReady: seed.componentsReady ?? true,
+      missing: seed.missing ?? null,
       installTotal: seed.installTotal ?? 'known',
       calls: [],
       channel: null,
@@ -76,25 +75,12 @@ export async function mockDesktopUpdates(context, seed = {}) {
           if (command === 'desktop_update_status') return snapshot();
           if (command === 'desktop_update_operation') return { operation: f.operation };
           if (command === 'desktop_components') {
-            const action = args?.action;
-            if (action === 'status') {
-              if (f.componentsReady) {
-                return { ready: true, components: { engine: { version: '9', status: 'ready' } } };
-              }
-              return { ready: false, components: { engine: { version: '9', status: 'missing' } } };
-            }
-            if (action === 'prepare' || action === 'diagnose') {
-              if (action === 'prepare' && f.prepareHang) {
-                return new Promise((resolve) => {
-                  f.resolvePrepare = resolve;
-                });
-              }
-              f.componentsReady = true;
-              return { ready: true, components: { engine: { version: '9', status: 'ready' } } };
-            }
-            return { ready: true, components: {} };
+            const ready = { status: 'ready' };
+            const components = { engine: { ...ready, version: '0.10.10', path: 'C:\\Studio\\engine' }, python: ready };
+            return f.missing
+              ? { ready: false, reason: f.missing, components: { ...components, bash: { status: 'error' } } }
+              : { ready: true, components: { ...components, bash: ready } };
           }
-          if (command === 'desktop_components_cancel') return true;
           if (command === 'desktop_update_check') {
             if (f.mode === 'offline') throw 'check_failed';
             const available = f.mode !== 'current';

@@ -1,420 +1,167 @@
+// The launcher of the Windows application: what the user has to install, the end of an update, and the
+// restart of the server. Controlled answers only: no real application, no Studio.
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-// Single-window shell: Repair -> no implicit restart -> confirmed Restart.
-// Controlled snapshots only, no real app, no live Studio.
+import { launchStudioBrowser } from './fixtures/browser.mjs';
+
+const out = process.argv[2] || 'test-results/components';
+await mkdir(out, { recursive: true });
+const types = { js: 'text/javascript', css: 'text/css', png: 'image/png', html: 'text/html' };
 const server = createServer(async (req, res) => {
   const name = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-  if (!['index.html', 'desktop.js', 'desktop.css', 'icon.png'].includes(name))
-    return res.writeHead(404).end();
-  res.setHeader(
-    'Content-Type',
-    name.endsWith('.js')
-      ? 'text/javascript'
-      : name.endsWith('.css')
-        ? 'text/css'
-        : name.endsWith('.png')
-          ? 'image/png'
-          : 'text/html',
-  );
+  if (!['index.html', 'desktop.js', 'desktop.css', 'icon.png'].includes(name)) return res.writeHead(404).end();
+  res.setHeader('Content-Type', types[name.split('.').at(-1)]);
   res.end(await readFile(join('desktop', name)));
 });
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
+const url = `http://127.0.0.1:${server.address().port}`;
 const browser = await launchStudioBrowser({ channel: 'chrome' });
-await mkdir('.local/components-ui', { recursive: true });
+
+/** The commands of the application, over what the test decides in `window.native`. */
+function application(native) {
+  window.native = native;
+  window.calls = [];
+  const components = () => {
+    const bash = window.native.missing !== 'bash_missing';
+    const engine = window.native.missing !== 'engine_missing';
+    return {
+      ready: bash && engine,
+      ...(bash && engine ? {} : { reason: window.native.missing }),
+      serverUpdatePending: window.native.version !== '6.0.0',
+      components: {
+        engine: engine ? { status: 'ready', version: '0.10.10' } : { status: 'error', error: 'engine_missing' },
+        python: { status: 'pending' },
+        bash: bash ? { status: 'ready' } : { status: 'error', error: 'bash_missing' },
+      },
+    };
+  };
+  window.__TAURI__ = {
+    core: {
+      async invoke(name, args) {
+        window.calls.push({ name, args });
+        const { native } = window;
+        if (name === 'desktop_state') return { version: '6.0.0', started: true, imported: true, autostart: true };
+        if (name === 'desktop_start') {
+          if (args.allowUnconfigured) return { port: 3088 };
+          if (native.missing) throw `components_required:${native.missing}`;
+          return { port: 3088, showUpdates: native.version !== '6.0.0' };
+        }
+        if (name === 'desktop_components') return components();
+        if (name === 'desktop_update_status')
+          return { managed: true, running: true, canRestart: true, activeRuns: native.runs || 0, version: native.version };
+        if (name === 'desktop_update_operation') return { operation: native.operation || null, log: [] };
+        if (name === 'desktop_server_restart') {
+          native.version = '6.0.0';
+          return { restarted: true, version: '6.0.0' };
+        }
+        return {};
+      },
+    },
+  };
+}
+
 try {
   for (const locale of ['fr-FR', 'en-US']) {
-    const fr = locale.startsWith('fr');
+    const say = (fr, en) => (locale.startsWith('fr') ? fr : en);
     const context = await browser.newContext({
       locale,
-      colorScheme: fr ? 'dark' : 'light',
+      colorScheme: say('dark', 'light'),
       viewport: { width: 660, height: 850 },
     });
-    await context.addInitScript(() => {
-      window.calls = [];
-      window.restartCalls = [];
-      window.phase = 'initial';
-      window.runs = 0;
-      window.__TAURI__ = {
-        event: {
-          listen: async (_, fn) => {
-            window.componentProgress = fn;
-          },
-        },
-        core: {
-          invoke: async (name, args) => {
-            window.calls.push({ name, args });
-            if (name === 'desktop_state') return { version: '3.2.7', started: true, imported: true };
-            if (name === 'desktop_start') {
-              if (args?.allowUnconfigured) return { port: 3088 };
-              throw new Error('components_required:missing');
-            }
-            if (name === 'desktop_components') {
-              if (args.action === 'diagnose') {
-                if (window.phase === 'ready')
-                  return {
-                    ready: true,
-                    needsRestart: true,
-                    requiredEngine: '0.9.8',
-                    components: window.readyComponents,
-                  };
-                return {
-                  ready: false,
-                  components: {
-                    engine: { status: 'missing' },
-                    uv: { status: 'missing' },
-                    python: { status: 'pending' },
-                  },
-                };
-              }
-              if (args.action === 'prepare') {
-                window.componentProgress({
-                  payload: { component: 'engine', stage: 'download', received: 16384, total: 32768 },
-                });
-                return new Promise((done) => {
-                  window.finishPrepare = done;
-                });
-              }
-              return { ready: false, components: {} };
-            }
-            if (name === 'desktop_components_cancel')
-              window.finishPrepare({ failure: { component: 'engine', error: 'cancelled' } });
-            if (name === 'desktop_update_status')
-              return {
-                managed: true,
-                running: true,
-                activeRuns: window.runs,
-                version: '3.2.7',
-                canRestart: true,
-                restartReason: null,
-                operation: null,
-              };
-            if (name === 'desktop_update_operation') return { operation: window.testOperation || null, log: [] };
-            if (name === 'desktop_update_cancel') return { operation: null, log: [] };
-            if (name === 'desktop_server_restart') {
-              window.restartCalls.push({ args });
-              return { restarted: true, version: '3.2.7' };
-            }
-            return {};
-          },
-        },
-      };
-    });
-    const page = await context.newPage();
     const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    const url = `http://127.0.0.1:${server.address().port}`;
-    await page.goto(url);
-    // Warm-first: strict desktop_start first (throws components_required),
-    // then full diagnose shows components with Later. No auto repair.
-    await expect
-      .poll(() => page.evaluate(() => window.calls.some((c) => c.name === 'desktop_start')))
-      .toBe(true);
-    await expect(page.locator('#components')).toBeVisible();
-    assert.equal(await page.evaluate(() => window.calls.some((c) => c.args?.action === 'prepare')), false);
-    await expect(page.locator('#start')).toContainText(fr ? 'Plus tard' : 'Later');
-    // Repair shows byte progress (translated, no percent yet for this event).
-    await page.locator('#components-install').click();
-    // Guided setup: ordered step list, bytes on the active step, no silent wait.
-    await expect(page.locator('#components-list [aria-current="step"]')).toContainText(
-      fr ? 'T\u00e9l\u00e9charger Prime Agent' : 'Download Prime Agent',
-    );
-    await expect(page.locator('#components-list [aria-current="step"]')).toContainText(
-      fr ? '16 Ko / 32 Ko' : '16 KB / 32 KB',
-    );
-    await expect(page.locator('#setup-meter')).toBeVisible();
-    await expect(page.locator('#components-install')).toBeHidden();
-    // The long npm install gets its own step instead of a frozen line.
-    await page.evaluate(() => window.componentProgress({ payload: { component: 'engine', stage: 'dependencies' } }));
-    await expect(page.locator('#components-list [aria-current="step"]')).toContainText(
-      fr ? 'Installer le moteur' : 'Install the engine',
-    );
-    await expect(page.locator('#components-list [data-state="done"]')).toHaveCount(1);
-    // A late re-emitted earlier stage never moves the view backwards.
-    await page.evaluate(() => window.componentProgress({ payload: { component: 'engine', stage: 'download' } }));
-    await expect(page.locator('#components-list [aria-current="step"]')).toContainText(
-      fr ? 'Installer le moteur' : 'Install the engine',
-    );
-    // Cancel interrupts and preserves retry.
-    await page.locator('#components-cancel').click();
-    await expect(page.locator('#components-status')).toContainText(fr ? 'annul\u00e9e' : 'cancelled');
-    await expect(page.locator('#components-install')).toBeVisible();
-    // Diagnostic error keeps details and retry, no restart, no Studio open.
-    await page.locator('#components-install').click();
-    await page.evaluate(() =>
-      window.finishPrepare({
-        failure: {
-          component: 'engine',
-          error: 'validation_failed',
-          logPath: 'C:\\Users\\Studio\\AppData\\Local\\com.primeagent.studio\\engine\\logs\\components.log',
-        },
-      }),
-    );
-    await expect(page.locator('#components-status')).toContainText(
-      fr ? 'Journal de préparation' : 'Setup log',
-    );
-    await expect(page.locator('#components-status')).toContainText('validation');
-    await expect(page.locator('#components-status')).toContainText('C:\\Users\\Studio\\AppData\\Local');
-    await expect(page.locator('#components-status')).toContainText('engine\\logs\\components.log');
-    await expect(page.locator('#components-install')).toBeVisible();
-    // Ready repair proposes the single Restart now: no implicit restart.
-    await page.locator('#components-install').click();
-    await page.evaluate(() => {
-      window.phase = 'ready';
-      window.readyComponents = {
-        engine: {
-          status: 'ready',
-          version: '0.9.8',
-          path: 'C:\\Donn\u00e9es Studio\\engine\\cli.js',
-          provenance: 'https://official.example/prime-agent-0.9.8.tgz',
-        },
-        python: { status: 'ready' },
-        bash: { status: 'ready' },
-        uv: { status: 'ready', version: '0.8.22' },
-      };
-      window.finishPrepare({
-        ready: true,
-        needsRestart: true,
-        requiredEngine: '0.9.8',
-        components: window.readyComponents,
-      });
-    });
-    await expect(page.locator('#components-status')).toContainText(
-      fr ? 'Red\u00e9marrez maintenant' : 'Restart now',
-    );
-    await expect(page.locator('#components-install')).toBeHidden();
-    assert.equal(await page.evaluate(() => window.calls.filter((c) => c.name === 'desktop_start').length), 1);
-    assert.equal(await page.evaluate(() => window.calls.some((c) => c.args?.action === 'install')), false);
-    assert.equal(await page.evaluate(() => window.calls.some((c) => c.args?.action === 'activate')), false);
-    assert.equal(await page.evaluate(() => window.calls.some((c) => c.args?.action === 'apply')), false);
-    // Folded details carry explicit paths and provenance (overrides evidence).
-    await expect(page.locator('#components-details')).toBeHidden();
-    await page.locator('#components-toggle').click();
-    await expect(page.locator('#components-details')).toBeVisible();
-    await expect(page.locator('#components-detail-list')).toContainText(
-      'C:\\Donn\u00e9es Studio\\engine\\cli.js',
-    );
-    await expect(page.locator('#components-toggle')).toHaveAttribute('aria-expanded', 'true');
-    await page.screenshot({ path: `.local/components-ui/details-${locale}.png`, fullPage: true });
-    await page.locator('#components-toggle').click();
-    await page.screenshot({ path: `.local/components-ui/${locale}.png`, fullPage: true });
-    // Recovery surface: single confirmed Restart now with agents running.
-    await page.goto(url + '/?settings');
-    await expect(page.locator('#server-restart')).toBeVisible();
-    await expect(page.locator('#server-restart')).toContainText(
-      fr ? 'Red\u00e9marrer maintenant' : 'Restart now',
-    );
-    await page.evaluate(() => {
-      window.runs = 1;
-    });
-    await page.locator('#server-restart').click();
-    await expect(page.locator('#restart-confirm')).toBeVisible();
-    await page.screenshot({ path: `.local/components-ui/restart-confirm-${locale}.png`, fullPage: true });
-    await page.locator('#restart-proceed').click();
-    await expect.poll(() => page.evaluate(() => window.restartCalls.length)).toBe(1);
-    assert.deepEqual(await page.evaluate(() => window.restartCalls[0].args), {
-      force: true,
-      cancelCurrent: false,
-    });
-    await expect(page.locator('#server-agents')).toContainText(fr ? 'utilise maintenant' : 'now using');
-    await expect(page.locator('#migration-dialog')).toHaveCount(0);
-    await expect(page.locator('#components-apply')).toHaveCount(0);
-    // Narrow mobile layout: folded details fit without horizontal overflow.
-    await page.setViewportSize({ width: 390, height: 850 });
-    await page.locator('#components-toggle').click();
+    const open = async (native, path = '/') => {
+      const page = await context.newPage();
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.addInitScript(application, native);
+      await page.goto(url + path);
+      const calls = (name) => page.evaluate((wanted) => window.calls.filter((call) => call.name === wanted), name);
+      const $ = (id) => page.locator('#' + id);
+      return { page, calls, $ };
+    };
+
+    // First start without Git for Windows: what is missing, where to get it, and Studio anyway.
+    let { page, calls, $ } = await open({ version: '6.0.0', missing: 'bash_missing' });
+    await expect($('title')).toHaveText(say('Il manque Git pour Windows', 'Git for Windows is missing'));
+    await expect($('components-list').locator('li')).toHaveCount(3);
+    await expect($('components-list').locator('[data-state="done"]')).toContainText('Prime Agent 0.10.10');
+    await expect($('components-list').locator('[data-state="todo"]')).toContainText('Python');
+    await expect($('components-list').locator('[data-state="failed"]')).toContainText('Git Bash');
+    await expect($('components-git')).toHaveAttribute('href', /^https:\/\/git-scm\.com\//);
+    await expect($('components-git')).toHaveClass('primary');
+    await expect($('start')).toHaveClass('text-button');
+    await expect($('progress')).toBeHidden();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    // Independent restart scenario: fresh shell after the preceding simulated restart.
-    await page.goto(url + '/?settings');
-    await expect(page.locator('#server-restart')).toBeEnabled();
-    // The same dialog must not cancel an operation until explicitly accepted.
-    await page.evaluate(() => {
-      window.runs = 0;
-      window.testOperation = { stage: 'download', terminal: false, cancellable: true };
-    });
-    await page.locator('#server-restart').click();
-    await expect(page.locator('#restart-cancel')).toBeFocused();
-    await page.locator('#restart-cancel').click();
-    await expect(page.locator('#restart-confirm')).not.toBeVisible();
-    assert.equal(await page.evaluate(() => window.restartCalls.length), 0);
-    assert.equal(await page.evaluate(() => window.calls.some((c) => c.name === 'desktop_update_cancel')), false);
-    await page.locator('#server-restart').click();
-    await page.locator('#restart-proceed').click();
-    await expect.poll(() => page.evaluate(() => window.restartCalls.length)).toBe(1);
-    assert.deepEqual(await page.evaluate(() => window.restartCalls[0].args), {
-      force: false,
-      cancelCurrent: true,
-    });
-    await page.evaluate(() => { window.testOperation = null; });
-    await page.goto(url + '/?background');
-    await expect
-      .poll(() => page.evaluate(() => window.calls.some((c) => c.name === 'desktop_start')))
-      .toBe(true);
-    assert.equal(await page.evaluate(() => window.calls.some((c) => c.args?.action === 'prepare')), false);
+    await page.screenshot({ path: join(out, `git-missing-${locale}.png`), fullPage: true });
+    await $('components-diagnose').click();
+    await expect($('components-diagnose')).toBeEnabled();
+    assert.equal((await calls('desktop_start')).length, 1, 'still missing: nothing opens');
+    // Installed meanwhile: the same button opens Studio.
+    await page.evaluate(() => (window.native.missing = null));
+    await $('components-diagnose').click();
+    await expect.poll(async () => (await calls('desktop_start')).length).toBe(2);
+    assert.equal((await calls('desktop_start'))[1].args.allowUnconfigured, false);
+    await page.close();
+
+    ({ page, calls, $ } = await open({ version: '6.0.0', missing: 'bash_missing' }));
+    await expect($('start')).toContainText(say('Plus tard', 'Later'));
+    await $('start').click();
+    await expect.poll(async () => (await calls('desktop_start')).at(-1).args.allowUnconfigured).toBe(true);
+    await page.close();
+
+    // Damaged files: the only answer is to install Studio again.
+    ({ page, calls, $ } = await open({ version: '6.0.0', missing: 'engine_missing' }));
+    await expect($('components-status')).toContainText(say('Réinstallez Studio', 'Reinstall Studio'));
+    await expect($('components-git')).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 850 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.close();
+
+    // The previous server still runs: explained, and restarted only once the user agrees.
+    ({ page, calls, $ } = await open({ version: '5.1.0', runs: 1 }));
+    await expect($('title')).toHaveText(say('Terminer la mise à jour du Studio', 'Finish the Studio update'));
+    await expect($('server-state')).toContainText('5.1.0');
+    await expect($('components-status')).toContainText(say('Redémarrez', 'Restart'));
+    await page.screenshot({ path: join(out, `update-${locale}.png`), fullPage: true });
+    await $('server-restart').click();
+    await expect($('restart-cancel')).toBeFocused();
+    await $('restart-cancel').click();
+    assert.equal((await calls('desktop_server_restart')).length, 0);
+    await $('server-restart').click();
+    await $('restart-proceed').click();
+    await expect($('server-agents')).toContainText(say('utilise maintenant', 'now using'));
+    assert.deepEqual((await calls('desktop_server_restart'))[0].args, { force: true, cancelCurrent: false });
+    await expect($('components-status')).toHaveText(say('Tout est prêt.', 'Everything is ready.'));
+    await page.close();
+
+    // Settings of the launcher: a download in progress is cancelled only once the user agrees.
+    ({ page, calls, $ } = await open(
+      { version: '6.0.0', operation: { kind: 'install', stage: 'downloading', terminal: false, cancellable: true } },
+      '/?settings',
+    ));
+    await $('server-restart').click();
+    await $('restart-cancel').click();
+    assert.equal((await calls('desktop_server_restart')).length, 0);
+    await $('server-restart').click();
+    await $('restart-proceed').click();
+    await expect.poll(async () => (await calls('desktop_server_restart')).length).toBe(1);
+    assert.deepEqual((await calls('desktop_server_restart'))[0].args, { force: false, cancelCurrent: true });
+    assert.equal((await calls('desktop_start')).length, 0);
+    await page.close();
+
+    // With Windows, in the background: nothing on screen, whatever is missing.
+    ({ page, calls, $ } = await open({ version: '6.0.0', missing: 'bash_missing' }, '/?background'));
+    await expect.poll(async () => (await calls('desktop_start')).length).toBe(1);
+    assert.deepEqual((await calls('desktop_start'))[0].args, { allowUnconfigured: true, background: true });
+    await expect($('components')).toBeHidden();
+    await page.close();
     assert.deepEqual(errors, []);
     await context.close();
   }
-  for (const locale of ['fr-FR', 'en-US']) {
-    const fr = locale.startsWith('fr');
-    const context = await browser.newContext({ locale, viewport: { width: 660, height: 850 } });
-    await context.addInitScript(() => {
-      window.calls = [];
-      window.restartCalls = [];
-      window.phase = 'initial';
-      window.runs = 0;
-      const guideComponents = {
-        engine: { status: 'ready', version: '0.9.8', path: 'C:\\Guide Studio\\engine\\cli.js' },
-        python: { status: 'ready' },
-        bash: { status: 'ready' },
-        uv: { status: 'ready', version: '0.8.22' },
-      };
-      window.__TAURI__ = {
-        event: { listen: async () => () => {} },
-        core: {
-          invoke: async (name, args) => {
-            window.calls.push({ name, args });
-            if (name === 'desktop_state') return { version: '3.9.9', started: true, imported: true };
-            if (name === 'desktop_start') {
-              if (args && args.allowUnconfigured) return { port: 3088 };
-              return { showUpdates: true };
-            }
-            if (name === 'desktop_components') {
-              if (args.action === 'diagnose') {
-                if (window.phase === 'ready')
-                  return {
-                    ready: true,
-                    needsRestart: true,
-                    requiredEngine: '0.9.8',
-                    components: guideComponents,
-                  };
-                return {
-                  ready: false,
-                  needsRestart: true,
-                  requiredEngine: '0.9.8',
-                  components: { engine: { status: 'missing', path: 'C:\Guide Studio\engine\cli.js' } },
-                };
-              }
-              if (args.action === 'prepare') {
-                return new Promise((done) => {
-                  window.finishPrepare = done;
-                });
-              }
-              if (args.action === 'install') throw new Error('guide_must_not_auto_install');
-              return { ready: false, components: {} };
-            }
-            if (name === 'desktop_update_status')
-              return {
-                managed: true,
-                running: true,
-                activeRuns: window.runs,
-                version: '3.9.8',
-                canRestart: true,
-                restartReason: null,
-                operation: null,
-              };
-            if (name === 'desktop_update_operation') return { operation: null, log: [] };
-            if (name === 'desktop_update_cancel') return { operation: null, log: [] };
-            if (name === 'desktop_server_restart') {
-              window.restartCalls.push({ args });
-              return { restarted: true, version: '3.9.9' };
-            }
-            return {};
-          },
-        },
-      };
-    });
-    const page = await context.newPage();
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
-    const url = `http://127.0.0.1:${server.address().port}`;
-    await page.goto(url);
-    await expect
-      .poll(() => page.evaluate(() => window.calls.some((c) => c.name === 'desktop_start')))
-      .toBe(true);
-    await expect(page.locator('#title')).toContainText(
-      fr ? 'Terminer la mise \u00e0 jour' : 'Finish the Studio update',
-    );
-    await expect(page.locator('#description')).toContainText(fr ? 'si besoin' : 'if needed');
-    await expect(page.locator('#components-note')).toContainText('0.9.8');
-    await expect(page.locator('#components')).toBeVisible();
-    await expect(page.locator('#components-install')).toBeVisible();
-    await expect(page.locator('#start')).toContainText(fr ? 'Plus tard' : 'Later');
-    assert.equal(
-      await page.evaluate(() => window.calls.some((c) => c.args && c.args.action === 'install')),
-      false,
-    );
-    assert.equal(await page.evaluate(() => window.calls.filter((c) => c.name === 'desktop_start').length), 1);
-    // Later opens Studio without preparing first.
-    await page.locator('#start').click();
-    await expect
-      .poll(() => page.evaluate(() => window.calls.filter((c) => c.name === 'desktop_start').length))
-      .toBe(2);
-    const laterStart = await page.evaluate(() =>
-      window.calls.filter((c) => c.name === 'desktop_start').at(-1),
-    );
-    assert.equal(laterStart.args.allowUnconfigured, true);
-    // Repair failure is preserved with retry, then ready proposes Restart.
-    await page.locator('#components-install').click();
-    await page.evaluate(() =>
-      window.finishPrepare({ failure: { component: 'engine', error: 'server_validation_failed' } }),
-    );
-    await expect(page.locator('#components-status')).toContainText(fr ? 'autre version' : 'another version');
-    await expect(page.locator('#components-detail-list')).toContainText('Guide Studio');
-    await expect(page.locator('#components-install')).toBeVisible();
-    await page.screenshot({ path: `.local/components-ui/guide-failed-${locale}.png`, fullPage: true });
-    await page.locator('#components-install').click();
-    await page.evaluate(() => {
-      window.phase = 'ready';
-      window.finishPrepare({
-        ready: true,
-        needsRestart: true,
-        requiredEngine: '0.9.8',
-        components: window.guideReady,
-      });
-    });
-    await page.evaluate(() => {
-      window.guideReady = undefined;
-    });
-    await expect(page.locator('#components-status')).toContainText(
-      fr ? 'Red\u00e9marrez maintenant' : 'Restart now',
-    );
-    assert.equal(await page.evaluate(() => window.calls.filter((c) => c.name === 'desktop_start').length), 2);
-    assert.equal(
-      await page.evaluate(() => window.calls.some((c) => c.args && c.args.action === 'install')),
-      false,
-    );
-    assert.equal(
-      await page.evaluate(() =>
-        window.calls.some((c) => c.args && ['activate', 'apply'].includes(c.args.action)),
-      ),
-      false,
-    );
-    // Single confirmed restart from the recovery surface, no second activation.
-    await page.goto(url + '/?settings');
-    await expect(page.locator('#server-restart')).toBeVisible();
-    await page.evaluate(() => {
-      window.runs = 1;
-    });
-    await page.locator('#server-restart').click();
-    await expect(page.locator('#restart-confirm')).toBeVisible();
-    await page.locator('#restart-proceed').click();
-    await expect.poll(() => page.evaluate(() => window.restartCalls.length)).toBe(1);
-    assert.equal(await page.evaluate(() => window.restartCalls[0].args.force), true);
-    assert.equal(
-      await page.evaluate(() =>
-        window.calls.some((c) => c.args && ['activate', 'apply'].includes(c.args.action)),
-      ),
-      false,
-    );
-    assert.deepEqual(errors, []);
-    await context.close();
-  }
-  console.log(
-    'Components UI passed in FR/EN: first run, repair bytes, cancellation, diagnostic error preserved, ready without implicit restart, folded details with explicit paths, mobile fit, background without repair, update guide repair then single confirmed restart, no migration dialog and no separate activation.',
-  );
+  console.log('Launcher UI passed in French and English: Git missing, damaged files, end of an update, restart.');
 } finally {
   await browser.close();
-  await new Promise((r) => server.close(r));
+  await new Promise((done) => server.close(done));
 }

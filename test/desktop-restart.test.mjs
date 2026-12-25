@@ -22,13 +22,10 @@ async function fixture(t) {
     // Keep cleanup bounded and fail if the fixture is still in use after retries.
     await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
-  // Real detached restart tests restart mechanics, not the cheap receipt gate:
-  // bypass components_required explicitly (like Later/background).
   const options = {
     dataRoot: join(root, 'user'),
     resourceDir: join(root, 'resources'),
     port: 9999,
-    allowUnconfigured: true,
   };
   await mkdir(join(options.dataRoot, 'data'), { recursive: true });
   await mkdir(join(options.resourceDir, 'studio', 'scripts'), { recursive: true });
@@ -50,6 +47,7 @@ async function fixture(t) {
     stopped = 0,
     started = 0;
   const deps = {
+    componentsStatus: async () => ({ ready: true }),
     processInfo: async () => ({
       exe: join(options.resourceDir, 'node.exe'),
       args: `"${join(options.resourceDir, 'node.exe')}" "${join(options.resourceDir, 'studio/server.mjs')}"`,
@@ -147,7 +145,7 @@ test('real detached restart preserves workspace data and changes resource genera
     );
   };
   await prepare('2.9.2', 'c');
-  await startDesktop(f.options);
+  await startDesktop({ ...f.options, allowUnconfigured: true });
   const before = await probeHealth(f.options.port);
   await prepare('2.9.3', 'd');
   await writeFile(join(dataDir, 'busy'), 'synthetic run');
@@ -164,15 +162,19 @@ test('real detached restart preserves workspace data and changes resource genera
   assert.equal(await readFile(join(dataDir, 'workspace.json'), 'utf8'), workspace);
 });
 
-test('an app upgrade cannot stop the old server before required components are ready', async (t) => {
+test('an app upgrade never stops the old server for a version without its engine', async (t) => {
   const f = await fixture(t);
-  f.options.allowUnconfigured = false;
-  f.deps.quickReceipt = async () => ({ ok: false, reason: 'version_changed' });
+  f.deps.componentsStatus = async () => ({ ready: false, reason: 'engine_missing' });
   const held = await restartDesktop({ ...f.options, force: true }, f.deps);
   assert.equal(held.restarted, false);
   assert.equal(held.reason, 'components_required');
   assert.deepEqual(f.counts(), [0, 0]);
-  f.deps.quickReceipt = async () => ({ ok: true });
+  // The old server has no bash either: the new one starts, and says so.
+  let started;
+  const { start } = f.deps;
+  f.deps.start = (options) => start((started = options));
+  f.deps.componentsStatus = async () => ({ ready: false, reason: 'bash_missing' });
   assert.equal((await restartDesktop(f.options, f.deps)).restarted, true);
+  assert.equal(started.allowUnconfigured, true);
   assert.deepEqual(f.counts(), [1, 1]);
 });

@@ -7,7 +7,7 @@ import { rememberLaunch } from '../lib/desktop-retention.mjs';
 import { fileURLToPath } from 'node:url';
 import { startServer } from './start-server.mjs';
 import { acquireLock, probeHealth, parsePort, isDirectInvocation } from './launcher-common.mjs';
-import { quickComponentReceipt, selectedEnvironment } from '../lib/desktop-components.mjs';
+import { componentsStatus, selectedEnvironment } from '../lib/desktop-components.mjs';
 
 const resources = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const importedFiles = ['workspace.json', 'subagent-defaults.json', 'lan-access.json', 'attachments'];
@@ -90,14 +90,11 @@ export async function startDesktop(
       'Le port du Studio est occupé par un autre service. / Studio port is occupied by another service.',
     );
   await mkdir(dataRoot, { recursive: true });
-  // Cold cheap gate (no exec/download): valid receipt starts immediately.
-  // Missing/changed/explicit mismatch throws components_required:* so the
-  // launcher runs full diagnose only when setup is actually necessary.
-  // Warm reuse above never reaches this gate. Explicit Later/background
-  // passes allowUnconfigured to open Studio anyway (agents report setup).
+  // Something is missing that the user has to install: the launcher explains it. Explicit Later
+  // and background starts pass allowUnconfigured, to open Studio anyway.
   if (!allowUnconfigured) {
-    const receipt = await (deps.quickReceipt || quickComponentReceipt)({ dataRoot, env });
-    if (!receipt.ok) throw new Error(`components_required:${receipt.reason || 'missing'}`);
+    const { ready, reason } = await (deps.componentsStatus || componentsStatus)({ dataRoot, env });
+    if (!ready) throw new Error(`components_required:${reason}`);
   }
   const release = await acquireLock({ lock: join(dataRoot, 'desktop-setup.lock') });
   try {
@@ -125,7 +122,7 @@ export async function startDesktop(
     const dataDir = join(dataRoot, 'data');
     if (!existsSync(dataDir) && legacyRoot) await importLegacyData(resolve(legacyRoot), dataDir);
     const childEnv = {
-      ...(await selectedEnvironment(dataRoot, env)),
+      ...selectedEnvironment(dataRoot, env),
       PRIME_AGENT_GUI_DATA_DIR: dataDir,
       PRIME_AGENT_GUI_KERNEL_ROOT: dataRoot,
       PRIME_AGENT_GUI_INITIAL_CWD: homedir(),

@@ -9,13 +9,8 @@ export const desktopRuntimeScripts = [
   'desktop-control.mjs',
   'desktop-server-identity.mjs',
   'desktop-components.mjs',
-  'component-probe.mjs',
   'stop-server.mjs',
   'desktop-runtime-resources.mjs',
-  'command-catalog-worker.mjs',
-  'model-catalog-worker.mjs',
-  'kernel-catalog-worker.mjs',
-  'native-skill-resources.mjs',
   'studio-knowledge-worker.mjs',
   'provider-auth-worker.mjs',
   'mcp-probe-worker.mjs',
@@ -42,7 +37,7 @@ export async function verifyDesktopRuntimeResources(studioRoot) {
   }
   async function scan(folder) {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
-      if (entry.name === 'node_modules') continue;
+      if (entry.name === 'node_modules' || entry.name === 'engine') continue;
       const path = join(folder, entry.name);
       if (entry.isDirectory()) {
         await scan(path);

@@ -24,9 +24,6 @@ const labels = {
   get prompt() {
     return tr('commands.prompt');
   },
-  get extension() {
-    return tr('commands.extension');
-  },
 };
 // Per-instance namespace for scoped palettes: every ARIA reference
 // (controls/labelledby/activedescendant) must resolve to an OWN node, never
@@ -262,7 +259,7 @@ export function createCommands({
     controller = new AbortController();
     loadError = '';
     pending = api(
-      `/api/commands?cwd=${encodeURIComponent(c.cwd)}${c.sessionId ? `&sessionId=${encodeURIComponent(c.sessionId)}` : ''}`,
+      `/api/commands?cwd=${encodeURIComponent(c.cwd)}`,
       { signal: controller.signal },
     )
       .then((data) => {
@@ -339,19 +336,13 @@ export function createCommands({
     folders.hidden = !['skill', 'prompt'].includes(filter) || getContext().readOnly;
     if (!keepPage) pageSize = 30;
     list.replaceChildren();
-    const commands = available().filter((c) =>
-      filter === 'terminal' ? !c.supported : c.supported && (filter === 'all' || c.source === filter),
-    );
+    const commands = available().filter((c) => filter === 'all' || c.source === filter);
     const visible = filtered(commands, search.value);
     currentList = visible;
     bindText(note, () =>
       [
         translateKnown(loadError) ||
-          (pending
-            ? tr('ui.chargement_des_skills_et_prompts')
-            : catalog?.live
-              ? tr('ui.ressources_chargees_dans_cette_session')
-              : tr('ui.ressources_du_projet_pour_les_nouvelles_sessions')),
+          (pending && tr('ui.chargement_des_skills_et_prompts')),
         ...(catalog?.diagnostics || []).map((diagnostic) => translateKnown(diagnostic.message)),
       ]
         .filter(Boolean)
@@ -445,7 +436,6 @@ export function createCommands({
     ['all', 'common.all'],
     ['skill', 'commands.skills'],
     ['prompt', 'commands.prompts'],
-    ['terminal', 'commands.terminal'],
   ]) {
     const b = node('button', '', () => tr(label));
     b.type = 'button';

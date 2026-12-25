@@ -609,7 +609,6 @@ export const messages = {
     en: 'Run refused: a fallback model is still configured and would silently switch provider and billing on quota or outage. Remove providerBackupModel from settings.json on this PC, then retry.',
   },
   'updates.update_studio': { fr: 'Mettre à jour Studio', en: 'Update Studio' },
-  'updates.repair_studio': { fr: 'Réparer Studio', en: 'Repair Studio' },
   'updates.restart_now': { fr: 'Redémarrer maintenant', en: 'Restart now' },
   'updates.start_now': { fr: 'Démarrer le serveur', en: 'Start server' },
   'updates.details': { fr: 'Détails techniques', en: 'Technical details' },
@@ -622,10 +621,6 @@ export const messages = {
   'updates.state_stopped': {
     fr: 'Le serveur Studio est arrêté. Vous pouvez le démarrer ici.',
     en: 'The Studio server is stopped. You can start it here.',
-  },
-  'updates.state_repair': {
-    fr: 'Des composants nécessaires manquent ou doivent être mis à jour.',
-    en: 'Required components are missing or need an update.',
   },
   'updates.state_restart': {
     fr: 'Un redémarrage est nécessaire pour utiliser les changements installés.',
@@ -692,11 +687,6 @@ export const messages = {
     fr: 'Arrêt du serveur avant de quitter Studio…',
     en: 'Stopping the server before quitting Studio…',
   },
-  'updates.operation_prepare': {
-    fr: 'Installation et vérification des composants nécessaires…',
-    en: 'Installing and checking required components…',
-  },
-  'updates.operation_components': { fr: 'Vérification des composants…', en: 'Checking components…' },
   'updates.operation_start': { fr: 'Démarrage du serveur Studio…', en: 'Starting the Studio server…' },
   'updates.phase_checking': {
     fr: 'Vérification du serveur et de son identité…',
@@ -736,10 +726,6 @@ export const messages = {
   },
   'updates.quit_confirm': { fr: 'Arrêter le serveur et quitter', en: 'Stop server and quit' },
   'updates.quitting': { fr: 'Serveur arrêté. Fermeture de Studio…', en: 'Server stopped. Closing Studio…' },
-  'updates.repair_ready': {
-    fr: 'Les composants sont prêts. Redémarrez maintenant pour les utiliser.',
-    en: 'Components are ready. Restart now to use them.',
-  },
   'updates.download_timed_out': {
     fr: 'Le téléchargement a dépassé le délai autorisé. Aucune mise à jour n’a été installée. Réessayez.',
     en: 'The download timed out. No update was installed. Try again.',
@@ -783,11 +769,6 @@ export const messages = {
 
   'configuration.connect': { fr: 'Configurer un fournisseur', en: 'Configure a provider' },
   'configuration.choose': { fr: 'Choisir un modèle', en: 'Choose a model' },
-  'configuration.components': { fr: 'Configurer les composants', en: 'Set up components' },
-  'configuration.components_hint': {
-    fr: 'Ouvrir les réglages de l’application pour préparer Prime Agent, uv et Python (aucune installation automatique)',
-    en: 'Open the application settings to prepare Prime Agent, uv and Python (no automatic install)',
-  },
   'files.link_unavailable': {
     fr: 'Fichier introuvable dans le projet : {value1}',
     en: 'File not found in the project: {value1}',
@@ -1296,8 +1277,8 @@ export const messages = {
     en: 'An operation is already in progress. Wait before trying again.',
   },
   'updates.components_required': {
-    fr: 'Des composants nécessaires ne sont pas prêts. Utilisez Réparer Studio avant de redémarrer.',
-    en: 'Required components are not ready. Use Repair Studio before restarting.',
+    fr: 'Le moteur de cette version de Studio est introuvable. Réinstallez Studio ; le serveur en cours continue.',
+    en: 'The engine of this version of Studio is missing. Reinstall Studio; the running server goes on.',
   },
   'updates.failed': {
     fr: 'L’opération n’a pas abouti. Réessayez ou consultez les journaux de l’application.',
@@ -1666,12 +1647,6 @@ export const messages = {
     fr: 'Pour cette application · Apparence et conversation',
     en: 'This application · Appearance and conversation',
   },
-  'settings.components': { fr: 'Composants du Studio', en: 'Studio components' },
-  'settings.components_note': {
-    fr: 'Vérifier ou préparer Prime Agent, uv et Python dans les réglages de l’application Windows.',
-    en: 'Check or prepare Prime Agent, uv and Python in the Windows application settings.',
-  },
-  'settings.components_open': { fr: 'Configurer', en: 'Set up' },
   'settings.scope_agent': {
     fr: 'Prime Agent sur ce PC · Configuration partagée',
     en: 'Prime Agent on this PC · Shared configuration',
@@ -2573,10 +2548,6 @@ export const messages = {
     fr: 'Prime Agent {value1} · sessions natives conservées',
     en: 'Prime Agent {value1} · native sessions preserved',
   },
-  'ui.prime_agent_est_introuvable_installez_ou_configurez_le_cli_puis_r': {
-    fr: 'Prime Agent est introuvable. Installez ou configurez le CLI puis relancez le Studio.',
-    en: 'Prime Agent was not found. Install or configure the CLI, then restart the Studio.',
-  },
   'ui.impossible_de_joindre_le_serveur': {
     fr: 'Impossible de joindre le serveur. {value1}',
     en: 'Unable to reach the server. {value1}',
@@ -2792,14 +2763,6 @@ export const messages = {
   'ui.chargement_des_skills_et_prompts': {
     fr: 'Chargement des skills et prompts…',
     en: 'Loading skills and prompts…',
-  },
-  'ui.ressources_chargees_dans_cette_session': {
-    fr: 'Ressources chargées dans cette session.',
-    en: 'Resources loaded in this session.',
-  },
-  'ui.ressources_du_projet_pour_les_nouvelles_sessions': {
-    fr: 'Ressources du projet pour les nouvelles sessions.',
-    en: 'Project resources for new sessions.',
   },
   'ui.invocation_explicite_uniquement': {
     fr: 'Invocation explicite uniquement',
@@ -5065,14 +5028,6 @@ export const messages = {
     fr: 'Afficher, activer ou désactiver le mode autonome',
     en: 'View, enable or disable autonomous mode',
   },
-  'server.cette_commande_necessite_l_interface_terminal_de_prime_agent': {
-    fr: 'Cette commande nécessite l’interface terminal de Prime Agent.',
-    en: 'This command requires Prime Agent’s terminal interface.',
-  },
-  'server.les_extensions_interactives_necessitent_le_terminal_prime_agent': {
-    fr: 'Les extensions interactives nécessitent le terminal Prime Agent.',
-    en: 'Interactive extensions require the Prime Agent terminal.',
-  },
   'server.cette_commande_s_utilise_depuis_le_menu_du_studio': {
     fr: 'Cette commande s’utilise depuis le menu du Studio.',
     en: 'Use this command from the Studio menu.',
@@ -5080,26 +5035,6 @@ export const messages = {
   'server.une_commande_de_session_s_ecrit_sur_une_seule_ligne_sans_piece_j': {
     fr: 'Une commande de session s’écrit sur une seule ligne, sans pièce jointe.',
     en: 'Write a session command on a single line, without attachments.',
-  },
-  'server.le_catalogue_se_charge_reessayez_dans_un_instant': {
-    fr: 'Le catalogue se charge. Réessayez dans un instant.',
-    en: 'The catalog is loading. Try again in a moment.',
-  },
-  'server.le_catalogue_prime_agent_met_trop_de_temps_a_repondre': {
-    fr: 'Le catalogue Prime Agent met trop de temps à répondre.',
-    en: 'The Prime Agent catalog is taking too long to respond.',
-  },
-  'server.impossible_de_lire_le_catalogue_prime_agent': {
-    fr: 'Impossible de lire le catalogue Prime Agent.',
-    en: 'Unable to read the Prime Agent catalog.',
-  },
-  'server.le_lecteur_du_catalogue_prime_agent_s_est_arrete': {
-    fr: 'Le lecteur du catalogue Prime Agent s’est arrêté.',
-    en: 'The Prime Agent catalog reader stopped.',
-  },
-  'server.le_catalogue_necessite_une_version_compatible_de_prime_agent': {
-    fr: 'Le catalogue nécessite une version compatible de Prime Agent.',
-    en: 'The catalog requires a compatible version of Prime Agent.',
   },
   'server.le_studio_s_arrete': {
     fr: 'Le Studio s’arrête.',
@@ -5605,10 +5540,6 @@ export const messages = {
     fr: 'Le fichier de configuration doit être un fichier local de taille normale.',
     en: 'The configuration file must be a local file of normal size.',
   },
-  'server.installez_prime_agent_pour_gerer_les_fournisseurs': {
-    fr: 'Installez Prime Agent pour gérer les fournisseurs.',
-    en: 'Install Prime Agent to manage providers.',
-  },
   'server.le_fichier_auth_json_est_invalide_les_connexions_existantes_ont_': {
     fr: 'Le fichier auth.json est invalide. Les connexions existantes ont été conservées.',
     en: 'The auth.json file is invalid. Existing connections have been preserved.',
@@ -5777,14 +5708,6 @@ export const messages = {
     fr: 'Prompts',
     en: 'Prompts',
   },
-  'commands.extension': {
-    fr: 'Extension',
-    en: 'Extension',
-  },
-  'commands.terminal': {
-    fr: 'Terminal',
-    en: 'Terminal',
-  },
   'example.projectPath': {
     fr: 'C:\\Users\\vous\\Projets\\mon-projet',
     en: 'C:\\Users\\you\\Projects\\my-project',
@@ -5905,13 +5828,9 @@ export const messages = {
     fr: 'Commande /{value1} inconnue dans ce projet. Ouvrez le menu / pour choisir une commande.',
     en: 'Unknown command /{value1} in this project. Open the / menu to choose a command.',
   },
-  'server.installez_prime_agent_pour_utiliser_ses_commandes_et_skills': {
-    fr: 'Installez Prime Agent pour utiliser ses commandes et skills.',
-    en: 'Install Prime Agent to use its commands and skills.',
-  },
-  'server.le_dossier_de_prime_agent_est_introuvable': {
-    fr: 'Le dossier de Prime Agent est introuvable.',
-    en: 'The Prime Agent folder could not be found.',
+  'server.moteur_introuvable': {
+    fr: 'Le moteur Prime Agent est introuvable. Réinstallez Studio.',
+    en: 'The Prime Agent engine is missing. Reinstall Studio.',
   },
   'server.session_fermee_par_le_moteur': {
     fr: 'Le moteur a fermé cette conversation avant la fin.',
@@ -6225,10 +6144,6 @@ export const messages = {
   'server.option_de_raisonnement_invalide': {
     fr: 'Option de raisonnement invalide.',
     en: 'Invalid reasoning option.',
-  },
-  'server.installez_prime_agent_pour_gerer_les_mcp': {
-    fr: 'Installez Prime Agent pour gérer les MCP.',
-    en: 'Install Prime Agent to manage MCPs.',
   },
   'server.la_gestion_mcp_necessite_une_version_compatible_de_prime_agent': {
     fr: 'La gestion MCP nécessite une version compatible de Prime Agent.',
@@ -6565,130 +6480,30 @@ export const messages = {
     fr: 'Réglages moteur invalides.',
     en: 'Invalid engine settings.',
   },
-  'components.title': { fr: 'Composants Prime Agent', en: 'Prime Agent components' },
-  'components.prep_title': { fr: 'Préparation', en: 'Preparation' },
+  'components.title': { fr: 'Ce que les agents utilisent', en: 'What agents run with' },
   'components.show_details': { fr: 'Détails', en: 'Details' },
   'components.name_engine': { fr: 'Prime Agent', en: 'Prime Agent' },
-  'components.name_uv': { fr: 'uv', en: 'uv' },
   'components.name_python': { fr: 'Python', en: 'Python' },
-  'components.name_node': { fr: 'Node (Studio)', en: 'Node (Studio)' },
-  'components.name_npm': { fr: 'npm', en: 'npm' },
   'components.name_bash': { fr: 'Git Bash', en: 'Git Bash' },
-  'components.name_studio': { fr: 'Studio', en: 'Studio' },
   'components.state_ready': { fr: 'Validé', en: 'Validated' },
-  'components.state_missing': { fr: 'Manquant', en: 'Missing' },
-  'components.state_error': { fr: 'À configurer', en: 'Needs setup' },
-  'components.state_pending': { fr: 'À vérifier après le moteur', en: 'Check after engine setup' },
-  'components.state_not_required': { fr: 'Non nécessaire', en: 'Not needed' },
-  'components.stage_download': { fr: 'Téléchargement', en: 'Downloading' },
-  'components.stage_verify': { fr: 'Vérification de l’empreinte', en: 'Verifying checksum' },
-  'components.stage_install': { fr: 'Installation', en: 'Installing' },
-  'components.stage_dependencies': {
-    fr: 'Installation des dépendances (souvent plusieurs minutes)',
-    en: 'Installing dependencies (often several minutes)',
-  },
-  'components.stage_python': {
-    fr: 'Préparation de Python et des skills (peut prendre plusieurs minutes)',
-    en: 'Preparing Python and skills (may take several minutes)',
-  },
-  'components.stage_validation': { fr: 'Validation des intégrations', en: 'Validating integrations' },
-  'components.stage_opening': { fr: 'Ouverture du Studio', en: 'Opening Studio' },
-  'components.stage_server_update_pending': {
-    fr: 'Mise à jour du serveur en attente',
-    en: 'Server update pending',
-  },
-  'components.stage_error': { fr: 'Échec', en: 'Failed' },
-  'components.progress_bytes': { fr: 'octets reçus', en: 'bytes received' },
-  'components.activation_failed': { fr: 'L’activation n’a pas abouti.', en: 'Activation did not complete.' },
-  'components.error_validation_failed': {
-    fr: 'La validation des composants n’a pas abouti. Vérifiez l’état ci-dessus puis réessayez.',
-    en: 'Component validation did not complete. Check the status above, then try again.',
-  },
-  'components.error_server_validation_failed': {
-    fr: 'Le serveur n’a pas pu être vérifié après la préparation. Consultez les journaux du Studio puis réessayez.',
-    en: 'The server could not be verified after preparation. Check the Studio logs, then try again.',
-  },
-  'components.error_version_mismatch': {
-    fr: 'La version active ne correspond pas à la version installée. Utilisez Activer sans interrompre quand les agents auront terminé.',
-    en: 'The running version does not match the installed version. Use Activate without interrupting once agents finish.',
-  },
-  'components.error_not_managed': {
-    fr: 'Ce serveur dépend d’un autre lanceur. Arrêtez-le depuis celui-ci ; aucun processus n’a été arrêté.',
-    en: 'This server belongs to another launcher. Stop it through that launcher; no process was stopped.',
-  },
-  'components.error_port_occupied': {
-    fr: 'Le port du Studio semble occupé. Vérifiez les autres services sur ce PC puis réessayez.',
-    en: 'The Studio port seems busy. Check other services on this PC, then try again.',
-  },
+  'components.state_error': { fr: 'À installer', en: 'To install' },
+  'components.state_pending': { fr: 'S’installe automatiquement', en: 'Installs by itself' },
   'components.error_setup_busy': {
     fr: 'Une préparation est déjà en cours. Patientez puis réessayez.',
     en: 'A preparation is already in progress. Wait, then try again.',
   },
-  'components.error_network': {
-    fr: 'Le téléchargement semble avoir échoué. Vérifiez la connexion réseau puis réessayez ; aucun composant altéré n’est activé.',
-    en: 'The download seems to have failed. Check the network connection, then try again; no altered component is activated.',
-  },
-  'components.error_checksum': {
-    fr: 'L’intégrité du téléchargement n’a pas pu être confirmée. Aucun composant altéré n’est activé ; réessayez.',
-    en: 'The download integrity could not be confirmed. No altered component was activated; try again.',
-  },
-  'components.error_disk': {
-    fr: 'L’espace disque semble insuffisant. Libérez de l’espace dans le dossier de données puis réessayez.',
-    en: 'Disk space seems low. Free space in the data folder, then try again.',
-  },
-  'components.error_write': {
-    fr: 'L’écriture dans le dossier de préparation semble refusée. Vérifiez ses autorisations puis réessayez.',
-    en: 'Writing to the setup folder seems denied. Check its permissions, then try again.',
-  },
-  'components.error_explicit': {
-    fr: 'Le chemin configuré explicitement semble invalide ou incompatible. Corrigez la variable d’environnement ou choisissez une autre installation.',
-    en: 'The explicitly configured path seems invalid or incompatible. Correct the environment variable or choose another installation.',
-  },
   'components.error_bash': {
-    fr: 'Git Bash semble requis pour les commandes shell. Installez Git pour Windows puis vérifiez à nouveau.',
-    en: 'Git Bash seems required for shell commands. Install Git for Windows, then check again.',
-  },
-  'components.error_unsupported': {
-    fr: 'Cette préparation demande Windows x64 et le Node compatible fourni avec le Studio.',
-    en: 'Setup requires Windows x64 and the compatible Node supplied with Studio.',
-  },
-  'components.error_engine_version': {
-    fr: 'Cette version du Studio demande le moteur indiqué ci-dessus avec ses modules complets. Installez la version proposée ou choisissez un paquet compatible.',
-    en: 'This Studio version requires the engine shown above with its complete modules. Install the proposed version or select a compatible package.',
-  },
-  'components.error_cancelled': {
-    fr: 'Préparation annulée. Vous pouvez réessayer.',
-    en: 'Preparation cancelled. You can try again.',
-  },
-  'components.error_preparation': {
-    fr: 'La préparation n’a pas abouti. Réessayez ; les composants déjà validés sont conservés.',
-    en: 'Preparation did not complete. Try again; already validated components are kept.',
-  },
-  'components.error_components_required': {
-    fr: 'La version requise du moteur n’est pas prête. Préparez-la dans le panneau des composants avant de redémarrer ; aucun serveur en cours n’a été arrêté.',
-    en: 'The required engine version is not ready. Prepare it in the components panel before restarting; no running server was stopped.',
-  },
-  'components.banner_text': {
-    fr: 'Moteur {installed} actif, version {required} requise. Ouvrez les mises à jour pour préparer la version requise.',
-    en: 'Engine {installed} running, version {required} required. Open updates to prepare the required version.',
-  },
-  'components.banner_activate_text': {
-    fr: 'Moteur {required} prêt. Le serveur doit redémarrer pour l’utiliser. Ouvrez les mises à jour pour vérifier les agents en cours.',
-    en: 'Engine {required} is ready. The server needs to restart to use it. Open updates to check active agents.',
+    fr: 'Git pour Windows est introuvable : les agents en ont besoin pour lancer des commandes. Installez-le depuis git-scm.com.',
+    en: 'Git for Windows is missing: agents need it to run commands. Install it from git-scm.com.',
   },
   'updates.banner_studio_restart': {
     fr: 'Studio {version} est installé, mais son serveur utilise encore {active}. Ouvrez les mises à jour pour redémarrer le serveur Studio.',
     en: 'Studio {version} is installed, but its server still uses {active}. Open updates to restart the Studio server.',
   },
   'updates.banner_server_start': {
-    fr: 'Les composants sont prêts, mais le serveur Studio est arrêté. Ouvrez les mises à jour pour le démarrer.',
-    en: 'Components are ready, but the Studio server is stopped. Open updates to start it.',
+    fr: 'Le serveur Studio est arrêté. Ouvrez les mises à jour pour le démarrer.',
+    en: 'The Studio server is stopped. Open updates to start it.',
   },
-  'components.banner_engine_missing': {
-    fr: 'Moteur Prime Agent introuvable. Version {required} requise. Ouvrez les mises à jour pour l’installer.',
-    en: 'Prime Agent engine not found. Version {required} required. Open updates to install it.',
-  },
-  'components.banner_unknown': { fr: 'inconnue', en: 'unknown' },
   'components.banner_action': { fr: 'Ouvrir les mises à jour', en: 'Open updates' },
   'components.banner_dismiss': { fr: 'Plus tard', en: 'Later' },
   'settings.autostart': { fr: 'Démarrer avec Windows', en: 'Start with Windows' },

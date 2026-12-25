@@ -10,6 +10,8 @@ __pycache__/
 !.env.example
 /nul
 /.desktop-build/
+# Prime Agent and uv, put there by scripts/prepare-engine.mjs.
+/engine/
 /src-tauri/target/
 /src-tauri/gen/
 /planning/roadmap/

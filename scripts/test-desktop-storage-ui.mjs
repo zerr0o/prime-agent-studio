@@ -209,19 +209,10 @@ try {
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
 
-    // The entry sits in the System category, next to Studio components, and
-    // preferences never measure anything on their own.
+    // The entry sits in the System category, and preferences never measure anything on their own.
     await openSystemTab(page, fixture.url);
     await expect(page.locator('#settings-storage-row')).toBeVisible();
     await expect(page.locator('#settings-storage')).toContainText(words.open);
-    assert.equal(
-      await page.evaluate(() =>
-        document
-          .getElementById('settings-storage-row')
-          .previousElementSibling.querySelector('label').textContent.trim(),
-      ),
-      locale === 'fr-FR' ? 'Composants du Studio' : 'Studio components',
-    );
     assert.equal((await calls(page, 'desktop_storage_scan')).length, 0);
     if (dark) {
       await page.locator('#settings-storage-row').evaluate((row) => row.scrollIntoView({ block: 'center' }));
@@ -446,7 +437,6 @@ try {
   {
     const page = await browser.newPage();
     await openSystemTab(page, fixture.url);
-    await expect(page.locator('#settings-components-row')).toBeHidden();
     await expect(page.locator('#settings-storage-row')).toBeHidden();
     await page.close();
   }
@@ -579,7 +569,7 @@ try {
   }
 
   console.log(
-    'Storage preferences passed in FR/EN: desktop-only entry next to components, on-demand measurement, three figures with the shared-link note, gain-sorted searchable list, nothing selected by default, reactive amount, explicit confirmation with warnings, cancel, busy and stale-revision refusals, selective then full cleanup, cached reopen, no path shown, narrow window, read-only and browser fallback, plus one package deleted at the bottom of a 120-package list with both busy phases and a refusal kept on screen. Captures in ' +
+    'Storage preferences passed in FR/EN: desktop-only entry, on-demand measurement, three figures with the shared-link note, gain-sorted searchable list, nothing selected by default, reactive amount, explicit confirmation with warnings, cancel, busy and stale-revision refusals, selective then full cleanup, cached reopen, no path shown, narrow window, read-only and browser fallback, plus one package deleted at the bottom of a 120-package list with both busy phases and a refusal kept on screen. Captures in ' +
       SHOTS +
       ' and ' +
       DEEP_SHOTS,

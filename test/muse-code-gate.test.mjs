@@ -4,23 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { captureParams, mockResponsesServer } from './fixtures/http-responses.mjs';
-import {
-  MUSE_CODE_PROVIDER_ID,
-  MUSE_CODE_GUIDANCE_KEY,
-  MUSE_CODE_ACK_KEY,
-  MUSE_CODE_API,
-  MUSE_CODE_REAL_AUTH_SOURCES,
-  hasUserMuseCodeConfig,
-  validateMuseCodeAdapter,
-  museCodeProviderConfigFromAdapter,
-  resolveMuseCodeApiVersion,
-  ensureMuseCodeProvider,
-  isMuseCodePlaceholderStatus,
-  shouldPruneMuseCodeModels,
-  loadMuseCodeConfig,
-} from '../lib/muse-code-gate.mjs';
+import { MUSE_CODE_PROVIDER_ID, MUSE_CODE_GUIDANCE_KEY, MUSE_CODE_ACK_KEY, MUSE_CODE_API, MUSE_CODE_REAL_AUTH_SOURCES, hasUserMuseCodeConfig, validateMuseCodeAdapter, museCodeProviderConfigFromAdapter, resolveMuseCodeApiVersion, ensureMuseCodeProvider, isMuseCodePlaceholderStatus, shouldPruneMuseCodeModels, loadMuseCodeConfig } from '../lib/muse-code-gate.mjs';
 
 test('muse-code identity forbids every non stored credential source', () => {
   assert.equal(MUSE_CODE_PROVIDER_ID, 'muse-code');
@@ -328,31 +312,6 @@ test('user models.json muse-code entry wins and stays generic without adapter oa
   assert.equal(entry.configured, false);
 });
 
-test('runtime extension registers gated provider but skips user overrides', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'prime-studio-musecode-ext-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const previous = process.env.PRIME_AGENT_CODING_AGENT_DIR;
-  process.env.PRIME_AGENT_CODING_AGENT_DIR = dir;
-  t.after(() => {
-    if (previous === undefined) delete process.env.PRIME_AGENT_CODING_AGENT_DIR;
-    else process.env.PRIME_AGENT_CODING_AGENT_DIR = previous;
-  });
-  const { default: studioMuseCode } = await import('../runtime/studio-muse-code-extension.mjs');
-  const calls = [];
-  await studioMuseCode({ registerProvider: (name, config) => calls.push([name, config]) });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], 'muse-code');
-  assert.deepEqual(calls[0][1].headers, { 'x-api-version': '1.0.0' });
-  assert.equal(typeof calls[0][1].oauth.login, 'function');
-  assert.equal('apiKey' in calls[0][1], false);
-  await writeFile(join(dir, 'models.json'), JSON.stringify({ providers: { 'muse-code': {} } }));
-  const skipped = [];
-  await studioMuseCode({ registerProvider: (name, config) => skipped.push(name) });
-  assert.equal(skipped.length, 0);
-  await studioMuseCode(null);
-  await studioMuseCode({});
-});
-
 test('muse-code warning, consent and billing texts exist in both languages', async () => {
   const { formatMessage } = await import('../public/i18n-core.js');
   for (const language of ['en', 'fr']) {
@@ -379,93 +338,6 @@ test('no environment or builtin fallback can resolve the muse-code id', async ()
   assert.match(authSource, /museCodeAvailable/);
 });
 
-async function loadNativeMuseParts(t) {
-  const { discoverCli } = await import('../lib/agent.mjs');
-  const cli = discoverCli();
-  if (!cli?.packageDir) {
-    t.skip('Prime Agent engine unavailable');
-    return null;
-  }
-  const modelsUrl = pathToFileURL(
-    join(cli.packageDir, 'node_modules', '@earendil-works', 'pi-ai', 'dist', 'models.js'),
-  ).href;
-  const streamerUrl = pathToFileURL(
-    join(cli.packageDir, 'node_modules', '@earendil-works', 'pi-ai', 'dist', 'providers', 'openai-responses.js'),
-  ).href;
-  const [levels, streamer, gate] = await Promise.all([
-    import(modelsUrl),
-    import(streamerUrl),
-    import('../lib/muse-code-gate.mjs'),
-  ]);
-  const loaded = await gate.loadMuseCodeConfig(() => import('../lib/muse-oauth-provider.mjs'));
-  if (!loaded) {
-    t.skip('Muse adapter unavailable');
-    return null;
-  }
-  return { ...levels, streamer, config: loaded.config };
-}
-
-function museStreamModel(config, baseUrl, id = 'muse-spark-1.3') {
-  const found = config.models.find((m) => m.id === id) || config.models[0];
-  return {
-    ...found,
-    api: 'openai-responses',
-    provider: 'muse-code',
-    baseUrl,
-  };
-}
-
-
-test('composed muse config keeps off:null so native off clamps to minimal', async (t) => {
-  const parts = await loadNativeMuseParts(t);
-  if (!parts) return;
-  const model = museStreamModel(parts.config, 'https://api.meta.ai/v1');
-  assert.equal(model.reasoning, true);
-  assert.equal(model.thinkingLevelMap.off, null);
-  const levels = parts.getSupportedThinkingLevels(model);
-  assert.ok(!levels.includes('off'), 'off must stay unsupported so none is never emitted');
-  assert.equal(parts.clampThinkingLevel(model, 'off'), 'minimal');
-  const withoutNull = { ...model, thinkingLevelMap: { minimal: 'minimal' } };
-  assert.ok(parts.getSupportedThinkingLevels(withoutNull).includes('off'));
-  assert.equal(parts.clampThinkingLevel(withoutNull, 'off'), 'off');
-});
-
-test('composed muse default payload never sends reasoning none', async (t) => {
-  const parts = await loadNativeMuseParts(t);
-  if (!parts) return;
-  let seen = null;
-  const server = await mockResponsesServer((request) => {
-    seen = request;
-  });
-  t.after(() => server.close());
-  const model = museStreamModel(parts.config, `http://127.0.0.1:${server.address().port}/v1`);
-  const params = await captureParams(
-    parts.streamer,
-    model,
-    { messages: [{ role: 'user', content: 'Hello', timestamp: Date.now() }] },
-    { apiKey: 'test-key' },
-  );
-  assert.equal(params.reasoning, undefined);
-  assert.ok(seen && seen.url.endsWith('/responses'));
-  assert.doesNotMatch(seen.body, /none/);
-});
-
-test('composed muse medium payload sends effort plus encrypted include', async (t) => {
-  const parts = await loadNativeMuseParts(t);
-  if (!parts) return;
-  const server = await mockResponsesServer();
-  t.after(() => server.close());
-  const model = museStreamModel(parts.config, `http://127.0.0.1:${server.address().port}/v1`);
-  const params = await captureParams(
-    parts.streamer,
-    model,
-    { messages: [{ role: 'user', content: 'Hello', timestamp: Date.now() }] },
-    { apiKey: 'test-key', reasoningEffort: 'medium' },
-  );
-  assert.deepEqual(params.reasoning, { effort: 'medium', summary: 'auto' });
-  assert.deepEqual(params.include, ['reasoning.encrypted_content']);
-});
-
 test('runtime start refuses any run while a fallback model is configured', async (t) => {
   const { createAgentRuntime } = await import('../lib/agent.mjs');
   const dir = await mkdtemp(join(tmpdir(), 'prime-studio-muse-run-'));
@@ -473,8 +345,12 @@ test('runtime start refuses any run while a fallback model is configured', async
   const runtime = createAgentRuntime({
     agentHome: join(dir, 'agent'),
     sessionDir: join(dir, 'sessions'),
-    cliPath: fileURLToPath(new URL('./fixtures/agent-cli.mjs', import.meta.url)),
     env: {},
+    engine: {
+      start: () => ({ done: Promise.resolve({ status: 'completed' }) }),
+      liveEndpoint: () => null,
+      close: async () => {},
+    },
   });
   t.after(() => runtime.close());
   await mkdir(join(dir, 'agent'), { recursive: true });
@@ -490,7 +366,7 @@ test('runtime start refuses any run while a fallback model is configured', async
       /providerBackupModel.*settings\.json/,
       'refusal names the remaining native setting, whatever the requested provider',
     );
-  // Cleared fallback proceeds past the guard and the fixture CLI completes.
+  // Cleared fallback proceeds past the guard.
   await writeFile(settingsFile, JSON.stringify({}));
   const handle = await runtime.start({ cwd: dir, message: 'Bonjour', provider: 'muse-code' });
   assert.equal((await handle.done).status, 'completed');

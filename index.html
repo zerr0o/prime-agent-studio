@@ -292,18 +292,6 @@
             Configurer un fournisseur
           </button>
           <button id="configuration-model-action" data-i18n="configuration.choose">Choisir un modèle</button>
-          <button
-            id="configuration-components-action"
-            type="button"
-            data-i18n="configuration.components"
-            data-i18n-aria-label="configuration.components_hint"
-            data-i18n-title="configuration.components_hint"
-            aria-label="Ouvrir les réglages de l’application pour préparer Prime Agent, uv et Python (aucune installation automatique)"
-            title="Ouvrir les réglages de l’application pour préparer Prime Agent, uv et Python (aucune installation automatique)"
-            hidden
-          >
-            Configurer les composants
-          </button>
         </div>
         <div id="remote-view-banner" class="remote-view-banner" role="status" hidden>
           <span data-icon="monitor"></span>
@@ -315,19 +303,7 @@
           >
         </div>
         <div id="global-banner" class="global-banner" role="status" hidden>
-          <span id="global-banner-text"></span
-          ><button
-            id="global-banner-components"
-            type="button"
-            data-i18n="configuration.components"
-            data-i18n-aria-label="configuration.components_hint"
-            data-i18n-title="configuration.components_hint"
-            aria-label="Ouvrir les réglages de l’application pour préparer Prime Agent, uv et Python (aucune installation automatique)"
-            title="Ouvrir les réglages de l’application pour préparer Prime Agent, uv et Python (aucune installation automatique)"
-            hidden
-          >
-            Configurer les composants
-          </button>
+          <span id="global-banner-text"></span>
         </div>
         <div id="update-banner" class="update-banner" role="status" hidden>
           <span id="update-banner-text"></span>
@@ -2462,15 +2438,6 @@
               </div>
             </div>
             <dl id="settings-system-info" class="settings-system-info"></dl>
-            <div class="settings-row" id="settings-components-row" hidden>
-              <div>
-                <label data-i18n="settings.components">Composants du Studio</label>
-                <p data-i18n="settings.components_note"></p>
-              </div>
-              <button id="settings-components" class="secondary-button" data-i18n="settings.components_open">
-                Configurer
-              </button>
-            </div>
             <div class="settings-row" id="settings-storage-row" hidden>
               <div>
                 <label data-i18n="settings.storage">Stockage</label>
@@ -2617,12 +2584,6 @@
                   id="studio-update-install"
                   class="primary-button"
                   data-i18n="updates.update_studio"
-                  hidden
-                ></button>
-                <button
-                  id="studio-update-repair"
-                  class="primary-button"
-                  data-i18n="updates.repair_studio"
                   hidden
                 ></button>
                 <button

@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { createSubagentDefaultsStore } from '../lib/subagent-defaults.mjs';
 import { applySubagentDefaults, subagentInstruction, policyFor } from '../runtime/subagent-policy.mjs';
-import { transformSubagentSession } from '../runtime/subagent-hook.mjs';
-import { discoverCli, createAgentRuntime } from '../lib/agent.mjs';
+import { createAgentRuntime } from '../lib/agent.mjs';
 import { reasoningMode } from '../public/reasoning.js';
 
 async function fixture(t) {
@@ -88,82 +87,11 @@ test('stale saves cannot overwrite another window; malformed configuration is ne
   await assert.rejects(store.set({ revision: '', policy: { model: '', thinking: '' } }), /illisibles/);
   assert.equal(await readFile(store.file, 'utf8'), '{invalid');
 });
-test('installed bundled and unbundled Prime Agent support the scoped adapter; changed versions fail explicitly', async () => {
-  const cli = discoverCli();
-  assert.ok(cli?.packageDir);
-  const source = await readFile(join(cli.packageDir, 'dist/core/agent-session.js'), 'utf8');
-  const result = transformSubagentSession(source, { required: true });
-  assert.ok(result.changed);
-  assert.match(result.source, /thinkingLevel: child\?\.thinkingLevel/);
-  assert.throws(() =>
-    transformSubagentSession(
-      source.replace('const executionPolicy = firstTurn.payload.executionPolicy;', 'changed();'),
-    ),
-  );
-  assert.equal(transformSubagentSession('export const unrelated = true;').changed, false);
-  let patched = 0;
-  for (const name of await readdir(join(cli.packageDir, 'dist/bundle'))) {
-    if (!name.endsWith('.js')) continue;
-    if (transformSubagentSession(await readFile(join(cli.packageDir, 'dist/bundle', name), 'utf8')).changed)
-      patched++;
-  }
-  assert.equal(patched, 1);
-});
 test('reasoning preference migrates old toggles while new installations start with a preview', () => {
   assert.equal(reasoningMode({}), 'preview');
   assert.equal(reasoningMode({ showReasoning: true }), 'expanded');
   assert.equal(reasoningMode({ showReasoning: false }), 'hidden');
   assert.equal(reasoningMode({ reasoningMode: 'preview', showReasoning: false }), 'preview');
-});
-
-test('thinking choices use the native capability map and preserve it through model name overrides', async (t) => {
-  const { store } = await fixture(t);
-  const agentHome = dirname(store.file);
-  await writeFile(
-    join(agentHome, 'models.json'),
-    JSON.stringify({
-      providers: {
-        openrouter: {
-          apiKey: 'isolated-openrouter-fixture-key',
-          modelOverrides: {
-            'minimax/minimax-m3': {
-              name: 'After',
-              reasoning: true,
-              thinkingLevelMap: {
-                minimal: 'minimal',
-                low: 'low',
-                medium: 'medium',
-                high: null,
-                xhigh: 'very_high',
-                max: 'maximum',
-              },
-            },
-          },
-        },
-      },
-    }),
-  );
-  const runtime = createAgentRuntime({
-    agentHome,
-    env: {
-      SystemRoot: process.env.SystemRoot,
-      HOME: agentHome,
-      USERPROFILE: agentHome,
-      APPDATA: agentHome,
-      PI_OFFLINE: '1',
-    },
-    modelAvailability: {
-      async apply(models) {
-        return { models, refreshing: false };
-      },
-      close() {},
-    },
-  });
-  t.after(() => runtime.close());
-  const model = (await runtime.getModels()).models.find((m) => m.id === 'openrouter/minimax/minimax-m3');
-  assert.equal(model.name, 'After');
-  assert.deepEqual(model.thinkingLevels, ['off', 'minimal', 'low', 'medium', 'xhigh', 'max']);
-  assert.equal('thinkingLevelMap' in model, false);
 });
 
 test('legacy role settings are accepted but never applied; role argument is stripped', async (t) => {

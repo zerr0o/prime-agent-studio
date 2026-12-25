@@ -141,7 +141,7 @@ const app = createApp({
     async getInspector() {
       liveReads++;
       return {
-        state: { hasRunningRlmChildren: true },
+        state: { hasRunningSubagents: true },
         children: [
           {
             id: childId,

@@ -5,10 +5,15 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
+
+/** The Python of the engine, once `npm run setup:runtime` installed it in this folder. */
+export const enginePython =
+  process.env.PRIME_AGENT_KERNEL_PYTHON ||
+  resolve('.local/rust-kernel/venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 
 export const delay = (ms) => new Promise((done) => setTimeout(done, ms));
 

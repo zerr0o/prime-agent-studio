@@ -1,7 +1,7 @@
 // What an installation with Prime Agent 0.9.8 leaves behind, taken over by the real Rust engine:
 // default model, accounts, models of the user, MCP servers and conversations. The accounts are
 // false and Claude is a local server: nothing leaves this computer.
-// PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-migration-native.mjs
+// npm run setup:runtime && node scripts/test-rust-migration-native.mjs
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -11,8 +11,6 @@ import { getImageDimensions } from '../runtime/computer-use-image-safety.mjs';
 import { png } from './fixtures/png.mjs';
 import { rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
 
-const cliPath = process.env.PRIME_RUST_CLI;
-if (!cliPath) throw new Error('Set PRIME_RUST_CLI to the prime-agent binary.');
 const provider = await rustProvider();
 const { root, cwd, agentHome, sessionDir } = await rustHome(provider.baseUrl);
 const started = Date.now();
@@ -138,10 +136,9 @@ await writeFile(
 );
 
 const runtime = createAgentRuntime({
-  cliPath,
   agentHome,
   sessionDir,
-  kernelRoot: process.env.PRIME_RUST_KERNEL_ROOT || root,
+  kernelRoot: process.env.PRIME_STUDIO_TEST_KERNEL_ROOT || root,
   env: rustTestEnvironment({ PI_OFFLINE: '1' }),
 });
 try {
@@ -211,7 +208,13 @@ try {
   const local = `http://127.0.0.1:${claude.address().port}`;
   await writeFile(file, (await readFile(file, 'utf8')).replaceAll('https://api.meta.ai/v1', local));
   await (await runtime.start({ cwd, message: 'Bonjour', model: 'muse-code/muse-spark-1.3-contributor' })).done;
-  assert.equal(requests.at(-1).body.model, 'muse-spark-1.3-contributor');
+  const muse = requests.at(-1).body;
+  assert.equal(muse.model, 'muse-spark-1.3-contributor');
+  // The level of the user, as far as this model goes. It keeps nothing of a conversation: its
+  // reasoning has to travel with it.
+  assert.equal(muse.reasoning.effort, 'xhigh');
+  assert.equal(muse.store, false);
+  assert.deepEqual(muse.include, ['reasoning.encrypted_content']);
   assert.equal(requests.at(-1).headers.authorization, 'Bearer fausse-cle-muse');
   assert.equal(requests.at(-1).headers['x-api-version'], '1.0.0');
   pass('Muse Code answers with the key of its account.');

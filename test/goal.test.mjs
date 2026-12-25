@@ -1,13 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { createEventProjection, discoverCli } from '../lib/agent.mjs';
-import { announcedGoal, goalLine, goalText, publicGoal, savedGoal } from '../lib/goal.mjs';
+import { createEventProjection } from '../lib/agent.mjs';
+import { announcedGoal, goalText, publicGoal, savedGoal } from '../lib/goal.mjs';
 import { goalCommand, goalNotice, isPendingGoal } from '../public/goal-command.js';
 import { describeGoal, goalDuration } from '../public/goal.js';
 import { conversationGoal } from '../public/project-navigation.js';
-import { transformSessionGoal } from '../runtime/session-goal.mjs';
 
 const native = (extra = {}) => ({
   active: true,
@@ -32,8 +29,7 @@ test('one reading of /goal: control words, budgets and free objectives', () => {
   assert.deepEqual(goalCommand('/goal stop le goal'), { action: 'start', objective: 'stop le goal' });
   assert.deepEqual(goalCommand('/goal --budget 200 Ship\nit'), { action: 'start', objective: 'Ship\nit' });
   for (const text of ['/goals', 'the /goal', '', null]) assert.equal(goalCommand(text), null);
-  assert.equal(goalText(goalLine(' /goal a\r\n- b\nc ')), '/goal a\n- b\nc');
-  assert.equal(/[\r\n\u2028\u2029]/.test(goalLine('/goal a\r\nb\u2028c')), false);
+  assert.equal(goalText('/goal a\v- b'), '/goal a\n- b', 'saved by a Studio before 6');
 });
 
 test('public goals expose a closed shape and name why a goal waits', () => {
@@ -60,7 +56,9 @@ test('public goals expose a closed shape and name why a goal waits', () => {
 
 test('a saved goal never reads as running, and a reached one leaves with the next message', () => {
   assert.equal(savedGoal([]), null);
-  assert.equal(savedGoal([entry(native())]).status, 'paused');
+  const left = savedGoal([entry(native({ tokenBudget: 5000 }))]);
+  assert.deepEqual([left.status, left.interrupted, left.budget], ['paused', true, 5000]);
+  assert.equal('interrupted' in announcedGoal('/goal resume', left), false);
   assert.equal(savedGoal([entry(native()), entry(native({ status: 'idle', objective: undefined }))]), null);
   const reached = [
     entry(native({ status: 'complete' })),
@@ -68,6 +66,27 @@ test('a saved goal never reads as running, and a reached one leaves with the nex
   ];
   assert.equal(savedGoal(reached).status, 'complete');
   assert.equal(savedGoal([...reached, { type: 'message', message: { role: 'user' } }]), null);
+});
+
+test('a saved goal tells that it was paused because the agent only talked', () => {
+  const message = (value) => ({ type: 'message', message: value });
+  const notice = { type: 'custom_message', customType: 'goal_context', details: { kind: 'continuation' } };
+  const talk = message({ role: 'assistant', content: [{ type: 'text', text: 'ok' }] });
+  const act = message({ role: 'assistant', content: [{ type: 'toolCall', name: 'ipython' }] });
+  const command = { type: 'custom_message', customType: 'session_slash_command', content: '/goal Ship it' };
+  const answer = { ...command, customType: 'session_slash_command_result', content: 'Goal active' };
+  // The first notice is the start that the user asked for.
+  const start = [message({ role: 'user', content: 'Hello' }), command, answer, notice, talk];
+  const paused = entry(native({ status: 'paused' }));
+  const idle = (...said) => savedGoal([...start, ...said, paused]).idle;
+  assert.equal(idle(notice, talk, notice, talk, notice, talk), true);
+  assert.equal(idle(notice, talk, notice, talk), true, 'paused before the third one began');
+  assert.equal(idle(notice, talk), undefined);
+  assert.equal(idle(notice, talk, notice, act, notice, talk), undefined);
+  const byUser = { ...command, content: '/goal pause' };
+  assert.equal(idle(notice, talk, notice, talk, byUser, answer), undefined);
+  const later = [...start, notice, talk, notice, talk, paused, message({ role: 'user', content: 'Why?' })];
+  assert.equal(savedGoal(later).idle, true, 'the reason stays');
 });
 
 test('a starting run announces the goal its message asks for', () => {
@@ -211,35 +230,6 @@ test('the conversation list trusts the run first, then the saved state', () => {
     'paused',
   );
   assert.equal(conversationGoal({ id: 's1', goal: { status: 'complete' } }, []), '');
-});
-
-test('the engine adapter applies every goal rule or refuses the engine', async (t) => {
-  assert.throws(() => transformSessionGoal('class AgentSession {}'), /goal layout changed/);
-  const packageDir = discoverCli()?.packageDir;
-  if (!packageDir) return t.skip('installed engine not found; scripts/test-goal-native.mjs covers it');
-  const bundle = join(packageDir, 'dist', 'bundle');
-  const files = [join(packageDir, 'dist', 'core', 'agent-session.js')];
-  for (const name of (await readdir(bundle)).filter((file) => file.endsWith('.js')))
-    files.push(join(bundle, name));
-  let applied = 0;
-  for (const file of files) {
-    const source = await readFile(file, 'utf8');
-    if (!source.includes('async _startRlmChildRun(')) continue;
-    const { source: patched, changed } = transformSessionGoal(source);
-    applied += 1;
-    assert.equal(changed, true);
-    assert.equal(transformSessionGoal(patched).changed, false, 'idempotent');
-    for (const rule of [
-      'this._studioHoldInterruptedGoal();',
-      'if (this._studioGoalIdle(context.context?.messages))',
-      '&& this._goalState.status !== "error"',
-      'objective.replace(/\\v/g, "\\n")',
-    ])
-      assert.equal(patched.split(rule).length, 2, `${rule} in ${file}`);
-    const idle = rule(patched);
-    checkIdleRule(idle);
-  }
-  assert.equal(applied, 2, 'module and bundle');
 });
 
 // The idle rule itself, taken from the patched engine source.

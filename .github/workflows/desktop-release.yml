@@ -39,12 +39,14 @@ jobs:
           if (!$env:TAURI_SIGNING_PRIVATE_KEY) { throw 'Missing TAURI_SIGNING_PRIVATE_KEY repository secret' }
       - run: rustup default stable
       - run: npm ci
-      - name: Prepare isolated compatible engine for integration tests
-        run: node scripts/prepare-release-test-engine.mjs
+      - name: Prepare the engine and its Python for the tests
+        run: npm run setup:runtime
       - run: node --test --test-concurrency=2 test/*.test.mjs
       - run: npm run check
       - name: Prepare desktop resources for native tests
         run: npm run desktop:resources
+      - name: Run the packaged engine with a local model
+        run: npm run test:desktop-runtime
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked
       - name: Build signed Windows installer
         env:

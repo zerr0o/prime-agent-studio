@@ -12,15 +12,9 @@ import { promisify } from 'node:util';
 import { createMcpConfigStore, mcpRevision } from '../lib/mcp-config.mjs';
 import { createMcpService } from '../lib/mcp-service.mjs';
 import { createModelDefaultsStore } from '../lib/model-defaults.mjs';
-import { discoverCli } from '../lib/agent.mjs';
-import { localKernelPython } from '../lib/kernel.mjs';
-import { wait } from './helpers.mjs';
+import { enginePython as python, wait } from './helpers.mjs';
 
-const python =
-  process.env.PRIME_AGENT_KERNEL_PYTHON || localKernelPython(process.env.PRIME_AGENT_GUI_KERNEL_ROOT);
-const installed = !!discoverCli()?.packageDir;
-const nativeOnly = { skip: !installed && 'Prime Agent natif non installé' };
-const kernelOnly = { skip: (!installed || !existsSync(python)) && 'Moteur Prime Agent absent' };
+const kernelOnly = { skip: !existsSync(python) && 'The Python of the engine is not installed here' };
 async function until(fn) {
   for (let i = 0; i < 160; i++) {
     const value = await fn();
@@ -46,7 +40,6 @@ async function fixture(t, settings = {}) {
 }
 test(
   'native MCP settings merge with simultaneous model edits, persist, and redact secrets',
-  nativeOnly,
   async (t) => {
     const f = await fixture(t, { theme: 'test', unknown: { keep: 42 } });
     const models = createModelDefaultsStore({ agentHome: f.agentHome });
@@ -102,7 +95,6 @@ test(
 );
 test(
   'MCP validation rejects malformed input while broken entries remain removable and secrets stay private',
-  nativeOnly,
   async (t) => {
     const f = await fixture(t, {
       mcpServers: {
@@ -151,7 +143,6 @@ test(
 );
 test(
   'OAuth credentials follow exact endpoints and removal preserves other accounts and built-in integrations',
-  nativeOnly,
   async (t) => {
     const f = await fixture(t);
     await f.store.upsert({

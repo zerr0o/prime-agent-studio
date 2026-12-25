@@ -1,6 +1,6 @@
 // Studio's own tools with the real Rust engine and the real Studio server: questions, Roadmap,
 // sub-agents, permission to open a conversation. Local model, isolated folders, no cost.
-// PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-tools-native.mjs
+// npm run setup:runtime && node scripts/test-rust-tools-native.mjs
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -8,13 +8,10 @@ import { join } from 'node:path';
 import { createApp } from '../server.mjs';
 import { QUESTION, rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
 
-const cliPath = process.env.PRIME_RUST_CLI;
-if (!cliPath) throw new Error('Set PRIME_RUST_CLI to the prime-agent binary.');
 const provider = await rustProvider();
 const { root, cwd, agentHome, sessionDir } = await rustHome(provider.baseUrl);
 const environment = rustTestEnvironment({
-  PRIME_AGENT_CLI: cliPath,
-  PRIME_AGENT_GUI_KERNEL_ROOT: process.env.PRIME_RUST_KERNEL_ROOT || root,
+  PRIME_AGENT_GUI_KERNEL_ROOT: process.env.PRIME_STUDIO_TEST_KERNEL_ROOT || root,
 });
 for (const name of Object.keys(process.env)) if (!(name in environment)) delete process.env[name];
 Object.assign(process.env, environment);

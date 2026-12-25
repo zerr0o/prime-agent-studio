@@ -1,6 +1,6 @@
 // Computer Use with the real Rust engine and the real Studio server. The desktop is false: no
 // screenshot of this computer, no mouse, no keyboard. Local model, no account, no cost.
-// PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-computer-native.mjs
+// npm run setup:runtime && node scripts/test-rust-computer-native.mjs
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -9,13 +9,10 @@ import { createApp } from '../server.mjs';
 import { rustHome, rustProvider, rustTestEnvironment } from './fixtures/rust-studio.mjs';
 import { png } from './fixtures/png.mjs';
 
-const cliPath = process.env.PRIME_RUST_CLI;
-if (!cliPath) throw new Error('Set PRIME_RUST_CLI to the prime-agent binary.');
 const provider = await rustProvider();
 const { root, cwd, agentHome, sessionDir } = await rustHome(provider.baseUrl, { models: ['demo', 'bureau'] });
 const environment = rustTestEnvironment({
-  PRIME_AGENT_CLI: cliPath,
-  PRIME_AGENT_GUI_KERNEL_ROOT: process.env.PRIME_RUST_KERNEL_ROOT || root,
+  PRIME_AGENT_GUI_KERNEL_ROOT: process.env.PRIME_STUDIO_TEST_KERNEL_ROOT || root,
 });
 for (const name of Object.keys(process.env)) if (!(name in environment)) delete process.env[name];
 Object.assign(process.env, environment);

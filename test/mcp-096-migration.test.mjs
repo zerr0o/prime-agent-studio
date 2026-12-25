@@ -5,12 +5,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { createServer } from 'node:https';
-import { createMcpConfigStore, builtinCatalog, mcpOAuthIdentity } from '../lib/mcp-config.mjs';
-import { stubNative, wait } from './helpers.mjs';
-import { localKernelPython } from '../lib/kernel.mjs';
+import { createMcpConfigStore, builtinCatalog, buildMcpOAuthProvider } from '../lib/mcp-config.mjs';
+import { enginePython as python, stubNative, wait } from './helpers.mjs';
 
-const python =
-  process.env.PRIME_AGENT_KERNEL_PYTHON || localKernelPython(process.env.PRIME_AGENT_GUI_KERNEL_ROOT);
 
 async function fixture(t, settings = {}, env = {}, catalog = []) {
   const root = await mkdtemp(join(tmpdir(), 'prime-studio-mcp096-'));
@@ -78,42 +75,35 @@ test('0.9.6 per-server OAuth identity fields validate, persist and redact safely
     await assert.rejects(f.store.upsert({ name: 'conf2', config: { ...base, ...bad } }), { status: 400 });
 });
 
-test('0.9.6 confidential identity mirrors native shape and never persists secrets', async (t) => {
-  // Native contract: missing/empty secret env resolves to explicit "" and the
-  // engine fails closed before any network request (no stale fallback).
-  const httpBase = { type: 'http', url: 'https://s.test/mcp' };
-  assert.deepEqual(mcpOAuthIdentity({ type: 'stdio', command: 'x' }, {}), {});
-  assert.equal(
-    mcpOAuthIdentity({ ...httpBase, oauthClientSecretEnvVar: 'MISSING_XYZ' }, {}).clientSecret,
-    '',
-  );
-  assert.equal(
-    mcpOAuthIdentity({ ...httpBase, oauthClientSecretEnvVar: 'MISSING_XYZ' }, { MISSING_XYZ: '   ' })
-      .clientSecret,
-    '',
-  );
-  const id = mcpOAuthIdentity(
-    {
-      type: 'http',
-      url: 'https://s.test/mcp',
-      oauthClientId: 'cid',
-      oauthClientSecretEnvVar: 'S',
-      oauthClientMetadataUrl: 'https://c.test/m.json',
-      oauthScopes: ['a'],
-    },
-    { S: 'shh' },
-  );
-  assert.equal(id.clientSecret, 'shh');
-  assert.equal(id.clientId, 'cid');
-  assert.deepEqual(id.scopes, ['a']);
-  const f = await fixture(t);
-  await f.store.upsert({
-    name: 's',
-    config: { type: 'http', url: 'https://service.test/mcp', oauth: true, oauthClientSecretEnvVar: 'S' },
+test('a server with a secret: its name is saved, never its value, and nothing leaves without it', async (t) => {
+  const { loadPrimeNative } = await import('../lib/prime-native.mjs');
+  const native = await loadPrimeNative();
+  const config = {
+    type: 'http',
+    url: 'https://service.test/mcp',
+    oauth: true,
+    oauthClientId: 'cid',
+    oauthClientSecretEnvVar: 'MCP_FIXTURE_SECRET',
+    oauthClientMetadataUrl: 'https://c.test/m.json',
+    oauthScopes: ['a', 'b'],
+  };
+  t.after(() => delete process.env.MCP_FIXTURE_SECRET);
+  // Empty is not absent: the sign-in then refuses, instead of going on without the secret.
+  assert.equal(native.resolveMcpOAuthIdentity(config).clientSecret, '');
+  process.env.MCP_FIXTURE_SECRET = 'shh';
+  assert.deepEqual(native.resolveMcpOAuthIdentity(config), {
+    clientId: 'cid',
+    clientSecret: 'shh',
+    clientMetadataUrl: 'https://c.test/m.json',
+    scopes: ['a', 'b'],
   });
-  const raw = JSON.parse(await readFile(join(f.agentHome, 'settings.json'), 'utf8'));
-  assert.equal(raw.mcpServers.s.oauthClientSecretEnvVar, 'S');
-  assert.ok(!JSON.stringify(raw).includes('shh'));
+  const provider = buildMcpOAuthProvider(native, { name: 's', label: 's', url: config.url, config });
+  assert.equal(provider.id, 'mcp:s');
+  const f = await fixture(t);
+  await f.store.upsert({ name: 's', config });
+  const raw = await readFile(join(f.agentHome, 'settings.json'), 'utf8');
+  assert.equal(JSON.parse(raw).mcpServers.s.oauthClientSecretEnvVar, 'MCP_FIXTURE_SECRET');
+  assert.ok(!raw.includes('shh'));
 });
 
 test('0.9.6 catalog mapping: legacy built-ins plus user settings only, no picker reimplementation', async (t) => {
@@ -291,35 +281,6 @@ test(
     assert.equal(summary.grantUsable, true);
     assert.equal(summary.preNetworkFail, true);
     assert.equal(summary.ok, true);
-  },
-);
-
-test(
-  'configured secret identity matches Studio mirror',
-  { timeout: 30000 },
-  async (t) => {
-    const { loadPrimeNative } = await import('../lib/prime-native.mjs');
-    const sc = await loadPrimeNative();
-    const config = {
-      type: 'http',
-      url: 'https://conf.test/mcp',
-      oauthClientId: 'cid',
-      oauthClientSecretEnvVar: 'MCP096_MIRROR_CHECK',
-      oauthClientMetadataUrl: 'https://c.test/m.json',
-      oauthScopes: ['a', 'b'],
-    };
-    const native = sc.resolveMcpOAuthIdentity({ ...config });
-    const previous = process.env.MCP096_MIRROR_CHECK;
-    process.env.MCP096_MIRROR_CHECK = 'mirror-secret';
-    try {
-      const nativeSet = sc.resolveMcpOAuthIdentity({ ...config });
-      const mirror = mcpOAuthIdentity({ ...config }, process.env);
-      assert.deepEqual(mirror, nativeSet);
-    } finally {
-      if (previous === undefined) delete process.env.MCP096_MIRROR_CHECK;
-      else process.env.MCP096_MIRROR_CHECK = previous;
-    }
-    assert.equal(native.clientSecret, '');
   },
 );
 
@@ -530,55 +491,3 @@ test(
   },
 );
 
-test('legacy factory fails closed on secret/metadata identity, preserves public flow', async (t) => {
-  const { buildMcpOAuthProvider } = await import('../lib/mcp-config.mjs');
-  const seen = [];
-  const legacyLoaded = {
-    createMcpOAuthProvider: (options) => {
-      seen.push(options);
-      return { id: `mcp:${options.server}` };
-    },
-  };
-  const base = { type: 'http', url: 'https://s.test/mcp', oauth: true };
-  // Public flow unchanged: client id + scopes pass through to the old factory.
-  const publicProvider = buildMcpOAuthProvider(legacyLoaded, {
-    name: 'pub',
-    label: 'pub',
-    url: base.url,
-    builtin: undefined,
-    config: { ...base, oauthClientId: 'cid', oauthScopes: ['read'] },
-  });
-  assert.equal(publicProvider.id, 'mcp:pub');
-  assert.equal(seen[0].clientId, 'cid');
-  assert.equal(seen[0].scopes, 'read');
-  assert.equal(seen[0].clientSecret, undefined);
-  // Newer identity fields fail closed instead of being silently ignored.
-  for (const config of [
-    { ...base, oauthClientSecretEnvVar: 'MCP096_LEGACY_MISSING' },
-    { ...base, oauthClientMetadataUrl: 'https://c.test/m.json' },
-  ])
-    assert.throws(
-      () =>
-        buildMcpOAuthProvider(legacyLoaded, {
-          name: 'x',
-          label: 'x',
-          url: base.url,
-          builtin: undefined,
-          config,
-        }),
-      /0\.9\.6/,
-    );
-  assert.equal(seen.length, 1);
-  // Missing secret env is also explicit, not a silent public downgrade.
-  assert.throws(
-    () =>
-      buildMcpOAuthProvider(legacyLoaded, {
-        name: 'x',
-        label: 'x',
-        url: base.url,
-        builtin: undefined,
-        config: { ...base, oauthClientSecretEnvVar: 'MCP096_LEGACY_MISSING' },
-      }),
-    /0\.9\.6|missing|secret/i,
-  );
-});
