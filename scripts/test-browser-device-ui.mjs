@@ -200,12 +200,16 @@ try {
   await phone.page.keyboard.press('Enter');
   await commit('deux');
   await until(async () => (await texts())[3], 'un\ndeux');
-  await phone.button('keyboard').tap();
-  await until(phone.active, '');
+  // Closed with the Back gesture: the field keeps the focus, only the room comes back.
   await phone.page.setViewportSize({ width: 390, height: 844 });
+  await until(phone.active, '');
   await phone.page.waitForTimeout(700);
   assert.deepEqual(await see((it) => it.size), size);
   await phone.button('keyboard').tap();
+  await until(phone.active, 'browser-device-field');
+  await phone.button('keyboard').tap();
+  await until(phone.active, '');
+  await phone.tap(100, size[1] - 50);
   await until(phone.active, 'browser-device-field');
   await phone.tap(100, 40);
   await until(phone.active, '');

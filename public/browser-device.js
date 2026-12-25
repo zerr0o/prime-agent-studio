@@ -333,7 +333,18 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
     }, 250);
   }
   new ResizeObserver(resized).observe(stage);
-  visualViewport?.addEventListener('resize', place, { signal });
+  // Closed with the Back gesture, the keyboard says nothing: only the room it gives back does.
+  let [across, down] = [visualViewport?.width, visualViewport?.height];
+  visualViewport?.addEventListener(
+    'resize',
+    () => {
+      const closed = visualViewport.width === across && visualViewport.height > down + 100;
+      [across, down] = [visualViewport.width, visualViewport.height];
+      if (closed && keyboard.open) keyboard.hide();
+      place();
+    },
+    { signal },
+  );
   // A keyboard gives the room back a little after it is closed.
   document.addEventListener('focusout', () => setTimeout(resized, 300), { signal });
   /** On the canvas, from the first touch on its window; in a panel, as soon as it is in sight. Not
