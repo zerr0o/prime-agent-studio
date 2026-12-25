@@ -6,7 +6,7 @@ use super::{
 };
 use sha2::{Digest, Sha256};
 use std::{
-    fs::{self, File, OpenOptions},
+    fs::{File, OpenOptions},
     os::windows::{
         fs::{MetadataExt, OpenOptionsExt},
         io::AsRawHandle,
@@ -254,6 +254,7 @@ pub async fn desktop_storage_clean(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn fixture() -> PathBuf {
         let root = std::env::temp_dir().join(format!(
