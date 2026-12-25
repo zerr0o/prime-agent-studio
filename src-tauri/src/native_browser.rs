@@ -406,6 +406,8 @@ pub struct Tab {
     sized: Cell<(i32, i32)>,
     /// How it was drawn, and its size, before another device showed it.
     before: Cell<Option<(Option<[f64; 3]>, (i32, i32))>>,
+    /// How much finer than this screen it is for that device.
+    fine: Cell<f64>,
     /// When the first finger was put down: here, and for its device.
     touching: Cell<(i64, f64)>,
     sound: RefCell<Option<Heard>>,
@@ -507,6 +509,7 @@ impl Tab {
                                 drawn: Cell::new(None),
                                 sized: Cell::default(),
                                 before: Cell::default(),
+                                fine: Cell::new(1.),
                                 touching: Cell::default(),
                                 sound: RefCell::default(),
                                 spare: Cell::new((std::time::Instant::now(), 0.)),
@@ -805,6 +808,7 @@ impl Tab {
         if let Some((drawn, size)) = if afar { None } else { self.before.take() } {
             unsafe {
                 let _ = self.draw(drawn);
+                let _ = self.refine(1.);
                 let _ = self.bounds(self.corner.get(), size);
             }
         }
@@ -829,12 +833,15 @@ impl Tab {
             let px = |n: f64| (n * scale).round() as i32;
             let canvas = self.canvas.get();
             // The page as it is drawn, then the part of the interface it covers.
-            let (page, left, width, height) = if let Some(Canvas { zoom, draw, parked, .. }) = canvas {
+            let (page, left, width, height) = if let Some(Canvas { zoom, draw, parked, afar, .. }) = canvas {
                 let (page_w, page_h, drawn) = zoomed(w, h, draw, scale);
-                self.draw(Some([w, h, drawn]))?;
+                // Drawn larger, the ends of a selection pulled by a finger would go elsewhere in Edge.
+                self.refine(if afar { drawn } else { 1. })?;
+                self.draw(Some([w, h, if afar { 1. } else { drawn }]))?;
                 let (width, height, _) = zoomed(w, h, zoom, scale);
                 ((page_w, page_h), if parked { -width } else { px(x) }, width, height)
             } else {
+                self.refine(1.)?;
                 let mut area = RECT::default();
                 GetClientRect(self.parent, &mut area)?;
                 let size = (
@@ -847,9 +854,6 @@ impl Tab {
             let style = GetWindowLongPtrW(self.container.0, GWL_STYLE) & !(SS_NOTIFY.0 as isize);
             let notify = if self.passive() { 0 } else { SS_NOTIFY.0 as isize };
             SetWindowLongPtrW(self.container.0, GWL_STYLE, style | notify);
-            self.controller
-                .cast::<ICoreWebView2Controller3>()?
-                .SetRasterizationScale(scale)?;
             let seen = width as f32 / page.0.max(1) as f32;
             self.seen.SetScale(Vector3 { X: seen, Y: seen, Z: 1. })?;
             self.page.SetSize(Vector2 { X: page.0 as f32, Y: page.1 as f32 })?;
@@ -871,6 +875,10 @@ impl Tab {
             self.feed(canvas.is_some_and(|c| !c.quiet), page);
             Ok(())
         }
+    }
+    unsafe fn refine(&self, by: f64) -> Result<()> {
+        self.fine.set(by);
+        self.controller.cast::<ICoreWebView2Controller3>()?.SetRasterizationScale(GetDpiForWindow(self.parent) as f64 / 96. * by)
     }
     unsafe fn bounds(&self, corner: (i32, i32), (w, h): (i32, i32)) -> Result<()> {
         self.corner.set(corner);
@@ -1326,7 +1334,7 @@ impl Tab {
         };
         if !self.open.get() || !self.afar() || id > 9 || !(x.abs().max(y.abs()) <= 32768. && time.is_finite()) || !self.spend(1.) { return Ok(()); }
         unsafe {
-            let scale = GetDpiForWindow(self.parent) as f64 / 96. * self.shown();
+            let scale = GetDpiForWindow(self.parent) as f64 / 96. * self.fine.get();
             // Taken back: lifted far away from where it was put, it is neither a tap nor a move. The
             // flag Windows has for this freezes the page.
             let far = if step > 2 { 4096 } else { 0 };
