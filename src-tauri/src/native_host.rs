@@ -562,7 +562,9 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
             if written(url, frame) {
                 return true;
             }
-            let allowed = e.allows(url, u8::from(frame));
+            // For a frame, the backend holds the request and asks: refused here, before that, it
+            // stayed empty whatever the answer.
+            let allowed = if frame { e.destination(url).is_some() } else { e.allows(url, 0) };
             // Going elsewhere, the page does not come back to that file by itself.
             if !frame && *e.file.borrow() != local_file(url) { e.file.take(); }
             if !allowed {

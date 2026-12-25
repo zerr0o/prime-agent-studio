@@ -158,6 +158,27 @@ test('asking before a new domain: files of this PC are one more domain, and a pa
   assert.deepEqual(state().tabs, []);
 });
 
+test('a site already allowed shows in the frames of a local page, beside the others, until the page changes', async (t) => {
+  const asked = [], other = 'https://other.test/';
+  const { manager, event, sent } = await browser(t, { askBeforeNewDomain: true, ask: ({ host }) => (asked.push(host), 'once') });
+  const frame = async (url) => {
+    event('Fetch.requestPaused', { requestId: url, frameId: 'child', resourceType: 'Document', request: { url } });
+    for (let i = 0; i < 20; i++) await setImmediate();
+    assert.ok(sent('Fetch.continueRequest').some((c) => c.params.requestId === url));
+  };
+  const reachable = () => sent('Network.setBlockedURLs').at(-1).params.urlPatterns.map((p) => p.urlPattern);
+  await manager.open('s', '.', web);
+  await manager.open('s', '.', page);
+  assert.deepEqual(reachable(), ['file:///*']);
+  await frame(web);
+  await frame(other);
+  assert.deepEqual(asked, ['site.test', 'file://', 'other.test']);
+  assert.deepEqual(reachable(), ['file:///*', web + '*', other + '*']);
+  await manager.open('s', '.', other);
+  assert.deepEqual(reachable(), [other + '*']);
+  assert.deepEqual(sent('policy/revoke').slice(-3).map((c) => [c.origin, c.scope]), [['file://', 'top'], ['file://', 'frame'], ['https://site.test', 'frame']]);
+});
+
 test('an address typed by the user asks nothing, even then', async (t) => {
   const { manager, state } = await browser(t, { askBeforeNewDomain: true, ask: () => assert.fail('no question') });
   await manager.open('s', '.', page, { user: true });
