@@ -82,24 +82,17 @@ fn pin(path: &Path, dir: bool) -> Result<File, String> {
     Ok(file)
 }
 
-fn uv(engine: &Path) -> Result<(PathBuf, File, File, File), String> {
-    let base = engine.join("uv");
-    let parent = pin(&base, true).map_err(|_| MISSING)?;
-    for entry in fs::read_dir(&base).map_err(|_| MISSING)? {
-        let entry = entry.map_err(|_| MISSING)?;
-        if !entry.file_name().to_string_lossy().starts_with("0.8.22-") {
-            continue;
-        }
-        let dir = pin(&entry.path(), true)?;
-        let exe = entry.path().join("uv.exe");
-        let mut file = pin(&exe, false)?;
-        let mut digest = Sha256::new();
-        std::io::copy(&mut file, &mut digest).map_err(|_| MISSING)?;
-        if format!("{:x}", digest.finalize()) == UV_SHA256 {
-            return Ok((exe, parent, dir, file));
-        }
+/// The uv that comes with the application, next to the engine.
+fn uv(folder: &Path) -> Result<(PathBuf, File, File), String> {
+    let dir = pin(folder, true).map_err(|_| MISSING)?;
+    let exe = folder.join("uv.exe");
+    let mut file = pin(&exe, false).map_err(|_| MISSING)?;
+    let mut digest = Sha256::new();
+    std::io::copy(&mut file, &mut digest).map_err(|_| MISSING)?;
+    if format!("{:x}", digest.finalize()) != UV_SHA256 {
+        return Err(MISSING.into());
     }
-    Err(MISSING.into())
+    Ok((exe, dir, file))
 }
 
 fn validate(report: &Report, revision: &str, packages: &[String], all: bool) -> Result<(), String> {
@@ -169,6 +162,7 @@ fn wait(child: &mut std::process::Child, timeout_ms: u32, failure: &str) -> Resu
 
 fn clean(
     root: &Path,
+    tool: &Path,
     revision: &str,
     packages: &[String],
     all: bool,
@@ -185,12 +179,14 @@ fn clean(
         .open(engine.join("storage.lock"))
         .map_err(|_| BUSY)?;
     check_idle()?;
-    for lock in [engine.join("install.lock"), root.join("desktop-setup.lock")] {
-        if lock.try_exists().map_err(|_| BUSY)? {
-            return Err(BUSY.into());
-        }
+    if root
+        .join("desktop-setup.lock")
+        .try_exists()
+        .map_err(|_| BUSY)?
+    {
+        return Err(BUSY.into());
     }
-    let (exe, _parent, _dir, _file) = uv(&engine)?;
+    let (exe, _dir, _file) = uv(tool)?;
     let cache = cache_dir(root);
     let _cache = pin(&engine.join("cache"), true)?;
     let bucket = pin(&cache, true)?;
@@ -239,7 +235,8 @@ pub async fn desktop_storage_clean(
     let version = app.package_info().version.to_string();
     let options = serde_json::json!({"action":"status","dataRoot":root,"resourceDir":resources,"port":state.port,"storage":true});
     tauri::async_runtime::spawn_blocking(move || {
-        clean(&root, &revision, &packages, all, || {
+        let tool = resources.join("studio/engine/uv");
+        clean(&root, &tool, &revision, &packages, all, || {
             let status = super::run_desktop_control(&resources, &options).map_err(|_| BUSY)?;
             if !super::is_verified_current_backend(&status, &version) || status["managed"] != true {
                 return Err(BUSY.into());
@@ -343,11 +340,12 @@ mod tests {
             "storage_changed"
         );
         let gate = root.join("engine/storage.lock");
+        let tool = root.join("tool");
         assert_eq!(
-            clean(&root, rev, &one, false, || {
+            clean(&root, &tool, rev, &one, false, || {
                 assert!(gate.exists());
                 assert_eq!(
-                    clean(&root, rev, &one, false, || panic!()).unwrap_err(),
+                    clean(&root, &tool, rev, &one, false, || panic!()).unwrap_err(),
                     BUSY
                 );
                 Err("agents_running".into())
@@ -356,28 +354,25 @@ mod tests {
             "agents_running"
         );
         assert!(!gate.exists());
-        let fake = root.join("engine/uv/0.8.22-test");
-        fs::create_dir_all(&fake).unwrap();
-        fs::write(fake.join("uv.exe"), "not uv").unwrap();
-        assert_eq!(
-            clean(&root, rev, &one, false, || Ok(())).unwrap_err(),
-            MISSING
-        );
+        fs::create_dir_all(&tool).unwrap();
+        for content in [None, Some("not uv")] {
+            if let Some(text) = content {
+                fs::write(tool.join("uv.exe"), text).unwrap();
+            }
+            assert_eq!(
+                clean(&root, &tool, rev, &one, false, || Ok(())).unwrap_err(),
+                MISSING
+            );
+        }
         assert_eq!(scan(&root).unwrap().revision, *rev);
         fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
-    #[ignore = "requires STUDIO_TEST_UV pointing to official Windows uv 0.8.22"]
-    fn official_uv_cleans_only_confirmed_fixture_entries() {
+    fn the_uv_of_the_package_cleans_only_confirmed_fixture_entries() {
         let root = fixture();
-        let dir = root.join("engine/uv/0.8.22-test");
-        fs::create_dir_all(&dir).unwrap();
-        fs::copy(
-            std::env::var_os("STUDIO_TEST_UV").unwrap(),
-            dir.join("uv.exe"),
-        )
-        .unwrap();
+        // Put there by scripts/build-desktop-resources.mjs, like everything else that is packaged.
+        let tool = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.desktop-build/studio/engine/uv");
         let cache = root.join("engine/cache/uv");
         let a = cache.join("archive-v0/aaaaaaaaaaaaaaaaaaaaa/samplea.py");
         let b = cache.join("archive-v0/bbbbbbbbbbbbbbbbbbbbb/sampleb.py");
@@ -401,18 +396,19 @@ mod tests {
         let lock = File::open(cache.join(".lock")).unwrap();
         lock.try_lock_shared().unwrap();
         assert_eq!(
-            clean(&root, &rev, &one, false, || Ok(())).unwrap_err(),
+            clean(&root, &tool, &rev, &one, false, || Ok(())).unwrap_err(),
             BUSY
         );
         drop(lock);
         fs::write(&b, [1u8; 16384]).unwrap();
         assert_eq!(
-            clean(&root, &rev, &one, false, || Ok(())).unwrap_err(),
+            clean(&root, &tool, &rev, &one, false, || Ok(())).unwrap_err(),
             "storage_changed"
         );
         assert!(a.exists() && b.exists());
         clean(
             &root,
+            &tool,
             &scan(&root).unwrap().revision,
             &one,
             false,
@@ -422,7 +418,7 @@ mod tests {
         assert!(!a.exists() && b.exists());
         let last = scan(&root).unwrap();
         assert_eq!(last.packages.len(), 1);
-        clean(&root, &last.revision, &[], true, || Ok(())).unwrap();
+        clean(&root, &tool, &last.revision, &[], true, || Ok(())).unwrap();
         assert!(!b.exists());
         assert_eq!(scan(&root).unwrap().logical, 0);
         assert_eq!(fs::read(alias).unwrap(), [1u8; 8192]);

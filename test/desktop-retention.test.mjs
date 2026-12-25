@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pruneCopies, rememberLaunch } from '../lib/desktop-retention.mjs';
+import { pruneCopies, pruneOldEngine, rememberLaunch } from '../lib/desktop-retention.mjs';
 import { startDesktop } from '../scripts/desktop-start.mjs';
 
 const [old, previous, current, extra] = Array.from('abcd', (c) => c.repeat(64));
@@ -119,4 +120,58 @@ test('a failed or reused desktop start cannot advance retention', async (t) => {
   await startDesktop(options, { probe: async () => ({ state: 'ready', health: { nativeBrowserOnly: true } }) });
   assert.equal(JSON.parse(await readFile(join(versions, '.recent.json'))).current, current);
   assert.deepEqual(await generations(versions), [old, previous, current]);
+});
+
+test('the engine of the versions before 6 goes with the last copy that needs it, never the packages of the agents', async (t) => {
+  const versions = await fixture(t);
+  const root = dirname(versions);
+  const kept = ['engine/cache/uv/archive-v0/one/module.py', 'engine/selection.json', '.local/rust-kernel/venv/python.exe', 'data/workspace.json'];
+  const gone = ['engine/prime-agent/0.9.8-one/cli.js', 'engine/python/cpython/python.exe', 'engine/uv/0.8.22-one/uv.exe',
+    'engine/cache/npm/item', 'engine/installation.json', '.local/kernel-venv/one/python.exe', '.local/kernel-ready.json'];
+  for (const file of [...kept, ...gone]) {
+    await mkdir(dirname(join(root, file)), { recursive: true });
+    await writeFile(join(root, file), 'content');
+  }
+  const there = (files) => files.filter((file) => existsSync(join(root, file)));
+  const bringEngine = (id) => mkdir(join(versions, id, 'studio', 'engine'));
+  // Just updated: the previous version can come back, with its engine.
+  await bringEngine(current);
+  await pruneCopies(versions, current, offline);
+  await pruneOldEngine(versions);
+  assert.deepEqual(there(gone), gone);
+  // One update later, no copy needs it. The launcher starts the cleaner even with nothing else to do.
+  await bringEngine(previous);
+  let started = 0;
+  await rememberLaunch(versions, current, () => (started++, stubWorker()));
+  assert.equal(started, process.platform === 'win32' ? 1 : 0);
+  await pruneOldEngine(versions);
+  assert.deepEqual(there(gone), []);
+  assert.deepEqual(there(kept), kept);
+  assert.deepEqual((await readdir(join(root, 'engine'))).sort(), ['cache', 'selection.json']);
+  await rememberLaunch(versions, current, () => assert.fail('nothing is left to clean'));
+});
+
+test('a program of the old engine still runs: nothing is half removed, the next launch tries again', {
+  skip: process.platform !== 'win32',
+}, async (t) => {
+  const versions = await fixture(t);
+  const root = dirname(versions);
+  for (const id of [old, previous, current]) await mkdir(join(versions, id, 'studio', 'engine'));
+  const exe = join(root, '.local/kernel-venv/one/Scripts/python.exe');
+  const cli = join(root, 'engine/prime-agent/0.9.8-one/cli.js');
+  for (const file of [exe, cli]) await mkdir(dirname(file), { recursive: true });
+  await copyFile(process.execPath, exe);
+  await writeFile(cli, '');
+  const busy = spawn(exe, ['-e', 'console.log("ready");process.stdin.resume()'], { windowsHide: true });
+  const closed = once(busy, 'close');
+  try {
+    await once(busy.stdout, 'data');
+    await assert.rejects(pruneOldEngine(versions));
+    assert.ok(existsSync(exe) && existsSync(cli));
+  } finally {
+    busy.stdin.end();
+    await closed;
+  }
+  await pruneOldEngine(versions);
+  assert.ok(!existsSync(exe) && !existsSync(cli));
 });

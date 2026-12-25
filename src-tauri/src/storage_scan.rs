@@ -164,8 +164,8 @@ struct Scan {
     buckets: bool,
 }
 
-/// Where the engine keeps the uv cache. Mirrors `UV_CACHE_DIR` as the
-/// component manager exports it.
+/// Where uv keeps its cache for the agents. Mirrors `UV_CACHE_DIR` as
+/// lib/desktop-components.mjs exports it.
 pub(crate) fn cache_dir(root: &Path) -> PathBuf {
     root.join("engine").join("cache").join("uv")
 }

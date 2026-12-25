@@ -82,6 +82,7 @@ test('only what the user has to install holds Studio back: its Python installs i
   await preparePython({ dataRoot: root, env });
   assert.deepEqual(selectedEnvironment(root, { PATH: 'x' }), {
     PATH: 'x',
+    UV_CACHE_DIR: join(root, 'engine', 'cache', 'uv'),
     PRIME_AGENT_GUI_KERNEL_ROOT: root,
     PRIME_STUDIO_DESKTOP_DATA_ROOT: root,
   });

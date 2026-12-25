@@ -7605,8 +7605,8 @@ export const messages = {
     en: 'The operation failed. The cache may be partly cleaned, measure again.',
   },
   'storage.error_unavailable': {
-    fr: 'Opération indisponible. Vérifiez les composants de Studio et la version de uv.',
-    en: 'Operation unavailable. Check Studio components and the uv version.',
+    fr: 'Opération indisponible : l’outil uv de Studio est introuvable. Réinstallez Studio.',
+    en: 'Operation unavailable: the uv tool of Studio is missing. Reinstall Studio.',
   },
   'storage.error_agents': {
     fr: 'Des agents travaillent en ce moment. Attendez la fin avant de nettoyer.',
