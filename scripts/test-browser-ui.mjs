@@ -22,6 +22,8 @@ try {
     const ctx=await browser.newContext({locale,deviceScaleFactor:1.25,hasTouch:true,viewport:{width:1440,height:900}});
     const layout=structuredClone(createDefaultLayout());layout.enabled=true;
     await ctx.addInitScript(layout=>localStorage.setItem('prime-studio.docking.layout',JSON.stringify(layout)),layout);
+    // Full control of the PC shows its pages; consultation does not. See test-browser-device-ui.mjs.
+    await ctx.route('**/api/bootstrap*',async route=>{ const response=await route.fetch(), data=await response.json(); await route.fulfill({response,json:{...data,preferences:{...data.preferences,remote:true,readOnly:true}}}); });
     const page=await ctx.newPage(),errors=[],writes=[];page.on('pageerror',e=>errors.push(e.message));
     page.on('request',req=>{if(req.method()==='POST' && new URL(req.url()).pathname.startsWith('/api/browser/'))writes.push(req.url());});
     await page.goto(fixture.url);const session=page.locator(`#session-list [data-session-id="${sid}"] .session-select`);

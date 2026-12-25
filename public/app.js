@@ -93,7 +93,7 @@ import { createPasskeySettings } from './passkeys.js';
 import { createVoiceUI } from './voice.js';
 import { createQuestions } from './questions.js';
 import { createComputerUse } from './computer-use.js';
-import { createBrowserPanels, endBrowser, paintBrowserOption, renderBrowserTool } from './browser.js';
+import { createBrowserPanels, endBrowser, paintBrowserOption, renderBrowserTool, showsPages } from './browser.js';
 import { createPushSettings } from './push.js';
 import {
   initSyncMonitor,
@@ -680,6 +680,7 @@ const toolTemplates = {
 const icons = {
   globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Z',
   speaker: 'M11 5 6 9H3v6h3l5 4ZM15 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12',
+  keyboard: 'M2 6h20v12H2V6Zm4 4h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10',
   'speaker-muted': 'M11 5 6 9H3v6h3l5 4ZM16 9l6 6m0-6-6 6',
   crosshair: 'M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM12 1v5m0 12v5M1 12h5m12 0h5',
   target:
@@ -7427,7 +7428,7 @@ function canvasTool(id) {
   const kind = toolKindOf(id);
   const { locked, page } = toolViews.entries.get(id) || {};
   if (isFreeBrowser(id)) {
-    const elsewhere = window.__PRIME_STUDIO_DESKTOP__ !== true;
+    const elsewhere = !showsPages(state.readOnly);
     const sound = page?.playing && (page.muted ? 'browser.audioMuted' : 'browser.playingAudio');
     return {
       title: toolTitle(id),
@@ -7452,8 +7453,8 @@ function canvasTool(id) {
     lock: toolLockState(id),
     // What it is about, and each start or end of its agent: not every message.
     version: [context.projectCwd, context.sessionId, context.run?.id, roadmapSummaries.get(normalizedPath(context.projectCwd))?.revision].join(' '),
-    // Pages only exist in the Windows application.
-    elsewhere: kind === 'browser' && window.__PRIME_STUDIO_DESKTOP__ !== true ? () => {
+    // Pages only exist in the Windows application, and for who has full control of it.
+    elsewhere: kind === 'browser' && !showsPages(state.readOnly) ? () => {
       canvasUI.setOpen(false);
       windowsUI.openPanel('browser');
     } : null,
@@ -7509,7 +7510,9 @@ canvasUI = createCanvas({
   onSelect: openCanvasEntry,
   panes: canvasPanes,
   adding: {
-    freeBrowser: window.__PRIME_STUDIO_DESKTOP__ === true,
+    get freeBrowser() {
+      return showsPages(state.readOnly);
+    },
     // The project of the active conversation first.
     projects: () =>
       state.readOnly

@@ -67,7 +67,7 @@ try {
   const at = await empty();
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await menu.waitFor();
-  assert.deepEqual((await menu.locator('button').allInnerTexts()).slice(-9), [
+  assert.deepEqual((await menu.locator('button').allInnerTexts()).slice(-10), [
     'Roadmap',
     'Session',
     'Agents',
@@ -77,8 +77,9 @@ try {
     'Explorateur',
     'Navigateur',
     'Média',
+    'Navigateur indépendant',
   ]);
-  assert.equal(await menu.locator('hr').count(), 1);
+  assert.equal(await menu.locator('hr').count(), 2);
   await menu.locator('button', { hasText: 'Session' }).click();
   await settle();
   const session = tool('session');
@@ -318,15 +319,14 @@ try {
   await tool('performance').hover();
   await tool('performance').locator('.canvas-window-action[aria-label^="Fermer"]').click();
 
-  // The browser is a surface of Windows: a card that leads to it
+  // The browser is a surface of Windows: here, it waits to be asked for its page
   await page.click('#canvas-fit');
   await settle();
   const there = await empty();
   await page.mouse.click(there.x, there.y, { button: 'right' });
-  await menu.locator('button', { hasText: 'Navigateur' }).click();
+  await menu.getByRole('menuitem', { name: 'Navigateur', exact: true }).click();
   await settle();
-  assert.equal(await tool('browser').locator('.canvas-window-live').count(), 0);
-  assert.ok(await tool('browser').locator('.canvas-window-note button').count());
+  assert.equal(await tool('browser').locator('.browser-empty p').innerText(), 'Touchez la fenêtre pour afficher la page.');
 
   // In the Windows application its page lies above the surface: nothing moves before it left
   const held = await page.evaluate(async () => {

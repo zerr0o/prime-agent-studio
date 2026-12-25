@@ -2,6 +2,7 @@ import { browserOrigin, LOCAL_FILES, normalizeBrowserAddress } from './browser-a
 import { createBrowserDirectory, createBrowserFeed, createBrowserSessionMenu } from './browser-session-menu.js';
 import { createNativePane, nativeCore } from './browser-native.js';
 import { createAfar } from './browser-afar.js';
+import { createDevicePane, seesPages } from './browser-device.js';
 import { t as tr, bindText, bindAttribute } from './i18n.js';
 
 export function browserReference(item, url) {
@@ -20,19 +21,22 @@ export async function endBrowser(api, sessionId) {
   finally { await core.invoke('native_pane_mount',{sessionId:'',paneId,ticket}); }
 }
 let paneNumber=0;
+/** The Windows application, or another device that has full control of it. */
+export const showsPages = readOnly => window.__PRIME_STUDIO_DESKTOP__ === true || !readOnly && seesPages();
 /** `free`: an independent browser, tied to no conversation and closed to the agents.
     `afar`: the pages of this PC shown on other devices. */
 export function createBrowserViewer({ api, getContext, icon, toast, onPick, free=false, fresh=false, onState, feed=createBrowserFeed(api), afar }) {
   const root = document.createElement('section');
   root.className = 'browser-panel';
   bindAttribute(root, 'aria-label', () => tr('browser.label'));
-  if (window.__PRIME_STUDIO_DESKTOP__ !== true) {
+  if (!showsPages(getContext().readOnly)) {
     root.classList.add('browser-notice');
     bindText(root, () => tr('browser.desktopOnly'));
     return { root, sync() {}, leave() {}, dispose() { root.remove(); } };
   }
   let sid, stream, away = false, kept = false, ready = false, state = {}, refsOn = true, picking = false, hit, seq = 0;
   let choosing = false;
+  const remote = seesPages();
   root.innerHTML = `<div class="browser-strip"><div role="tablist" class="browser-tab-list"></div></div><form class="browser-row browser-nav"><label class="browser-url"><input type="text" inputmode="url" autocomplete="off" spellcheck="false" dir="ltr"></label></form>
     <div class="browser-row browser-tools"><span class="browser-status" role="status"><i></i><span></span></span></div>
     <div class="browser-approval" hidden></div><div class="browser-stage"><div class="browser-empty"></div><div class="browser-frame" hidden><button type="button" class="browser-picker" hidden></button></div></div>
@@ -63,13 +67,14 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     catch (e) { if (!silent && owner === stream) toast(e.message, true); }
   }
   let mountable=false, lastOverlay='', wantedOverlay, paintingOverlay=false;
-  const native=createNativePane({stage,frame,
+  const native=remote ? createDevicePane({stage,frame,api,onUse:()=>follow(),refresh:()=>{ update(); paint(); },
+    may:()=>state.control==='user',refused:at=>native.used ? void follow(at) : showHint()}) : createNativePane({stage,frame,
     retryPair:id=>api('/api/browser/native-retry',{method:'POST',body:{sessionId:id}}),
     mount:(id,ticket)=>api('/api/browser/mount',{method:'POST',body:{sessionId:id,ticket}}),input:mouse,onUse:()=>follow(),
     report:(id,reason)=>api('/api/browser/native-report',{method:'POST',body:{sessionId:id,reason}}).catch(()=>{}), refresh:()=>{ update(); paint(); }});
   const blocked=()=>!ready || !native.local || state.transport!=='native' || !!state.nativeReason;
   function syncOverlay() {
-    if (free || blocked() || !state.binding || !write()) return;
+    if (free || remote || blocked() || !state.binding || !write()) return;
     const data={binding:state.binding,epoch:state.epoch,generation:state.generation,refs:refsOn,hit:picking && hit?.ref || null};
     const key=JSON.stringify([data,state.refs?.map(r=>r.ref),state.lastAction?.ref,state.control]);
     if (key===lastOverlay) return; lastOverlay=key; wantedOverlay={data,s:stream};
@@ -127,8 +132,11 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const actions = ['back','forward','reload'].map((action,i) => button(nav, action,
     ['arrow-left','arrow-right','refresh'][i], () => post('navigate', { action, tabId:state.activeTab })));
   nav.append(field.parentElement);
-  const mute = free && button(nav,'mute','speaker',()=>post('mute',{muted:!state.muted}));
-  tools.hidden = free;
+  const mute = (free || remote) && button(nav,'mute','speaker',()=>remote ? native.mute() : post('mute',{muted:!state.muted}));
+  // A field of the page in a frame of another site is not known here: its keyboard is asked for.
+  const keys = remote && button(nav,'keyboard','keyboard',()=>native.keyboard());
+  if (keys) keys.onmousedown=e=>e.preventDefault();
+  tools.hidden = free; root.classList.toggle('is-device',remote);
   const addressError=document.createElement('span'); addressError.className='browser-address-error';
   addressError.id=`browser-address-error-${paneNumber}`; addressError.setAttribute('role','status');
   field.setAttribute('aria-describedby',addressError.id); field.after(addressError);
@@ -147,6 +155,13 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const retry = button(empty,'retry',null,() => { native.retry(sid); update(); paint(); },true);
   const reopen = button(empty,'reopen',null,() => tabAction('reopen',state.activeTab),true);
   const control = button(tools,'take','hand', () => { borrowed=false; refusal.remove(); void setControl(state.control === 'user' ? 'agent' : 'user'); }, true);
+  // Less of a small screen for the buttons, more for the page.
+  if (remote) {
+    tools.hidden=true;
+    const hold=document.createElement('div'); hold.className='browser-tools browser-hold'; strip.parentElement.append(hold);
+    if (!free) hold.append(control);
+    button(hold,'fullscreen','fit',()=>stage.requestFullscreen().catch(()=>{}));
+  }
   const setControl=(owner,more)=>post('control',{tabId:state.activeTab,control:owner,...more},!!more);
   let hintTimer;
   function clearHint() { clearTimeout(hintTimer); control.classList.remove('browser-control-hint'); }
@@ -176,7 +191,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     if (await borrowing) {
       borrowed=true;
       if (!native.used) void follow();
-      else if (click) void native.send([[0x201,1],[0x202,0]].map(([kind,keys])=>({kind,keys,data:0,at:[click.x,click.y],corner:onScreen(click)})));
+      else if (click) remote ? native.tap(click) : void native.send([[0x201,1],[0x202,0]].map(([kind,keys])=>({kind,keys,data:0,at:[click.x,click.y],corner:onScreen(click)})));
     } else if (click) refuse(click);
   }
   /** The mouse made on the image of the page. */
@@ -252,10 +267,11 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
       tr(ro ? 'browser.desktopOnly' : 'browser.connecting') :
       evicted ? tr({policy:'browser.policyClosed',restart:'browser.restartClosed'}[selected.evictionReason] || 'browser.memoryClosed') : tr(state.missing ? 'browser.fileUnavailable' : free ? 'browser.freeEmpty' : 'browser.empty'));
     // Coming back, it stays as it was left until its page answers.
-    const same=kept && !native.reason && !lent;
+    const same=(kept || native.holding) && !native.reason && !lent;
     frame.hidden = !page || unavailable && !same || !!native.errorKey; empty.hidden = !frame.hidden;
     back.hidden=!lent || ro;
     retry.hidden=!sid || !native.reason || ro;
+    if (remote) bindText(retry.lastChild,()=>tr(['ask','taken','pc'].includes(native.reason) ? 'browser.showHere' : 'browser.retry'));
     reopen.hidden=!evicted || unavailable || ro;
     if (document.activeElement !== field) typing=false;
     if (!typing) field.value = (evicted ? selected.url : page ? state.url : state.missing) || '';
@@ -268,15 +284,16 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     native.picker(picking && !pick.disabled);
     refs.setAttribute('aria-pressed', String(refsOn)); pick.setAttribute('aria-pressed',String(picking));
     const cLabel = () => tr(`browser.${user ? 'release' : 'take'}`);
-    bindText(control.lastChild,cLabel); bindAttribute(control,'title',cLabel); bindAttribute(control,'aria-label',cLabel);
+    bindText(control.lastChild,remote ? () => tr(user ? 'browser.giveBack' : 'browser.takeOver') : cLabel); bindAttribute(control,'title',cLabel); bindAttribute(control,'aria-label',cLabel);
     control.dataset.owner=user ? 'user' : 'agent';
     if (user || control.disabled) { clearHint(); refusal.remove(); }
     if (mute) {
-      const key=state.muted ? 'browser.unmute' : 'browser.mute';
-      mute.hidden=!page || unavailable; mute.setAttribute('aria-pressed',String(!!state.muted)); mute.dataset.playing=String(!!state.playing);
-      mute.replaceChildren(icon(state.muted ? 'speaker-muted' : 'speaker'));
+      const muted=!!(remote ? native.muted : state.muted), key=muted ? 'browser.unmute' : 'browser.mute';
+      mute.hidden=!page || unavailable; mute.setAttribute('aria-pressed',String(muted)); mute.dataset.playing=String(!!state.playing);
+      mute.replaceChildren(icon(muted ? 'speaker-muted' : 'speaker'));
       for (const name of ['title','aria-label']) bindAttribute(mute,name,()=>tr(key));
     }
+    if (keys) { keys.hidden=!page || unavailable || !user; keys.setAttribute('aria-pressed',String(native.typing)); }
     if (ready) onState?.({title:named(selected || {}),playing:!!state.playing,muted:!!state.muted,page});
     input.hidden = pick.disabled || !picking;
     const p = state.pendingApproval;
@@ -293,6 +310,8 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   function update() {
     if (away) return;
     const ctx = getContext();
+    // The network of the device went away: the page is still there when it comes back.
+    if (remote && sid && !ctx.online) return;
     const next = ctx.online && !ctx.unavailable ? ctx.sessionId : null;
     const eligible=!!next && mountable && !ctx.readOnly && !afar?.shows(next);
     const changed=ctx.readOnly!==readOnly || eligible!==previousEligibility;
@@ -313,6 +332,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
         if (state.control==='user' && nextState.control==='agent') borrowed=false;
         if (nextState.url !== state.url || nextState.generation !== state.generation) { hit = null; ++seq; }
         state = nextState; ready = true; kept = false;
+        if (remote) native.taken(state.afar);
         if (native.local && (state.nativeReason || state.transport!=='native')) native.unavailable(state.nativeReason || 'binding');
         if (typeof state.enabled === 'boolean' && !free) setBrowserPermission(sid, state.enabled); paint();
         if (switched && focusAddress && !field.disabled) { focusAddress=false; field.focus(); }
@@ -376,7 +396,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
       away=kept=true; unwatch(); clearHint(); setPick(false);
       state={...state,binding:null}; native.release(true); void follow();
     },
-    dispose() { clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); native.release(); void follow(); unwatch(); ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',native.schedule); root.remove(); }
+    dispose() { clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); (native.dispose || native.release)(); void follow(); unwatch(); ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',native.schedule); root.remove(); }
   };
 }
 
@@ -398,6 +418,7 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
   const panels = new Map();
   let owners = new Map(), visible = [], placed = [];
   const writable=()=>getContext().online && !getContext().readOnly;
+  const shows=()=>showsPages(getContext().readOnly);
   const feed=createBrowserFeed(api), directory=createBrowserDirectory({api,feed,eligible:()=>visible.some(h=>!h.free) && writable(),changed:paintMenus});
   function paintMenus() { for (const p of panels.values()) p.menu?.update(); }
   const afar=nativeCore(window) && createAfar({api,feed,changed:()=>{ for (const p of panels.values()) p.viewer?.lend(); }});
@@ -412,7 +433,7 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
     // including the case where two panels exchange conversations in one turn.
     for (const [id,p] of panels) {
       const target = hosts.find(h => h.id === id && h.host === p.host && h.sessionId === p.sessionId);
-      if (target && p.conflict === isConflict(target)) continue;
+      if (target && p.conflict === isConflict(target) && p.shows === shows()) continue;
       if (away.some(h => h.id === id)) { if (owners.get(p.sessionId) !== id) p.viewer?.leave(); continue; }
       p.menu?.dispose(); p.dispose(); panels.delete(id);
     }
@@ -427,12 +448,12 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
           button.onclick=()=>{ if (writable()) { sync(visible,{id,sessionId}); host.querySelector('.browser-url input')?.focus(); } };
           const strip=document.createElement('div'), content=document.createElement('div'); strip.className='browser-strip'; content.className='browser-conflict-message';
           content.append(label,button); box.append(strip,content); host.append(box);
-          panels.set(id,{host,sessionId,conflict,showHere:button,dispose:()=>box.remove()});
+          panels.set(id,{host,sessionId,conflict,shows:shows(),showHere:button,dispose:()=>box.remove()});
         } else {
           const {free,fresh} = target;
           const viewer = createBrowserViewer({api,feed,afar,icon,toast,onPick,free,fresh,getContext:()=>({...getContext(),sessionId}),onState:s=>onPageState?.(id,s)});
           host.append(viewer.root);
-          panels.set(id,{host,sessionId,conflict,viewer,dispose:()=>viewer.dispose()});
+          panels.set(id,{host,sessionId,conflict,shows:shows(),viewer,dispose:()=>viewer.dispose()});
         }
         const p=panels.get(id), strip=host.querySelector('.browser-strip');
         if (strip && !target.free) p.menu=createBrowserSessionMenu({strip,icon,toast,getInfo:getBrowserSessionInfo,
@@ -451,7 +472,7 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
     directory.sync(); paintMenus();
   }
   function isConflict({id,sessionId,unavailable}) {
-    return window.__PRIME_STUDIO_DESKTOP__===true && !!sessionId && !unavailable && owners.get(sessionId)!==id;
+    return shows() && !!sessionId && !unavailable && owners.get(sessionId)!==id;
   }
   return {sync,shows:sid=>visible.some(h=>h.id===owners.get(sid)),dispose() { sync([],null,[]); directory.dispose(); }};
 }
