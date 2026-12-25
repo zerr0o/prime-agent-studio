@@ -61,6 +61,8 @@ export async function createAfarSandbox({ port = 0, agents = 0, root, ...options
     native: app,
     device,
     reader,
+    /** The gateway of `device`, to take its access back. */
+    gateway: gateways[0],
     site: `http://127.0.0.1:${site.address().port}`,
     async close() {
       await browser.close();
