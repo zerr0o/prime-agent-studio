@@ -341,24 +341,16 @@ fn ask(view: &ICoreWebView2, method: PCWSTR, params: serde_json::Value, done: Re
     }));
     unsafe { view.CallDevToolsProtocolMethod(method, &HSTRING::from(params.to_string()), &answered) }
 }
-/// Runs `call` beside the page: its document is there, but nothing its scripts have changed.
-fn ask_apart(view: ICoreWebView2, apart: Rc<Cell<Option<i64>>>, call: String, done: Ready<String>) -> Result<()> {
-    let Some(place) = apart.get() else { return set_apart(view, apart, call, done) };
-    let (page, again) = (view.clone(), call.clone());
-    ask(&view, w!("Runtime.evaluate"), serde_json::json!({"expression": call, "contextId": place, "returnByValue": true}), Box::new(move |r| match r {
-        Ok(answer) => done(Ok(answer.to_string())),
-        // Its place went with the last document.
-        Err(_) => { apart.set(None); let _ = set_apart(page, apart, again, done); }
-    }))
-}
-fn set_apart(view: ICoreWebView2, apart: Rc<Cell<Option<i64>>>, call: String, done: Ready<String>) -> Result<()> {
+/// Runs `call` beside the page: its document is there, but nothing its scripts have changed. Its place
+/// is asked for each time, and stays the same for a document: kept, its number could be the one of
+/// the scripts of the next page, which begins again in another process.
+fn ask_apart(view: &ICoreWebView2, call: String, done: Ready<String>) -> Result<()> {
     let page = view.clone();
-    ask(&view, w!("Page.getFrameTree"), serde_json::json!({}), Box::new(move |tree| {
+    ask(view, w!("Page.getFrameTree"), serde_json::json!({}), Box::new(move |tree| {
         let frame = tree.map(|t| t["frameTree"]["frame"]["id"].clone()).unwrap_or_default();
         let then = page.clone();
         let _ = ask(&page, w!("Page.createIsolatedWorld"), serde_json::json!({"frameId": frame, "worldName": "studio"}), Box::new(move |made| {
             let Some(place) = made.ok().and_then(|m| m["executionContextId"].as_i64()) else { return done(Err(E_POINTER.into())) };
-            apart.set(Some(place));
             let _ = ask(&then, w!("Runtime.evaluate"), serde_json::json!({"expression": call, "contextId": place, "returnByValue": true}),
                 Box::new(move |r| done(r.map(|answer| answer.to_string()))));
         }));
@@ -417,8 +409,6 @@ pub struct Tab {
     /// When the first finger was put down: here, and for its device.
     touching: Cell<(i64, f64)>,
     sound: RefCell<Option<Heard>>,
-    /// Where questions are asked to the page, out of reach of its own scripts.
-    apart: Rc<Cell<Option<i64>>>,
     /// What another device may still do right now, whatever the interface lets through.
     spare: Cell<(std::time::Instant, f64)>,
     on_visibility: Box<dyn Fn(bool)>,
@@ -519,7 +509,6 @@ impl Tab {
                                 before: Cell::default(),
                                 touching: Cell::default(),
                                 sound: RefCell::default(),
-                                apart: Rc::default(),
                                 spare: Cell::new((std::time::Instant::now(), 0.)),
                                 surface: Cell::new(false),
                                 on_visibility,
@@ -1388,7 +1377,7 @@ impl Tab {
     pub fn field(&self, at: Option<[f64; 2]>, choice: Option<&str>, done: Ready<String>) -> Result<()> {
         let call = format!("({})({})", include_str!("native_field.js"), serde_json::json!({"at": at, "choice": choice}));
         if self.failed.get() || !self.spend(1.) { return Err(Error::from(windows::Win32::Foundation::E_ABORT)); }
-        ask_apart(self.view.clone(), self.apart.clone(), call, done)
+        ask_apart(&self.view, call, done)
     }
     /// Gives the interface the sound of this page, and of every other one of its profile.
     pub fn hear(&self, wanted: bool) -> Result<()> {
