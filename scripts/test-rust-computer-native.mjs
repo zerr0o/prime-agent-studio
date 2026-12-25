@@ -95,7 +95,7 @@ const owner = async () => (await api('GET', '/api/computer-use')).owner;
 try {
   let run = await finished(await start('Regarde le bureau'));
   const { sessionId } = run;
-  assert.match(systemOf(provider.requests[0]), /turn on Computer Use/);
+  assert.match(systemOf(provider.requests[0]), /ask the user to turn on Computer Use/);
   assert.match(JSON.stringify(provider.requests.at(-1).messages.at(-1)), /Computer Use is off/);
   pass('Computer Use off: the agent says how to turn it on, nothing is captured');
 
@@ -132,7 +132,17 @@ try {
   assert.match(JSON.stringify(received('Attends une fenêtre.').at(-1).messages.at(-1)), /Computer Use/);
   pass('the emergency stop reaches the sub-agent, and the conversation goes on');
 
-  run = await start('Confie une longue tâche', { computerUse: true });
+  // Turned on again in the same conversation, while the agent works.
+  calls = provider.requests.length;
+  run = await start('Relis les consignes', { sessionId });
+  await until(() => provider.requests.length > calls, 'the agent at work');
+  await api('POST', '/api/computer-use', { sessionId, runId: run.id, enabled: true });
+  await finished(run);
+  assert.match(systemOf(provider.requests[calls]), /ask the user to turn on Computer Use/);
+  assert.match(JSON.stringify(provider.requests.at(-1).messages.at(-1)), /The user turned Computer Use on.*fixture\/bureau/);
+  pass('turned on during a turn: the agent finds it out at once');
+
+  run = await start('Confie une longue tâche n° 2', { sessionId });
   await until(owner, 'the sub-agent on the desktop');
   const stopping = Date.now();
   await api('POST', `/api/runs/${run.id}/stop`);

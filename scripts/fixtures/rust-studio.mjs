@@ -85,7 +85,18 @@ for attempt in range(60):
   if (/confie le bureau/i.test(prompt))
     return { code: `agent = await rlm.spawn('Clique au milieu.', name='bureau', model='fixture/bureau', thinking='low')\nprint(agent.name)` };
   if (/confie une longue tâche/i.test(prompt))
-    return { code: `agent = await rlm.spawn('Attends une fenêtre.', name='attente', model='fixture/bureau')\nprint(agent.name)` };
+    return { code: `agent = await rlm.spawn('Attends une fenêtre.', name='attente-${/n° ?(\d+)/.exec(prompt)?.[1] || 1}', model='fixture/bureau')\nprint(agent.name)` };
+  // The user turns the option on meanwhile.
+  if (/relis les consignes/i.test(prompt))
+    return {
+      code: `import asyncio
+for attempt in range(100):
+    text = await prime_studio.help()
+    if "The user turned Computer Use on" in text:
+        break
+    await asyncio.sleep(0.1)
+print(text)`,
+    };
   if (/clique au milieu/i.test(prompt))
     return {
       code: `print(await prime_studio.help())

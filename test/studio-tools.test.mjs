@@ -27,8 +27,10 @@ const echo = {
     ],
   }),
 };
-async function host(t, extension, sessions = { main: { sessionId: 'main', sessionFile: 'main.jsonl', cwd: 'C:/projet' } }) {
-  const tools = createStudioTools({ extensions: [extension], resolveSession: async (id) => sessions[id] || null });
+const main = { sessionId: 'main', sessionFile: 'main.jsonl', cwd: 'C:/projet' };
+async function host(t, extension, sessions = { main }, options = {}) {
+  const resolveSession = async (id) => sessions[id] || null;
+  const tools = createStudioTools({ extensions: [extension], resolveSession, ...options });
   t.after(() => tools.close());
   const [port, token] = (await tools.endpoint()).split(':');
   const call = (tool, args, { session = 'main', authorization = `Bearer ${token}`, raw } = {}) => {
@@ -89,6 +91,15 @@ test('the agent sees the offered tools and their rules, only the rules of the in
   assert.match(text, /- `echo\(text: str, mode\?: "low" \| "high"\)`: Repeat\.\n\nEcho rule\.\nInner rule\.$/);
   assert.doesNotMatch(text, /secret/);
   assert.doesNotMatch(tools.describe({ sessionId: 'other' }), /echo|Echo/);
+});
+
+test('the rules follow the options of the conversation, also during a turn', async (t) => {
+  let on = false;
+  const rules = ({ sessionId }) => [`${sessionId}: ${on ? 'on' : 'off'}`];
+  const { tools, call } = await host(t, (pi) => pi.registerTool(echo), { main }, { rules });
+  assert.match(tools.describe({ sessionId: 'main' }), /\nmain: off$/);
+  on = true;
+  assert.match((await call('help', {})).result, /\nmain: on$/);
 });
 
 test('images come next to the result, for the agent to see', async (t) => {
