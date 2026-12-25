@@ -98,6 +98,9 @@ export function createCanvas({
   const still = matchMedia('(prefers-reduced-motion: reduce)');
   const workspace = document.querySelector('.workspace');
   const toggle = document.getElementById('toggle-canvas');
+  // Off, the view only moves by hand: selecting a window leaves it where it is.
+  const autoZoom = document.getElementById('canvas-autozoom');
+  let zooms = read('canvas-autozoom', true) !== false;
   const items = new Map();
   const groups = new Map();
   const stored = read('canvas', null);
@@ -383,7 +386,8 @@ export function createCanvas({
     return item;
   }
   function lay({ style }, rect) {
-    style.transform = `translate(${rect.x}px, ${rect.y}px)`;
+    // Not `transform`: a window that rises would have its place scaled with it.
+    style.translate = `${rect.x}px ${rect.y}px`;
     if (!rect.w) return;
     style.width = `${rect.w}px`;
     style.height = `${rect.h}px`;
@@ -1279,6 +1283,7 @@ export function createCanvas({
     }
     if (!at || !(changes || touch)) return;
     taken = { ...at, item, camera: from, until: performance.now() + DOUBLE_CLICK_MS };
+    if (!zooms) return;
     const rect = rectOf(item);
     // Under a finger, it comes close enough to be read.
     if (touch && camera.z < closeUp(item).z * 0.9) return flyTo(closeUp(item));
@@ -1439,8 +1444,9 @@ export function createCanvas({
   function refreshNow() {
     stale = false;
     const state = describe();
+    // Once the data is there, every window can be filled.
+    let outdated = state.ready && !ready;
     ready = state.ready;
-    let outdated = false;
     for (const group of groups.values()) group.tally = { running: 0, question: 0, error: 0 };
     for (const item of [...items.values()]) {
       const info = state.item(item);
@@ -1770,8 +1776,14 @@ export function createCanvas({
     toggle.setAttribute('aria-pressed', String(active));
     bindAttribute(toggle, 'title', () => tr(active ? 'canvas.to_windows_hint' : 'canvas.to_canvas_hint'));
     bindAttribute(toggle, 'aria-label', () => toggle.title);
+    autoZoom.hidden = !active;
+    autoZoom.setAttribute('aria-pressed', String(zooms));
   }
   toggle.onclick = switchMode;
+  autoZoom.onclick = () => {
+    write('canvas-autozoom', (zooms = !zooms));
+    paintToggle();
+  };
   new ResizeObserver(() => {
     if (!active) return;
     // What is being written in, where it is on the surface.
@@ -1782,13 +1794,13 @@ export function createCanvas({
     const back = centerOf(previous);
     const { w } = view;
     // On a phone, the window in use stays in view: turned, or behind a keyboard.
-    const read = coarse.matches && used && camera.z > closeUp(used).z * 0.9 ? used : null;
+    const read = coarse.matches && used && (zooms ? camera.z > closeUp(used).z * 0.9 : field) ? used : null;
     if (!measure() || !(view.w > 0)) return;
     if (view.w !== w) for (const item of items.values()) fold(item);
     camera = cameraFrom(center);
     previous = cameraFrom(back);
     if (read) {
-      if (view.w !== w) camera = closeUp(read);
+      if (zooms && view.w !== w) camera = closeUp(read);
       const rect = rectOf(read);
       const bottom = view.h - 12 - (rect.y + rect.h) * camera.z;
       camera = bring(rect, view, camera);

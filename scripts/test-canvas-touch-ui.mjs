@@ -168,15 +168,18 @@ try {
 
     await fit();
     from = await camera();
-    const place = await win('demo-1-2').evaluate((node) => new DOMMatrix(node.style.transform).f);
+    const place = await win('demo-1-2').evaluate((node) => parseFloat(node.style.translate.split(' ')[1] || 0));
     await drag(await spot('demo-1-2', 0.5, 0.3), 0, 30, { hold: 600, still: 50 });
     await settle();
-    const moved = (await win('demo-1-2').evaluate((node) => new DOMMatrix(node.style.transform).f)) - place;
+    const moved = (await win('demo-1-2').evaluate((node) => parseFloat(node.style.translate.split(' ')[1] || 0))) - place;
     assert.ok(Math.abs(moved * from.z - 30) < 3, `${moved * from.z}`);
+    const heart = async () => { const box = await win('demo-1-2').boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+    const resting = await heart();
     await touch('touchStart', [await spot('demo-1-2', 0.5, 0.3)]);
     assert.equal(await win('demo-1-2').evaluate((node) => getComputedStyle(node).scale), 'none');
     await page.waitForTimeout(700);
-    assert.equal(await win('demo-1-2').evaluate((node) => getComputedStyle(node).scale), '1.03', 'it rises');
+    assert.equal(await win('demo-1-2').evaluate((node) => getComputedStyle(node).scale), '1.02', 'it rises');
+    (await heart()).forEach((at, axis) => assert.ok(Math.abs(at - resting[axis]) < 0.5, 'around its middle: it stays at its place'));
     await page.screenshot({ path: join(captures, `${device}-held.png`) });
     await touch('touchMove', [[surface.x + surface.width / 2, surface.y + surface.height / 2]]);
     await touch('touchCancel', []);
@@ -186,7 +189,7 @@ try {
 
     await tap(await spot('demo-1-2', 0.5, 0.3));
     await settle();
-    const size = () => win('demo-1-2').evaluate(({ style }) => ['width', 'height', 'transform'].map((key) => style[key]));
+    const size = () => win('demo-1-2').evaluate(({ style }) => ['width', 'height', 'translate'].map((key) => style[key]));
     const [corner, before2, near] = [await win('demo-1-2').locator('.canvas-window-size').boundingBox(), await size(), await camera()];
     await drag([corner.x + corner.width / 2, corner.y + corner.height / 2], -60, -90, { still: 50 });
     await settle();
@@ -264,6 +267,13 @@ try {
     );
     assert.deepEqual([fresh.w, fresh.h], [864, 1050]);
     ok('a new window has its usual size for the other screens.');
+
+    await fit();
+    await tap(await spot('demo-1-1', 0.5, 0.3));
+    await settle();
+    await page.reload();
+    await page.locator('.canvas-window[data-live]').first().waitFor({ timeout: 10000 });
+    ok('loaded again after a tap, the windows are filled without touching anything.');
     await context.close();
   }
   assert.deepEqual(errors, []);

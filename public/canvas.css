@@ -18,14 +18,28 @@
   pointer-events: none;
 }
 .workspace.is-canvas > .workspace-header > :not(.header-actions),
-.workspace.is-canvas .header-actions > :not(#toggle-canvas) {
+.workspace.is-canvas .header-actions > :not(#toggle-canvas, #canvas-autozoom) {
   visibility: hidden;
 }
 .workspace.is-canvas
   .header-actions
-  > :is(#toggle-canvas, #computer-use:has(> #computer-use-stop:not([hidden]))) {
+  > :is(#toggle-canvas, #canvas-autozoom, #computer-use:has(> #computer-use-stop:not([hidden]))) {
   visibility: visible;
   pointer-events: auto;
+}
+
+#canvas-autozoom[hidden] {
+  display: none;
+}
+/* Said even while a finger leaves it hovered. */
+#canvas-autozoom[aria-pressed='false'] {
+  border-color: var(--line);
+  color: var(--muted);
+}
+#canvas-autozoom[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: var(--accent-bg);
+  color: var(--accent-text);
 }
 
 /* Mode button. Both names share one cell: the button never changes size. */
@@ -314,7 +328,7 @@
   outline-offset: calc(2px * var(--canvas-text));
 }
 .canvas-window.is-dragged {
-  will-change: transform;
+  will-change: translate;
 }
 /* The edges are too thin for a finger: a corner to pull, as on a text field. A window taken by
    a finger rises, since no pointer tells it is held. */
@@ -355,10 +369,11 @@
       box-shadow 0.15s;
   }
   .canvas:not(.is-resizing) .canvas-window.is-dragged {
-    scale: 1.03;
+    scale: 1.02;
     box-shadow:
       0 0 0 calc(2px * var(--canvas-text)) var(--accent),
-      0 calc(14px * var(--canvas-text)) calc(44px * var(--canvas-text)) #000a;
+      0 calc(18px * var(--canvas-text)) calc(50px * var(--canvas-text)) calc(6px * var(--canvas-text)) #000d,
+      0 0 calc(60px * var(--canvas-text)) color-mix(in srgb, var(--accent) 45%, transparent);
   }
   .is-dragged > .canvas-frame {
     box-shadow: 0 0 0 calc(2px * var(--canvas-text)) var(--accent);
@@ -819,7 +834,7 @@
     pointer-events: auto;
   }
   .workspace.is-canvas > .workspace-header > .breadcrumb,
-  .workspace.is-canvas .header-actions > :not(#toggle-canvas, #computer-use:has(> #computer-use-stop:not([hidden]))) {
+  .workspace.is-canvas .header-actions > :not(#toggle-canvas, #canvas-autozoom, #computer-use:has(> #computer-use-stop:not([hidden]))) {
     display: none;
   }
 }

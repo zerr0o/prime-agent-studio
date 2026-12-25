@@ -43,7 +43,7 @@ Le cadre d’un projet suit ses fenêtres. Le clic droit sur son titre, ou sur l
 | Double-clic sur une autre fenêtre, ou sur l’en-tête | La centre à 100 %, ou un peu moins si elle dépasse l’écran. Un second double-clic revient à la vue précédente |
 | Double-clic sur un projet | Cadre ses fenêtres |
 
-En bas à droite : zoom, taille réelle, **Tout afficher** et cadrage précédent.
+En bas à droite : zoom, taille réelle, **Tout afficher** et cadrage précédent. En haut à droite, **Zoom auto** choisit si la vue vient à la fenêtre que vous sélectionnez, ou reste où elle est. Ce choix est propre à chaque appareil.
 
 Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 100 %, **1** pour tout afficher, **Échap** pour revenir. Sur une fenêtre : **Entrée** l’ouvre, **Maj** + flèches la déplace, **Suppr** la retire, **Maj + F10** ouvre le menu.
 

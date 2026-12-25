@@ -63,7 +63,7 @@ Turn on the **Browser** icon under the message field and the agent can open page
 
 Point at an element to attach a card to your message: cropped image, role and name, visible text, size, colors and a CSS hint. Typed values are never sent, and a password field gets neither image nor value. **Take control** gives the page back to you whenever you want; the agent can still read it and waits for you.
 
-Each project uses a separate profile without your cookies. Every request passes a Studio egress filter, downloads are blocked, pages have no access to Studio and their content is flagged to the agent as untrusted. The view is native Windows only; from a phone, the agent still drives the PC's page. [Browser tab](docs/en/navigation.md#browser-tab) · [Isolation and domains](docs/en/computer-use.md#integrated-browser-an-isolated-profile-without-desktop-control)
+Each project uses a separate profile without your cookies. Every request passes a Studio egress filter, downloads are blocked, pages have no access to Studio and their content is flagged to the agent as untrusted. The pages run in the Windows application; an Android tablet or phone with full control [shows and uses them](docs/en/pwa.md#the-browser-of-the-pc-on-the-device). [Browser tab](docs/en/navigation.md#browser-tab) · [Isolation and domains](docs/en/computer-use.md#integrated-browser-an-isolated-profile-without-desktop-control)
 
 ## Computer Use
 

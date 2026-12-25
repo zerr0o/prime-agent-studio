@@ -63,7 +63,7 @@ Activez l’icône **Navigateur** sous le champ de message et l’agent peut ouv
 
 Désignez un élément pour ajouter une fiche à votre message : image recadrée, rôle et nom, texte visible, taille, couleurs et repère CSS. Les valeurs saisies ne sont jamais jointes, et un champ de mot de passe n’a ni image ni valeur. **Prendre la main** vous rend la page quand vous le voulez ; l’agent peut encore la lire et attend que vous la rendiez.
 
-Chaque projet utilise un profil séparé, sans vos cookies. Toutes les requêtes passent par un filtre de Studio, les téléchargements sont bloqués, les pages n’ont aucun accès à Studio et leur contenu est signalé à l’agent comme non fiable. La vue est réservée à l’application Windows native ; depuis un téléphone, l’agent continue de piloter la page du PC. [Onglet Navigateur](docs/navigation.md#onglet-navigateur) · [Isolation et domaines](docs/computer-use.md#navigateur-intégré--un-profil-isolé-sans-contrôle-du-bureau)
+Chaque projet utilise un profil séparé, sans vos cookies. Toutes les requêtes passent par un filtre de Studio, les téléchargements sont bloqués, les pages n’ont aucun accès à Studio et leur contenu est signalé à l’agent comme non fiable. Les pages tournent dans l’application Windows ; une tablette ou un téléphone Android en contrôle complet [les affiche et les utilise](docs/pwa.md#le-navigateur-du-pc-sur-lappareil). [Onglet Navigateur](docs/navigation.md#onglet-navigateur) · [Isolation et domaines](docs/computer-use.md#navigateur-intégré--un-profil-isolé-sans-contrôle-du-bureau)
 
 ## Computer Use
 

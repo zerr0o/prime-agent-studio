@@ -529,6 +529,8 @@ export const messages = {
   'canvas.tools': { fr: 'Navigation dans le Canvas', en: 'Canvas navigation' },
   'canvas.zoom_in': { fr: 'Zoom avant (+)', en: 'Zoom in (+)' },
   'canvas.zoom_out': { fr: 'Zoom arrière (-)', en: 'Zoom out (-)' },
+  'canvas.autozoom': { fr: 'Zoom auto', en: 'Auto zoom' },
+  'canvas.autozoom_hint': { fr: 'Zoomer sur la fenêtre sélectionnée', en: 'Zoom to the selected window' },
   'canvas.actual_size': { fr: 'Taille réelle, 100 % (0)', en: 'Actual size, 100% (0)' },
   'canvas.fit': { fr: 'Tout afficher (1)', en: 'Show everything (1)' },
   'canvas.back': { fr: 'Cadrage précédent (Échap)', en: 'Previous view (Esc)' },

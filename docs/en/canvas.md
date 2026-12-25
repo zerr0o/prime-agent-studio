@@ -43,7 +43,7 @@ The frame of a project follows its windows. Right-click its title, or the header
 | Double-click another window, or a header | Centers it at 100%, or slightly less if it is larger than the screen. A second double-click goes back to the previous view |
 | Double-click a project | Frames its windows |
 
-At the bottom right: zoom, actual size, **Show everything** and previous view.
+At the bottom right: zoom, actual size, **Show everything** and previous view. At the top right, **Auto zoom** chooses whether the view comes to the window you select, or stays where it is. Each device keeps its own choice.
 
 From the keyboard: arrows to move, **+** and **-** to zoom, **0** for 100%, **1** to show everything, **Esc** to go back. On a window: **Enter** opens it, **Shift** + arrows moves it, **Delete** removes it, **Shift + F10** opens the menu.
 
