@@ -1,0 +1,250 @@
+// The browser of the PC on a phone and on a tablet, all the way: the interface of the device, the
+// gateway, the server, the interface of the PC and a real page. Only Windows is played.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { CODE, createAfarSandbox } from './browser-afar-sandbox.mjs';
+
+const captures = resolve('.local/device-ui');
+await mkdir(captures, { recursive: true });
+const sandbox = await createAfarSandbox();
+const { native, pc, site } = sandbox;
+const sid = 'demo-1-0';
+const { cwd } = sandbox.projects[1];
+const errors = [];
+let checks = 0;
+const ok = (message) => console.log(`ok ${++checks} - ${message}`);
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const until = async (read, wanted, what = String(read)) => {
+  let last;
+  for (const end = Date.now() + 15000; Date.now() < end; await wait(60)) {
+    last = await read();
+    if (JSON.stringify(last) === JSON.stringify(wanted)) return;
+  }
+  assert.deepEqual(last, wanted, what);
+};
+
+async function device({ width, height, state = {} }) {
+  const context = await sandbox.browser.newContext({
+    ...{ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'fr-FR' },
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => errors.push(String(error.stack || error)));
+  await page.addInitScript((entries) => {
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(`prime-studio.${key}`, JSON.stringify(value));
+  }, state);
+  await page.goto(sandbox.device);
+  await page.locator('#code').fill(CODE);
+  await page.locator('button[type=submit]').click();
+  await page.locator('.session-row').first().waitFor({ state: 'attached' });
+  await page.evaluate(() => [...document.querySelectorAll('button')].find((node) => node.textContent.trim() === 'Plus tard')?.click());
+  const cdp = await context.newCDPSession(page);
+  const touch = (type, points) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  /** What a panel shows, by the place it has on the device. */
+  const inside = (root) => {
+    const panel = root.locator('.browser-panel.is-device');
+    const frame = panel.locator('.browser-frame');
+    const at = async (x, y) => {
+      const box = await frame.boundingBox();
+      const zoom = box.width / (await frame.evaluate((node) => node.offsetWidth));
+      return [box.x + x * zoom, box.y + y * zoom];
+    };
+    const middle = async (selector, id = sid) => {
+      const box = await native.page(id).locator(selector).boundingBox();
+      return at(box.x + Math.min(box.width / 2, 30), box.y + box.height / 2);
+    };
+    return {
+      panel,
+      frame,
+      at,
+      button: (action) => panel.locator(`[data-action="${action}"]`),
+      shown: () => panel.evaluate((node) => node.querySelector('.browser-device-veil').hidden && !!node.querySelector('video.browser-device')?.checkVisibility()),
+      note: () => panel.locator('.browser-empty p').innerText(),
+      size: () => panel.locator('.browser-stage').evaluate((node) => [node.offsetWidth, node.offsetHeight]),
+      async tap(selector, id) {
+        const point = await middle(selector, id);
+        await touch('touchStart', [point]);
+        await wait(30);
+        await touch('touchEnd', []);
+      },
+      async go(address) {
+        const field = panel.locator('.browser-url input');
+        await until(() => field.isDisabled(), false);
+        await field.fill(address);
+        await field.press('Enter');
+      },
+    };
+  };
+  return { context, page, cdp, touch, inside };
+}
+const size = (id = sid) => native.page(id)?.evaluate(() => [innerWidth, innerHeight]);
+const read = (selector) => native.page(sid).locator(selector).inputValue();
+
+try {
+  // ------------------------------------------------------- a phone, its panel
+  const phone = await device({ width: 390, height: 844 });
+  const tool = phone.inside(phone.page.locator('#inspector-browser'));
+  await phone.page.locator('#toggle-sidebar').tap();
+  await phone.page.locator(`.session-row[data-session-id="${sid}"] .session-select`).tap();
+  await wait(500);
+  await phone.page.locator('#toggle-details').tap();
+  await phone.page.locator('#inspector-tab-browser').tap();
+  await tool.go(site);
+  await until(tool.shown, true);
+  await until(size, await tool.size(), 'the page has the size of the screen');
+  ok('A page of the PC on a phone, at the size of its screen.');
+
+  await tool.button('take').tap();
+  await until(async () => (await tool.button('take').getAttribute('data-owner')), 'user');
+  await tool.tap('#name');
+  await until(() => phone.page.evaluate(() => document.activeElement.className), 'browser-device-field');
+  for (const word of ['n', 'no', 'noe'])
+    await phone.cdp.send('Input.imeSetComposition', { text: word, selectionStart: word.length, selectionEnd: word.length });
+  for (const text of ['Noël', ' à', ' Nantes']) await phone.cdp.send('Input.insertText', { text });
+  await phone.page.keyboard.press('Backspace');
+  await until(() => read('#name'), 'Noël à Nante');
+  await tool.tap('#secret');
+  await until(() => phone.page.evaluate(() => document.activeElement.type), 'password');
+  await phone.cdp.send('Input.insertText', { text: 'clé' });
+  await until(() => read('#secret'), 'clé');
+  await tool.tap('#note');
+  await until(() => native.page(sid).evaluate(() => document.activeElement.id), 'note');
+  await until(() => phone.page.evaluate(() => document.activeElement.value), '');
+  await phone.cdp.send('Input.insertText', { text: 'un' });
+  await phone.page.keyboard.press('Enter');
+  await phone.cdp.send('Input.insertText', { text: 'deux' });
+  await until(() => read('#note'), 'un\ndeux');
+  ok('Words, a correction, a password and lines, in the real fields.');
+
+  await tool.tap('#size');
+  await phone.page.locator('.is-choice').selectOption('1');
+  await until(() => read('#size'), 'm');
+  await tool.tap('#day');
+  await phone.page.locator('.is-choice').fill('2027-02-03');
+  await until(() => read('#day'), '2027-02-03');
+  await tool.tap('#add');
+  await until(() => native.page(sid).locator('#count').innerText(), '1');
+  ok('A list, a date and a button.');
+
+  const [x, y] = await tool.at(200, 500);
+  await phone.touch('touchStart', [[x, y]]);
+  for (let step = 1; step <= 12; step++) {
+    await phone.touch('touchMove', [[x, y - step * 25]]);
+    await wait(16);
+  }
+  await phone.touch('touchEnd', []);
+  await until(async () => (await native.page(sid).evaluate(() => scrollY)) > 200, true);
+  await phone.page.screenshot({ path: join(captures, 'remote-phone.png') });
+  // Its momentum first: a touch would only stop it.
+  await wait(1200);
+  await native.page(sid).evaluate(() => scrollTo(0, 0));
+  await wait(300);
+  await tool.tap('a[target=_blank]');
+  await until(() => tool.panel.locator('.browser-tab').count(), 2);
+  await until(async () => /anime$/.test(await tool.panel.locator('.browser-url input').inputValue()), true);
+  await until(tool.shown, true);
+  await tool.panel.locator('.browser-tab-close').last().tap();
+  await until(() => tool.panel.locator('.browser-tab').count(), 1);
+  ok('It scrolls, and a link opens in a new tab of the same browser.');
+
+  // ------------------------------------------- the PC, then its application
+  await pc.locator(`.session-row[data-session-id="${sid}"] .session-select`).click();
+  await pc.locator('button[data-dock-tab="browser"]').click();
+  const here = pc.locator('.browser-panel:visible');
+  await here.getByText('Affiché sur un autre appareil').waitFor();
+  await here.locator('[data-action="showHere"]').click();
+  await until(tool.note, 'La page a été reprise sur le PC.');
+  await until(async () => (await size())[0] !== 389, true, 'the size of the PC');
+  await tool.button('retry').tap();
+  await until(tool.shown, true);
+  await until(size, await tool.size());
+  await native.setOpen(false);
+  await until(tool.note, 'Ouvrez Prime Agent Studio sur l’ordinateur pour utiliser le navigateur ici.');
+  await native.setOpen(true);
+  await until(tool.note, 'L’agent n’a pas encore ouvert de page');
+  await phone.context.close();
+  ok('Taken back on the PC, then on the phone; the application closed, then open again.');
+
+  // ------------------------------------------- a tablet held flat, its tabs
+  const tablet = await device({ width: 1440, height: 718 });
+  await tablet.page.locator(`.session-row[data-session-id="${sid}"] .session-select`).tap();
+  await wait(500);
+  const tab = tablet.inside(tablet.page.locator('.dock-workspace'));
+  await tablet.page.locator('button[data-dock-tab="browser"] .dock-tab-label').tap();
+  await tab.go(site);
+  await until(tab.shown, true);
+  await until(size, await tab.size());
+  await tab.button('take').tap();
+  await until(async () => tab.button('take').getAttribute('data-owner'), 'user');
+  await tab.tap('#name');
+  await until(() => tablet.page.evaluate(() => document.activeElement.className), 'browser-device-field');
+  await tablet.cdp.send('Input.insertText', { text: 'Tablette' });
+  await until(() => read('#name'), 'Tablette');
+  await tablet.page.screenshot({ path: join(captures, 'remote-tablet-tabs.png') });
+  await tab.button('fullscreen').tap();
+  await until(size, [1440, 718]);
+  await tablet.page.evaluate(() => document.exitFullscreen());
+  await until(size, await tab.size());
+  // Another tab in front: the page goes back to the PC, and comes again with its tab.
+  await tablet.page.locator('button[data-dock-tab="files"] .dock-tab-label').tap();
+  await until(async () => (await size())[0] !== (await tab.size())[0], true);
+  await tablet.page.locator('button[data-dock-tab="browser"] .dock-tab-label').tap();
+  await until(tab.shown, true);
+  await tablet.context.close();
+  ok('In a tab of a tablet, then on its whole screen.');
+
+  // -------------------------------------------------------------- its canvas
+  const target = { projectCwd: cwd, execCwd: cwd, sessionId: sid, viewRunId: null, viewId: null, nonce: null };
+  const linked = { id: 'tool:browser:m0', locked: true, target };
+  const items = [
+    { id: 'talk', type: 'conversation', cwd, sessionId: sid, x: 0, y: 0, w: 864, h: 1050 },
+    { id: 'nav', type: 'tool', tool: linked.id, cwd, x: 900, y: 0, w: 620, h: 740 },
+  ];
+  const state = { canvas: { version: 1, open: true, projects: [{ cwd, x: 0, y: 0 }], items }, 'docking.tools': { version: 1, entries: [linked] } };
+  const flat = await device({ width: 1440, height: 718, state });
+  const window_ = flat.page.locator('.canvas-window[data-item="nav"]');
+  const nav = flat.inside(window_);
+  await window_.waitFor();
+  await wait(1200);
+  await flat.page.locator('#canvas-fit').tap();
+  await wait(700);
+  const box = await window_.boundingBox();
+  await flat.page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await until(nav.shown, true);
+  await until(size, await nav.size());
+  await wait(500);
+  await until(() => sandbox.app.browserManager.state(sid).control, 'user');
+  await nav.tap('#add');
+  await until(() => native.page(sid).locator('#count').innerText(), '1');
+  await flat.page.screenshot({ path: join(captures, 'remote-tablet-canvas.png') });
+  ok('In a window of its canvas, from the first touch.');
+
+  // An independent browser, made and ended on the tablet.
+  await flat.page.locator('#canvas-fit').tap();
+  await wait(700);
+  await flat.touch('touchStart', [[300, 690]]);
+  await wait(600);
+  await flat.touch('touchEnd', []);
+  await flat.page.getByRole('menuitem', { name: 'Navigateur indépendant' }).tap();
+  const alone = flat.page.locator('.canvas-window.is-tool:not([data-item="nav"])');
+  await alone.locator('.canvas-window-title').tap();
+  await wait(700);
+  const music = flat.inside(alone);
+  await music.go(`${site}/anime`);
+  await until(music.shown, true);
+  const free = await flat.page.evaluate(() => {
+    const { entries } = JSON.parse(localStorage.getItem('prime-studio.docking.tools'));
+    return `_free-${entries.find((entry) => entry.id.startsWith('tool:browser:free-')).id.slice('tool:browser:free-'.length)}`;
+  });
+  assert.ok(native.page(free));
+  await alone.locator('.canvas-window-action[aria-label^="Fermer"]').tap();
+  await until(() => !native.page(free), true, 'its page is ended');
+  await flat.context.close();
+  ok('An independent browser, made and ended there.');
+  assert.deepEqual(errors, []);
+  console.log(`${checks} checks passed.`);
+} finally {
+  await sandbox.close();
+}
+process.exit(0);

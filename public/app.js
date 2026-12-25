@@ -6976,9 +6976,10 @@ function getVisibleBrowserHosts() {
 
 // Its page, and its sound, last exactly as long as its window.
 function endFreeBrowser(id) {
+  browserPanels.end(id);
   toolViews.remove(id);
   syncBrowserPanels(); // Its pane first: the page is about to be taken from it.
-  // Its pages only exist there, where the end of its window arrives by itself.
+  // Elsewhere, that is enough: the PC also learns by itself that a window of the canvas is gone.
   if (window.__PRIME_STUDIO_DESKTOP__ !== true) return;
   void endBrowser(api, freeSession(id)).catch((error) => toast(error.message || String(error), true));
 }

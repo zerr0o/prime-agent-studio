@@ -67,7 +67,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     catch (e) { if (!silent && owner === stream) toast(e.message, true); }
   }
   let mountable=false, lastOverlay='', wantedOverlay, paintingOverlay=false;
-  const native=remote ? createDevicePane({stage,frame,api,onUse:()=>follow(),refresh:()=>{ update(); paint(); },
+  const native=remote ? createDevicePane({stage,frame,api,fresh,onUse:()=>follow(),refresh:()=>{ update(); paint(); },
     may:()=>state.control==='user',refused:at=>native.used ? void follow(at) : showHint()}) : createNativePane({stage,frame,
     retryPair:id=>api('/api/browser/native-retry',{method:'POST',body:{sessionId:id}}),
     mount:(id,ticket)=>api('/api/browser/mount',{method:'POST',body:{sessionId:id,ticket}}),input:mouse,onUse:()=>follow(),
@@ -388,6 +388,8 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const leave=()=>native.release(); window.addEventListener('pagehide',leave);
   document.addEventListener('visibilitychange',native.schedule);
   return { root, sync(allowNative) { away=false; mountable=allowNative; update(); },
+    /** Ends an independent browser from the device that shows it. */
+    end() { if (remote && native.local) { void post('end',{},true); native.given(); } },
     /** Another device takes the page, or gives it back. */
     lend() { update(); paint(); },
     /** Its page is shown in another panel, and will come back: nothing here is lost. */
@@ -474,7 +476,7 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
   function isConflict({id,sessionId,unavailable}) {
     return shows() && !!sessionId && !unavailable && owners.get(sessionId)!==id;
   }
-  return {sync,shows:sid=>visible.some(h=>h.id===owners.get(sid)),dispose() { sync([],null,[]); directory.dispose(); }};
+  return {sync,end:id=>panels.get(id)?.viewer?.end?.(),shows:sid=>visible.some(h=>h.id===owners.get(sid)),dispose() { sync([],null,[]); directory.dispose(); }};
 }
 
 // One binding per editor: late replies must never paint a different conversation.

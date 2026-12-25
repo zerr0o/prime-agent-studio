@@ -24,8 +24,8 @@ let viewer;
 const bounded = (size) => Math.round(Math.min(SIZE[1], Math.max(SIZE[0], size)));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** `onUse`: on the canvas, its window starts or stops being the one in use. */
-export function createDevicePane({ stage, frame, api, may, refused, refresh, onUse }) {
+/** `onUse`: on the canvas, its window starts or stops being the one in use. `fresh`: just added by hand. */
+export function createDevicePane({ stage, frame, api, fresh, may, refused, refresh, onUse }) {
   viewer ||= [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
   const life = new AbortController();
   const { signal } = life;
@@ -340,7 +340,7 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
       when Studio opens by itself: the computer may be in use. */
   function look() {
     if (!sid || phase !== 'touch') return;
-    if (own() ? used() : navigator.userActivation?.hasBeenActive !== false) void open();
+    if (fresh || (own() ? used() : navigator.userActivation?.hasBeenActive !== false)) void open();
     else if (!own()) to('ask');
   }
   let inUse = false;
@@ -423,6 +423,10 @@ export function createDevicePane({ stage, frame, api, may, refused, refresh, onU
       sight.disconnect();
       clearInterval(pulse);
       for (const timer of [sizing, leaving, background]) clearTimeout(timer);
+    },
+    /** Nothing to give back: the browser is ending. */
+    given() {
+      ticket = '';
     },
     schedule: place,
     picker() {},
