@@ -146,7 +146,7 @@ export function createPresetCards({ api, state, icon, toast, openEditor, refresh
       same(main, mainFor(p)) && (!cwd || (project && same(p.level2, project) && same(p.level3, project.level3))));
     const isDefault = (!cwd || project === null) && same(main, defaults());
     const busy = pending.has(cwd || view) || !state.online || state.sending;
-    const subagentSkills = state.version?.subagentSkills !== false;
+    const subagentSkills = !state.version?.without?.includes('subagent-skills');
     const signature = JSON.stringify([subagentSkills, view?.id, view?.token, cwd, presets, active, isDefault, busy, document.documentElement.lang, defaults()]);
     if (signatures.get(grid) === signature) return;
     signatures.set(grid, signature);

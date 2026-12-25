@@ -887,6 +887,21 @@ export const messages = {
     fr: 'Nouvelles conversations sur ce PC. Le choix de chaque conversation reste indépendant.',
     en: 'New conversations on this PC. Each conversation keeps its own choice.',
   },
+  'instructions.label': { fr: 'Consignes personnelles', en: 'Personal instructions' },
+  'instructions.note': {
+    fr: 'Ajoutées à toutes vos conversations et à leurs sous-agents, dans tous les projets. Prises en compte au prochain message.',
+    en: 'Added to all your conversations and their sub-agents, in every project. Applied from the next message.',
+  },
+  'instructions.placeholder': {
+    fr: 'Exemple : réponds en français. Pose tes questions avec l’outil question.',
+    en: 'Example: answer in English. Ask your questions with the question tool.',
+  },
+  'instructions.empty': { fr: 'Aucune consigne.', en: 'No instructions.' },
+  'instructions.saved': {
+    fr: 'Enregistré · ≈ {value1} tokens par conversation',
+    en: 'Saved · ≈ {value1} tokens per conversation',
+  },
+  'instructions.unreadable': { fr: 'Impossible de lire {value1}.', en: 'Cannot read {value1}.' },
   'agentSessions.label': {
     fr: 'Conversations créées par l’agent',
     en: 'Conversations created by the agent',
@@ -4732,6 +4747,16 @@ export const messages = {
     en: {
       one: '{count} result',
       other: '{count} results',
+    },
+  },
+  'count.asideMemories': {
+    fr: {
+      one: '{count} mémoire globale n’est plus ajoutée aux conversations. Elle est conservée dans {value1}',
+      other: '{count} mémoires globales ne sont plus ajoutées aux conversations. Elles sont conservées dans {value1}',
+    },
+    en: {
+      one: '{count} global memory is no longer added to conversations. It is kept in {value1}',
+      other: '{count} global memories are no longer added to conversations. They are kept in {value1}',
     },
   },
   'count.skills': {

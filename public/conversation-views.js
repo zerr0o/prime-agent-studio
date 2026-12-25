@@ -779,7 +779,7 @@ export function createConversationViews(deps) {
     const allowQName = cvNode('span', 'option-name');
     bindText(allowQName, () => tr('questions.toggleShort'));
     allowQ.append(allowQInput, allowQName);
-    const allowSM = cvNode('label', 'questions-toggle', 'allow-shared-wrap');
+    const allowSM = cvNode('label', 'questions-toggle shared-memories-toggle', 'allow-shared-wrap');
     bindAttribute(allowSM, 'title', () => tr('sharedMemories.scope'));
     const allowSMInput = cvNode('input', '', 'allow-shared-memories');
     allowSMInput.type = 'checkbox';

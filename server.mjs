@@ -26,6 +26,7 @@ import { createPublicApi, isPublicApiPath, isPublicApiAdminPath, publicApiError 
 import { createRemoteUpdates } from './lib/remote-updates.mjs';
 import { tailscaleSetupUrl } from './lib/tailscale-https.mjs';
 import { createModelConfigStore } from './lib/model-config.mjs';
+import { createPersonalInstructions } from './lib/personal-instructions.mjs';
 import { createModelDefaultsStore } from './lib/model-defaults.mjs';
 import { createEngineSettingsStore } from './lib/engine-settings.mjs';
 import { createSubagentDefaultsStore } from './lib/subagent-defaults.mjs';
@@ -530,6 +531,7 @@ export function createApp(options = {}) {
       computer: { config: computerBridge.config },
     });
   const modelConfig = options.modelConfig || createModelConfigStore({ agentHome });
+  const personalInstructions = createPersonalInstructions({ agentHome });
   const modelDefaults = options.modelDefaults || createModelDefaultsStore({ agentHome });
   const engineSettings = options.engineSettings || createEngineSettingsStore({ agentHome, dataDir });
   // The desktop holds a delete-on-close file from admission through uv exit.
@@ -2050,6 +2052,10 @@ export function createApp(options = {}) {
         return json(res, 200, providers.answer(providerJob[1], await readBody(req)));
       if (providerJob && method === 'DELETE') return json(res, 200, providers.cancel(providerJob[1]));
       if (method === 'GET' && path === '/api/model-config') return json(res, 200, await modelConfig.list());
+      if (path === '/api/personal-instructions' && ['GET', 'POST'].includes(method)) {
+        const saved = method === 'GET' ? personalInstructions.read() : personalInstructions.write(await readBody(req));
+        return json(res, 200, { ...(await saved), aside: await runtime.asideMemories?.() });
+      }
       if (path === '/api/commands' && method === 'GET')
         return json(
           res,

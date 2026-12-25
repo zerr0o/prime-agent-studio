@@ -1,6 +1,6 @@
 // The user's sub-agent settings with the real Rust engine and the real Studio server: one model
-// and one thinking level per level, and the skills of the main agent. Local models, isolated
-// folders, no cost.
+// and one thinking level per level, the skills of the main agent, and the personal instructions
+// that replace the global memories. Local models, isolated folders, no cost.
 // PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-subagents-native.mjs
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -32,6 +32,25 @@ for (const name of SKILLS) {
     `---\r\nname: ${name}\r\ndescription: Fixture "${name}" & <more>.\r\ndisable-model-invocation: false\r\n---\r\n\r\nBODY_OF_${name.toUpperCase()}\r\n`,
   );
 }
+const harness = join(agentHome, 'harness');
+await mkdir(harness);
+const entry = (kind, id, content) => ({
+  id, kind, content, title: id, path: 'general', scope: 'global', reference: {}, arguments: {}, metadata: {},
+  source: 'agent', version: 1, created_at: '2026-12-01T00:00:00.000Z', updated_at: '2026-12-01T00:00:00.000Z',
+});
+await writeFile(
+  join(harness, 'harness_state.json'),
+  JSON.stringify({
+    schema: 1,
+    entries: {
+      prompt: { regle: entry('prompt', 'regle', 'NOTE_GLOBALE') },
+      memory: { voisine: entry('memory', 'voisine', 'MEMOIRE_VOISINE') },
+      skill: {},
+      subagent: {},
+    },
+    refinements: [{ id: 'r1', trigger: 'REFINEMENT_VOISIN', changes: [], created_at: '2026-12-01T00:00:00.000Z' }],
+  }),
+);
 const settings = await readFile(join(agentHome, 'settings.json'), 'utf8');
 const dataDir = join(root, 'studio');
 await mkdir(dataDir, { recursive: true });
@@ -99,6 +118,18 @@ try {
   }
   pass('instructions: the hierarchy, the skill of Studio once, the own file of the user');
 
+  const everyLevel = ['demo', 'niveau2', 'niveau3'];
+  const contextOf = (request) => JSON.stringify(request.messages);
+  for (const request of provider.requests) {
+    assert.match(contextOf(request), /NOTE_GLOBALE/);
+    assert.doesNotMatch(contextOf(request), /VOISINE?|voisine/);
+  }
+  const asideFile = join(harness, 'memories-aside.json');
+  assert.match(await readFile(asideFile, 'utf8'), /MEMOIRE_VOISINE[^]*REFINEMENT_VOISIN/);
+  const instructions = await api('GET', '/api/personal-instructions');
+  assert.deepEqual([instructions.text, instructions.aside], ['', { count: 1, path: asideFile }]);
+  pass('global memories: out of every conversation, kept in a file; global notes stay');
+
   let agents = await agentsOf(first);
   const trace = (name) => {
     const { level, model, thinking, spawnPolicy } = agents.get(name);
@@ -144,7 +175,7 @@ try {
   assert.ok(visible.includes('alpha'));
   // This engine cannot hide a skill from a sub-agent: they see all of them, and Studio says so.
   for (const model of ['niveau2', 'niveau3']) assert.ok(SKILLS.every((name) => seen.listed(model).includes(name)), model);
-  assert.equal((await api('GET', '/api/version')).subagentSkills, false);
+  assert.ok((await api('GET', '/api/version')).without.includes('subagent-skills'));
   await policy('/api/subagent-defaults', { ...level2, skills: ['beta'], level3: { ...level3, skills: [] } });
   await turn('Délègue sur trois niveaux', { skills: ['alpha', 'beta'] });
   assert.doesNotMatch(JSON.stringify(provider.requests), /lets you use|may use the built-in/);
@@ -157,6 +188,17 @@ try {
   assert.match(seen.task('demo'), /BODY_OF_BETA/);
   assert.ok(seen.task('demo').includes(JSON.stringify(join(agentHome, 'skills', 'beta')).slice(1, -1)));
   pass('skills: the list of a conversation does not change, a hidden skill still answers to its name');
+
+  await api('POST', '/api/personal-instructions', { text: 'CONSIGNE_POUR_TOUS', revision: instructions.revision });
+  index = provider.requests.length;
+  await turn('Bonjour', { sessionId: inherit.sessionId });
+  assert.match(since(index).system('demo'), /CONSIGNE_POUR_TOUS/);
+  index = provider.requests.length;
+  await turn('Délègue sur trois niveaux');
+  seen = since(index);
+  for (const model of everyLevel) assert.match(seen.system(model), /CONSIGNE_POUR_TOUS/, model);
+  assert.match(seen.system('demo'), /suggest adding it to their personal instructions/);
+  pass('personal instructions: from the next message of a conversation, in every agent');
 
   assert.equal(await readFile(join(agentHome, 'settings.json'), 'utf8'), settings);
   pass('settings of the user unchanged');

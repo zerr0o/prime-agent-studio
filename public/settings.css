@@ -211,6 +211,45 @@
 .settings-modal .settings-row > select {
   flex-shrink: 0;
 }
+/* Settings of Studio that the engine in use cannot apply (/api/version, without). */
+[data-without~='subagent-skills'] .skills-field.is-subagent,
+:root:not([data-without~='subagent-skills']) .skills-shared-note,
+[data-without~='shared-memories'] .shared-memories-toggle {
+  display: none;
+}
+.settings-modal .personal-instructions {
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+}
+.settings-modal .personal-instructions p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.settings-modal .personal-instructions textarea {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  margin: 10px 0 8px;
+  padding: 10px 12px;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  resize: vertical;
+}
+.settings-modal .personal-instructions textarea:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+.settings-modal .personal-instructions > button {
+  margin: 8px 0;
+}
 .settings-modal .secondary-button,
 .settings-modal .primary-button {
   min-height: 36px;

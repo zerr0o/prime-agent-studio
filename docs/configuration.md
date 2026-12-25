@@ -52,6 +52,14 @@ L’unique outil `question` peut regrouper de 1 à 6 questions liées. Le champ 
 
 L’agent peut afficher un fichier PNG, JPEG, GIF ou WebP du projet avec `![Aperçu](captures/resultat.png)`. Le Studio lit le fichier original, sans créer de copie, et un clic agrandit l’image. Une image déplacée ou supprimée affiche un état indisponible. Une modification du fichier change donc l’aperçu à son prochain chargement. Les images restent soumises aux accès du projet, y compris sur mobile ; cette fonction n’expose pas les fichiers extérieurs au projet. Les pièces jointes envoyées par l’utilisateur conservent leur fonctionnement habituel.
 
+### Consignes personnelles
+
+**Préférences → Modèles et agents → Consignes personnelles** contient vos règles valables partout : langue des réponses, façon de poser les questions, style d’écriture. Le texte s’enregistre pendant la saisie. Il est ajouté à toutes vos conversations et à leurs sous-agents, dès le message suivant, dans tous les projets. Le poids affiché est une estimation.
+
+Le Studio écrit ce texte dans `AGENTS.md`, dans le dossier de Prime Agent (`~/.prime/agent` par défaut). Prime Agent lit donc aussi ces consignes en dehors du Studio. Si ce dossier contient seulement un fichier `CLAUDE.md`, c’est lui qui est affiché et modifié. Un champ vide supprime le fichier. Les règles propres à un projet se placent dans le fichier `AGENTS.md` de ce projet.
+
+Un appareil distant en contrôle complet peut lire et modifier ces consignes ; un appareil en lecture seule n’y a pas accès. Si le texte a changé dans une autre fenêtre, votre saisie reste à l’écran et **Recharger les réglages** affiche la version enregistrée.
+
 ### Conversations créées par l’agent
 
 Un agent peut demander l’ouverture d’une conversation indépendante sur ce PC avec `rlm.create_session`. **Préférences → Modèles et agents → Conversations créées par l’agent** fixe la règle : **Autoriser** (valeur par défaut), **Demander** ou **Refuser**. Le réglage est commun aux appareils connectés à ce PC ; un appareil distant peut le modifier s’il est en contrôle complet.

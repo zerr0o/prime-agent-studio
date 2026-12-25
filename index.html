@@ -594,7 +594,7 @@
                       <span class="option-name" data-i18n="questions.toggleShort">Questions</span>
                     </label>
                     <label
-                      class="questions-toggle"
+                      class="questions-toggle shared-memories-toggle"
                       data-i18n-title="sharedMemories.scope"
                       title="Partage les mémoires globales. Ne restreint pas l’accès fichiers/MCP et ne supprime pas l’historique."
                     >
@@ -1840,6 +1840,33 @@
               <button id="open-model-config" class="secondary-button" type="button">
                 <span data-icon="model"></span><span data-i18n="ui.configurer">Configurer</span>
               </button>
+            </div>
+            <div class="settings-group personal-instructions">
+              <label for="personal-instructions" data-i18n="instructions.label">Consignes personnelles</label>
+              <p data-i18n="instructions.note">
+                Ajoutées à toutes vos conversations et à leurs sous-agents, dans tous les projets. Prises en
+                compte au prochain message.
+              </p>
+              <textarea
+                id="personal-instructions"
+                rows="6"
+                maxlength="50000"
+                placeholder="Exemple : réponds en français. Pose tes questions avec l’outil question."
+                data-i18n-placeholder="instructions.placeholder"
+                disabled
+              ></textarea>
+              <p id="personal-instructions-status" role="status"></p>
+              <p id="personal-instructions-error" class="form-error" role="alert" hidden></p>
+              <button
+                id="personal-instructions-reload"
+                type="button"
+                class="secondary-button"
+                data-i18n="ui.recharger_les_reglages"
+                hidden
+              >
+                Recharger les réglages
+              </button>
+              <p id="personal-instructions-aside" hidden></p>
             </div>
             <div class="settings-row">
               <div>

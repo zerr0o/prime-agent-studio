@@ -891,6 +891,7 @@ test('mobile subagent defaults are limited to a known project and preserve globa
     }
     // Global subagent defaults: full control reaches them, consultation stays hidden.
     assert.equal((await f.api('/api/subagent-defaults', { headers })).status, readOnly ? 404 : 200);
+    assert.equal((await f.api('/api/personal-instructions', { headers })).status, readOnly ? 404 : 200);
     assert.equal(f.runtime.controls[0].cancelCalls, 0);
     assert.equal((await f.local('/api/runs')).json.runs.length, 1);
   }
@@ -962,6 +963,8 @@ test('LAN control authenticates and validates writes before reaching the agent',
     ['POST', '/api/model-defaults', '{}'],
     ['GET', '/api/subagent-defaults'],
     ['POST', '/api/subagent-defaults', '{}'],
+    ['GET', '/api/personal-instructions'],
+    ['POST', '/api/personal-instructions', '{}'],
     ['GET', '/api/studio-preferences'],
     ['GET', '/api/desktop-notifications'],
     ['GET', '/api/system'],

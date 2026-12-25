@@ -52,6 +52,14 @@ The single `question` tool can group 1 to 6 related questions. A free-text field
 
 The agent can display a project PNG, JPEG, GIF or WebP file with `![Preview](captures/result.png)`. Studio reads the original file without copying it, and clicking enlarges the image. Moved or deleted images show an unavailable state. Editing the file therefore changes its preview on the next load. Project access rules apply on mobile too; this feature does not expose files outside the project. User-uploaded attachments retain their existing behavior.
 
+### Personal instructions
+
+**Preferences → Models and agents → Personal instructions** holds your rules for every project: language of the answers, how to ask questions, writing style. The text is saved as you type. It is added to all your conversations and their sub-agents, from the next message, in every project. The displayed weight is an estimate.
+
+Studio writes this text to `AGENTS.md` in the Prime Agent folder (`~/.prime/agent` by default), so Prime Agent also reads these instructions outside Studio. If that folder only contains a `CLAUDE.md` file, that file is shown and edited. An empty field removes the file. Rules for a single project belong in the `AGENTS.md` file of that project.
+
+A remote device with full control can read and change these instructions; a read-only device has no access to them. If the text changed in another window, what you typed stays on screen and **Reload settings** shows the saved version.
+
 ### Conversations created by the agent
 
 An agent can request an independent conversation on this PC with `rlm.create_session`. **Preferences → Models and agents → Conversations created by the agent** sets the rule: **Allow** (the default), **Ask** or **Deny**. The setting is shared by the devices connected to this PC; a remote device can change it when it has full control.

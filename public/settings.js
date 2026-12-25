@@ -1,6 +1,7 @@
 import { t as tr, translateKnown, translateDOM, onLanguageChange, bindText } from './i18n.js';
 import { createDesktopUpdates } from './desktop-updates.js';
 import { createInteractionSettings } from './interaction-settings.js';
+import { createPersonalInstructions } from './personal-instructions.js';
 import { createComputerPreferences } from './computer-preferences.js';
 import { createVoiceSettings } from './voice-settings.js';
 import { createSyncSettings } from './sync-settings.js';
@@ -42,6 +43,7 @@ export function createSettings({
   const scope = { getElement: scoped ? getElement : null, domId, instanceId, isPrimary };
   const updates = createDesktopUpdates({ api, getContext, ...scope });
   const interactions = createInteractionSettings({ api, getContext, onStudioPreferences, ...scope });
+  const personalInstructions = createPersonalInstructions({ api, getContext, ...scope });
   const computerPreferences = createComputerPreferences({
     api,
     getContext,
@@ -145,6 +147,7 @@ export function createSettings({
       if (id === 'updates') void updates.refresh();
       if (id === 'models') {
         void interactions.refreshDefault();
+        void personalInstructions.refresh();
       }
       if (id === 'tools') {
         computerPreferences.update();

@@ -27,9 +27,6 @@
 .modal .skills-inherit-row span { margin: 0; color: inherit; font-size: inherit; }
 .skills-dialog .modal-actions { flex-shrink: 0; margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--line-soft); }
 .subagent-controls .skills-field { grid-column: 1 / -1; }
-/* The Rust engine shows every skill to the sub-agents: no choice for them. */
-[data-shared-skills] .skills-field.is-subagent,
-:root:not([data-shared-skills]) .skills-shared-note { display: none; }
 .welcome-skills {
   display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 32px; margin-top: 10px; padding: 5px 10px;
   color: var(--muted); font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 7px;
