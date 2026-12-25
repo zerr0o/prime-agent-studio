@@ -10,6 +10,11 @@ const PATIENCE = 10000;
 // missed the last one would keep an old page.
 const [SHARPER, REPEATS, REST] = [200, 10, 1000];
 const MOST = 60;
+// What a text that moves needs, for each of its pixels.
+const BITS = 0.04;
+// In kilobits: on a near and healthy network, what its speed is never guessed below.
+const FLOOR = 15000;
+const NEAR = 0.03;
 const PIXELS = 6e6;
 const STEPS = { down: 0, move: 1, up: 2, cancel: 3 };
 const sounds = new Map();
@@ -83,6 +88,51 @@ function pumpSound(getSound, write) {
   });
 }
 
+/** The speed of a network is only guessed from what is sent, and a page at rest sends nothing: on a
+    near network, the guess is kept up, or its next movement would wait behind a low one. On a slow
+    one, its images are made smaller rather than fewer. */
+function keepPace(pc, video, drawn) {
+  let [floor, step, nearest, healthy, changed] = [0, 1, Infinity, 30, 0];
+  const timer = setInterval(async () => {
+    let [trip, lost, room] = [0, 0, 0];
+    const [width, height] = drawn();
+    for (const r of (await pc.getStats()).values()) {
+      if (r.type === 'candidate-pair' && r.nominated) trip = r.currentRoundTripTime;
+      if (r.type === 'remote-inbound-rtp' && r.kind === 'video') lost = r.fractionLost;
+      if (r.type === 'outbound-rtp' && r.kind === 'video') room = r.targetBitrate;
+    }
+    if (pc.connectionState !== 'connected' || !trip || !room || !width) return;
+    nearest = Math.min(nearest, trip);
+    healthy = lost > 0.03 || trip > nearest + 0.06 ? 0 : healthy + 1;
+    const wanted = healthy && (floor || (nearest < NEAR && healthy > 30)) ? FLOOR : 0;
+    if (wanted !== floor) {
+      floor = wanted;
+      // Told by the description of the device, which has nothing to know of it.
+      const sdp = pc.currentRemoteDescription.sdp.replace(/;x-google-min-bitrate=\d+/g, '');
+      await pc.setLocalDescription();
+      await pc.setRemoteDescription({ type: 'answer', sdp: floor ? paced(sdp, `x-google-min-bitrate=${floor}`) : sdp });
+    }
+    const need = floor ? 1 : Math.sqrt((width * height * MOST * BITS) / room);
+    const next = [1, 1.5, 2, 3].find((one) => one * 1.2 >= need) || 3;
+    if (next === step || performance.now() - changed < (next > step ? 1500 : 6000)) return;
+    [step, changed] = [next, performance.now()];
+    const parameters = video.getParameters();
+    parameters.encodings[0].scaleResolutionDownBy = evenly(width, height, step);
+    await video.setParameters(parameters);
+  }, 1000);
+  return () => clearInterval(timer);
+}
+/** Close to `step`, what leaves both sides even: otherwise the graphics card is not used at all. */
+export function evenly(width, height, step) {
+  if (step === 1) return 1;
+  const near = 2 * Math.round(height / step / 2);
+  for (let away = 0; away < near; away += 2)
+    for (const high of [near - away, near + away]) if (Math.round((width * high) / height) % 2 === 0) return height / high;
+  return step;
+}
+// Both lines: the sound comes last, and would forget what is said on the one of the images.
+const paced = (sdp, more) => sdp.replace(/(a=fmtp:\d+ .*(?:packetization-mode|useinbandfec).*)/g, `$1;${more}`);
+
 /** One connection with the device. `heard` gets what is done there, `over` whether it is lost. */
 async function connect({ getFeed, getSound, sized, heard, over }) {
   const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
@@ -115,6 +165,7 @@ async function connect({ getFeed, getSound, sized, heard, over }) {
   say.onopen = () => { for (const message of early.splice(0)) say.send(message); };
   let stops = [];
   let closed = false;
+  let drawn = [0, 0];
   function close() {
     closed = true;
     for (const stop of stops.splice(0)) stop();
@@ -130,8 +181,12 @@ async function connect({ getFeed, getSound, sized, heard, over }) {
     const [images, samples] = [image, sound].map((track) => track.writable.getWriter());
     const quiet = () => {};
     stops = [
-      pumpImages(getFeed, (frame) => images.write(frame).catch(quiet), sized),
+      pumpImages(getFeed, (frame) => images.write(frame).catch(quiet), (width, height) => {
+        drawn = [width & ~1, height & ~1];
+        sized();
+      }),
       pumpSound(getSound, (data) => samples.write(data).catch(quiet)),
+      keepPace(pc, video.sender, () => drawn),
     ];
   };
   await pc.setLocalDescription();
@@ -144,8 +199,7 @@ async function connect({ getFeed, getSound, sized, heard, over }) {
   return {
     offer: pc.localDescription.sdp,
     // The first images do not wait for the speed of the network to be known.
-    accept: (sdp) =>
-      pc.setRemoteDescription({ type: 'answer', sdp: sdp.replace(/(a=fmtp:\d+ .*(?:packetization-mode|useinbandfec).*)/g, '$1;x-google-start-bitrate=8000') }),
+    accept: (sdp) => pc.setRemoteDescription({ type: 'answer', sdp: paced(sdp, 'x-google-start-bitrate=8000') }),
     say(message) {
       const text = JSON.stringify(message);
       if (say.readyState === 'open') say.send(text);

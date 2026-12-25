@@ -1217,8 +1217,9 @@ fn main() {
             .visible(false)
             .data_directory(webview_data)
             // As Wry has them, then what makes the image of a page quicker on another device: shown
-            // as soon as it comes, and repaired without asking again. Without them, it still works.
-            .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --force-fieldtrials=WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/WebRTC-FlexFEC-03-Advertised/Enabled/WebRTC-FlexFEC-03/Enabled/")
+            // as soon as it comes, repaired without asking again, and never waiting its turn here.
+            // Without them, it still works.
+            .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --force-fieldtrials=WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/WebRTC-FlexFEC-03-Advertised/Enabled/WebRTC-FlexFEC-03/Enabled/WebRTC-StrictPacingAndProbing/5.0,10,80,40,-60,3/")
             // Otherwise Windows consumes file drops before the HTML composer.
             .disable_drag_drop_handler()
             .initialization_script(
