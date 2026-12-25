@@ -98,7 +98,7 @@ Management actions are available on the PC and from authenticated remote devices
 
 ## Browser tab
 
-In the dock workspace, right-click a tab and choose **Add tab → Browser**. In classic mode, select **Browser** in the **Workspace** panel. On a phone or web client, this panel tells you where to find the page on the PC. Turn on the **Browser** icon below the message field to allow the agent’s web tools; opening the panel alone does not grant permission. See [isolated profiles and permissions](computer-use.md).
+In the dock workspace, right-click a tab and choose **Add tab → Browser**. In classic mode, select **Browser** in the **Workspace** panel. On [a phone or a tablet](pwa.md#the-browser-of-the-pc-on-the-device), this panel shows the page of the PC. Turn on the **Browser** icon below the message field to allow the agent’s web tools; opening the panel alone does not grant permission. See [isolated profiles and permissions](computer-use.md).
 
 - The panel follows the active conversation. Use its padlock to keep it on one conversation, then open a second Browser to view another. A native page cannot appear twice: **Show here** moves it to the panel you chose.
 - When the agent opens a page in the active conversation, Studio shows the Browser. Close the dock tab to hide the panel; its pages stay open. Studio respects that choice until you reopen a Browser for the conversation. A background conversation does not take focus.

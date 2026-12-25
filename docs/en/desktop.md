@@ -174,7 +174,7 @@ The GitHub **Windows desktop release** workflow runs manually with an existing s
 
 The paired Windows app displays the browser page directly with WebView2 instead of sending a continuous image stream. Only the main window can position this pane. Visited pages have no access to Studio commands. While the agent controls the page, the pane blocks physical input.
 
-The Windows app uses only the native browser. If the pane cannot open, it shows the reason and a **Retry** button. Agent tools do not start a backup browser. On phones and in a web client, the pane says that the browser is shown on the computer.
+The Windows app uses only the native browser. If the pane cannot open, it shows the reason and a **Retry** button. Agent tools do not start a backup browser. A phone or tablet with full control [shows the page of the app](pwa.md#the-browser-of-the-pc-on-the-device), even when it is minimized; with read-only access, the pane says that the browser is shown on the computer.
 
 History, scroll position, and form entries stay in the live page for the session. Beyond 16 open pages in all, the browser can close pages in a least recently used hidden conversation. Its tabs and addresses remain listed. **Reopen** loads a new page; it cannot restore the old form entries. Closing a page tab (not the Browser panel), archiving its conversation, removing its project, or quitting Studio also releases the affected pages.
 

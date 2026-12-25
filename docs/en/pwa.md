@@ -45,6 +45,22 @@ Once installed, open the Prime Agent icon. The code may be requested again in th
 
 The [Canvas mode](canvas.md#on-a-phone-or-a-tablet) works there with your fingers, with the same layout as on the PC.
 
+## The browser of the PC on the device
+
+On an Android tablet or phone with full control, the [Browser](navigation.md#browser-tab) tool shows the real page of the PC: you touch it, scroll it and write in it, with its sound. It works in **Workspace → Browser**, in a tab on a large screen, and on the [canvas](canvas.md#on-a-phone-or-a-tablet), for a linked or an independent browser.
+
+- **On the PC**: the Windows app must be open. It can stay minimized, and the page does not need to be shown there.
+- **Size**: the page takes the size of your screen, then gets the one of the PC back. The keyboard does not change it: the page moves up to show the field.
+- **One device at a time.** The last one to open the page gets it. The other one says so, with **Show here** to take it back. The PC can take it back too.
+- **You or the agent**: same rules as on the PC. **Take control** is at the right of the page tabs; on the canvas, touching the window is enough.
+- **Keyboard**: it opens when you tap a field. For a field that does not open it, such as one in a frame of another site, use the **Keyboard** button. Lists and dates open with the picker of the device.
+- **Full screen** gives the whole screen to the page. The Back gesture of Android leaves it.
+- **When you leave**, the page goes back to the PC: 10 seconds after leaving the tool, 20 seconds after leaving the app, unless you are listening to sound. After sleep or a network cut, it comes back by itself.
+- **Protected video** (Netflix, for example): its picture stays black on the device.
+- **Select an element** and **References** stay on the PC.
+
+The picture, the sound and your gestures go straight between the PC and the device, encrypted, without any outside service. Both must be on the same network or connected to Tailscale. The PC opens UDP ports only while the page is shown. With read-only access, the tool says that the browser is shown on the computer.
+
 ## Several PCs
 
 The PWA can list several PCs that run Studio. Each PC keeps its own gateway, access code and sessions.

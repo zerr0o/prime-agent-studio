@@ -174,7 +174,7 @@ Le workflow GitHub **Windows desktop release** se lance manuellement avec un tag
 
 L’application Windows appairée affiche la page directement avec WebView2, sans diffuser d’images en continu. Seule la fenêtre principale peut positionner ce volet. Les pages visitées n’ont pas accès aux commandes du Studio. Le contrôle par l’agent bloque la saisie physique dans la page.
 
-Le navigateur de l’application Windows fonctionne uniquement en mode natif. Si le volet ne peut pas s’ouvrir, il affiche la raison et le bouton **Réessayer**. Les outils de l’agent ne lancent pas de navigateur de secours. Depuis un téléphone ou un client web, le volet indique que le navigateur s’affiche sur l’ordinateur.
+Le navigateur de l’application Windows fonctionne uniquement en mode natif. Si le volet ne peut pas s’ouvrir, il affiche la raison et le bouton **Réessayer**. Les outils de l’agent ne lancent pas de navigateur de secours. Un téléphone ou une tablette en contrôle complet [affiche la page de l’application](pwa.md#le-navigateur-du-pc-sur-lappareil), même réduite ; en lecture seule, le volet indique que le navigateur s’affiche sur l’ordinateur.
 
 L’historique, la position de défilement et les champs saisis sont conservés dans la page pendant la session. Au-delà de 16 pages ouvertes en tout, le navigateur peut fermer les pages d’une conversation masquée peu utilisée. Ses onglets et leurs adresses restent affichés. **Rouvrir** charge une nouvelle page : les champs de l’ancienne ne sont pas restaurés. Fermer un onglet de page (et non le panneau Navigateur), archiver la conversation, retirer le projet ou quitter Studio libère aussi les pages concernées.
 

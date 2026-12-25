@@ -69,7 +69,7 @@ The Canvas button is at the top right. On a phone, the side menu stays within re
 - On a wide touch screen, such as a tablet held sideways, a double tap keeps the conversation on the canvas.
 - The edges of a window are resized with a mouse only.
 - To spare the memory, eight conversations stay live at a time. The others are thumbnails until you come closer.
-- The Browser only exists in the Windows application: its window keeps its place, as a plain card.
+- A Browser shows its page as soon as you tap its window. After that, one finger acts in the page; two fingers still zoom the canvas. See [the browser of the PC on the device](pwa.md#the-browser-of-the-pc-on-the-device).
 
 ## What each zoom level shows
 
@@ -101,7 +101,7 @@ In the Windows application, the Browser is a window of the canvas: address, page
 - **You or the agent.** In a linked Browser, you have control as long as its window is the one you are using. The agent gets it back as soon as you go elsewhere, or when it needs it. If it has already used the page since your message, it keeps it: a click then shows a message and **Take control**. Taken with this button, control stays yours until **Return control**.
 - **Agent.** When it opens a page in the active conversation, a tied Browser appears next to it. Seen from close, the view steps back if needed to show both. The agent goes on while you move around, from a distance, off screen and even in the Windows mode.
 
-In a web browser, its card holds a button that opens it in the Windows mode.
+On a device with read-only access, the page is not shown.
 
 ### Independent browser
 
@@ -124,6 +124,6 @@ For music, videos or a page to keep in sight. In the Windows application, it is 
 - **Offline**, you go on. Your changes are sent when you are back, without erasing those of the others.
 - **First opening**: a layout already on the device is joined with the one of Studio, nothing is lost. For a window known by both, the place saved by Studio is kept.
 - **In read-only access**, the layout can be read but not changed.
-- **Browsers**: their pages only exist in the Windows application. Elsewhere, their window keeps its place and says so. Closing an independent browser there ends its page on the computer.
+- **Browsers**: their pages run in the Windows application of the PC, and show on one device at a time. Closing an independent browser ends its page, wherever you do it.
 
 Each device also keeps a copy in its browser, separately from the layout of the tabs. Thumbnails stay in memory: the content of conversations is not added to this storage. A deleted conversation keeps a placeholder that says so; remove it by hand.

@@ -45,6 +45,22 @@ Le bouton **Installer le Studio** ouvre le dialogue natif lorsqu’il est dispon
 
 Le [mode Canvas](canvas.md#sur-téléphone-et-tablette) y fonctionne au doigt, avec la même disposition que sur le PC.
 
+## Le Navigateur du PC sur l’appareil
+
+Sur une tablette ou un téléphone Android en contrôle complet, l’outil [Navigateur](navigation.md#onglet-navigateur) montre la vraie page du PC : vous la touchez, la faites défiler et y écrivez, avec le son. Il fonctionne dans **Espace de travail → Navigateur**, dans un onglet sur un grand écran, et sur le [Canvas](canvas.md#sur-téléphone-et-tablette), navigateur lié ou indépendant.
+
+- **Sur le PC** : l’application Windows doit être ouverte. Elle peut rester réduite, et la page n’a pas besoin d’y être affichée.
+- **Taille** : la page prend la taille de votre écran, puis retrouve celle du PC. Le clavier ne la change pas : la page remonte pour montrer le champ.
+- **Un appareil à la fois.** Le dernier qui ouvre la page l’obtient. L’autre l’indique, avec **Afficher ici** pour la reprendre. Le PC aussi peut la reprendre.
+- **Vous ou l’agent** : mêmes règles que sur le PC. **Prendre la main** est à droite des onglets de page ; sur le Canvas, toucher la fenêtre suffit.
+- **Clavier** : il s’ouvre quand vous touchez un champ. Pour un champ qui ne l’ouvre pas, comme dans un cadre d’un autre site, utilisez le bouton **Clavier**. Les listes et les dates s’ouvrent avec le sélecteur de l’appareil.
+- **Plein écran** donne tout l’écran à la page. Le geste Retour d’Android en sort.
+- **Quand vous partez**, la page revient au PC : 10 secondes après avoir quitté l’outil, 20 secondes après avoir quitté l’application, sauf si vous écoutez du son. Après une veille ou une coupure du réseau, elle revient seule.
+- **Vidéo protégée** (Netflix, par exemple) : son image reste noire sur l’appareil.
+- **Sélectionner un élément** et **Références** restent sur le PC.
+
+L’image, le son et vos gestes passent directement entre le PC et l’appareil, chiffrés, sans service extérieur. Les deux doivent être sur le même réseau ou connectés à Tailscale. Le PC ouvre des ports UDP seulement pendant que la page est affichée. En lecture seule, l’outil indique que le navigateur s’affiche sur l’ordinateur.
+
 ## Plusieurs PC
 
 La PWA peut lister plusieurs PC qui font tourner le Studio. Chaque PC garde sa passerelle, son code d’accès et ses sessions.

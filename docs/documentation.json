@@ -25,8 +25,8 @@
       "fr": "docs/desktop.md",
       "en": "docs/en/desktop.md",
       "reviewed": {
-        "fr": "cbc676787be95caf5c473eddbb2083c8079d580fbf4e59d3afe7494b4e8b27cc",
-        "en": "b16601ad3e546612da7cb34c151548239ae96f28081664287ff1d71e06049914"
+        "fr": "0b45b305f38103d0b3f55ac3cb1853f12537e1718305743a548b404523098344",
+        "en": "9ab576d02a9c349090f653ed13e7d5fa6ada258322f9605e9f418795e5e627a5"
       }
     },
     {
@@ -115,8 +115,8 @@
       "fr": "docs/pwa.md",
       "en": "docs/en/pwa.md",
       "reviewed": {
-        "fr": "f2ad166f7cfbe960eb4a98f1da277aa7cde90e187ff60c791af2c7b6653d934a",
-        "en": "ea1196d9a9be45924ee5d5eafb0a963a5d30116ba4fed36bf1294214e12e6d14"
+        "fr": "efb176459927179e7e67484be90512f6788c99b607778db1403e15549b86025a",
+        "en": "3c51f49661743ceb9773fa172f586108a61cc55393c393648045a547c3668643"
       }
     },
     {
@@ -133,8 +133,8 @@
       "fr": "docs/navigation.md",
       "en": "docs/en/navigation.md",
       "reviewed": {
-        "fr": "7333917ad51d05f17856859db4f46544c593d14f9f6d5d3d5693d824ee641e17",
-        "en": "7bc097fc5772a6647d4720563dbcf93be6c841f40a6a02ca9428e8165d1b4e5a"
+        "fr": "14bf23f7606104ff19daaf4cc55776a0bb63e4e50521ccc18b9b23bf0ffc6729",
+        "en": "33c5b88a86a777cc509dbda1e3e85dcacbc938035e0872b2961c5b3f2b97b3ed"
       }
     },
     {
@@ -169,8 +169,8 @@
       "fr": "docs/canvas.md",
       "en": "docs/en/canvas.md",
       "reviewed": {
-        "fr": "95cfa7a8bf6cbee849c9aebad1d4c75749d1f056d7ea735bfceffaec30fbc2e9",
-        "en": "c81b200589437fbfef2a18148153c1901b9113f97b6a39c6293b5e4b7776359e"
+        "fr": "7d9bf69472bf2d3e291b52317699064aca422132d69df893769166a4b5835782",
+        "en": "11143e7b44a06800ccf304e7ba54824874f422184f623e38440a6e84d3989b2e"
       }
     }
   ]

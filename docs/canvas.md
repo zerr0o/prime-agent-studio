@@ -69,7 +69,7 @@ Le bouton du Canvas est en haut à droite. Dans le Canvas, le menu latéral rest
 - Sur un écran tactile large, comme une tablette couchée, toucher deux fois garde la conversation dans le Canvas.
 - Les bords d’une fenêtre se redimensionnent seulement à la souris.
 - Pour ménager la mémoire, huit conversations restent vivantes à la fois. Les autres sont des miniatures jusqu’à ce que vous vous en approchiez.
-- Le Navigateur n’existe que dans l’application Windows : sa fenêtre garde sa place, avec une simple carte.
+- Un Navigateur affiche sa page dès que vous touchez sa fenêtre. Ensuite, un doigt agit dans la page ; deux doigts zooment toujours le Canvas. Voir [le Navigateur du PC sur l’appareil](pwa.md#le-navigateur-du-pc-sur-lappareil).
 
 ## Ce qui s’affiche selon le zoom
 
@@ -101,7 +101,7 @@ Dans l’application Windows, le Navigateur est une fenêtre du Canvas : adresse
 - **Vous ou l’agent.** Dans un Navigateur lié, vous avez la main tant que sa fenêtre est celle que vous utilisez. L’agent la retrouve dès que vous allez ailleurs, ou quand il en a besoin. S’il s’est déjà servi de la page depuis votre message, il la garde : un clic affiche alors un message et **Prendre la main**. Prise avec ce bouton, la main reste à vous jusqu’à **Rendre la main**.
 - **Agent.** Quand il ouvre une page dans la conversation active, un Navigateur lié apparaît à côté d’elle. Vu de près, le cadrage recule si besoin pour montrer les deux. L’agent continue pendant vos déplacements, de loin, hors de l’écran et même en mode Fenêtres.
 
-Dans un navigateur web, sa carte contient un bouton qui l’ouvre en mode Fenêtres.
+Sur un appareil en lecture seule, la page n’est pas affichée.
 
 ### Navigateur indépendant
 
@@ -124,6 +124,6 @@ Pour la musique, les vidéos ou une page à garder sous les yeux. Dans l’appli
 - **Hors ligne**, vous continuez. Vos changements partent au retour, sans effacer ceux des autres.
 - **Première ouverture** : une disposition déjà présente sur l’appareil est réunie avec celle de Studio, rien n’est perdu. Pour une fenêtre connue des deux, la place de Studio est gardée.
 - **En consultation**, la disposition se lit mais ne se modifie pas.
-- **Navigateurs** : leurs pages n’existent que dans l’application Windows. Ailleurs, leur fenêtre garde sa place et le signale. Y fermer un Navigateur indépendant arrête sa page sur l’ordinateur.
+- **Navigateurs** : leurs pages tournent dans l’application Windows du PC, et s’affichent sur un seul appareil à la fois. Fermer un Navigateur indépendant arrête sa page, d’où que vous le fassiez.
 
 Chaque appareil garde aussi une copie dans son navigateur, à part de la disposition des onglets. Les miniatures restent en mémoire : le contenu des conversations n’est pas ajouté à ce stockage. Une conversation supprimée garde un emplacement qui le signale, à retirer à la main.
