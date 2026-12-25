@@ -363,7 +363,9 @@ export function createCanvas({
     glyph.classList.add('canvas-window-icon');
     bar.append(glyph, title, tags, state, agents, lock, actions);
     const note = el('div', 'canvas-window-note');
-    node.append(bar, note);
+    const size = el('i', 'canvas-window-size');
+    size.dataset.edges = 'se';
+    node.append(bar, note, size);
     group.stack.append(node);
     const item = {
       ...data,
@@ -970,7 +972,7 @@ export function createCanvas({
       typeIn = arrival = null;
       if (!middle && target.closest(`button, ${LIVE}`)) return;
       const edges = middle ? '' : target.dataset.edges || '';
-      const item = middle ? null : edges ? resized : itemOf(target);
+      const item = middle ? null : itemOf(target) || (edges ? resized : null);
       const group = middle || item ? null : target.closest('.canvas-frame-title')?.canvasGroup;
       const start = { x: event.clientX, y: event.clientY };
       const since = event.timeStamp;
@@ -985,12 +987,12 @@ export function createCanvas({
         grab = one && toWorld(camera, at.x, at.y);
       };
       // From afar the windows leave no room between them: a drag moves the surface. So does
-      // a finger, everywhere: it has to stay a moment on a window to take it.
-      if (!touch) seize(level === 'far' ? group : item || group);
+      // a finger, everywhere: it has to stay a moment on a window to take it, except by its corner.
+      if (!touch || edges) seize(level === 'far' ? group : item || group);
       const trail = [];
       let held = false;
       ours = touch;
-      const holding = touch
+      const holding = touch && !edges
         ? setTimeout(() => {
             navigator.vibrate?.(8);
             held = true;
@@ -1057,7 +1059,7 @@ export function createCanvas({
           host.classList.remove('is-dragging', 'is-panning', 'is-resizing');
           owner?.node.classList.remove('is-dragged');
           if (!moved) {
-            if (cancelled || middle || edges || (stopped && !held)) return;
+            if (cancelled || middle || (edges && !touch) || (stopped && !held)) return;
             if (held) showMenu(target, start.x, start.y);
             else if (item) take(item, start);
             else if (touch && group) {

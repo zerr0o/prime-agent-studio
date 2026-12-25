@@ -173,7 +173,30 @@ try {
     await settle();
     const moved = (await win('demo-1-2').evaluate((node) => new DOMMatrix(node.style.transform).f)) - place;
     assert.ok(Math.abs(moved * from.z - 30) < 3, `${moved * from.z}`);
-    ok('held a moment, a window follows the finger.');
+    await touch('touchStart', [await spot('demo-1-2', 0.5, 0.3)]);
+    assert.equal(await win('demo-1-2').evaluate((node) => getComputedStyle(node).scale), 'none');
+    await page.waitForTimeout(700);
+    assert.equal(await win('demo-1-2').evaluate((node) => getComputedStyle(node).scale), '1.03', 'it rises');
+    await page.screenshot({ path: join(captures, `${device}-held.png`) });
+    await touch('touchMove', [[surface.x + surface.width / 2, surface.y + surface.height / 2]]);
+    await touch('touchCancel', []);
+    await page.waitForTimeout(300);
+    assert.equal(await win('demo-1-2').evaluate((node) => getComputedStyle(node).scale), 'none');
+    ok('held a moment, a window rises and follows the finger.');
+
+    await tap(await spot('demo-1-2', 0.5, 0.3));
+    await settle();
+    const size = () => win('demo-1-2').evaluate(({ style }) => ['width', 'height', 'transform'].map((key) => style[key]));
+    const [corner, before2, near] = [await win('demo-1-2').locator('.canvas-window-size').boundingBox(), await size(), await camera()];
+    await drag([corner.x + corner.width / 2, corner.y + corner.height / 2], -60, -90, { still: 50 });
+    await settle();
+    const after2 = await size();
+    for (const [at, by] of [[0, 60], [1, 90]])
+      assert.ok(Math.abs((parseFloat(before2[at]) - parseFloat(after2[at])) * near.z - by) < 4, JSON.stringify({ before2, after2, near }));
+    assert.equal(after2[2], before2[2], 'its other corner stays');
+    await page.screenshot({ path: join(captures, `${device}-corner.png`) });
+    ok('its corner changes its size at once.');
+    await fit();
 
     const count = await page.locator('.canvas-window').count();
     await touch('touchStart', [await spot('demo-1-3', 0.5, 0.2)]);

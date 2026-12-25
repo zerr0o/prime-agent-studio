@@ -316,6 +316,54 @@
 .canvas-window.is-dragged {
   will-change: transform;
 }
+/* The edges are too thin for a finger: a corner to pull, as on a text field. A window taken by
+   a finger rises, since no pointer tells it is held. */
+.canvas-window-size {
+  display: none;
+}
+@media (pointer: coarse) {
+  .canvas-window-size {
+    --line-at: calc(1.5px * var(--canvas-text));
+    position: absolute;
+    z-index: 2;
+    right: 0;
+    bottom: 0;
+    display: block;
+    width: calc(32px * var(--canvas-text));
+    height: calc(32px * var(--canvas-text));
+  }
+  .canvas-window-size::after {
+    content: '';
+    position: absolute;
+    right: calc(5px * var(--canvas-text));
+    bottom: calc(5px * var(--canvas-text));
+    width: calc(13px * var(--canvas-text));
+    height: calc(13px * var(--canvas-text));
+    background: repeating-linear-gradient(
+      135deg,
+      var(--muted) 0 var(--line-at),
+      transparent var(--line-at) calc(3 * var(--line-at))
+    );
+    clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  }
+  [data-level='far'] .canvas-window-size {
+    display: none;
+  }
+  .canvas-window {
+    transition:
+      scale 0.15s,
+      box-shadow 0.15s;
+  }
+  .canvas:not(.is-resizing) .canvas-window.is-dragged {
+    scale: 1.03;
+    box-shadow:
+      0 0 0 calc(2px * var(--canvas-text)) var(--accent),
+      0 calc(14px * var(--canvas-text)) calc(44px * var(--canvas-text)) #000a;
+  }
+  .is-dragged > .canvas-frame {
+    box-shadow: 0 0 0 calc(2px * var(--canvas-text)) var(--accent);
+  }
+}
 /* The header grows over the conversation when the zoom shrinks: its name stays
    readable, and no transcript is laid out again. */
 .canvas-window-bar {

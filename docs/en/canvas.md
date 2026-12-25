@@ -63,11 +63,11 @@ The Canvas button is at the top right. On a phone, the side menu stays within re
 | Pinch | Zooms, everywhere |
 | Tap a conversation twice | Opens it in large, in the classic view. The Canvas button leads back |
 | Tap the name of a project | Frames its windows |
-| Long press, then drag | Moves the window or the project |
+| Long press, then drag | Moves the window or the project. It rises as soon as you hold it |
+| Drag the bottom right corner of a window | Resizes it |
 | Long press without moving | Opens the menu of the conversation, or the menu to add something on the background |
 
 - On a wide touch screen, such as a tablet held sideways, a double tap keeps the conversation on the canvas.
-- The edges of a window are resized with a mouse only.
 - To spare the memory, eight conversations stay live at a time. The others are thumbnails until you come closer.
 - A Browser shows its page as soon as you tap its window. After that, one finger acts in the page; two fingers still zoom the canvas. See [the browser of the PC on the device](pwa.md#the-browser-of-the-pc-on-the-device).
 

@@ -63,11 +63,11 @@ Le bouton du Canvas est en haut à droite. Dans le Canvas, le menu latéral rest
 | Pincer | Zoome, partout |
 | Toucher deux fois une conversation | L’ouvre en grand, dans la vue classique. Le bouton du Canvas y ramène |
 | Toucher le nom d’un projet | Cadre ses fenêtres |
-| Appui long, puis glisser | Déplace la fenêtre ou le projet |
+| Appui long, puis glisser | Déplace la fenêtre ou le projet. Elle se soulève dès qu’elle est prise |
+| Glisser le coin en bas à droite d’une fenêtre | La redimensionne |
 | Appui long sans bouger | Ouvre le menu de la conversation, ou le menu d’ajout sur le fond |
 
 - Sur un écran tactile large, comme une tablette couchée, toucher deux fois garde la conversation dans le Canvas.
-- Les bords d’une fenêtre se redimensionnent seulement à la souris.
 - Pour ménager la mémoire, huit conversations restent vivantes à la fois. Les autres sont des miniatures jusqu’à ce que vous vous en approchiez.
 - Un Navigateur affiche sa page dès que vous touchez sa fenêtre. Ensuite, un doigt agit dans la page ; deux doigts zooment toujours le Canvas. Voir [le Navigateur du PC sur l’appareil](pwa.md#le-navigateur-du-pc-sur-lappareil).
 
