@@ -63,6 +63,9 @@ test('no spelling leads to a network share, a device or a shortcut', () => {
     'file:///C:/a.lnk%00',
     'file:///C:/a.lnk/',
     'file:///C:/a.lnk::$DATA',
+    'file:///C:/a.html:b.lnk',
+    'file:///C:/a.html%3Ab.lnk',
+    'file:///C:/a.html:b',
     'file:///dossier/x',
     'file:///',
   ];

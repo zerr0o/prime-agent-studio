@@ -71,7 +71,8 @@ fn http_origin(u: &tauri::Url) -> Option<String> {
 // Every file of this PC has the same origin for Studio.
 const FILES: &str = "file://";
 const HELD: &str = "Fetch.requestPaused";
-/// On a drive, never on a network share or a device; nor a shortcut, which Edge follows to one.
+/// On a drive, never on a network share or a device; nor a shortcut, which Edge follows to one,
+/// even from what a file hides after a ":".
 fn local_file(url: &str) -> Option<PathBuf> {
     let u = tauri::Url::parse(url).ok()?;
     let raw = u.path().to_ascii_lowercase();
@@ -79,8 +80,8 @@ fn local_file(url: &str) -> Option<PathBuf> {
     let path = u.to_file_path().ok()?;
     let drive = matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_)));
     let name = path.file_name().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
-    let name = name.split(':').next().unwrap_or_default().trim_end_matches(|c| c <= ' ' || c == '.');
-    (drive && !name.ends_with(".lnk")).then_some(path)
+    let name = name.trim_end_matches(|c| c <= ' ' || c == '.');
+    (drive && !name.contains(':') && !name.ends_with(".lnk")).then_some(path)
 }
 fn policy_allows(strict: bool, grants: &HashSet<(String, u8)>, origin: &str, scope: u8) -> bool {
     !strict || grants.iter().any(|(o, g)| o == origin && (scope == 2 || *g == scope))
@@ -994,7 +995,7 @@ mod tests {
             "file://serveur/partage/x", "file:////serveur/partage/x", "file://///serveur/x", r"file:\\\\serveur\x", "file://localhost//serveur/x", "file://127.0.0.1/c$/x",
             "file:///%5C%5Cserveur/x", "file:///C:/%5C%5Cserveur/x", "file:///C:/a%2Fb", "file://./pipe/x", "file:///%3F/C:/x", "file://%3F/C:/x", "file:///pipe/x", "file:///",
             "file:///C:/a.lnk", "file:///C:/a.LnK?x#y", "file:///C:/a.%6Cnk", "file:///C:/a%2Elnk", "file:///C:/a.lnk.", "file:///C:/a.lnk%20", "file:///C:/a.lnk::$DATA",
-            "file:///C:/a.lnk%00", "file:///C:/a.lnk/", "http://127.0.0.1/C:/x", "about:blank", "",
+            "file:///C:/a.html:b.lnk", "file:///C:/a.html%3Ab.lnk", "file:///C:/a.html:b.lnk:$DATA", "file:///C:/a.html:b", "file:///C:/a.lnk%00", "file:///C:/a.lnk/", "http://127.0.0.1/C:/x", "about:blank", "",
         ] { assert_eq!(local_file(url), None, "{url}"); }
     }
     #[test]

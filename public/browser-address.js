@@ -1,11 +1,12 @@
 // Every file of this PC has the same origin here. Chromium says "null", as for a blank page.
 export const LOCAL_FILES = 'file://';
 export const browserOrigin = (url) => url.protocol === 'file:' ? LOCAL_FILES : url.origin;
-/** On a drive, never on a network share or a device; nor a shortcut, which Edge follows to one. */
+/** On a drive, never on a network share or a device; nor a shortcut, which Edge follows to one,
+    even from what a file hides after a ":". */
 export function isLocalFile(url) {
   if (url.protocol !== 'file:' || url.host || !/^\/[a-z]:\//i.test(url.pathname) || /%(?:2f|5c)/i.test(url.pathname)) return false;
-  const path = url.pathname.replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
-  return !/\.lnk[\0- ./]*(?::[^/]*)?$/i.test(path);
+  const path = url.pathname.slice(3).replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+  return !/:|\.lnk[\0- ./]*$/i.test(path);
 }
 // A path as Windows copies it, or an address, where only a stray % is a mistake.
 function localAddress(text) {
