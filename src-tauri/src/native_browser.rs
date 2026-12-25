@@ -517,9 +517,7 @@ impl Tab {
                             // A tab may be opened and driven entirely in the background. Give CDP
                             // a usable viewport until the pane supplies its first measured bounds.
                             let scale = GetDpiForWindow(parent) as f64 / 96.;
-                            tab.controller.SetBounds(RECT {
-                                left: 0, top: 0, right: (654. * scale).round() as i32, bottom: (686. * scale).round() as i32,
-                            })?;
+                            tab.bounds((0, 0), ((654. * scale).round() as i32, (686. * scale).round() as i32))?;
                             tab.secure(gate, resource, popup, on_failed)?;
                             tab.observe_input()?;
                             watch(tab)
