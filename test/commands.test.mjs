@@ -99,3 +99,22 @@ test('native catalogue respects project priority, metadata, explicit-only skills
   assert.ok(catalog.diagnostics.some((d) => d.message.includes('Package absent')));
   assert.equal(await readFile(join(agentHome, 'settings.json'), 'utf8'), nativeSettings);
 });
+
+test('catalog of a running conversation: when its turn ends meanwhile, the resources of the folder answer', async (t) => {
+  let failure = Object.assign(new Error('Session ended'), { status: 409 });
+  let closed = 0;
+  const service = createCommandService({
+    readNative: async () => ({ commands: [{ name: 'skill:notes', source: 'skill' }], builtins: [], diagnostics: [] }),
+    getLiveClient: async () => ({
+      getCommands: () => Promise.reject(failure),
+      close: () => closed++,
+    }),
+  });
+  t.after(() => service.close());
+  const catalog = await service.list({ cwd: process.cwd(), sessionId: 'session' });
+  assert.equal(catalog.live, false);
+  assert.ok(catalog.commands.some((command) => command.name === 'skill:notes'));
+  failure = Object.assign(new Error('Broken'), { status: 503 });
+  await assert.rejects(service.list({ cwd: process.cwd(), sessionId: 'session' }), { status: 503 });
+  assert.equal(closed, 2);
+});

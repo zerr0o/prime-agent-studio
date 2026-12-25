@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DaemonClient } from '../lib/daemon-client.mjs';
 import { readRustEdges, supportedThinking } from '../lib/rust-engine.mjs';
-import { prepareRustPackage } from '../lib/rust-package.mjs';
+import { hiddenSkill, prepareRustPackage } from '../lib/rust-package.mjs';
 import { agentEnvironment, discoverCli } from '../lib/agent.mjs';
 
 const hello = { type: 'daemon_hello', supervisorPid: 42, serverCapabilities: ['queue_message_mutation'] };
@@ -163,6 +163,33 @@ test('engine package: the files of the engine plus the skill of Studio, rebuilt 
 
   await assert.rejects(prepareRustPackage({ cli: { ...cli, version: '0.10.12', rustDir: join(root, 'absent') }, root }));
   assert.deepEqual(await readdir(join(root, '.local')), ['rust-package'], 'a failure keeps the previous package');
+});
+
+test('hidden skill: same skill, out of the prompt, with the folder of the original', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'studio-hidden-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const folder = join(root, 'skills', 'notes');
+  const path = join(folder, 'SKILL.md');
+  await mkdir(folder, { recursive: true });
+  await writeFile(path, '\uFEFF---\r\nname: notes\r\ndisable-model-invocation: false\r\ndescription: "a: b"\r\n---\r\n\r\nRead ./guide.md\r\n---\r\nEnd\r\n');
+  const file = await hiddenSkill({ name: 'notes', path, root });
+  assert.equal(
+    await readFile(file, 'utf8'),
+    `---\nname: notes\ndescription: "a: b"\ndisable-model-invocation: true\n---\n\nThis skill is installed in ${folder}: its relative paths start there.\n\n\nRead ./guide.md\n---\nEnd\n`,
+  );
+  const { mtimeMs } = await stat(file);
+  assert.equal(await hiddenSkill({ name: 'notes', path, root }), file);
+  assert.equal((await stat(file)).mtimeMs, mtimeMs);
+  // A skill with Python: its module is not loaded in this conversation.
+  await mkdir(join(folder, 'src'));
+  await writeFile(join(folder, 'pyproject.toml'), '');
+  await hiddenSkill({ name: 'notes', path, root });
+  assert.ok((await readFile(file, 'utf8')).includes(`sys.path.insert(0, ${JSON.stringify(join(folder, 'src'))})`));
+  // Two skills of the same name, in two places.
+  const other = join(root, 'project', 'notes', 'SKILL.md');
+  await mkdir(join(root, 'project', 'notes'), { recursive: true });
+  await writeFile(other, '---\nname: notes\ndescription: x\n---\nOther\n');
+  assert.notEqual(await hiddenSkill({ name: 'notes', path: other, root }), file);
 });
 
 test('delegations: verbatim Windows paths, renames, deletions and other folders', async (t) => {

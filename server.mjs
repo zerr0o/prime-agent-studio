@@ -680,7 +680,9 @@ export function createApp(options = {}) {
       agentHome,
       readNative: runtime.listCommands,
       getLiveClient: (sessionId, cwd) => {
+        // The Rust engine reads the resources of the folder again at each turn.
         if (
+          runtime.listCommands ||
           ![...runs.values()].some(
             (run) =>
               run.sessionId === sessionId && cwdKey(run.cwd) === cwdKey(cwd) && run.status === 'running',
@@ -1276,6 +1278,7 @@ export function createApp(options = {}) {
       thinking: thinking || null,
       allowQuestions: settings?.allowQuestions ?? preferences.allowQuestionsByDefault,
       sharedMemories: settings?.sharedMemories === true,
+      ...(settings?.skills !== undefined ? { skills: settings.skills } : {}),
       browserLanguage: runsOfSession.at(-1)?.browserLanguage || 'fr',
       prompt: '',
       goal: announcedGoal('', saved?.goal),

@@ -1,5 +1,5 @@
-// The user's sub-agent settings with the real Rust engine and the real Studio server: one model
-// and one thinking level per level of sub-agents. Local models, isolated folders, no cost.
+// The user's sub-agent settings with the real Rust engine and the real Studio server: one model,
+// one thinking level and one list of skills per level. Local models, isolated folders, no cost.
 // PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-subagents-native.mjs
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -23,6 +23,14 @@ for (const name of Object.keys(process.env)) if (!(name in environment)) delete 
 Object.assign(process.env, environment);
 await writeFile(join(root, 'autre.json'), 'illisible');
 await writeFile(join(agentHome, 'APPEND_SYSTEM.md'), 'CONSIGNE PERSONNELLE');
+const SKILLS = ['alpha', 'beta', 'gamma'];
+for (const name of SKILLS) {
+  await mkdir(join(agentHome, 'skills', name), { recursive: true });
+  await writeFile(
+    join(agentHome, 'skills', name, 'SKILL.md'),
+    `---\r\nname: ${name}\r\ndescription: Fixture "${name}" & <more>.\r\ndisable-model-invocation: false\r\n---\r\n\r\nBODY_OF_${name.toUpperCase()}\r\n`,
+  );
+}
 const settings = await readFile(join(agentHome, 'settings.json'), 'utf8');
 const dataDir = join(root, 'studio');
 await mkdir(dataDir, { recursive: true });
@@ -75,6 +83,14 @@ try {
   assert.deepEqual(used(provider.requests), { demo: 'medium', niveau2: 'high', explicite: 'low', niveau3: 'low' });
   pass('three levels: each with the model and the thinking level of the user; a named model wins');
 
+  // Every skill is listed without a choice, and nothing is said about them.
+  const everything = [...provider.requests[0].messages[0].content.matchAll(/<name>([^<]*)<\/name>/g)].map((m) => m[1]);
+  assert.ok(SKILLS.every((name) => everything.includes(name)));
+  assert.doesNotMatch(JSON.stringify(provider.requests), /lets you use|may use the built-in/);
+  const { commands } = await api('GET', `/api/commands?cwd=${encodeURIComponent(cwd)}`);
+  const mine = commands.filter(({ source, builtin }) => source === 'skill' && !builtin).map(({ name }) => name.slice(6));
+  const builtin = everything.filter((name) => !mine.includes(name) && name !== 'prime-studio');
+
   assert.match(systemOf('demo'), /Your sub-agents \(level 2\): fixture\/niveau2 · high/);
   assert.match(systemOf('demo'), /Their sub-agents \(level 3\): fixture\/niveau3 · low/);
   for (const model of ['demo', 'niveau2', 'niveau3']) {
@@ -106,6 +122,52 @@ try {
   assert.equal(agents.get('niveau-2').model, 'fixture/niveau2');
   assert.deepEqual(agents.get('projet').spawnPolicy.expected, { model: 'fixture/projet', thinking: '' });
   pass('same conversation: the exception of the project applies, the first agents keep their model');
+
+  const since = (index) => {
+    const requests = provider.requests.slice(index);
+    const of = (model) => requests.find((request) => request.model === model);
+    return {
+      listed: (model) =>
+        [...of(model).messages[0].content.matchAll(/<name>([^<]*)<\/name>/g)].map((match) => match[1]),
+      system: (model) => of(model).messages[0].content,
+      task: (model) => JSON.stringify(of(model).messages.findLast((message) => message.role === 'user')),
+    };
+  };
+  let index = provider.requests.length;
+  await policy('/api/subagent-defaults', null, { cwd });
+  const inherit = await turn('Délègue sur trois niveaux', { skills: ['alpha'] });
+  assert.equal(inherit.status, 'completed', inherit.error);
+  let seen = since(index);
+  const visible = seen.listed('demo');
+  // Skills of the computer (~/.agents) are hidden too; those of the engine never are.
+  assert.deepEqual(visible.filter((name) => !['alpha', 'prime-studio'].includes(name)), builtin);
+  assert.ok(visible.includes('alpha'));
+  assert.doesNotMatch(seen.system('demo'), /Your sub-agents may use/);
+  for (const model of ['niveau2', 'niveau3'])
+    assert.match(seen.task(model), /lets you use the built-in skills and these ones: alpha\. /, model);
+  pass('skills: hidden from the main agent, the same choice given to its sub-agents');
+
+  await policy('/api/subagent-defaults', {
+    model: 'fixture/niveau2',
+    thinking: 'high',
+    skills: ['beta'],
+    level3: { model: 'fixture/niveau3', thinking: 'low', skills: [] },
+  });
+  index = provider.requests.length;
+  await turn('Délègue sur trois niveaux', { skills: ['alpha', 'beta'] });
+  seen = since(index);
+  assert.match(seen.system('demo'), /Your sub-agents may use the built-in skills and these ones: beta\. /);
+  assert.match(seen.task('niveau2'), /these ones: beta\. /);
+  assert.match(seen.task('niveau3'), /lets you use the built-in skills only\. /);
+  pass('skills: one list per level, and the main agent knows it');
+
+  index = provider.requests.length;
+  await turn('/skill:beta Bonjour', { sessionId: inherit.sessionId });
+  seen = since(index);
+  assert.deepEqual(seen.listed('demo'), visible);
+  assert.match(seen.task('demo'), /BODY_OF_BETA/);
+  assert.ok(seen.task('demo').includes(JSON.stringify(join(agentHome, 'skills', 'beta')).slice(1, -1)));
+  pass('skills: the list of a conversation does not change, a hidden skill still answers to its name');
 
   assert.equal(await readFile(join(agentHome, 'settings.json'), 'utf8'), settings);
   pass('settings of the user unchanged');
