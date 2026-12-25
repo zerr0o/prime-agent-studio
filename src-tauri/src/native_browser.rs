@@ -1,5 +1,5 @@
 //! UI-thread-only host. Nothing here registers a Tauri webview, script, scheme or IPC handler.
-use super::{native_drag::{self, Origin}, native_stream::Stream};
+use super::{native_drag::{self, Origin}, native_sound::{self, Sound}, native_stream::Stream};
 use std::{cell::{Cell, RefCell}, path::Path, rc::Rc};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
@@ -218,7 +218,14 @@ pub struct Canvas {
     /// down to the interface underneath.
     #[serde(default)]
     passive: bool,
+    /// Shown on another device: it goes on with the Studio out of sight, and believes it has the
+    /// keyboard, which stays where it is on this PC.
+    #[serde(default)]
+    afar: bool,
 }
+/// A finger of another device: where it is in the page, and when, in milliseconds of that device.
+#[derive(Clone, Copy, serde::Deserialize)]
+pub struct Finger { id: u32, step: u32, at: [f64; 2], time: f64 }
 /// Steps of a drag told by the interface, among its mouse events.
 pub const DRAGS: std::ops::RangeInclusive<u32> = 1..=3;
 const DRAG_LEAVE: u32 = 2;
@@ -370,6 +377,12 @@ pub struct Tab {
     canvas: Cell<Option<Canvas>>,
     /// Size of the page on the canvas, whatever its window, and how much smaller it is drawn.
     drawn: Cell<Option<[f64; 3]>>,
+    sized: Cell<(i32, i32)>,
+    /// How it was drawn, and its size, before another device showed it.
+    before: Cell<Option<(Option<[f64; 3]>, (i32, i32))>>,
+    /// When the first finger was put down: here, and for its device.
+    touching: Cell<(i64, f64)>,
+    sound: RefCell<Option<Heard>>,
     on_visibility: Box<dyn Fn(bool)>,
     on_disabled_click: Box<dyn Fn(f64, f64)>,
     on_canvas: Rc<dyn Fn(&str, f64, f64, i16)>,
@@ -379,6 +392,14 @@ pub struct Tab {
     shortcut: Rc<dyn Fn(&str)>,
     surface: Cell<bool>,
     failed: Rc<Cell<bool>>,
+}
+/// The sound of the pages of a profile, given up before the memory it is written in.
+struct Heard { sound: Option<Sound>, buffer: ICoreWebView2SharedBuffer }
+impl Drop for Heard {
+    fn drop(&mut self) {
+        self.sound.take();
+        let _ = unsafe { self.buffer.Close() };
+    }
 }
 impl Drop for Tab {
     fn drop(&mut self) {
@@ -456,6 +477,10 @@ impl Tab {
                                 visible: Cell::new(false),
                                 canvas: Cell::new(None),
                                 drawn: Cell::new(None),
+                                sized: Cell::default(),
+                                before: Cell::default(),
+                                touching: Cell::default(),
+                                sound: RefCell::default(),
                                 surface: Cell::new(false),
                                 on_visibility,
                                 failed: Rc::new(Cell::new(false)),
@@ -740,8 +765,21 @@ impl Tab {
             return Err(Error::from(E_INVALIDARG));
         }
         let mode = self.canvas.get().is_some();
+        let (away, afar) = (self.afar(), canvas.is_some_and(|c| c.afar));
+        if afar && !away { self.before.set(Some((self.drawn.get(), self.sized.get()))); }
         self.rect.set(rect);
         self.canvas.set(canvas);
+        if afar != away {
+            self.sound.take();
+            let _ = self.tell(w!("Emulation.setFocusEmulationEnabled"), serde_json::json!({"enabled": afar}));
+        }
+        // It finds again the size it had on this PC, shown there or not.
+        if let Some((drawn, size)) = if afar { None } else { self.before.take() } {
+            unsafe {
+                let _ = self.draw(drawn);
+                let _ = self.bounds(self.corner.get(), size);
+            }
+        }
         if !visible || canvas.is_some() != mode || canvas.is_some_and(|c| c.passive || c.quiet) { self.drag_ended(); }
         self.visible.set(visible);
         self.refresh()
@@ -751,8 +789,7 @@ impl Tab {
             let [x, y, w, h] = self.rect.get();
             if self.failed.get()
                 || !self.visible.get()
-                || !IsWindowVisible(self.parent).as_bool()
-                || IsIconic(self.parent).as_bool()
+                || !self.afar() && (!IsWindowVisible(self.parent).as_bool() || IsIconic(self.parent).as_bool())
                 || w < 1.
                 || h < 1.
             {
@@ -809,6 +846,7 @@ impl Tab {
     }
     unsafe fn bounds(&self, corner: (i32, i32), (w, h): (i32, i32)) -> Result<()> {
         self.corner.set(corner);
+        self.sized.set((w, h));
         self.controller.SetBounds(RECT { left: corner.0, top: corner.1, right: corner.0 + w, bottom: corner.1 + h })
     }
     /// Starts, keeps or stops the image of the page in the interface.
@@ -856,7 +894,7 @@ impl Tab {
         Ok(())
     }
     pub fn surface_visible(&self) -> bool {
-        self.surface.get() && !self.failed.get() && unsafe { IsWindowVisible(self.container.0).as_bool() && !IsIconic(self.parent).as_bool() }
+        self.surface.get() && !self.failed.get() && (self.afar() || unsafe { IsWindowVisible(self.container.0).as_bool() && !IsIconic(self.parent).as_bool() })
     }
     // Capture only this WebView2, not the desktop or other panes. The compositor may
     // still be unavailable, so callers must not wait on this COM completion on the STA.
@@ -1216,6 +1254,7 @@ impl Tab {
         self.open.set(allowed && !self.passive() && !self.failed.get());
         if !self.open.get() { self.drag_ended(); }
     }
+    fn afar(&self) -> bool { self.canvas.get().is_some_and(|c| c.afar) }
     fn parked(&self) -> bool { self.canvas.get().is_some_and(|c| c.parked) }
     fn passive(&self) -> bool {
         self.canvas.get().is_some_and(|c| c.passive && !c.parked)
@@ -1226,9 +1265,100 @@ impl Tab {
     }
     /// The keyboard goes to a page the user clicks, never taken from another application.
     unsafe fn focus(&self) {
-        if !self.focused.get() && GetForegroundWindow() == self.parent {
+        if !self.afar() && !self.focused.get() && GetForegroundWindow() == self.parent {
             let _ = self.controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         }
+    }
+    fn tell(&self, method: PCWSTR, params: serde_json::Value) -> Result<()> {
+        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        unsafe { self.view.CallDevToolsProtocolMethod(method, &HSTRING::from(params.to_string()), &done) }
+    }
+    /// A finger of another device, given to the page as one of this PC. Dated by its device: the
+    /// network would otherwise change its speed, and how far the page goes on.
+    pub fn finger(&self, Finger { id, step, at: [x, y], time }: Finger) -> Result<()> {
+        use windows::Win32::{System::Performance::{QueryPerformanceCounter, QueryPerformanceFrequency}, UI::Input::Pointer::*};
+        let here = POINTER_FLAG_INRANGE | POINTER_FLAG_INCONTACT;
+        let (kind, flags) = match step {
+            0 => (WM_POINTERDOWN, POINTER_FLAG_DOWN | POINTER_FLAG_NEW | here),
+            1 => (WM_POINTERUPDATE, POINTER_FLAG_UPDATE | here),
+            2 => (WM_POINTERUP, POINTER_FLAG_UP),
+            _ => (WM_POINTERUP, POINTER_FLAG_UP),
+        };
+        if !self.open.get() || !self.afar() { return Ok(()); }
+        unsafe {
+            let scale = GetDpiForWindow(self.parent) as f64 / 96. * self.shown();
+            // Taken back: lifted far away from where it was put, it is neither a tap nor a move. The
+            // flag Windows has for this freezes the page.
+            let far = if step > 2 { 4096 } else { 0 };
+            let at = POINT { x: (x * scale) as i32 + far, y: (y * scale) as i32 + far };
+            let (mut now, mut second) = (0, 1);
+            QueryPerformanceCounter(&mut now)?;
+            QueryPerformanceFrequency(&mut second)?;
+            let since = |(from, first): (i64, f64)| from + ((time - first) / 1000. * second as f64) as i64;
+            // Its clock is its own: only the time since the last finger put down counts.
+            if step == 0 && id == 0 || (since(self.touching.get()) - now).abs() > second { self.touching.set((now, time)); }
+            let when = since(self.touching.get()).min(now);
+            let environment: ICoreWebView2Environment3 = self.view.cast::<ICoreWebView2_2>()?.Environment()?.cast()?;
+            let info = environment.CreateCoreWebView2PointerInfo()?;
+            info.SetPointerKind(PT_TOUCH.0 as u32)?;
+            info.SetPointerId(id + 1)?;
+            info.SetPointerFlags((flags | POINTER_FLAG_CONFIDENCE | if id == 0 { POINTER_FLAG_PRIMARY } else { POINTER_FLAGS(0) }).0)?;
+            info.SetPixelLocation(at)?;
+            info.SetPixelLocationRaw(at)?;
+            info.SetTime((when as i128 * 1000 / second as i128) as u32)?;
+            info.SetHistoryCount(1)?;
+            info.SetPerformanceCount(when as u64)?;
+            info.SetTouchMask(1)?;
+            let area = RECT { left: at.x - 8, top: at.y - 8, right: at.x + 8, bottom: at.y + 8 };
+            info.SetTouchContact(area)?;
+            info.SetTouchContactRaw(area)?;
+            self.composition.SendPointerInput(COREWEBVIEW2_POINTER_EVENT_KIND(kind as i32), &info)
+        }
+    }
+    /// What is typed on another device.
+    pub fn typed(&self, text: &str) -> Result<()> {
+        if !self.open.get() || !self.afar() { return Ok(()); }
+        self.tell(w!("Input.insertText"), serde_json::json!({"text": text}))
+    }
+    pub fn pressed(&self, key: &str, times: u32) -> Result<()> {
+        const KEYS: [(&str, u32); 11] = [("Backspace", 8), ("Tab", 9), ("Enter", 13), ("Escape", 27), ("End", 35), ("Home", 36),
+            ("ArrowLeft", 37), ("ArrowUp", 38), ("ArrowRight", 39), ("ArrowDown", 40), ("Delete", 46)];
+        let Some((_, code)) = KEYS.iter().find(|(name, _)| *name == key) else { return Ok(()) };
+        if !self.open.get() || !self.afar() { return Ok(()); }
+        let press = |kind| {
+            let mut event = serde_json::json!({"type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code});
+            if key == "Enter" && kind == "keyDown" { event["text"] = "\r".into(); }
+            self.tell(w!("Input.dispatchKeyEvent"), event)
+        };
+        for _ in 0..times.min(200) {
+            press(if key == "Enter" { "keyDown" } else { "rawKeyDown" })?;
+            press("keyUp")?;
+        }
+        Ok(())
+    }
+    /// What can be written or chosen `at` a place, or where the keyboard is. A list would open on
+    /// the screen of this PC: another device shows its own, and gives back the `choice`.
+    pub fn field(&self, at: Option<[f64; 2]>, choice: Option<&str>, done: Ready<String>) -> Result<()> {
+        let call = format!("({})({})", include_str!("native_field.js"), serde_json::json!({"at": at, "choice": choice}));
+        self.cdp(None, "Runtime.evaluate", &serde_json::json!({"expression": call, "returnByValue": true}).to_string(), done)
+    }
+    /// Gives the interface the sound of this page, and of every other one of its profile.
+    pub fn hear(&self, wanted: bool) -> Result<()> {
+        if !wanted || !self.afar() { self.sound.take(); return Ok(()); }
+        if self.sound.borrow().is_some() { return Ok(()); }
+        let size = native_sound::HEAD + native_sound::FRAMES * native_sound::CHANNELS * 4;
+        unsafe {
+            let environment: ICoreWebView2Environment12 = self.main.cast::<ICoreWebView2_2>()?.Environment()?.cast()?;
+            let buffer = environment.CreateSharedBuffer(size as u64)?;
+            let (mut base, mut process) = (std::ptr::null_mut(), 0);
+            buffer.Buffer(&mut base)?;
+            self.view.BrowserProcessId(&mut process)?;
+            if base.is_null() { return Err(E_POINTER.into()); }
+            self.main.cast::<ICoreWebView2_17>()?.PostSharedBufferToScript(&buffer, COREWEBVIEW2_SHARED_BUFFER_ACCESS_READ_ONLY,
+                &HSTRING::from(serde_json::json!({"studioSound": self.name, "head": native_sound::HEAD, "rate": native_sound::RATE}).to_string()))?;
+            self.sound.replace(Some(Heard { sound: Some(Sound::start(process, base as usize)), buffer }));
+        }
+        Ok(())
     }
     /// Trusted backend only. Never expose this primitive as a Tauri command.
     pub fn cdp(

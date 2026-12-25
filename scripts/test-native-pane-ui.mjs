@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {launchStudioBrowser} from './fixtures/browser.mjs';
 const modules=new Map();
-for (const file of ['browser-address.js','browser-operation-error.js','browser-native.js','browser-canvas.js','browser-session-menu.js','browser.js','i18n.js','i18n-core.js','translations.js'])
+for (const file of ['browser-address.js','browser-operation-error.js','browser-native.js','browser-canvas.js','browser-session-menu.js','browser-afar.js','browser.js','i18n.js','i18n-core.js','translations.js'])
   modules.set('/'+file,await readFile(new URL('../public/'+file,import.meta.url)));
 // A site that scrolls screen by screen, such as short videos, goes to the next one at the
 // least change of size: whatever the canvas does, its page must notice nothing at all.

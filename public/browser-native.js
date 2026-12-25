@@ -13,6 +13,8 @@ const surfaces = ['dialog[open]', '[popover]:popover-open:not(.toasts)', '[role=
 const selector = surfaces.join(',');
 const gating=new Set();
 let paneNumber=0, sequence=Date.now()*1000;
+/** Every layout, whoever asks it, comes after the ones before. */
+export const nextSequence=()=>++sequence;
 const tick = () => new Promise(resolve=>requestAnimationFrame(resolve));
 function installGate() {
   if (document.getElementById('browser-native-surfaces')) return;
@@ -47,7 +49,7 @@ export function createNativePane({stage,frame,mount,retryPair,report,refresh,inp
   function offer(visible, rect=[0,0,0,0], canvas) {
     const pickGeneration=visible && picking && !canvas?.parked ? generation : null;
     const key=JSON.stringify([binding,epoch,visible,rect,pickGeneration,canvas]); if (last===key) return Promise.resolve();
-    last=key; const seq=sent=++sequence, tab=binding, e=epoch;
+    last=key; const seq=sent=nextSequence(), tab=binding, e=epoch;
     if (visible) above=true;
     return core.invoke('native_pane_layout',{paneId,ticket,binding:tab,epoch:e,seq,rect,visible,canvas,pickGeneration}).then(applied=>{
       if (sent===seq && binding===tab && epoch===e && applied!==seq) throw new Error('Layout not applied');

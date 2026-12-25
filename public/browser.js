@@ -1,6 +1,7 @@
 import { browserOrigin, LOCAL_FILES, normalizeBrowserAddress } from './browser-address.js';
 import { createBrowserDirectory, createBrowserFeed, createBrowserSessionMenu } from './browser-session-menu.js';
 import { createNativePane, nativeCore } from './browser-native.js';
+import { createAfar } from './browser-afar.js';
 import { t as tr, bindText, bindAttribute } from './i18n.js';
 
 export function browserReference(item, url) {
@@ -19,8 +20,9 @@ export async function endBrowser(api, sessionId) {
   finally { await core.invoke('native_pane_mount',{sessionId:'',paneId,ticket}); }
 }
 let paneNumber=0;
-/** `free`: an independent browser, tied to no conversation and closed to the agents. */
-export function createBrowserViewer({ api, getContext, icon, toast, onPick, free=false, fresh=false, onState, feed=createBrowserFeed(api) }) {
+/** `free`: an independent browser, tied to no conversation and closed to the agents.
+    `afar`: the pages of this PC shown on other devices. */
+export function createBrowserViewer({ api, getContext, icon, toast, onPick, free=false, fresh=false, onState, feed=createBrowserFeed(api), afar }) {
   const root = document.createElement('section');
   root.className = 'browser-panel';
   bindAttribute(root, 'aria-label', () => tr('browser.label'));
@@ -141,6 +143,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const refreshRefs = () => api(`/api/browser/snapshot?${new URLSearchParams({ sessionId: sid })}`).catch(e => toast(e.message, true));
   const refs = button(tools,'refs','hash', () => { refsOn = !refsOn; paint(); if (refsOn) void refreshRefs(); }, true);
   const pick = button(tools,'pick','crosshair', () => { setPick(!picking); if (picking) { if (!state.refs?.length) void refreshRefs(); input.focus(); } }, true);
+  const back = button(empty,'showHere',null,() => afar.takeBack(sid),true);
   const retry = button(empty,'retry',null,() => { native.retry(sid); update(); paint(); },true);
   const reopen = button(empty,'reopen',null,() => tabAction('reopen',state.activeTab),true);
   const control = button(tools,'take','hand', () => { borrowed=false; refusal.remove(); void setControl(state.control === 'user' ? 'agent' : 'user'); }, true);
@@ -244,12 +247,14 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     paintTabs(unavailable);
     const reason=native.reason || state.nativeReason;
     const why=()=>tr('browser.nativeUnavailable',{reason:tr(`browser.reason.${reason}`)});
-    bindText(message, () => !sid ? tr('browser.session') : native.errorKey ? tr(native.errorKey) : reason ? why() : unavailable ?
+    const lent=!!sid && !!afar?.shows(sid);
+    bindText(message, () => !sid ? tr('browser.session') : lent ? tr('browser.onDevice') : native.errorKey ? tr(native.errorKey) : reason ? why() : unavailable ?
       tr(ro ? 'browser.desktopOnly' : 'browser.connecting') :
       evicted ? tr({policy:'browser.policyClosed',restart:'browser.restartClosed'}[selected.evictionReason] || 'browser.memoryClosed') : tr(state.missing ? 'browser.fileUnavailable' : free ? 'browser.freeEmpty' : 'browser.empty'));
     // Coming back, it stays as it was left until its page answers.
-    const back=kept && !native.reason;
-    frame.hidden = !page || unavailable && !back || !!native.errorKey; empty.hidden = !frame.hidden;
+    const same=kept && !native.reason && !lent;
+    frame.hidden = !page || unavailable && !same || !!native.errorKey; empty.hidden = !frame.hidden;
+    back.hidden=!lent || ro;
     retry.hidden=!sid || !native.reason || ro;
     reopen.hidden=!evicted || unavailable || ro;
     if (document.activeElement !== field) typing=false;
@@ -289,7 +294,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     if (away) return;
     const ctx = getContext();
     const next = ctx.online && !ctx.unavailable ? ctx.sessionId : null;
-    const eligible=!!next && mountable && !ctx.readOnly;
+    const eligible=!!next && mountable && !ctx.readOnly && !afar?.shows(next);
     const changed=ctx.readOnly!==readOnly || eligible!==previousEligibility;
     readOnly=ctx.readOnly; previousEligibility=eligible;
     native.mount(eligible ? ctx.sessionId : null);
@@ -363,6 +368,8 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const leave=()=>native.release(); window.addEventListener('pagehide',leave);
   document.addEventListener('visibilitychange',native.schedule);
   return { root, sync(allowNative) { away=false; mountable=allowNative; update(); },
+    /** Another device takes the page, or gives it back. */
+    lend() { update(); paint(); },
     /** Its page is shown in another panel, and will come back: nothing here is lost. */
     leave() {
       if (away) return;
@@ -393,6 +400,7 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
   const writable=()=>getContext().online && !getContext().readOnly;
   const feed=createBrowserFeed(api), directory=createBrowserDirectory({api,feed,eligible:()=>visible.some(h=>!h.free) && writable(),changed:paintMenus});
   function paintMenus() { for (const p of panels.values()) p.menu?.update(); }
+  const afar=nativeCore(window) && createAfar({api,feed,changed:()=>{ for (const p of panels.values()) p.viewer?.lend(); }});
   /** `ids`: every browser that has a place, in the tabs or on the canvas. Out of sight, hidden
       tab or other mode, a panel stays as it is: coming back loads nothing again. */
   function sync(hosts, preferred, ids = placed) {
@@ -422,7 +430,7 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
           panels.set(id,{host,sessionId,conflict,showHere:button,dispose:()=>box.remove()});
         } else {
           const {free,fresh} = target;
-          const viewer = createBrowserViewer({api,feed,icon,toast,onPick,free,fresh,getContext:()=>({...getContext(),sessionId}),onState:s=>onPageState?.(id,s)});
+          const viewer = createBrowserViewer({api,feed,afar,icon,toast,onPick,free,fresh,getContext:()=>({...getContext(),sessionId}),onState:s=>onPageState?.(id,s)});
           host.append(viewer.root);
           panels.set(id,{host,sessionId,conflict,viewer,dispose:()=>viewer.dispose()});
         }

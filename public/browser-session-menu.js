@@ -3,33 +3,36 @@ import { t, bindText, bindAttribute } from './i18n.js';
 
 /**
  * The one connection of all the browser panels, and of the directory: a page has six
- * in all, agents at work included. Each watcher gets the events of its conversation.
+ * in all, agents at work included. Each watcher gets the events of its conversation, which may
+ * have two: a panel here, and the page sent to another device.
  */
 export function createBrowserFeed(api) {
   const watchers=new Map();
   let stream=null, streamId=null, directory=null;
   const ask=(action,sid,ticket)=>api(`/api/browser/${action}`,{method:'POST',body:{streamId,sessionId:sid,ticket}});
-  const start=(sid,w)=>void ask('watch',sid,w.ticket?.()).catch(()=>{ if (watchers.get(sid)===w) w.lost(); });
+  const all=run=>{ for (const [sid,list] of watchers) for (const w of list) run(sid,w); };
+  const start=(sid,w)=>void ask('watch',sid,w.ticket?.()).catch(()=>{ if (watchers.get(sid)?.has(w)) w.lost(); });
   function sync() {
     if (!watchers.size && !directory) { stream?.close(); stream=streamId=null; return; }
     if (stream) return;
     const s=stream=new EventSource('/api/browser/live-stream');
     const on=(type,run)=>s.addEventListener(type,e=>{ if (s===stream) run(JSON.parse(e.data)); });
     on('live-ready',data=>{
-      if (streamId!==data.streamId) { streamId=data.streamId; for (const [sid,w] of watchers) start(sid,w); }
+      if (streamId!==data.streamId) { streamId=data.streamId; all(start); }
       directory?.ready(streamId);
     });
     on('live-sessions',data=>directory?.sessions(data.sessions));
-    for (const type of ['state','shortcut']) on(type,data=>watchers.get(data.sessionId)?.[type](data));
+    for (const type of ['state','shortcut']) on(type,data=>{ for (const w of watchers.get(data.sessionId) || []) w[type]?.(data); });
     s.onerror=()=>{ // EventSource handles reconnection.
       if (s!==stream) return;
-      streamId=null; directory?.lost(); for (const w of watchers.values()) w.lost();
+      streamId=null; directory?.lost(); all((sid,w)=>w.lost());
     };
   }
   return {
-    watch(sid,w) { watchers.set(sid,w); sync(); if (streamId) start(sid,w); },
+    watch(sid,w) { watchers.set(sid,(watchers.get(sid) || new Set()).add(w)); sync(); if (streamId) start(sid,w); },
     unwatch(sid,w) {
-      if (watchers.get(sid)!==w) return;
+      const list=watchers.get(sid);
+      if (!list?.delete(w) || list.size) return;
       watchers.delete(sid); if (streamId) void ask('unwatch',sid).catch(()=>{}); sync();
     },
     direct(value) { const fresh=value && value!==directory; directory=value; sync(); if (fresh && streamId) value.ready(streamId); },

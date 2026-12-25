@@ -13,6 +13,8 @@ mod native_host;
 #[cfg(windows)]
 mod native_png;
 #[cfg(windows)]
+mod native_sound;
+#[cfg(windows)]
 mod native_stream;
 #[cfg(windows)]
 mod storage;
@@ -1063,6 +1065,16 @@ fn main() {
             #[cfg(windows)]
             native_host::native_pane_freeze,
             native_host::native_pane_input,
+            #[cfg(windows)]
+            native_host::native_pane_touch,
+            #[cfg(windows)]
+            native_host::native_pane_type,
+            #[cfg(windows)]
+            native_host::native_pane_field,
+            #[cfg(windows)]
+            native_host::native_pane_sound,
+            #[cfg(windows)]
+            native_host::native_browser_answer,
             desktop_update_status,
             updates::desktop_update_operation,
             updates::desktop_update_cancel,
@@ -1146,7 +1158,8 @@ fn main() {
             #[cfg(windows)]
             app.add_capability(tauri::ipc::CapabilityBuilder::new("native-browser-pane")
                 .window("main").remote(format!("http://127.0.0.1:{port}/*"))
-                .permission("allow-native-browser-directory-ticket").permission("allow-native-pane-mount").permission("allow-native-pane-layout").permission("allow-native-pane-freeze").permission("allow-native-pane-input"))?;
+                .permission("allow-native-browser-directory-ticket").permission("allow-native-pane-mount").permission("allow-native-pane-layout").permission("allow-native-pane-freeze").permission("allow-native-pane-input")
+                .permission("allow-native-pane-touch").permission("allow-native-pane-type").permission("allow-native-pane-field").permission("allow-native-pane-sound").permission("allow-native-browser-answer"))?;
             let webview_data = root.join("webview");
             let window_file = root.join(window_state::FILE);
             let error_log = root.join("desktop-error.log");
@@ -1203,6 +1216,9 @@ fn main() {
             // Shown once its saved position and size are applied.
             .visible(false)
             .data_directory(webview_data)
+            // As Wry has them, then what makes the image of a page quicker on another device: shown
+            // as soon as it comes, and repaired without asking again. Without them, it still works.
+            .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --force-fieldtrials=WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0/WebRTC-FlexFEC-03-Advertised/Enabled/WebRTC-FlexFEC-03/Enabled/")
             // Otherwise Windows consumes file drops before the HTML composer.
             .disable_drag_drop_handler()
             .initialization_script(

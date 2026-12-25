@@ -28,6 +28,8 @@ struct Host {
     humans: HashSet<String>, // owner intent per live conversation
     entries: HashMap<String, Rc<Entry>>,
     seen: HashSet<String>,
+    /// Questions of the backend to the interface, still to be answered.
+    asked: HashSet<u64>,
     environments: HashMap<String, (u16, bool, ICoreWebView2Environment)>,
 }
 struct Entry {
@@ -441,6 +443,81 @@ pub fn native_pane_input(
     }
     Ok(effect)
 }
+/// What is done on another device to the page it shows. Its pane is one of this interface, with a
+/// ticket of its own: the same checks as for the mouse of this PC.
+#[tauri::command]
+pub fn native_pane_touch(
+    window: WebviewWindow,
+    binding: String,
+    epoch: u64,
+    fingers: Vec<native_browser::Finger>,
+    pane_id: Option<String>,
+    ticket: Option<String>,
+) -> Result<(), String> {
+    let v = visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref())?.view()?;
+    for finger in fingers.into_iter().take(64) { let _ = v.finger(finger); }
+    Ok(())
+}
+#[tauri::command]
+pub fn native_pane_type(
+    window: WebviewWindow,
+    binding: String,
+    epoch: u64,
+    text: Option<String>,
+    key: Option<String>,
+    times: Option<u32>,
+    pane_id: Option<String>,
+    ticket: Option<String>,
+) -> Result<(), String> {
+    let v = visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref())?.view()?;
+    if let Some(text) = text.filter(|t| t.len() <= 16384) { let _ = v.typed(&text); }
+    if let Some(key) = key { let _ = v.pressed(&key, times.unwrap_or(1)); }
+    Ok(())
+}
+#[tauri::command]
+pub fn native_pane_sound(
+    window: WebviewWindow,
+    binding: String,
+    epoch: u64,
+    heard: bool,
+    pane_id: Option<String>,
+    ticket: Option<String>,
+) -> Result<(), String> {
+    let v = visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref())?.view()?;
+    v.hear(heard).map_err(|_| "host".into())
+}
+#[tauri::command]
+pub async fn native_pane_field(
+    window: WebviewWindow,
+    binding: String,
+    epoch: u64,
+    at: Option<[f64; 2]>,
+    choice: Option<String>,
+    pane_id: Option<String>,
+    ticket: Option<String>,
+) -> Result<Value, String> {
+    let app = window.app_handle().clone();
+    let (done, answer) = oneshot::channel();
+    on_sta(&app, move || {
+        let e = visible(&window, &binding, epoch, pane_id.as_deref(), ticket.as_deref())?;
+        // Reading where the keyboard is changes nothing; choosing belongs to whoever has the page.
+        if choice.is_some() && !(e.human() && e.shown.get()) { return Err("denied"); }
+        e.view()?.field(at, choice.as_deref().filter(|c| c.len() <= 256), Box::new(move |r| { let _ = done.send(r.ok()); })).map_err(|_| "host")
+    }).await?;
+    let text = tokio::time::timeout(Duration::from_secs(2), answer).await.map_err(|_| "timeout")?.ok().flatten().ok_or("host")?;
+    if text.len() > 1 << 20 { return Err("limit".into()); }
+    let result: Value = serde_json::from_str(&text).map_err(|_| "host")?;
+    Ok(result["result"]["value"].clone())
+}
+/// The answer of the interface to a question of the backend.
+#[tauri::command]
+pub fn native_browser_answer(window: WebviewWindow, id: u64, result: Option<Value>) -> Result<(), String> {
+    trusted(&window)?;
+    let p = peer()?;
+    if !HOST.with(|h| h.borrow_mut().asked.remove(&id)) { return Err("stale".into()); }
+    p.reply(id, result.ok_or("host"));
+    Ok(())
+}
 fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, id: u64) -> R<()> {
     if !current(&e) {
         return Err("stale");
@@ -723,6 +800,15 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
         let op = m["op"].as_str().ok_or("invalid")?;
         if op == "open" {
             open(&app, p.clone(), tab, epoch, d, id)?;
+            return Ok(false);
+        }
+        // Only the interface can lend a pane, show it afar and send its images.
+        if op == "interface" {
+            let window = app.get_webview_window("main").ok_or("host")?;
+            trusted(&window)?;
+            HOST.with(|h| { let mut h = h.borrow_mut(); h.asked.retain(|id| p.pending(*id)); h.asked.insert(id); });
+            let detail = json!({"id":id,"ask":d});
+            window.eval(format!("window.dispatchEvent(new CustomEvent('studio:browser-afar',{{detail:{detail}}}))")).map_err(|_| "host")?;
             return Ok(false);
         }
         let e = lookup(tab, epoch)?;

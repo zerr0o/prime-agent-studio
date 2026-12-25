@@ -33,7 +33,14 @@ globalThis.chrome?.webview?.addEventListener?.('sharedbufferreceived', (event) =
   if (take?.call) take({ memory, head, room });
   else waiting.set(studioPage, { memory, head, room });
 });
-const free = (feed) => feed && window.chrome?.webview?.releaseBuffer?.(feed.memory);
+/** `take` gets the images of the page `name`, from now on. */
+export function onImages(name, take) {
+  const early = waiting.get(name);
+  waiting.set(name, take);
+  if (early && !early.call) take(early);
+  return () => waiting.get(name) === take && waiting.delete(name);
+}
+export const free = (feed) => feed && window.chrome?.webview?.releaseBuffer?.(feed.memory);
 
 /** Draws a page in `frame`; `name` is the one its images are sent under. */
 function createImage(name, frame, stage) {
@@ -60,9 +67,7 @@ function createImage(name, frame, stage) {
     seen = 0;
     wake();
   };
-  const early = waiting.get(name);
-  waiting.set(name, take);
-  if (early && !early.call) take(early);
+  const stop = onImages(name, take);
 
   function read(now) {
     if (!feed || now < hold) return false;
@@ -128,7 +133,7 @@ function createImage(name, frame, stage) {
       closed = true;
       clearTimeout(timer);
       cancelAnimationFrame(turn);
-      waiting.delete(name);
+      stop();
       free(feed);
       image?.close();
       if (!keep) view.remove();
