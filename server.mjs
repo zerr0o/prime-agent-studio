@@ -312,7 +312,8 @@ export function createApp(options = {}) {
     createStore({
       sessionDir,
       dataDir,
-      onSessionArchived: sid => browser.manager.close(sid),
+      onSessionArchived: sid =>
+        Promise.all([browser.manager.close(sid), runtime.freeSessions?.((held) => held.sessionId === sid)]),
       initialCwd: options.initialCwd || process.env.PRIME_AGENT_GUI_INITIAL_CWD || ROOT,
     });
   const votes = createVotes(dataDir);
@@ -524,7 +525,8 @@ export function createApp(options = {}) {
       metricsDir: metrics.rawDir,
       knowledge: { dataDir },
       roadmap: { config: roadmapBridge.config },
-      authorizeSession: sessionGate.authorize,
+      openConversation,
+      onSessionWoken: (session) => void followSession(session),
       computer: { config: computerBridge.config },
     });
   const modelConfig = options.modelConfig || createModelConfigStore({ agentHome });
@@ -986,7 +988,8 @@ export function createApp(options = {}) {
       if (run.status === 'failed' && isModelAvailabilityError(run.error))
         void models({ refresh: true }).catch(() => {});
       run.endedAt = new Date().toISOString();
-      if (['completed', 'failed'].includes(run.status)) {
+      // An agent handles by itself the refusal of a conversation it wanted to open.
+      if (['completed', 'failed'].includes(run.status) && (run.sessionId || !run.openedByAgent)) {
         desktopNotifications.publish('turnComplete', run, undefined, run.outcome);
         void pushService
           .notify('turnComplete', { sessionId: run.sessionId, runId: run.id, outcome: run.outcome })
@@ -1175,7 +1178,130 @@ export function createApp(options = {}) {
     );
   }
 
-  async function startRun(body, { authorize, apiRequestId, browserLanguage } = {}) {
+  /** One run in memory; its events reach every page that follows it. */
+  function registerRun(fields) {
+    const run = {
+      id: randomUUID(),
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      browserLanguage: 'fr',
+      interactions: [],
+      seq: 0,
+      events: [],
+      bytes: 0,
+      clients: new Set(),
+      finished: false,
+      ...fields,
+    };
+    runs.set(run.id, run);
+    inspector.startSampling(() => runs.values());
+    metrics.noteEvent(run, { kind: 'start' });
+    return run;
+  }
+  function discardRun(run) {
+    metrics.noteEvent(run, { kind: 'done', status: 'failed', code: -1 });
+    roadmapBridge.revokeOwner(run.id);
+    void computerBridge.revokeOwner(run.id);
+    runs.delete(run.id);
+  }
+  function awaitRun(run) {
+    if (run.status === 'stopping') void run.handle.cancel();
+    Promise.resolve(run.handle.done).then(
+      (result) => {
+        if (!run.finished)
+          pushEvent(run, {
+            kind: 'done',
+            sessionId: run.sessionId,
+            status: result?.status || 'completed',
+            code: result?.code || 0,
+            error: result?.error,
+          });
+      },
+      (error) =>
+        pushEvent(run, {
+          kind: 'done',
+          sessionId: run.sessionId,
+          status: 'failed',
+          code: -1,
+          error: error.message,
+        }),
+    );
+  }
+
+  // rlm.create_session of the Rust engine: a conversation like the user's own, live in its
+  // project and with Studio's tools, instead of a session that only the engine knows.
+  async function openConversation({ sessionId, prompt, name, model, thinking, cwd }, signal) {
+    const excerpt = prompt.length > 2000 ? prompt.slice(0, 2000) + '…' : prompt;
+    if (!(await sessionGate.authorize({ sessionId, name: name?.slice(0, 200), prompt: excerpt }, signal)))
+      throw new Error('The user did not allow this new conversation.');
+    const parent = [...runs.values()].find((run) => run.sessionId === sessionId && !run.finished);
+    if (!parent) throw new Error('This conversation has just ended in Prime Agent Studio.');
+    if (model) {
+      const known = (await models()).models.map((item) => item.id);
+      const matches = known.includes(model) ? [model] : known.filter((id) => id.endsWith(`/${model}`));
+      if (matches.length !== 1)
+        throw new Error(`Unknown model "${model}". Use a selector returned by rlm.find_models.`);
+      [model] = matches;
+    }
+    const { id } = await startRun(
+      {
+        cwd: resolve(parent.cwd, cwd || '.'),
+        message: prompt,
+        model: model || parent.model || undefined,
+        thinking: thinking || parent.thinking || undefined,
+      },
+      {
+        browserLanguage: parent.browserLanguage,
+        native: { name, parentSession: (await store.history(sessionId)).file },
+      },
+    );
+    return runs.get(id).handle.opened;
+  }
+
+  // The message of another agent woke this conversation inside the Rust engine: it becomes a
+  // run like any other, that the user sees and can stop.
+  async function followSession({ sessionId, cwd, model, thinking, activeSessionId }) {
+    const runsOfSession = [...runs.values()].filter((run) => run.sessionId === sessionId);
+    await Promise.all(runsOfSession.map((run) => run.handle?.done));
+    const saved = await store.history(sessionId).catch(() => null);
+    const settings = saved?.generationSettings;
+    const preferences = await studioPreferences();
+    // The user wrote in the meantime: that run takes the session over.
+    if (closing || cleaning() || sessionLocks.has(sessionId)) return;
+    sessionLocks.add(sessionId);
+    const run = registerRun({
+      sessionId,
+      cwd,
+      model: model || null,
+      thinking: thinking || null,
+      allowQuestions: settings?.allowQuestions ?? preferences.allowQuestionsByDefault,
+      sharedMemories: settings?.sharedMemories === true,
+      browserLanguage: runsOfSession.at(-1)?.browserLanguage || 'fr',
+      prompt: '',
+      goal: announcedGoal('', saved?.goal),
+      ...store.getSessionWorktree?.(sessionId),
+    });
+    try {
+      run.handle = runtime.follow({
+        ...run,
+        activeSessionId,
+        onEvent(event) {
+          if (event.startedAt) run.startedAt = event.startedAt;
+          pushEvent(run, event);
+        },
+      });
+      awaitRun(run);
+      // A session just opened without asking Studio: the user's setting still applies.
+      const opened = !settings && Date.now() - Date.parse(saved?.createdAt) < 60000;
+      if (opened && preferences.agentSessionCreation !== 'allow') void stopRun(run);
+    } catch {
+      // The engine is closing.
+      discardRun(run);
+      sessionLocks.delete(sessionId);
+    }
+  }
+
+  async function startRun(body, { authorize, apiRequestId, browserLanguage, native } = {}) {
     await authorize?.();
     // Admission revision for the Computer Use opt-in: slow validation
     // follows, and a stop landing meanwhile must win. A stale grant is
@@ -1362,12 +1488,9 @@ export function createApp(options = {}) {
     if (existing?.id && body.sharedMemories !== undefined) {
       await store.setConversationSettings(existing.id, { sharedMemories });
     }
-    const run = {
-      id: randomUUID(),
+    const run = registerRun({
       sessionId: existing?.id || null,
       cwd,
-      status: 'running',
-      startedAt: new Date().toISOString(),
       model: selectedModel || null,
       thinking: selectedThinking || null,
       allowQuestions,
@@ -1375,24 +1498,18 @@ export function createApp(options = {}) {
       ...(skills !== undefined ? { skills } : {}),
       browser: !authorize && (body.browser ?? settings?.browser === true),
       browserLanguage: browserLanguage || 'fr',
-      interactions: [],
       prompt: body.message.trim() || tr('ui.analyse_les_pieces_jointes'),
       goal: announcedGoal(body.message, existing?.goal),
-      seq: 0,
-      events: [],
-      bytes: 0,
-      clients: new Set(),
-      finished: false,
-    };
-    if (worktreeAuth) {
-      run.worktreeId = worktreeAuth.entry.id;
-      run.projectCwd = worktreeAuth.projectCwd;
-      run._pendingWorktree = { worktreeId: worktreeAuth.entry.id, projectCwd: worktreeAuth.projectCwd };
-    }
-    if (apiRequestId) run.apiRequestId = apiRequestId;
-    runs.set(run.id, run);
-    inspector.startSampling(() => runs.values());
-    metrics.noteEvent(run, { kind: 'start' });
+      ...(worktreeAuth
+        ? {
+            worktreeId: worktreeAuth.entry.id,
+            projectCwd: worktreeAuth.projectCwd,
+            _pendingWorktree: { worktreeId: worktreeAuth.entry.id, projectCwd: worktreeAuth.projectCwd },
+          }
+        : {}),
+      ...(apiRequestId ? { apiRequestId } : {}),
+      ...(native ? { openedByAgent: true } : {}),
+    });
     try {
       if (body.computerUse === true || (existing?.id && computer.status({ sessionId: existing.id }).enabled))
         await computerBridge.ready;
@@ -1429,35 +1546,13 @@ export function createApp(options = {}) {
         allowQuestions,
         sharedMemories,
         skills,
+        ...native,
         onEvent: (event) => pushEvent(run, event),
       });
       if (existing?.id) await store.consumePastudioModelGate?.(existing.id).catch(() => {});
-      if (run.status === 'stopping') void run.handle.cancel();
-      Promise.resolve(run.handle.done).then(
-        (result) => {
-          if (!run.finished)
-            pushEvent(run, {
-              kind: 'done',
-              sessionId: run.sessionId,
-              status: result?.status || 'completed',
-              code: result?.code || 0,
-              error: result?.error,
-            });
-        },
-        (error) =>
-          pushEvent(run, {
-            kind: 'done',
-            sessionId: run.sessionId,
-            status: 'failed',
-            code: -1,
-            error: error.message,
-          }),
-      );
+      awaitRun(run);
     } catch (error) {
-      metrics.noteEvent(run, { kind: 'done', status: 'failed', code: -1 });
-      roadmapBridge.revokeOwner(run.id);
-      void computerBridge.revokeOwner(run.id);
-      runs.delete(run.id);
+      discardRun(run);
       if (existing) sessionLocks.delete(existing.id);
       const failure = new HttpError(error.status || 503, error.message);
       if (typeof error.code === 'string') failure.code = error.code;
@@ -1470,6 +1565,8 @@ export function createApp(options = {}) {
     worktrees,
     activeRuns,
     sessionBusy: (id) => sessionLocks.has(id) || conversationSettings.busy(id),
+    freeFolder: (path) =>
+      runtime.freeSessions?.(({ cwd }) => (cwdKey(cwd) + sep).startsWith(cwdKey(path) + sep)),
     startRun,
   });
   async function stopRun(run) {

@@ -15,7 +15,7 @@ export const QUESTION = {
 const SECOND = { ...QUESTION, question: 'Quelle couleur pour le bouton ?' };
 const ask = (questions) => `await prime_studio.question(questions=${JSON.stringify(questions)})`;
 /** Python that uses Studio's functions, by message. */
-function studioScript(prompt) {
+function studioScript(prompt, system) {
   if (/pose deux questions/i.test(prompt)) return { text: 'Deux points à préciser.', code: ask([QUESTION, SECOND]) };
   if (/pose une question/i.test(prompt)) return { text: 'Il reste un choix à préciser.', code: ask([QUESTION]) };
   if (/crée la roadmap/i.test(prompt))
@@ -47,7 +47,41 @@ except Exception as error:
   if (/confie la roadmap/i.test(prompt))
     return { code: `agent = await rlm.spawn('Lis la roadmap en sous-agent.', name='lecteur')\nprint(agent.name)` };
   if (/ouvre une conversation/i.test(prompt))
-    return { code: `session = await rlm.create_session('Bonjour', name='suite')\nprint('ouverte')` };
+    return { code: `session = await rlm.create_session('Bonjour')\nprint('ouverte')` };
+  // The project folder, given explicitly: the engine then records it in another form.
+  if (/confie à une conversation/i.test(prompt))
+    return {
+      code: `from pathlib import Path
+opened = await rlm.create_session('Avance sur la roadmap', name='relecture', cwd=str(Path.cwd()))
+print(opened.name, opened.session_id, opened.model, opened.session_file.exists())`,
+    };
+  if (/relance la conversation/i.test(prompt))
+    return {
+      code: `receipt = await agent_message.send('Avance sur la roadmap', receiver_role='sibling', receiver_name='relecture')
+print(receipt['deliveryStatus'])`,
+    };
+  if (/demande deux comptes rendus/i.test(prompt))
+    return {
+      code: `import asyncio
+from pathlib import Path
+opened = await asyncio.gather(*[
+    rlm.create_session('Rends compte après une pause', name=f'compte-rendu-{n}', cwd=str(Path.cwd())) for n in (1, 2)
+])
+print(*[item.name for item in opened])`,
+    };
+  if (/rends compte après une pause/i.test(prompt))
+    return {
+      code: `import asyncio
+await asyncio.sleep(2)
+await agent_message.send('Compte rendu prêt.', receiver_role='sibling', receiver_name='${/receiver_name=\\?"([0-9a-f-]{36})/.exec(system)?.[1]}')
+print('envoyé')`,
+    };
+  if (/contourne studio/i.test(prompt))
+    return {
+      code: `from rlm import host_request
+reply = await host_request('rlm.create_session', {'prompt': 'Une longue réponse', 'kwargs': {'name': 'cachée'}})
+print(reply['session_id'])`,
+    };
   if (/cherche dans les connaissances/i.test(prompt))
     return {
       code: `found = await prime_studio.studio_knowledge_search(q="vue compacte accueil")
@@ -103,7 +137,7 @@ export async function rustProvider({ port = 0 } = {}) {
         });
         frame({}, 'tool_calls');
       };
-      const script = result ? null : studioScript(prompt);
+      const script = result ? null : studioScript(prompt, JSON.stringify(messages[0]));
       frame({ role: 'assistant' });
       if (script) {
         frame({ content: script.text || '' });

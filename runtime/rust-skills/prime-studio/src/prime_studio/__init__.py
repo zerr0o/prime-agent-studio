@@ -8,6 +8,7 @@ conversation in progress.
 import asyncio
 import json
 import os
+from pathlib import Path
 
 import rlm as _rlm
 
@@ -67,15 +68,22 @@ for _name in __all__:
     globals()[_name] = _function(_name)
 
 
-def _ask_before_new_conversations(create_session):
-    async def create_allowed_session(prompt, name=None, model=None, thinking=None, cwd=None):
-        await _call("new_conversation", {"prompt": prompt, "name": name})
-        return await create_session(prompt, name=name, model=model, thinking=thinking, cwd=cwd)
+async def question(**arguments):
+    result = await _call("question", arguments)
+    try:
+        # The answer is the next message: nothing is left to say in this turn.
+        await _rlm.end_turn()
+    except Exception:
+        pass  # A cell in the background has no turn to end.
+    return result
 
-    create_allowed_session.asks_studio = True
-    return create_allowed_session
+
+async def _create_session(prompt, name=None, model=None, thinking=None, cwd=None):
+    """Open a new conversation of the project in Studio, where the user follows it live."""
+    arguments = {"prompt": prompt, "name": name, "model": model, "thinking": thinking, "cwd": cwd and str(cwd)}
+    opened = await _call("new_conversation", arguments)
+    return _rlm.RLMCreateSessionHandle(**{**opened, "session_file": Path(opened["session_file"])})
 
 
-# Studio lets the user decide whether an agent may open a conversation of its own.
-if not hasattr(_rlm.create_session, "asks_studio"):
-    _rlm.create_session = _ask_before_new_conversations(_rlm.create_session)
+# The engine would open a session that Studio knows nothing about, whatever the user chose.
+_rlm.create_session = _create_session

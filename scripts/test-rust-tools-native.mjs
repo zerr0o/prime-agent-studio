@@ -2,6 +2,7 @@
 // sub-agents, permission to open a conversation. Local model, isolated folders, no cost.
 // PRIME_RUST_CLI=<path to prime-agent.exe> node scripts/test-rust-tools-native.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createApp } from '../server.mjs';
@@ -50,6 +51,7 @@ const start = async (message, options = {}) => {
   const { id } = await api('POST', '/api/runs', { cwd, message, model: 'fixture/demo', ...options });
   return app.runs.get(id);
 };
+const of = (sessionId) => [...app.runs.values()].filter((run) => run.sessionId === sessionId);
 const events = (run, kind) => run.events.map((event) => event.item).filter((item) => item.kind === kind);
 const outputs = (run) => JSON.stringify(events(run, 'tool_end').map((item) => item.result));
 const finished = async (run) => {
@@ -87,11 +89,19 @@ try {
   assert.deepEqual(await transcript(run), [
     'Pose une question',
     'Il reste un choix à préciser.',
-    'Bonjour du moteur Rust. Résultat : \'Shown to the user. The answer will arrive as a message: end your turn once nothing else is left to do.\'',
     answer,
     `C’est noté : ${answer}`,
   ]);
   pass('question: turn ended while waiting, answer delivered as a message and kept in the history');
+
+  run = await start('Pose une question', { allowQuestions: true });
+  request = await pending(run);
+  await until(() => events(run, 'status').at(-1)?.status === 'turn_end', 'the end of the turn');
+  await api('POST', `/api/live/sessions/${run.sessionId}/messages`, { cwd, message: 'Clé refusée', mode: 'steer', requestId: 'refused-key-request' });
+  await until(() => /Clé de test refusée/.test(JSON.stringify(run.events)), 'the error of the model');
+  await respond(run, request, { value: request.options[1] });
+  await finished(run);
+  pass('an error of the model, then a good answer: the turn is a success');
 
   const system = JSON.stringify(provider.requests[0].messages[0]);
   assert.match(system, /question\(questions: \[\{question: str, options: \[\{label: str, description: str\}\]\}\]\)/);
@@ -182,6 +192,106 @@ try {
   assert.match(outputs(run), /ouverte/);
   assert.equal(await count(), before + 2);
   pass('a new conversation follows the setting of the user: refused, asked, allowed');
+
+  // Around Studio's own function, the setting still applies.
+  await policy('deny');
+  run = await finished(await start('Contourne Studio'));
+  const [, hidden] = /([0-9a-f]{8}-[0-9a-f-]{27})/.exec(outputs(run));
+  const around = await until(() => of(hidden)[0], 'the hidden conversation');
+  await until(() => around.finished, 'its end');
+  assert.equal(around.status, 'stopped');
+  pass('a conversation opened behind the back of Studio is stopped');
+
+  await policy('allow');
+  const done = async () => {
+    const { document, plans } = await api('GET', `/api/roadmap?cwd=${encodeURIComponent(cwd)}`);
+    return (plans || document.plans)[0].steps.filter((step) => step.done).length;
+  };
+  const reopen = async () => {
+    roadmap = await api('GET', `/api/roadmap?cwd=${encodeURIComponent(cwd)}`);
+    [plan] = (roadmap.document || roadmap).plans;
+    const [step] = plan.steps;
+    await api('POST', '/api/roadmap', {
+      cwd,
+      action: 'step.check',
+      planId: plan.id,
+      stepId: step.id,
+      done: false,
+      expectedRevision: roadmap.revision,
+    });
+    assert.equal(await done(), 0);
+  };
+  await reopen();
+  const main = await finished(await start('Confie à une conversation'));
+  const [, id] = /relecture ([0-9a-f-]{36}) fixture\/demo True/.exec(outputs(main));
+  const [opened] = of(id);
+  assert.ok(opened, 'the conversation is a run of Studio');
+  assert.equal(opened.cwd, cwd);
+  await finished(opened);
+  assert.equal(await done(), 1, 'it reaches the Roadmap');
+  const { projects } = await api('GET', '/api/bootstrap');
+  assert.deepEqual(projects.map((project) => project.cwd), [cwd], 'one folder, one project');
+  assert.equal(projects[0].sessions.find((session) => session.id === id).title, 'relecture');
+  pass('conversation opened by an agent: in its project, live, with the tools of Studio');
+
+  await reopen();
+  await finished(await start('Relance la conversation', { sessionId: main.sessionId }));
+  const woken = await until(() => of(id)[1], 'the conversation woken by the message');
+  await finished(woken);
+  assert.equal(woken.prompt, '');
+  assert.equal(await done(), 1);
+  const [incoming] = events(woken, 'message');
+  assert.equal(incoming.message.agentMessage?.text, 'Avance sur la roadmap');
+  assert.ok(Date.parse(woken.startedAt) <= Date.parse(woken.events[0].item.at || new Date()));
+  assert.deepEqual(
+    [events(woken, 'tool_end').length, events(woken, 'text').map((item) => item.delta).join('')],
+    [1, 'Bonjour du moteur Rust. Résultat : coché\n'],
+  );
+  pass('conversation woken by the message of another agent: followed live, with the tools of Studio');
+  await finished(await start('Bonjour', { sessionId: id }));
+  pass('the user goes on with that conversation');
+
+  // A name is an address: the engine refuses it twice, and the agent deals with it alone.
+  const { sequence } = await api('GET', '/api/desktop-notifications');
+  run = await finished(await start('Confie à une conversation'));
+  assert.match(outputs(run), /is unavailable: an agent of that name already exists/);
+  const { events: announced } = await api('GET', `/api/desktop-notifications?after=${sequence}`);
+  assert.deepEqual(announced.map((event) => event.sessionId), [run.sessionId]);
+  pass('a name already taken: explained to the agent, not announced to the user');
+
+  const chief = await finished(await start('Demande deux comptes rendus'));
+  // The user writes in the meantime: the agents can still reach their chief.
+  await finished(await start('Bonjour', { sessionId: chief.sessionId }));
+  // The engine can deliver both in one notice.
+  const reports = () =>
+    of(chief.sessionId)
+      .slice(2)
+      .flatMap((item) => events(item, 'message'))
+      .flatMap((item) => item.message.agentMessage?.text.match(/Compte rendu prêt/g) || []).length;
+  await until(() => reports() === 2 && of(chief.sessionId).every((item) => item.finished), 'the reports');
+  const helpers = (await api('GET', '/api/bootstrap')).projects[0].sessions.filter((session) => /^compte-rendu-/.test(session.title));
+  assert.equal(helpers.length, 2);
+  for (const { id: helper } of helpers) assert.match(outputs(of(helper)[0]), /envoyé/);
+  pass('two conversations opened together report to the one that opened them');
+
+  // Idle, they stay in the engine to receive messages: Windows then keeps their folder open.
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=Studio', '-c', 'user.email=studio@example.com', ...args], { cwd });
+  git('init', '--quiet');
+  git('commit', '--quiet', '--allow-empty', '-m', 'Start');
+  const { worktree } = await api('POST', '/api/worktrees', { cwd, name: 'copie' });
+  const inside = await finished(await start('Ouvre une conversation', { cwd: worktree.path }));
+  assert.match(outputs(inside), /ouverte/);
+  await until(() => [...app.runs.values()].every((item) => item.finished), 'the conversations of the worktree');
+  const { worktree: current } = await api('GET', `/api/worktrees/${worktree.id}?cwd=${encodeURIComponent(cwd)}`);
+  await api('POST', `/api/worktrees/${worktree.id}/remove`, { cwd, revision: current.revision, confirm: true });
+  await assert.rejects(readdir(worktree.path), { code: 'ENOENT' });
+  pass('a worktree can be removed while its conversations wait for messages');
+
+  await api('PATCH', '/api/sessions', { id, archived: true });
+  run = await finished(await start('Relance la conversation', { sessionId: main.sessionId }));
+  assert.match(outputs(run), /No sibling matches/);
+  pass('an archived conversation no longer receives messages');
 } catch (error) {
   console.error(root);
   throw error;

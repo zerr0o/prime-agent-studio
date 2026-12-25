@@ -80,13 +80,13 @@ test('calls: result, context, invalid arguments, unknown names and sessions', as
   assert.equal((await call('echo', { text: '' }, { authorization: 'Bearer nope' })).status, 403);
 });
 
-test('the agent sees the offered tools and their rules, never the internal ones', async (t) => {
+test('the agent sees the offered tools and their rules, only the rules of the internal ones', async (t) => {
   const { tools, call } = await host(t, (pi) => {
     pi.registerTool({ ...echo, offered: (session) => session.sessionId === 'main' });
-    pi.registerTool({ ...echo, name: 'secret', internal: true });
+    pi.registerTool({ ...echo, name: 'secret', internal: true, promptGuidelines: ['Inner rule.'] });
   });
   const text = (await call('help', {})).result;
-  assert.match(text, /- `echo\(text: str, mode\?: "low" \| "high"\)`: Repeat\.\n\nEcho rule\.$/);
+  assert.match(text, /- `echo\(text: str, mode\?: "low" \| "high"\)`: Repeat\.\n\nEcho rule\.\nInner rule\.$/);
   assert.doesNotMatch(text, /secret/);
   assert.doesNotMatch(tools.describe({ sessionId: 'other' }), /echo|Echo/);
 });

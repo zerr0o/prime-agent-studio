@@ -4441,9 +4441,10 @@ async function selectRun(run, opts) {
 function initializeRun(run, history) {
   run.initialized = true;
   run.base = historyBeforeRun(history, run);
-  run.messages = [
-    { id: `${run.id}-user`, role: 'user', text: run.prompt || '', timestamp: run.startedAt, tools: [] },
-  ];
+  // The message of another agent starts a run too: the user wrote nothing.
+  run.messages = run.prompt
+    ? [{ id: `${run.id}-user`, role: 'user', text: run.prompt, timestamp: run.startedAt, tools: [] }]
+    : [];
   run.lastSeq = 0;
   run.currentMessage = null;
   run.initialUserEchoSeen = false;

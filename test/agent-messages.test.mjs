@@ -28,6 +28,31 @@ test('0.9.5 agent envelopes and persisted legacy envelopes retain presentation m
   assert.equal(queuedAgentMessage('Agent message received: old preview').text, 'old preview');
 });
 
+test('messages delivered by the inbox of the Rust engine read as messages, other notices do not', () => {
+  const notice = (summary, body) => ({
+    customType: 'inbox_notice',
+    content: `<harness_notice kind="inbox" time="15:09-15:09 UTC">${summary}; shown below and marked read; total waiting: 0.\n\n${body}\n</harness_notice>`,
+  });
+  assert.deepEqual(
+    nativeAgentMessage(notice('1 new message (agent-message)', '[agent-message from child:relecture]\n\nPrêt.\n\nSuite.')),
+    { relationship: 'child', name: 'relecture', sender: '', target: '', id: '', text: 'Prêt.\n\nSuite.' },
+  );
+  const both = nativeAgentMessage(
+    notice(
+      '2 new agent-message messages',
+      '[agent-message from child:un]\n\nPremier.\n\n[agent-message from child:deux]\n\nSecond.',
+    ),
+  );
+  assert.deepEqual([both.name, both.text], ['un, deux', '**un**\n\nPremier.\n\n**deux**\n\nSecond.']);
+  for (const other of [
+    notice('1 new message (bash-done)', '[bash-done pid:1 exit:0]\ntest'),
+    notice('2 new messages (1 agent-message, 1 bash-done)', '[bash-done pid:1 exit:0]\n\n[agent-message from child:un]\n\nPremier.'),
+    { customType: 'inbox_notice', content: '<harness_notice kind="inbox">5 new messages; total waiting: 5.</harness_notice>' },
+  ])
+    assert.equal(nativeAgentMessage(other), null);
+  assert.equal(normalizeMessage({ role: 'custom', display: true, ...notice('1 new message (agent-message)', '[agent-message from child:un]\n\nOK') }).agentMessage.text, 'OK');
+});
+
 test('native customType and structured agent details take precedence over textual envelopes', () => {
   const message = {
     role: 'custom',

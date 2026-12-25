@@ -58,6 +58,23 @@ test('removing a project persists across reload and native discovery, preserves 
   assert.equal((await reopened.overview()).projects[0].sessions[0].id, 'kept-session');
 });
 
+test(
+  'a session recorded with a verbatim Windows path belongs to the same project',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const { store, native, options } = await fixture(t);
+    await native('plain', [message('one', null, 'user', 'Un')]);
+    const file = await native('verbatim', [message('two', null, 'user', 'Deux')]);
+    const [header, ...entries] = (await readFile(file, 'utf8')).split('\n');
+    const cwd = `\\\\?\\${options.initialCwd}`;
+    await writeFile(file, [JSON.stringify({ ...JSON.parse(header), cwd }), ...entries].join('\n'));
+    const { projects } = await store.overview();
+    assert.deepEqual(projects.map((project) => project.cwd), [options.initialCwd]);
+    assert.deepEqual(projects[0].sessions.map((session) => session.id).sort(), ['plain', 'verbatim']);
+    assert.equal((await store.history('verbatim')).cwd, options.initialCwd);
+  },
+);
+
 test('native history follows the selected branch and attaches tool results to their call', async (t) => {
   const { store, native } = await fixture(t);
   const usage = { input: 12, output: 30, totalTokens: 42, cost: { total: 0.001 } };

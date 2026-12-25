@@ -28,7 +28,28 @@ export function parseAgentEnvelope(text) {
     text: match[6],
   };
 }
+const textOf = (content) =>
+  typeof content === 'string'
+    ? content
+    : content
+        ?.filter((c) => c.type === 'text')
+        .map((c) => c.text)
+        .join('\n');
+// The inbox of the Rust engine wraps the messages it delivers together, two at most.
+const INBOX = /^<harness_notice kind="inbox"[^>\n]*>[^\n]*\n\n(\[agent-message from [\s\S]*?)\n?<\/harness_notice>\s*$/;
+function inboxMessage(text) {
+  const messages = INBOX.exec(text)?.[1].split(/\n\n(?=\[agent-message from )/).map(parseAgentEnvelope);
+  // The notice also carries something else, such as the end of a command.
+  if (!messages?.every(Boolean)) return null;
+  if (messages.length === 1) return messages[0];
+  return {
+    ...messages[0],
+    name: messages.map(({ name }) => name).join(', '),
+    text: messages.map(({ name, text }) => `**${name}**\n\n${text}`).join('\n\n'),
+  };
+}
 export function nativeAgentMessage(message) {
+  if (message?.customType === 'inbox_notice') return inboxMessage(textOf(message.content));
   if (message?.customType !== 'agent_message') return null;
   const details = message.details;
   if (typeof details?.message === 'string' && typeof details?.id === 'string') {
@@ -43,14 +64,7 @@ export function nativeAgentMessage(message) {
       target: clean(details.target?.sessionId || details.target?.activeSessionId),
     };
   }
-  const text =
-    typeof message.content === 'string'
-      ? message.content
-      : message.content
-          ?.filter((c) => c.type === 'text')
-          .map((c) => c.text)
-          .join('\n');
-  return parseAgentEnvelope(text);
+  return parseAgentEnvelope(textOf(message.content));
 }
 export function queuedAgentMessage(text) {
   const envelope = parseAgentEnvelope(text);
