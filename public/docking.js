@@ -132,7 +132,7 @@ export function createDocking({
   onChooseConversation,
   onDropConversation,
   onCreateTool,
-  freeBrowser = false,
+  freeBrowser = () => false,
   onRestoreTool,
   onToggleToolLock,
   toolStateOf,
@@ -585,7 +585,7 @@ export function createDocking({
         bindAttribute(item, 'title', () => label(kind));
         addMenu.append(item);
       }
-      if (!freeBrowser) return;
+      if (!freeBrowser()) return;
       // Tied to no conversation: apart from the tools.
       const line = el('hr');
       line.setAttribute('role', 'separator');

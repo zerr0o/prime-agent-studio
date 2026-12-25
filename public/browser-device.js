@@ -441,10 +441,6 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
       clearInterval(pulse);
       for (const timer of [sizing, leaving, background]) clearTimeout(timer);
     },
-    /** Nothing to give back: the browser is ending. */
-    given() {
-      ticket = '';
-    },
     schedule: place,
     picker() {},
     send(events) {

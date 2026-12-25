@@ -57,6 +57,7 @@ Sur une tablette ou un téléphone Android en contrôle complet, l’outil [Navi
 - **Plein écran** donne tout l’écran à la page. Le geste Retour d’Android en sort.
 - **Quand vous partez**, la page revient au PC : 10 secondes après avoir quitté l’outil, 20 secondes après avoir quitté l’application, sauf si vous écoutez du son. Après une veille ou une coupure du réseau, elle revient seule.
 - **Son** : il sort sur l’appareil et aussi sur le PC. Pour le silence dans la pièce, coupez le son du PC avec son clavier : l’appareil continue. Le bouton du haut-parleur coupe seulement l’appareil. Toutes les pages du même projet s’entendent ensemble ; un navigateur indépendant n’est jamais mélangé avec un projet.
+- **[Navigateur indépendant](canvas.md#navigateur-indépendant)** : sur le Canvas, appuyez longuement sur le fond. En mode Fenêtres, choisissez **Ajouter un onglet**, avec le bouton **…** des onglets ou un appui long sur un onglet. Cet onglet n’existe que sur cet appareil : fermez-le là pour arrêter sa page. Il lui faut un écran large : sur une tablette tenue debout, il disparaît, et il revient à plat.
 - **Vidéo protégée** (Netflix, par exemple) : son image reste noire sur l’appareil.
 - **Sélectionner un élément** et **Références** restent sur le PC.
 

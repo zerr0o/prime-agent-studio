@@ -6976,11 +6976,10 @@ function getVisibleBrowserHosts() {
 
 // Its page, and its sound, last exactly as long as its window.
 function endFreeBrowser(id) {
-  browserPanels.end(id);
   toolViews.remove(id);
   syncBrowserPanels(); // Its pane first: the page is about to be taken from it.
-  // Elsewhere, that is enough: the PC also learns by itself that a window of the canvas is gone.
-  if (window.__PRIME_STUDIO_DESKTOP__ !== true) return;
+  // Without the right to: the PC also learns by itself that a window of the canvas is gone.
+  if (!showsPages(state.readOnly)) return;
   void endBrowser(api, freeSession(id)).catch((error) => toast(error.message || String(error), true));
 }
 function endClosedBrowsers() {
@@ -7077,7 +7076,7 @@ const windowsUI = createDocking({
   onClosePanel: (id) => {
     if (toolKindOf(id) === 'browser' && !isFreeBrowser(id)) browserPanelClosed(toolContext(id).sessionId);
   },
-  freeBrowser: window.__PRIME_STUDIO_DESKTOP__ === true,
+  freeBrowser: () => showsPages(state.readOnly),
   onCreateTool: (kind) => {
     try {
       const entry = toolViews.createView(kind);

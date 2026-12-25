@@ -188,6 +188,12 @@ test('a ticket is worth nothing in other hands, nor once another device has the 
   assert.equal((await tablet.post('end', { sessionId: free, ticket: mine.ticket })).status, 409);
   assert.equal((await phone.post('end', { sessionId: free, ticket: next.ticket })).status, 200);
   assert.deepEqual(s.browser.manager.state(free).tabs, []);
+  s.pipe.event('environmentExited', s.pipe.calls.findLast((call) => call.op === 'open'));
+  // Out of sight, it was given back, but its tab can still be closed: by such a device alone.
+  assert.equal((await go(phone, (await phone.open({ sessionId: free })).ticket)).status, 200);
+  assert.equal((await go(phone, undefined)).status, 403);
+  assert.equal((await tablet.post('end', { sessionId: free })).status, 200);
+  assert.deepEqual(s.browser.manager.state(free).tabs, []);
   assert.equal((await phone.post('end', { ticket: undefined })).status, 404);
   // A pane of this PC is not one of a device.
   const here = s.pipe.offerMount(free);

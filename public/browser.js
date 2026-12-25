@@ -14,9 +14,11 @@ export function browserReference(item, url) {
   return { source: 'browser', name: `${item.ref} · ${label}`, description: url,
     token: `[${tr('browser.element')} ${item.ref} · ${label} · ${url}]` };
 }
-/** Ends an independent browser with its window. Only a pane of the main window may ask. */
+/** Ends an independent browser with its window. On the PC, only a pane of the main window may ask. */
 export async function endBrowser(api, sessionId) {
-  const core=nativeCore(window), paneId='browser-end', ticket=await core.invoke('native_pane_mount',{sessionId,paneId});
+  const core=nativeCore(window);
+  if (!core) return api('/api/browser/end',{method:'POST',body:{sessionId}});
+  const paneId='browser-end', ticket=await core.invoke('native_pane_mount',{sessionId,paneId});
   try { for (const route of ['mount','end']) await api(`/api/browser/${route}`,{method:'POST',body:{sessionId,ticket}}); }
   finally { await core.invoke('native_pane_mount',{sessionId:'',paneId,ticket}); }
 }
@@ -388,8 +390,6 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const leave=()=>native.release(); window.addEventListener('pagehide',leave);
   document.addEventListener('visibilitychange',native.schedule);
   return { root, sync(allowNative) { away=false; mountable=allowNative; update(); },
-    /** Ends an independent browser from the device that shows it. */
-    end() { if (remote && native.local) { void post('end',{},true); native.given(); } },
     /** Another device takes the page, or gives it back. */
     lend() { update(); paint(); },
     /** Its page is shown in another panel, and will come back: nothing here is lost. */
@@ -476,7 +476,7 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
   function isConflict({id,sessionId,unavailable}) {
     return shows() && !!sessionId && !unavailable && owners.get(sessionId)!==id;
   }
-  return {sync,end:id=>panels.get(id)?.viewer?.end?.(),shows:sid=>visible.some(h=>h.id===owners.get(sid)),dispose() { sync([],null,[]); directory.dispose(); }};
+  return {sync,shows:sid=>visible.some(h=>h.id===owners.get(sid)),dispose() { sync([],null,[]); directory.dispose(); }};
 }
 
 // One binding per editor: late replies must never paint a different conversation.

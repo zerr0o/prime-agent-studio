@@ -1617,9 +1617,12 @@ export function createCanvas({
       run() {
         const tool = panes.createTool(kind, owner && entryOf(owner));
         if (!tool) return;
-        front(placeTool(tool, owner, at));
+        const item = placeTool(tool, owner, at);
+        front(item);
         refreshNow();
-        rest(0);
+        // Added with a finger, often far away or near an edge, it could not be read there.
+        if (coarse.matches) openUp(item, flight ? null : camera);
+        else rest(0);
       },
     }));
   /** What can be added at a point of the surface, in a project or beside them. */

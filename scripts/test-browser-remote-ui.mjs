@@ -24,7 +24,7 @@ const until = async (read, wanted, what = String(read)) => {
   assert.deepEqual(last, wanted, what);
 };
 
-async function device({ width, height, state = {} }) {
+async function device({ width, height, state = {}, address = sandbox.device }) {
   const context = await sandbox.browser.newContext({
     ...{ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: 'fr-FR' },
   });
@@ -33,7 +33,7 @@ async function device({ width, height, state = {} }) {
   await page.addInitScript((entries) => {
     for (const [key, value] of Object.entries(entries)) localStorage.setItem(`prime-studio.${key}`, JSON.stringify(value));
   }, state);
-  await page.goto(sandbox.device);
+  await page.goto(address);
   await page.locator('#code').fill(CODE);
   await page.locator('button[type=submit]').click();
   await page.locator('.session-row').first().waitFor({ state: 'attached' });
@@ -262,8 +262,66 @@ try {
   await turned(1440, 718);
   await tablet.page.locator('button[data-dock-tab="browser"] .dock-tab-label').tap();
   await until(tab.shown, true);
-  await tablet.context.close();
   ok('In a tab of a tablet, on its whole screen, and turned both ways.');
+
+  // Independent browsers in its tabs, from the button of a group then from a tab held.
+  const FREE = 'tool:browser:free-';
+  const own = (tabId) => `_free-${tabId.slice(FREE.length)}`;
+  const { page } = tablet;
+  const frees = () => page.locator(`button[data-dock-tab^="${FREE}"]`).evaluateAll((all) => all.map((node) => node.dataset.dockTab));
+  const add = async (path) => {
+    const known = await frees();
+    await page.locator('#docking-context-menu .dock-menu-submenu').first().tap();
+    await page.locator('[data-dock-add="free_browser"]').tap();
+    await until(async () => (await frees()).length, known.length + 1);
+    const id = (await frees()).find((one) => !known.includes(one));
+    const its = tablet.inside(page.locator(`[id="dock-view-${id}"]`));
+    await until(() => its.panel.locator('.browser-url input').evaluate((node) => node === document.activeElement), true, 'its address can be typed');
+    await tablet.cdp.send('Input.insertText', { text: site + path });
+    await page.keyboard.press('Enter');
+    await until(its.shown, true);
+    return { id, its };
+  };
+  await page.locator('.dock-group:has(button[data-dock-tab="browser"]) .dock-more').tap();
+  const one = await add('');
+  await one.its.tap('#name', own(one.id));
+  await until(() => page.evaluate(() => document.activeElement.className), 'browser-device-field');
+  await tablet.cdp.send('Input.insertText', { text: 'Seul' });
+  const written = () => native.page(own(one.id)).locator('#name').inputValue();
+  await until(written, 'Seul');
+  const talk = page.locator('.dock-tab.is-conversation.is-focused');
+  const held = await talk.boundingBox();
+  await tablet.touch('touchStart', [[held.x + held.width / 2, held.y + held.height / 2]]);
+  await wait(600);
+  await tablet.touch('touchEnd', []);
+  const two = await add('/anime');
+  // Behind another tab, and given back to the PC, its page still ends with it.
+  assert.ok(await one.its.shown(), 'in two groups, both are shown');
+  await talk.tap();
+  await until(() => sandbox.app.browserManager.state(own(two.id)).afar, null);
+  assert.ok(native.page(own(two.id)));
+  await page.locator(`[data-dock-close="${two.id}"]`).tap();
+  await until(() => !native.page(own(two.id)), true, 'its page is ended');
+  // The canvas has its own ones; the tabs find theirs again, once loaded again too.
+  await page.locator('#toggle-canvas').tap();
+  await until(() => page.locator('.workspace.is-canvas').count(), 1);
+  assert.equal(await page.locator('.canvas-window.is-tool').count(), 0);
+  await page.locator('#toggle-canvas').tap();
+  await until(one.its.shown, true);
+  await page.reload();
+  await one.its.button('retry').tap();
+  await until(one.its.shown, true);
+  assert.deepEqual([await frees(), await written()], [[one.id], 'Seul']);
+  await page.locator(`[data-dock-close="${one.id}"]`).tap();
+  await until(() => !native.page(own(one.id)), true);
+  await tablet.context.close();
+  const reader = await device({ width: 1440, height: 718, address: sandbox.reader });
+  await reader.page.locator('.dock-more').first().tap();
+  await reader.page.locator('#docking-context-menu .dock-menu-submenu').first().tap();
+  assert.equal(await reader.page.locator('[data-dock-add="browser"]').count(), 1);
+  assert.equal(await reader.page.locator('[data-dock-add="free_browser"]').count(), 0, 'not for who only reads');
+  await reader.context.close();
+  ok('Independent browsers in its tabs, each ended with its own.');
 
   // -------------------------------------------------------------- its canvas
   const target = { projectCwd: cwd, execCwd: cwd, sessionId: sid, viewRunId: null, viewId: null, nonce: null };
@@ -299,8 +357,10 @@ try {
   await flat.touch('touchEnd', []);
   await flat.page.getByRole('menuitem', { name: 'Navigateur indépendant' }).tap();
   const alone = flat.page.locator('.canvas-window.is-tool:not([data-item="nav"])');
-  await alone.locator('.canvas-window-title').tap();
+  // Added near an edge, it comes to the middle, to be read and typed in.
   await wait(700);
+  const { x: left, y: top, width: across, height: tall } = await alone.boundingBox();
+  assert.ok(left > 200 && top > 0 && left + across < 1440 && top + tall < 718 && across > 700, 'seen whole, from close');
   const music = flat.inside(alone);
   await music.go(`${site}/anime`);
   await until(music.shown, true);

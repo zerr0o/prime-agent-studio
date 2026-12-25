@@ -80,7 +80,8 @@ export function createNativeApp(browser) {
     context ||= await browser.newContext({ hasTouch: true, locale: 'fr-FR' });
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
-    const tab = { binding, epoch, sid, page, cdp, shown: null };
+    const first = [...tabs.values()].find((other) => other.projectKey === projectKey)?.first || { binding, epoch };
+    const tab = { binding, epoch, sid, page, cdp, shown: null, first, projectKey, proxyPort };
     tabs.set(binding, tab);
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     page.on('popup', async (popup) => {
@@ -118,6 +119,9 @@ export function createNativeApp(browser) {
       tabs.delete(tab.binding);
       if (active.get(tab.sid) === tab.binding) active.delete(tab.sid);
       await tab.page.close().catch(() => {});
+      // The last page of a profile takes its processes away.
+      const { first, projectKey, proxyPort } = tab;
+      if (![...tabs.values()].some((other) => other.first === first)) event(first, 'environmentExited', { projectKey, proxyPort });
     },
     async inputOwner(tab, { owner }) {
       if (owner === 'human' && ![...panes.values()].some(({ sid }) => sid === tab.sid)) throw refused('denied');
@@ -140,8 +144,9 @@ export function createNativeApp(browser) {
         signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
       });
       if (!interfacePage) throw refused('denied');
-      await interfacePage.evaluate((detail) => dispatchEvent(new CustomEvent('studio:browser-afar', { detail })), { id, ask: payload });
-      return answer;
+      // An interface that is busy answers to nothing.
+      const told = interfacePage.evaluate((detail) => dispatchEvent(new CustomEvent('studio:browser-afar', { detail })), { id, ask: payload });
+      return Promise.race([answer, told.then(() => answer)]);
     }
     const tab = tabs.get(binding);
     if (tab?.epoch !== epoch) throw refused('stale');

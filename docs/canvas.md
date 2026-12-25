@@ -105,7 +105,7 @@ La page n’est pas affichée sur un appareil en lecture seule, ni dans un navig
 
 ### Navigateur indépendant
 
-Pour la musique, les vidéos ou une page à garder sous les yeux. Dans l’application Windows, il est tout en bas du menu du clic droit sur le Canvas, et de **Ajouter un onglet** en mode Fenêtres. Vous pouvez en ouvrir plusieurs.
+Pour la musique, les vidéos ou une page à garder sous les yeux. Il est tout en bas du menu du clic droit sur le Canvas, et de **Ajouter un onglet** en mode Fenêtres, dans l’application Windows et sur [un appareil Android](pwa.md#le-navigateur-du-pc-sur-lappareil). Vous pouvez en ouvrir plusieurs.
 
 - **Lié à rien.** Il ne suit ni la conversation active ni un projet, et n’a pas de cadenas. Le Canvas et le mode Fenêtres ont chacun les leurs.
 - **À vous seul.** Les outils Navigateur des agents ne peuvent ni le lister, ni le lire, ni agir dessus. **Computer Use**, si vous l’activez, voit l’écran, donc aussi cette fenêtre.

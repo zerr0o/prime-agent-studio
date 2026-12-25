@@ -57,6 +57,7 @@ On an Android tablet or phone with full control, the [Browser](navigation.md#bro
 - **Full screen** gives the whole screen to the page. The Back gesture of Android leaves it.
 - **When you leave**, the page goes back to the PC: 10 seconds after leaving the tool, 20 seconds after leaving the app, unless you are listening to sound. After sleep or a network cut, it comes back by itself.
 - **Sound**: it comes out of the device and of the PC too. For a quiet room, mute the PC with its keyboard: the device goes on. The speaker button only mutes the device. All the pages of the same project are heard together; an independent browser is never mixed with a project.
+- **[Independent browser](canvas.md#independent-browser)**: on the canvas, press and hold the background. In the Windows mode, choose **Add Tab**, with the **…** button of the tabs or by holding a tab. This tab only exists on this device: close it there to end its page. It needs a wide screen: on a tablet held upright it disappears, and it comes back once flat.
 - **Protected video** (Netflix, for example): its picture stays black on the device.
 - **Select an element** and **References** stay on the PC.
 

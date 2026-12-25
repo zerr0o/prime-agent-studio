@@ -105,7 +105,7 @@ The page is not shown on a device with read-only access, nor in a web browser op
 
 ### Independent browser
 
-For music, videos or a page to keep in sight. In the Windows application, it is at the very bottom of the right-click menu of the canvas, and of **Add Tab** in the Windows mode. You can open several.
+For music, videos or a page to keep in sight. It is at the very bottom of the right-click menu of the canvas, and of **Add Tab** in the Windows mode, in the Windows application and on [an Android device](pwa.md#the-browser-of-the-pc-on-the-device). You can open several.
 
 - **Tied to nothing.** It follows neither the active conversation nor a project, and has no padlock. The canvas and the Windows mode each have their own.
 - **Yours alone.** The Browser tools of the agents can neither list it, read it nor act on it. **Computer Use**, if you turn it on, sees the screen, so this window too.
