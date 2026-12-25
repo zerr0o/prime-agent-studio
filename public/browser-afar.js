@@ -106,6 +106,7 @@ async function connect({ getFeed, getSound, sized, heard, over }) {
   const say = pc.createDataChannel('say');
   let done = 0;
   input.onmessage = ({ data }) => {
+    if (typeof data !== 'string' || data.length > 65536) return;
     const news = JSON.parse(data).filter(([n]) => n === done + 1 && ++done);
     if (input.readyState === 'open') input.send(JSON.stringify({ done }));
     if (news.length) heard(news.map(([, event]) => event));
@@ -236,6 +237,8 @@ export function createAfar({ api, feed, changed }) {
     }
     async function work(events) {
       queue.push(...events);
+      // Far more than a person can do: it is not one.
+      if (queue.length > 5000) return void close();
       if (working) return;
       working = true;
       while (queue.length && !closed) {

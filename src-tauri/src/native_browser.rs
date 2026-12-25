@@ -233,6 +233,10 @@ const DROP: u32 = 3;
 /// Instead of an effect: the page still has to answer.
 const LATER: u32 = 8;
 const CANVAS_ZOOM: std::ops::RangeInclusive<f64> = 0.04..=2.;
+/// Of a page another device asks for, in pixels before the scale of the screen.
+const AFAR_AREA: f64 = 17e6;
+/// Fingers, keys and letters by the dozen another device gives, in a second.
+const AFAR_PACE: f64 = 2000.;
 const SS_NOTIFY: WINDOW_STYLE = WINDOW_STYLE(0x100);
 /// Pixels on screen of a page of `w` by `h` seen at `zoom`, and how much it is drawn smaller.
 fn zoomed(w: f64, h: f64, zoom: f64, scale: f64) -> (i32, i32, f64) {
@@ -330,6 +334,36 @@ fn the_transparent_window_of_a_page_lets_the_mouse_through() {
     }
 }
 
+fn ask(view: &ICoreWebView2, method: PCWSTR, params: serde_json::Value, done: Ready<serde_json::Value>) -> Result<()> {
+    let answered = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |hr, text| {
+        done(hr.map(|_| serde_json::from_str(&text).unwrap_or_default()));
+        Ok(())
+    }));
+    unsafe { view.CallDevToolsProtocolMethod(method, &HSTRING::from(params.to_string()), &answered) }
+}
+/// Runs `call` beside the page: its document is there, but nothing its scripts have changed.
+fn ask_apart(view: ICoreWebView2, apart: Rc<Cell<Option<i64>>>, call: String, done: Ready<String>) -> Result<()> {
+    let Some(place) = apart.get() else { return set_apart(view, apart, call, done) };
+    let (page, again) = (view.clone(), call.clone());
+    ask(&view, w!("Runtime.evaluate"), serde_json::json!({"expression": call, "contextId": place, "returnByValue": true}), Box::new(move |r| match r {
+        Ok(answer) => done(Ok(answer.to_string())),
+        // Its place went with the last document.
+        Err(_) => { apart.set(None); let _ = set_apart(page, apart, again, done); }
+    }))
+}
+fn set_apart(view: ICoreWebView2, apart: Rc<Cell<Option<i64>>>, call: String, done: Ready<String>) -> Result<()> {
+    let page = view.clone();
+    ask(&view, w!("Page.getFrameTree"), serde_json::json!({}), Box::new(move |tree| {
+        let frame = tree.map(|t| t["frameTree"]["frame"]["id"].clone()).unwrap_or_default();
+        let then = page.clone();
+        let _ = ask(&page, w!("Page.createIsolatedWorld"), serde_json::json!({"frameId": frame, "worldName": "studio"}), Box::new(move |made| {
+            let Some(place) = made.ok().and_then(|m| m["executionContextId"].as_i64()) else { return done(Err(E_POINTER.into())) };
+            apart.set(Some(place));
+            let _ = ask(&then, w!("Runtime.evaluate"), serde_json::json!({"expression": call, "contextId": place, "returnByValue": true}),
+                Box::new(move |r| done(r.map(|answer| answer.to_string()))));
+        }));
+    }))
+}
 struct Child(HWND);
 impl Drop for Child {
     fn drop(&mut self) {
@@ -383,6 +417,10 @@ pub struct Tab {
     /// When the first finger was put down: here, and for its device.
     touching: Cell<(i64, f64)>,
     sound: RefCell<Option<Heard>>,
+    /// Where questions are asked to the page, out of reach of its own scripts.
+    apart: Rc<Cell<Option<i64>>>,
+    /// What another device may still do right now, whatever the interface lets through.
+    spare: Cell<(std::time::Instant, f64)>,
     on_visibility: Box<dyn Fn(bool)>,
     on_disabled_click: Box<dyn Fn(f64, f64)>,
     on_canvas: Rc<dyn Fn(&str, f64, f64, i16)>,
@@ -481,6 +519,8 @@ impl Tab {
                                 before: Cell::default(),
                                 touching: Cell::default(),
                                 sound: RefCell::default(),
+                                apart: Rc::default(),
+                                spare: Cell::new((std::time::Instant::now(), 0.)),
                                 surface: Cell::new(false),
                                 on_visibility,
                                 failed: Rc::new(Cell::new(false)),
@@ -759,6 +799,7 @@ impl Tab {
             .iter()
             .all(|n| n.is_finite() && *n >= 0. && *n <= 32768.)
             || canvas.is_some_and(|c| !CANVAS_ZOOM.contains(&c.zoom) || !(1. ..=2.).contains(&c.draw))
+            || canvas.is_some_and(|c| c.afar && (rect[2].max(rect[3]) > 4096. || rect[2] * rect[3] * c.draw * c.draw > AFAR_AREA))
         {
             self.visible.set(false);
             self.refresh()?;
@@ -1270,8 +1311,13 @@ impl Tab {
         }
     }
     fn tell(&self, method: PCWSTR, params: serde_json::Value) -> Result<()> {
-        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
-        unsafe { self.view.CallDevToolsProtocolMethod(method, &HSTRING::from(params.to_string()), &done) }
+        ask(&self.view, method, params, Box::new(|_| ()))
+    }
+    fn spend(&self, cost: f64) -> bool {
+        let (since, left) = self.spare.get();
+        let left = (left + since.elapsed().as_secs_f64() * AFAR_PACE).min(AFAR_PACE) - cost;
+        if left >= 0. { self.spare.set((std::time::Instant::now(), left)); }
+        left >= 0.
     }
     /// A finger of another device, given to the page as one of this PC. Dated by its device: the
     /// network would otherwise change its speed, and how far the page goes on.
@@ -1284,7 +1330,7 @@ impl Tab {
             2 => (WM_POINTERUP, POINTER_FLAG_UP),
             _ => (WM_POINTERUP, POINTER_FLAG_UP),
         };
-        if !self.open.get() || !self.afar() { return Ok(()); }
+        if !self.open.get() || !self.afar() || id > 9 || !(x.abs().max(y.abs()) <= 32768. && time.is_finite()) || !self.spend(1.) { return Ok(()); }
         unsafe {
             let scale = GetDpiForWindow(self.parent) as f64 / 96. * self.shown();
             // Taken back: lifted far away from where it was put, it is neither a tap nor a move. The
@@ -1317,20 +1363,21 @@ impl Tab {
     }
     /// What is typed on another device.
     pub fn typed(&self, text: &str) -> Result<()> {
-        if !self.open.get() || !self.afar() { return Ok(()); }
+        if !self.open.get() || !self.afar() || !self.spend(1. + text.len() as f64 / 12.) { return Ok(()); }
         self.tell(w!("Input.insertText"), serde_json::json!({"text": text}))
     }
     pub fn pressed(&self, key: &str, times: u32) -> Result<()> {
         const KEYS: [(&str, u32); 11] = [("Backspace", 8), ("Tab", 9), ("Enter", 13), ("Escape", 27), ("End", 35), ("Home", 36),
             ("ArrowLeft", 37), ("ArrowUp", 38), ("ArrowRight", 39), ("ArrowDown", 40), ("Delete", 46)];
         let Some((_, code)) = KEYS.iter().find(|(name, _)| *name == key) else { return Ok(()) };
-        if !self.open.get() || !self.afar() { return Ok(()); }
+        let times = times.min(200);
+        if !self.open.get() || !self.afar() || !self.spend(times as f64) { return Ok(()); }
         let press = |kind| {
             let mut event = serde_json::json!({"type": kind, "key": key, "code": key, "windowsVirtualKeyCode": code});
             if key == "Enter" && kind == "keyDown" { event["text"] = "\r".into(); }
             self.tell(w!("Input.dispatchKeyEvent"), event)
         };
-        for _ in 0..times.min(200) {
+        for _ in 0..times {
             press(if key == "Enter" { "keyDown" } else { "rawKeyDown" })?;
             press("keyUp")?;
         }
@@ -1340,7 +1387,8 @@ impl Tab {
     /// the screen of this PC: another device shows its own, and gives back the `choice`.
     pub fn field(&self, at: Option<[f64; 2]>, choice: Option<&str>, done: Ready<String>) -> Result<()> {
         let call = format!("({})({})", include_str!("native_field.js"), serde_json::json!({"at": at, "choice": choice}));
-        self.cdp(None, "Runtime.evaluate", &serde_json::json!({"expression": call, "returnByValue": true}).to_string(), done)
+        if self.failed.get() || !self.spend(1.) { return Err(Error::from(windows::Win32::Foundation::E_ABORT)); }
+        ask_apart(self.view.clone(), self.apart.clone(), call, done)
     }
     /// Gives the interface the sound of this page, and of every other one of its profile.
     pub fn hear(&self, wanted: bool) -> Result<()> {

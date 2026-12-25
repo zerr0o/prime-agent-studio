@@ -1,5 +1,6 @@
 ({ at, choice }) => {
-  // Run in a page by another device that shows it. Only what is announced can be chosen.
+  // For another device that shows the page. Run beside it: its scripts can neither see nor change
+  // this. Only what was announced can be chosen, and what is secret never leaves.
   const [kept, written] = [Symbol.for('studio.list'), Symbol.for('studio.field')];
   const LISTS = 'select:not([multiple]),input:is([type=date],[type=time],[type=datetime-local],[type=month],[type=week],[type=color])';
   const TEXTS = ['text', 'password', 'email', 'url', 'tel', 'number', 'search'];
@@ -7,11 +8,8 @@
   if (choice !== null) {
     const list = document[kept];
     if (!list?.isConnected || list.disabled) return null;
-    const type = list.localName === 'select' ? HTMLSelectElement : HTMLInputElement;
-    const own = list.ownerDocument.defaultView[type.name];
-    const name = type === HTMLSelectElement ? 'selectedIndex' : 'value';
-    // As a person does, not as a script: a site that watches its own value must see it.
-    Object.getOwnPropertyDescriptor(own.prototype, name).set.call(list, name === 'value' ? choice : Number(choice));
+    if (list.localName === 'select') list.selectedIndex = Number(choice);
+    else list.value = choice;
     for (const event of ['input', 'change']) list.dispatchEvent(new Event(event, { bubbles: true, composed: true }));
     return null;
   }
@@ -51,7 +49,7 @@
       before = range.toString();
     } else before = target.value.slice(0, target.selectionStart ?? target.value.length);
     before = before.slice(-100);
-    if (type === 'password') before = '•'.repeat(before.length);
+    if (type === 'password' || /password|one-time-code|cc-/.test(target.autocomplete)) before = '•'.repeat(before.length);
     const shown = (type === 'text' && MODES[target.inputMode]) || type;
     return { field: { id, type: shown, multiline: target.localName !== 'input', rect, before }, opaque };
   }

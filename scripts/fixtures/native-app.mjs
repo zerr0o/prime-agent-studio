@@ -191,7 +191,9 @@ export function createNativeApp(browser) {
       const tab = owned(request);
       if (choice !== null && !humans.has(tab.sid)) throw 'denied';
       const expression = `(${fieldScript})(${JSON.stringify({ at, choice })})`;
-      return (await tab.cdp.send('Runtime.evaluate', { expression, returnByValue: true })).result.value;
+      const { frameTree } = await tab.cdp.send('Page.getFrameTree');
+      const place = await tab.cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'studio' });
+      return (await tab.cdp.send('Runtime.evaluate', { expression, contextId: place.executionContextId, returnByValue: true })).result.value;
     },
     async native_pane_sound(request) {
       owned(request);
