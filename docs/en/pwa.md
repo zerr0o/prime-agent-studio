@@ -54,7 +54,7 @@ On an Android tablet or phone with full control, the [Browser](navigation.md#bro
 - **One device at a time.** The last one to open the page gets it. The other one says so, with **Show here** to take it back. The PC can take it back too.
 - **You or the agent**: same rules as on the PC. **Take control** is at the right of the page tabs; on the canvas, touching the window is enough.
 - **Keyboard**: it opens when you tap a field. For a field that does not open it, such as one in a frame of another site, use the **Keyboard** button. Lists and dates open with the picker of the device.
-- **Full screen** gives the whole screen to the page. The Back gesture of Android leaves it.
+- **Full screen** gives the whole screen to the Browser, with its tabs and its address. The same button leaves it, or the Back gesture of Android.
 - **When you leave**, the page goes back to the PC: 10 seconds after leaving the tool, 20 seconds after leaving the app, unless you are listening to sound. After sleep or a network cut, it comes back by itself.
 - **Sound**: it comes out of the device and of the PC too. For a quiet room, mute the PC with its keyboard: the device goes on. The speaker button only mutes the device. All the pages of the same project are heard together; an independent browser is never mixed with a project.
 - **[Independent browser](canvas.md#independent-browser)**: on the canvas, press and hold the background. In the Windows mode, choose **Add Tab**, with the **…** button of the tabs or by holding a tab. This tab only exists on this device: close it there to end its page. It needs a wide screen: on a tablet held upright it disappears, and it comes back once flat.

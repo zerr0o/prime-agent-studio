@@ -95,7 +95,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
     if (!size) return;
     const by = scale();
     // The whole screen does not shrink for the keyboard.
-    const whole = document.fullscreenElement === stage && visualViewport ? visualViewport.height : Infinity;
+    const whole = document.fullscreenElement && visualViewport ? visualViewport.height - stage.getBoundingClientRect().top : Infinity;
     const [height, room] = [size[1] * by, Math.min(stage.offsetHeight, whole)];
     const near = lastTap && [lastTap.x - 20, lastTap.y - 15, 40, 30];
     const rect = keyboard.open && (written?.rect || near)?.map((n) => n * by);

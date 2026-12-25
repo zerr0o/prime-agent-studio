@@ -162,7 +162,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     tools.hidden=true;
     const hold=document.createElement('div'); hold.className='browser-tools browser-hold'; strip.parentElement.append(hold);
     if (!free) hold.append(control);
-    button(hold,'fullscreen','fit',()=>stage.requestFullscreen().catch(()=>{}));
+    button(hold,'fullscreen','fit',()=>void (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()).catch(()=>{}));
   }
   const setControl=(owner,more)=>post('control',{tabId:state.activeTab,control:owner,...more},!!more);
   let hintTimer;

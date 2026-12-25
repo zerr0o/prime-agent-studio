@@ -8145,7 +8145,7 @@ function followViewport() {
 }
 function resized() {
   // A page of the browser has the whole screen: nothing else is seen, and it must stay in place.
-  if (document.fullscreenElement?.matches('.browser-stage')) return;
+  if (document.fullscreenElement?.matches('.browser-panel')) return;
   if (dockingUI) followViewport();
   applyPreferences();
   positionMenus();

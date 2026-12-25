@@ -235,10 +235,14 @@ try {
   await phone.tap(600, 60);
   await until(() => see((it) => it.taps.at(-1)), { x: 600, y: 60 });
   await phone.button('fullscreen').tap();
-  await until(() => see((it) => it.size), [844, 390]);
+  const under = () => phone.panel.locator('.browser-stage').evaluate((node) => [innerWidth, innerHeight - Math.round(node.getBoundingClientRect().top)]);
+  await until(async () => (await under())[1] < 330 && (await under())[1] > 270, true, 'its tabs and its address stay');
+  await until(() => see((it) => it.size), await under());
   await until(width, '844px');
+  assert.ok(await phone.button('back').isVisible() && (await phone.button('reload').isVisible()));
   await phone.page.screenshot({ path: join(captures, 'phone-fullscreen.png') });
-  await phone.page.evaluate(() => document.exitFullscreen());
+  await phone.button('fullscreen').tap();
+  assert.equal(await phone.page.evaluate(() => document.fullscreenElement), null);
   await phone.page.setViewportSize({ width: 390, height: 844 });
   await until(() => see((it) => it.size), size);
   await until(width, `${size[0]}px`);

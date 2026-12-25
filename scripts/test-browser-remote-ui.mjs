@@ -231,8 +231,17 @@ try {
   await tablet.cdp.send('Input.insertText', { text: 'Tablette' });
   await until(() => read('#name'), 'Tablette');
   await tablet.page.screenshot({ path: join(captures, 'remote-tablet-tabs.png') });
+  // Under its tabs and its address, which stay.
+  const whole = async () => tablet.page.evaluate(() => {
+    const top = document.fullscreenElement?.querySelector('.browser-stage').getBoundingClientRect().top;
+    return top > 60 && top < 110 && [innerWidth, Math.round(innerHeight - top)];
+  });
+  const wide = async (across) => until(async () => { const all = await whole(); return !!all && all[0] === across && String(await size()) === String(all); }, true, 'the whole screen');
   await tab.button('fullscreen').tap();
-  await until(size, [1440, 718]);
+  await wide(1440);
+  // The images follow the size, a moment later.
+  await until(() => tab.panel.locator('video').evaluate((node) => Math.abs(node.videoWidth / node.videoHeight - node.offsetWidth / node.offsetHeight) < 0.02), true, 'never stretched');
+  await tablet.page.screenshot({ path: join(captures, 'remote-tablet-whole.png') });
   await tablet.page.evaluate(() => document.exitFullscreen());
   await fits(tab);
   // Turned, it goes to the drawer and back, and the page stays there, on its whole screen too.
@@ -245,17 +254,17 @@ try {
   await until(drawer.shown, true, 'upright, in the drawer');
   await fits(drawer);
   await drawer.button('fullscreen').tap();
-  await until(size, [718, 1440]);
+  await wide(718);
   await turned(1440, 718);
-  await until(size, [1440, 718]);
+  await wide(1440);
   assert.ok(await tablet.page.evaluate(() => !!document.fullscreenElement?.checkVisibility()), 'still on the whole screen');
   await tablet.page.evaluate(() => document.exitFullscreen());
   await until(tab.shown, true, 'flat again, in its tab');
   await fits(tab);
   await tab.button('fullscreen').tap();
-  await until(size, [1440, 718]);
+  await wide(1440);
   await turned(718, 1440);
-  await until(size, [718, 1440]);
+  await wide(718);
   assert.ok(await tablet.page.evaluate(() => !!document.fullscreenElement?.checkVisibility()), 'in this direction too');
   await tablet.page.evaluate(() => document.exitFullscreen());
   await until(drawer.shown, true);
@@ -354,6 +363,18 @@ try {
   await nav.tap('#add');
   await until(() => native.page(sid).locator('#count').innerText(), '1');
   await flat.page.screenshot({ path: join(captures, 'remote-tablet-canvas.png') });
+  // Its header grows as the view moves back, but never over the tabs of the page.
+  for (let step = 0; step < 4; step++) {
+    const [bar, tabs, level] = await window_.evaluate((node) => [
+      node.querySelector('.canvas-window-bar').getBoundingClientRect().bottom,
+      node.querySelector('.browser-strip').getBoundingClientRect().top,
+      node.closest('[data-level]').dataset.level,
+    ]);
+    assert.ok(level === 'far' || tabs >= bar - 1, JSON.stringify({ step, level, bar, tabs }));
+    if (step === 2) await flat.page.screenshot({ path: join(captures, 'remote-tablet-canvas-back.png') });
+    await flat.page.locator('.canvas-tools button').first().tap();
+    await wait(500);
+  }
   ok('In a window of its canvas, from the first touch.');
 
   // An independent browser, made and ended on the tablet.
