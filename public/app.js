@@ -8129,12 +8129,29 @@ document.addEventListener('keydown', (e) => {
     items[i].focus();
   }
 });
-window.addEventListener('resize', () => {
-  dockingUI?.updateViewport();
+/** Turned, a tablet goes from the tabs to the drawer, or back: a browser that was shown stays. */
+function followViewport() {
+  const { active, canvas } = dockingUI;
+  const sid = convViews?.focused()?.sessionId;
+  const drawer = $('details-panel').classList;
+  const shown = matchMedia('(pointer: coarse)').matches && !canvas && (active
+    ? getVisibleBrowserHosts().some((host) => !host.free && host.sessionId === sid)
+    : drawer.contains('mobile-open') && !$('inspector-browser').hidden);
+  dockingUI.updateViewport();
+  if (!shown || dockingUI.active === active) return;
+  drawer.remove('mobile-open');
+  showBrowserForSession(sid);
+}
+function resized() {
+  // A page of the browser has the whole screen: nothing else is seen, and it must stay in place.
+  if (document.fullscreenElement?.matches('.browser-stage')) return;
+  if (dockingUI) followViewport();
   applyPreferences();
   positionMenus();
   resizeComposer();
-});
+}
+window.addEventListener('resize', resized);
+document.addEventListener('fullscreenchange', resized);
 window.visualViewport?.addEventListener('resize', positionMenus);
 window.visualViewport?.addEventListener('scroll', positionMenus);
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyPreferences);

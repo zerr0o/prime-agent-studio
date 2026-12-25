@@ -228,13 +228,42 @@ try {
   await until(size, [1440, 718]);
   await tablet.page.evaluate(() => document.exitFullscreen());
   await fits(tab);
+  // Turned, it goes to the drawer and back, and the page stays there, on its whole screen too.
+  const turned = async (width, height) => {
+    await tablet.page.setViewportSize({ width, height });
+    await wait(400);
+  };
+  const drawer = tablet.inside(tablet.page.locator('#details-panel #inspector-browser'));
+  await turned(718, 1440);
+  await until(drawer.shown, true, 'upright, in the drawer');
+  await fits(drawer);
+  await drawer.button('fullscreen').tap();
+  await until(size, [718, 1440]);
+  await turned(1440, 718);
+  await until(size, [1440, 718]);
+  assert.ok(await tablet.page.evaluate(() => !!document.fullscreenElement?.checkVisibility()), 'still on the whole screen');
+  await tablet.page.evaluate(() => document.exitFullscreen());
+  await until(tab.shown, true, 'flat again, in its tab');
+  await fits(tab);
+  await tab.button('fullscreen').tap();
+  await until(size, [1440, 718]);
+  await turned(718, 1440);
+  await until(size, [718, 1440]);
+  assert.ok(await tablet.page.evaluate(() => !!document.fullscreenElement?.checkVisibility()), 'in this direction too');
+  await tablet.page.evaluate(() => document.exitFullscreen());
+  await until(drawer.shown, true);
+  await turned(1440, 718);
+  await until(tab.shown, true);
   // Another tab in front: the page goes back to the PC, and comes again with its tab.
   await tablet.page.locator('button[data-dock-tab="files"] .dock-tab-label').tap();
   await until(async () => (await size())[0] !== (await tab.size())[0], true);
+  await turned(718, 1440);
+  assert.equal(await tablet.page.locator('#details-panel').isVisible(), false, 'nothing opens for another tool');
+  await turned(1440, 718);
   await tablet.page.locator('button[data-dock-tab="browser"] .dock-tab-label').tap();
   await until(tab.shown, true);
   await tablet.context.close();
-  ok('In a tab of a tablet, then on its whole screen.');
+  ok('In a tab of a tablet, on its whole screen, and turned both ways.');
 
   // -------------------------------------------------------------- its canvas
   const target = { projectCwd: cwd, execCwd: cwd, sessionId: sid, viewRunId: null, viewId: null, nonce: null };

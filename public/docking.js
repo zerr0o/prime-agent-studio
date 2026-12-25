@@ -1462,6 +1462,8 @@ export function createDocking({
     if (!fallback) opener.focus({ preventScroll: true });
   }
   function updateViewport() {
+    // Moved elsewhere, a page of the browser would leave the whole screen: its end comes first.
+    if (document.fullscreenElement?.matches('.browser-stage')) return;
     resizing?.cancel();
     clearDrag();
     closeMenu();
