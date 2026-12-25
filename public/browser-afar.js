@@ -145,7 +145,7 @@ async function connect({ getFeed, getSound, sized, heard, over }) {
     offer: pc.localDescription.sdp,
     // The first images do not wait for the speed of the network to be known.
     accept: (sdp) =>
-      pc.setRemoteDescription({ type: 'answer', sdp: sdp.replace(/(a=fmtp:\d+ .*packetization-mode.*)/g, '$1;x-google-start-bitrate=8000') }),
+      pc.setRemoteDescription({ type: 'answer', sdp: sdp.replace(/(a=fmtp:\d+ .*(?:packetization-mode|useinbandfec).*)/g, '$1;x-google-start-bitrate=8000') }),
     say(message) {
       const text = JSON.stringify(message);
       if (say.readyState === 'open') say.send(text);
