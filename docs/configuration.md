@@ -46,7 +46,7 @@ Tant que la configuration est incomplète, une nouvelle conversation affiche tro
 
 ### Questions interactives et images dans la conversation
 
-L’icône **Questions**, à gauche du modèle sous le champ de message, autorise l’outil de questions pour cette conversation. Elle est activée par défaut et se change entre deux exécutions. **Préférences → Modèles et agents → Autoriser les questions par défaut** définit la valeur initiale, commune aux appareils connectés à ce PC. Les choix déjà enregistrés dans les conversations restent prioritaires. L’agent propose des choix avec une courte description, repliée par défaut et consultable via **Afficher la description**. Vous pouvez sélectionner une option, écrire une autre réponse ou passer. Le Studio utilise le protocole interactif natif de Prime Agent et enregistre le résultat dans son historique d’outils. Répondre sur le téléphone clôt également la demande sur le PC. Recharger la page retrouve les demandes tant que l’exécution et le serveur sont actifs ; un arrêt du moteur les annule.
+L’icône **Questions**, à gauche du modèle sous le champ de message, autorise l’outil de questions pour cette conversation. Elle est activée par défaut et se change entre deux exécutions. **Préférences → Modèles et agents → Autoriser les questions par défaut** définit la valeur initiale, commune aux appareils connectés à ce PC. Les choix déjà enregistrés dans les conversations restent prioritaires. L’agent propose des choix avec une courte description, repliée par défaut et consultable via **Afficher la description**. Vous pouvez sélectionner une option, écrire une autre réponse ou passer. Après l’envoi, vos réponses apparaissent comme un message dans la conversation et l’agent continue avec elles. Répondre sur le téléphone clôt également la demande sur le PC. Recharger la page retrouve les demandes tant que l’exécution et le serveur sont actifs ; un arrêt du moteur les annule.
 
 L’unique outil `question` peut regrouper de 1 à 6 questions liées. Le champ de réponse libre reste toujours visible pour chaque question. À partir de deux questions, les flèches précédente/suivante et le compteur (par exemple **2/5**) permettent de parcourir les cartes sans perdre vos choix. Les flèches du clavier naviguent uniquement lorsque les commandes de navigation ont le focus. Répondez à chaque question ou utilisez **Passer cette question**, puis **Envoyer les réponses** ; sinon, le formulaire revient à la première question sans décision. **Tout passer** annule le lot. Une réponse libre de lot est limitée à 1000 caractères. Les brouillons non envoyés ne sont pas conservés après rechargement. Les réponses envoyées restent lisibles dans l’historique.
 
@@ -84,9 +84,9 @@ Les sélecteurs de modèle et de réflexion près du champ de message sont propr
 
 Vous pouvez changer le niveau de réflexion pendant que l’agent travaille. Le moteur applique le niveau compatible aux prochains appels du modèle, sans interrompre l’appel ou l’outil déjà en cours. Un message confirme la prise en compte ; en cas d’échec, le sélecteur revient à sa valeur précédente. Le modèle se choisit entre deux exécutions.
 
-Ouvrez **Préférences → Modèles et agents → Configurer** sur le PC. La première zone règle l’agent principal des nouvelles sessions : son niveau de réflexion, ses [skills](#skills-visibles-par-lagent) et son modèle, avec le sélecteur des conversations, sa recherche intégrée et ses favoris partagés. Les sélections sont enregistrées immédiatement ; l’état de l’enregistrement apparaît en haut de la fenêtre. Le modèle et la réflexion écrivent uniquement les champs natifs `defaultProvider`, `defaultModel` et `defaultThinkingLevel` dans `~/.prime/agent/settings.json`, comme Prime Agent 0.9.1. Le choix est appliqué au sélecteur du Studio et aux prochains lancements. **Choix automatique de Prime Agent** supprime les deux champs du modèle ; **Effort par défaut** supprime celui de la réflexion. **Nouvelle session**, **Ctrl+N** et l’ouverture d’une conversation vide utilisent ce modèle par défaut, même si un autre modèle a été choisi dans la conversation précédente. Un brouillon non envoyé conserve le modèle choisi explicitement lorsque vous changez de panneau ou rechargez le Studio. Les conversations existantes retrouvent le modèle de leur historique.
+Ouvrez **Préférences → Modèles et agents → Configurer** sur le PC. La première zone règle l’agent principal des nouvelles sessions : son niveau de réflexion, ses [skills](#skills-visibles-par-lagent) et son modèle, avec le sélecteur des conversations, sa recherche intégrée et ses favoris partagés. Les sélections sont enregistrées immédiatement ; l’état de l’enregistrement apparaît en haut de la fenêtre. Le modèle et la réflexion écrivent uniquement les champs natifs `defaultProvider`, `defaultModel` et `defaultThinkingLevel` dans `~/.prime/agent/settings.json`. Le choix est appliqué au sélecteur du Studio et aux prochains lancements. **Choix automatique de Prime Agent** supprime les deux champs du modèle ; **Effort par défaut** supprime celui de la réflexion. **Nouvelle session**, **Ctrl+N** et l’ouverture d’une conversation vide utilisent ce modèle par défaut, même si un autre modèle a été choisi dans la conversation précédente. Un brouillon non envoyé conserve le modèle choisi explicitement lorsque vous changez de panneau ou rechargez le Studio. Les conversations existantes retrouvent le modèle de leur historique.
 
-La zone **Sous-agents**, vérifiée avec Prime Agent **0.9.7**, définit le modèle et le niveau de réflexion par défaut pour tous les projets. Le bouton de modèle ouvre le même sélecteur que les conversations : catalogue identique, recherche intégrée par nom, fournisseur ou identifiant, et favoris partagés. Les niveaux proposés dépendent du modèle sélectionné. **Défaut du moteur** utilise le modèle natif par défaut, ou le modèle parent si aucun n’est défini. **Niveau parent** conserve l’héritage du niveau de réflexion.
+La zone **Sous-agents** définit le modèle et le niveau de réflexion par défaut pour tous les projets. Le bouton de modèle ouvre le même sélecteur que les conversations : catalogue identique, recherche intégrée par nom, fournisseur ou identifiant, et favoris partagés. Les niveaux proposés dépendent du modèle sélectionné. **Défaut du moteur** utilise le modèle natif par défaut, ou le modèle parent si aucun n’est défini. **Niveau parent** conserve l’héritage du niveau de réflexion.
 
 Le niveau 3 règle le modèle et la réflexion des agents créés par des sous-agents. Chaque champ vide hérite du niveau 2 de la portée choisie. En mode **Ce projet**, laisser le niveau 3 vide reprend donc le niveau 2 du projet, et non le niveau 3 global. Les deux champs de niveau 3 sont facultatifs.
 
@@ -118,7 +118,7 @@ Chaque skill installé ajoute son nom, sa description et son chemin au contexte 
 - Les skills intégrés au moteur (`edit`, `compact`, `agent-message`…) restent toujours visibles et ne figurent pas dans la liste.
 - Le choix est fixé au premier message. Le modifier ensuite obligerait à renvoyer tout le contexte mis en cache.
 
-Un preset, les réglages globaux des sous-agents et l’onglet **Agents** proposent la même liste. Dans un preset, l’agent principal suit ce défaut sauf choix contraire. Par défaut, le niveau 2 hérite de l’agent principal et le niveau 3 hérite du niveau 2. Si un sous-agent voit moins de skills que son parent, le parent en est averti et peut lui indiquer le fichier à lire. Un sous-agent déjà créé garde sa liste.
+Un preset propose la même liste pour l’agent principal, qui suit ce défaut sauf choix contraire. Les sous-agents voient tous les skills : ce choix ne les concerne pas.
 
 Une version du Studio antérieure à la 4.6.4-beta.2 masque les presets qui contiennent un choix de skills.
 
@@ -134,11 +134,8 @@ Le [gestionnaire MCP](mcp.md), distinct du configurateur de modèles, est égale
 | `~/.prime/agent/settings.json`, `models.json`, `auth.json` | Configuration du moteur ; le configurateur peut écrire `models.json` et les valeurs par défaut de `settings.json`, sans transmettre les secrets à l’interface |
 | `.local/workspace.json`                                    | Projets, titres, épingles et archives du GUI                                                                                                                  |
 | `.local/subagent-defaults.json`                            | Modèle et réflexion des sous-agents : valeurs globales et exceptions par projet                                                                               |
-| `.local/kernel-venv/`                                      | Environnements Python par configuration de skills, avec marqueurs de validation ; les générations précédentes restent disponibles                             |
-| `.local/kernel-ready.json`                                 | Chemin du dernier Python entièrement préparé et vérifié par le Studio                                                                                         |
 | `.local/attachments/`                                      | Fichiers joints originaux et métadonnées de téléchargement ; à conserver pour pouvoir les relire depuis les sessions                                          |
 | `.local/metrics/`                                          | Mesures d’utilisation sans contenu : jetons, cache, coût estimé, durées et statuts par requête ; conservées 90 jours                                          |
-| `~/.prime/agent/sessions/.studio-images/`                  | Images transmises au CLI, également enregistrées dans les messages natifs                                                                                     |
 | IndexedDB du navigateur                                    | Pièces jointes des brouillons, séparées par session ou nouveau projet                                                                                         |
 | Stockage local du navigateur                               | Brouillons, thème et préférences de saisie                                                                                                                    |
 | Cache Storage du navigateur                                | Icônes et écran de reconnexion de la PWA ; aucune conversation ni pièce jointe envoyée                                                                        |
@@ -146,31 +143,19 @@ Le [gestionnaire MCP](mcp.md), distinct du configurateur de modèles, est égale
 | `.local/logs/server.log`                                   | Journal du serveur lancé en arrière-plan                                                                                                                      |
 | `.local/logs/launcher.log`                                 | Diagnostics du lanceur                                                                                                                                        |
 
-| Variable d’environnement       | Rôle                                                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `PORT`                         | Port HTTP, `3088` par défaut                                                                                  |
-| `PRIME_AGENT_CLI`              | Chemin du `cli.js` ou du dossier npm de Prime Agent                                                           |
-| `PRIME_AGENT_CODING_AGENT_DIR` | Dossier de configuration de Prime Agent                                                                       |
-| `PRIME_AGENT_SESSION_DIR`      | Dossier des sessions à lire et à créer                                                                        |
-| `PRIME_AGENT_GUI_DATA_DIR`     | Dossier des métadonnées GUI, `.local` par défaut                                                              |
-| `PRIME_AGENT_GUI_NODE`         | Exécutable Node utilisé par le lanceur VBS                                                                    |
-| `PRIME_AGENT_KERNEL_PYTHON`    | Python externe déjà préparé : runtime, bibliothèques et skills Python ; vérifié sans installation automatique |
-| `PRIME_GUI_UV`                 | Chemin de l’exécutable `uv` utilisé pour préparer les environnements du Studio                                |
+| Variable d’environnement       | Rôle                                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `PORT`                         | Port HTTP, `3088` par défaut                                                                                             |
+| `PRIME_AGENT_CLI`              | Autre Prime Agent 0.10 ou ultérieur à utiliser (programme ou dossier) ; sinon Studio prend le sien, puis celui du `PATH` |
+| `PRIME_AGENT_CODING_AGENT_DIR` | Dossier de configuration de Prime Agent                                                                                  |
+| `PRIME_AGENT_SESSION_DIR`      | Dossier des sessions à lire et à créer                                                                                   |
+| `PRIME_AGENT_GUI_DATA_DIR`     | Dossier des métadonnées GUI, `.local` par défaut                                                                         |
+| `PRIME_AGENT_GUI_NODE`         | Exécutable Node utilisé par le lanceur VBS                                                                               |
 
 ### Python et skills
 
-Sans Python externe configuré, le Studio prépare sous Windows le runtime et les skills Python activées pour le projet. La découverte suit les réglages de Prime Agent, y compris les chemins supplémentaires et les skills désactivées. Les parents et leurs sous-agents utilisent cette préparation, y compris après reprise.
+Rien n’est à préparer dans l’application Windows : elle contient le moteur et uv, et le moteur installe lui-même son environnement Python au premier démarrage du serveur. Une connexion Internet est alors nécessaire. Cet environnement se trouve dans `.local`, sous le dossier de données ; les skills Python s’y exécutent.
 
-Pour réparer une ancienne installation où `agent_message` manque, lancez sur le PC :
-
-```powershell
-npm run setup:runtime
-npm stop
-npm run start:silent
-```
-
-Il n’est pas nécessaire de supprimer l’ancien venv. La préparation vérifie les imports et crée automatiquement un environnement complet si nécessaire. Pour un autre projet : `npm run setup:runtime -- "C:\chemin du projet"`. Un kernel déjà ouvert garde son environnement jusqu’à son redémarrage ; l’arrêt du Studio termine aussi ses exécutions en cours, mais conserve les conversations.
-
-Si `PRIME_AGENT_KERNEL_PYTHON` est défini, vous gérez les packages de ce Python. Le Studio n’y installe rien et indique précisément les imports manquants. Le runtime et la messagerie activée sont obligatoires ; une autre skill indisponible est signalée comme optionnelle. Un message de préparation réussie n’est émis pour un environnement géré qu’après vérification complète.
+Depuis les sources, lancez `npm run setup:runtime` : la commande télécharge le moteur et uv, puis prépare Python.
 
 Le serveur de commande écoute uniquement sur `127.0.0.1`. L’accès mobile facultatif passe par une passerelle authentifiée qui autorise les commandes selon son mode. Les origines externes et les noms d’hôte inconnus sont refusés ; seuls les fichiers de l’interface et les routes autorisées sont servis. Ne l’exposez pas via un proxy public : c’est une application personnelle locale.

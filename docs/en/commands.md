@@ -54,10 +54,6 @@ In the transcript, each continuation takes one line; click it to read the instru
 
 To work through a plan, choose **Work on this** in the [Roadmap](roadmap.md) and check **Keep going until everything is done**. The bar then shows the progress of the plan.
 
-## Terminal commands
-
-Terminal-specific commands and interactive extension commands are visible in the **Terminal** tab with their limitations. They are never silently sent to the model. Studio does not open a terminal to run them. In particular, `/logout` is a Prime Agent provider authentication command; to close remote Studio access, use **Preferences → Sign out**.
-
 ## Skills
 
 In the **Skills** and **Prompts** tabs, choose **Global · All projects** or **Selected project**, then **Open folder**. Studio opens the corresponding native folder: `~/.prime/agent/skills` or `prompts` globally, or `.prime/agent/skills` or `prompts` inside the project. A missing folder is created on demand. From a remote connection with full control, the folder opens on the PC hosting Studio.
@@ -87,9 +83,9 @@ description: Check this project’s conventions.
 Read the project conventions, then analyze the user’s request.
 ```
 
-Python skills need their dependencies in the engine’s Python environment. The catalog installs neither packages nor dependencies. Configuration and installation remain native; the menu executes no extension scripts to discover resources.
+Python skills need their dependencies in the engine’s Python environment. The catalog installs neither packages nor dependencies. Configuration and installation remain native.
 
-A running session displays the resources actually loaded by its worker. New files are picked up by new sessions; the catalog does not reload or stop active sessions.
+The catalog is the same for all conversations of the project. The engine reads the resources again at each turn: a new file is taken into account from the next message. The catalog does not reload or stop any active session.
 
 ## Reusable prompts
 
@@ -99,4 +95,4 @@ Markdown files in `~/.prime/agent/prompts`, `.prime/agent/prompts` and configure
 /review "src/file with spaces.js"
 ```
 
-The catalog and message submission are available on desktop, mobile and in the PWA after sign-in. Reading the catalog creates no session and contacts no model.
+The catalog and message submission are available on desktop, mobile and in the PWA after sign-in. Reading the catalog creates no conversation and contacts no model.

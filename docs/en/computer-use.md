@@ -33,7 +33,7 @@ The main agent uses the existing `rlm.spawn` and `agent_message` mechanisms. It 
 
 New screenshots fit within **2000 × 2000 pixels**, preserving aspect ratio and coordinate metadata, even when a larger `maxWidth` is requested. This also limits tall portrait captures. It avoids the image-size limit reported by Opus for many-image requests without relying on another provider's tolerance.
 
-Oversized historical Computer Use screenshots are omitted only from the transient context sent to the model, with a note to take a new observation. Their pixels are not rescaled under old coordinate metadata. Stored conversations and unrelated user images are unchanged.
+Before it resumes a conversation with a Claude model, Studio reduces, in its file, the images that Claude would refuse, screenshots included, and keeps a copy of the original file next to it. Other conversations stay unchanged.
 
 The native engine waits briefly for minimized windows to restore and makes bounded native focus attempts. It verifies the actual foreground window. Windows can still refuse activation or access to a higher-privilege window; the error identifies the target and foreground window instead of claiming success. There is no elevation or Win+R workaround.
 
@@ -44,7 +44,7 @@ The native engine waits briefly for minimized windows to restore and makes bound
 - Move, click, double-click, drag, scroll, press key combinations, and type Unicode text.
 - Take another observation to verify the result before continuing.
 
-The native tools are `computer_status`, `computer_windows`, `computer_observe`, `computer_act`, and `computer_release`. Tools cannot enable the mode themselves. The main agent delegates desktop work rather than driving it. Native children inherit the conversation permission, **not the desktop lock**. The first desktop operation acquires that lock for the exact child; siblings and agents from other conversations receive a busy refusal. `computer_status` does not acquire the lock or start a worker. The lock is released when the child finishes, stops, is removed, or calls `computer_release`; old frames are invalidated. A recoverable tool refusal does not hand control to another agent. Reusing a child requires a new acquisition and a fresh observation.
+The desktop functions are `computer_status`, `computer_windows`, `computer_observe`, `computer_act`, and `computer_release`; agents call them from Python, with `prime_studio`. They cannot enable the mode themselves. The main agent delegates desktop work rather than driving it. Native children inherit the conversation permission, **not the desktop lock**. The first desktop operation acquires that lock for the exact child; siblings and agents from other conversations receive a busy refusal. `computer_status` does not acquire the lock or start a worker. The lock is released when the child finishes, stops, is removed, or calls `computer_release`; old frames are invalidated. A recoverable tool refusal does not hand control to another agent. Reusing a child requires a new acquisition and a fresh observation.
 
 `computer_observe` returns an actual image to the model, plus its dimensions and a frame identifier. Actions use coordinates from that image. Studio maps them to physical screen pixels, including scaled captures and negative monitor origins. Each action batch requires a fresh observation. If an action times out, the agent must observe the current state rather than blindly replay it. Every screenshot is point-in-time and can show loading or unsettled UI, not settled UI.
 
@@ -75,19 +75,19 @@ Do not use the mouse or keyboard at the same time as the agent. Keep sensitive w
 
 ## Development and validation
 
-The Node driver starts its hidden native helper lazily. The manager keeps conversation permissions separate from a global holder identified by run, agent and native session. A private native bridge verifies lineage against the native subagent ledger and the model against the selected session branch and catalog; model hints in tool requests cannot grant access. The extension sends image content through the existing provider pipeline.
+The Node driver starts its hidden native helper lazily. The manager keeps conversation permissions separate from a global holder identified by run, agent and native session. A private native bridge verifies lineage against the native subagent ledger and the model against the selected session branch and catalog; model hints in tool requests cannot grant access. Studio runs these functions in its server; screenshots reach the model as attachments, at their exact size.
 
-The delegation proof covers an ordinary turn with Computer Use enabled but no child or driver, a real native child, exclusive ownership, automatic release, and reuse of that same child with a fresh frame. It uses only a loopback model provider and fake desktop. The delegation change does not resolve every temporary-window, partial native-action or historical-image retention issue; existing focus, cancellation and no-replay safeguards remain in force.
+The integration proof covers the mode turned off, the redirect to the chosen model, a subagent that sees the exact screenshot, clicks in the right place then releases the desktop, the emergency stop and turning the mode on during a turn. It uses only a loopback model provider and fake desktop. The delegation change does not resolve every temporary-window, partial native-action or historical-image retention issue; existing focus, cancellation and no-replay safeguards remain in force.
 
 ```sh
 npm run test:computer-use
 npm run test:computer-use:ui
-npm run test:computer-use:native
+npm run test:native
 npm run test:computer-use:worker
 powershell.exe -NoProfile -NonInteractive -File runtime/computer-use-overlay.selftest.ps1
 ```
 
-Automated checks use a fake desktop driver and synthetic images. The native-agent integration check uses the installed engine with a local deterministic provider, temporary state and isolated processes. These checks do not capture the personal desktop, move the real pointer, or make paid model calls. They do not replace a coordinated real-desktop acceptance test for input behavior, monitor scaling, Windows focus restrictions and the global hotkey.
+Automated checks use a fake desktop driver and synthetic images. `npm run test:native`, after `npm run setup:runtime`, uses the real engine with a local deterministic provider, temporary state and isolated processes. These checks do not capture the personal desktop, move the real pointer, or make paid model calls. They do not replace a coordinated real-desktop acceptance test for input behavior, monitor scaling, Windows focus restrictions and the global hotkey.
 
 ## Integrated browser: an isolated profile without desktop control
 

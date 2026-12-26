@@ -86,18 +86,18 @@ L’**API publique**, à activer explicitement, relie applications externes et s
 
 ## Démarrage rapide
 
-1. <a id="application-windows"></a><a id="application-windows-et-mises-à-jour"></a>**Installez.** Téléchargez l’[installateur Windows x64](https://github.com/zerr0o/prime-agent-studio/releases/latest), puis ouvrez **Prime Agent Studio**. Node.js est inclus.
-2. **Préparez.** Au premier lancement, choisissez **Réparer Studio** pour télécharger le moteur et les composants manquants, ou réutilisez une installation existante. **Git Bash est requis séparément.** La configuration initiale demande Internet.
+1. <a id="application-windows"></a><a id="application-windows-et-mises-à-jour"></a>**Installez.** Téléchargez l’[installateur Windows x64](https://github.com/zerr0o/prime-agent-studio/releases/latest), puis ouvrez **Prime Agent Studio**. Node.js, le moteur **Prime Agent 0.10.10** et uv sont inclus.
+2. **Préparez.** Installez **Git pour Windows**, requis séparément. Au premier démarrage, le moteur installe son Python : une connexion Internet est nécessaire.
 3. **Lancez un projet.** Connectez un fournisseur de modèles, ajoutez un dossier de projet avec **+**, choisissez un modèle et envoyez votre première demande.
 
 Les agents travaillent sur votre PC. Les appels aux modèles et aux outils peuvent transmettre des données aux services configurés ; des frais fournisseurs peuvent s’appliquer.
 
-Le Studio vérifie les mises à jour au démarrage et toutes les 30 minutes ; **Mise à jour disponible** s’affiche alors à côté de **Préférences**. La réparation prépare les composants ; un redémarrage explicite les active. Les mises à jour utilisent les signatures Tauri ; l’installateur n’a pas encore de signature Windows Authenticode. [**Préférences → Système → Stockage**](docs/desktop.md#stockage-du-cache-python) mesure le cache Python `uv` et ne libère l’espace qu’après votre confirmation ; Studio retire aussi les anciennes copies du programme en arrière-plan. [Installation, données et mises à jour →](docs/desktop.md)
+Le Studio vérifie les mises à jour au démarrage et toutes les 30 minutes ; **Mise à jour disponible** s’affiche alors à côté de **Préférences**. Les mises à jour utilisent les signatures Tauri ; l’installateur n’a pas encore de signature Windows Authenticode. [**Préférences → Système → Stockage**](docs/desktop.md#stockage-du-cache-python) mesure le cache Python `uv` et ne libère l’espace qu’après votre confirmation ; Studio retire aussi les anciennes copies du programme en arrière-plan. [Installation, données et mises à jour →](docs/desktop.md)
 
 <details>
 <summary><strong>Lancer depuis les sources</strong></summary>
 
-Nécessite **Windows, Node.js 22.13+, uv, Git Bash et Prime Agent installé**. Clonez ce dépôt ou extrayez l’archive des sources, puis lancez :
+Nécessite **Windows, Node.js 22.13+ et Git Bash**. Clonez ce dépôt ou extrayez l’archive des sources, puis lancez :
 
 ```powershell
 npm ci
@@ -105,7 +105,7 @@ npm run setup:runtime
 npm run start:silent
 ```
 
-`setup:runtime` prépare Python et les skills ; il n’installe pas Prime Agent. Studio s’ouvre sur [127.0.0.1:3088](http://127.0.0.1:3088). Utilisez ensuite `Lancer Prime Agent.vbs`. `npm run stop` arrête le serveur et ses agents actifs ; fermer un onglet du navigateur ne le fait pas.
+`setup:runtime` télécharge le moteur et uv, puis prépare Python. Studio s’ouvre sur [127.0.0.1:3088](http://127.0.0.1:3088). Utilisez ensuite `Lancer Prime Agent.vbs`. `npm run stop` arrête le serveur et ses agents actifs ; fermer un onglet du navigateur ne le fait pas.
 
 Pour mettre à jour une installation Git, attendez la fin des exécutions :
 

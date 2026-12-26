@@ -86,18 +86,18 @@ The opt-in **public API** connects external applications and scripts to projects
 
 ## Quick start
 
-1. <a id="windows-application"></a><a id="windows-application-and-updates"></a>**Install.** Download the [Windows x64 installer](https://github.com/zerr0o/prime-agent-studio/releases/latest), then open **Prime Agent Studio**. Node.js is included.
-2. **Prepare.** Choose **Repair Studio** at first launch to download the engine and missing components, or reuse an existing installation. **Git Bash is required separately.** Initial setup needs Internet access.
+1. <a id="windows-application"></a><a id="windows-application-and-updates"></a>**Install.** Download the [Windows x64 installer](https://github.com/zerr0o/prime-agent-studio/releases/latest), then open **Prime Agent Studio**. Node.js, the engine **Prime Agent 0.10.10** and uv are included.
+2. **Prepare.** Install **Git for Windows**, required separately. On the first start, the engine installs its Python: an Internet connection is needed.
 3. **Start a project.** Connect a model provider, add a project folder with **+**, choose a model and send your first request.
 
 Agent work runs on your PC. Model and tool calls can send data to the services you configure; provider fees may apply.
 
-Studio checks for updates at startup and every 30 minutes; **Update available** then appears next to **Preferences**. Repair prepares components; an explicit restart activates them. Updates use Tauri signatures; the installer does not yet have a Windows Authenticode signature. [**Preferences → System → Storage**](docs/en/desktop.md#python-cache-storage) measures the Python `uv` cache and frees space only after you confirm; Studio also removes outdated program copies in the background. [Installation, data and updates →](docs/en/desktop.md)
+Studio checks for updates at startup and every 30 minutes; **Update available** then appears next to **Preferences**. Updates use Tauri signatures; the installer does not yet have a Windows Authenticode signature. [**Preferences → System → Storage**](docs/en/desktop.md#python-cache-storage) measures the Python `uv` cache and frees space only after you confirm; Studio also removes outdated program copies in the background. [Installation, data and updates →](docs/en/desktop.md)
 
 <details>
 <summary><strong>Run from source</strong></summary>
 
-Requires **Windows, Node.js 22.13+, uv, Git Bash and an installed Prime Agent**. Clone this repository or extract the source archive, then run:
+Requires **Windows, Node.js 22.13+ and Git Bash**. Clone this repository or extract the source archive, then run:
 
 ```powershell
 npm ci
@@ -105,7 +105,7 @@ npm run setup:runtime
 npm run start:silent
 ```
 
-`setup:runtime` prepares Python and skills; it does not install Prime Agent. Studio opens at [127.0.0.1:3088](http://127.0.0.1:3088). For later launches, use `Lancer Prime Agent.vbs`. `npm run stop` stops the server and its active runs; closing a browser tab does not.
+`setup:runtime` downloads the engine and uv, then prepares Python. Studio opens at [127.0.0.1:3088](http://127.0.0.1:3088). For later launches, use `Lancer Prime Agent.vbs`. `npm run stop` stops the server and its active runs; closing a browser tab does not.
 
 To update a Git installation, wait for runs to finish:
 

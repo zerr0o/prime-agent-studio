@@ -33,7 +33,7 @@ L’agent principal utilise les mécanismes existants `rlm.spawn` et `agent_mess
 
 Les nouvelles captures tiennent dans **2000 × 2000 pixels**, en conservant leurs proportions et les métadonnées de coordonnées, même si `maxWidth` demande davantage. Cette limite couvre aussi les écrans en portrait. Elle évite la limite d’images signalée par Opus dans les requêtes contenant beaucoup d’images, sans dépendre de la tolérance d’un autre fournisseur.
 
-Les anciennes captures Computer Use trop grandes sont omises uniquement du contexte temporaire envoyé au modèle, avec une consigne de nouvelle observation. Leurs pixels ne sont pas redimensionnés en gardant d’anciennes coordonnées. Les conversations enregistrées et les autres images de l’utilisateur restent inchangées.
+Avant de reprendre une conversation avec un modèle Claude, le Studio réduit dans son fichier les images que Claude refuserait, captures comprises, et garde une copie du fichier d’origine à côté. Les autres conversations restent inchangées.
 
 Le moteur natif attend brièvement la restauration d’une fenêtre minimisée et effectue des tentatives natives de focus bornées. Il vérifie la fenêtre réellement au premier plan. Windows peut encore refuser l’activation ou l’accès à une fenêtre plus privilégiée ; l’erreur identifie la cible et la fenêtre au premier plan au lieu d’annoncer un succès. Aucun contournement par élévation ou Win+R n’est utilisé.
 
@@ -44,7 +44,7 @@ Le moteur natif attend brièvement la restauration d’une fenêtre minimisée e
 - Déplacer le pointeur, cliquer, double-cliquer, glisser, faire défiler, utiliser des raccourcis clavier et saisir du texte Unicode.
 - Observer à nouveau pour vérifier le résultat avant de continuer.
 
-Les outils natifs sont `computer_status`, `computer_windows`, `computer_observe`, `computer_act` et `computer_release`. Les outils ne peuvent pas activer le mode eux-mêmes. L’agent principal délègue le travail de bureau au lieu de le piloter. Les enfants natifs héritent de l’autorisation de la conversation, **pas du verrou du bureau**. Le premier outil de bureau acquiert ce verrou pour l’enfant précis ; les frères et les agents des autres conversations reçoivent un refus pour bureau occupé. `computer_status` n’acquiert pas le verrou et ne démarre aucun pilote. Le verrou est libéré lorsque l’enfant termine, s’arrête, est supprimé ou appelle `computer_release` ; les anciennes captures sont invalidées. Un refus d’outil récupérable ne donne pas le contrôle à un autre agent. Réutiliser un enfant exige une nouvelle acquisition et une observation fraîche.
+Les fonctions de bureau sont `computer_status`, `computer_windows`, `computer_observe`, `computer_act` et `computer_release` ; les agents les appellent en Python, avec `prime_studio`. Elles ne peuvent pas activer le mode elles-mêmes. L’agent principal délègue le travail de bureau au lieu de le piloter. Les enfants natifs héritent de l’autorisation de la conversation, **pas du verrou du bureau**. Le premier outil de bureau acquiert ce verrou pour l’enfant précis ; les frères et les agents des autres conversations reçoivent un refus pour bureau occupé. `computer_status` n’acquiert pas le verrou et ne démarre aucun pilote. Le verrou est libéré lorsque l’enfant termine, s’arrête, est supprimé ou appelle `computer_release` ; les anciennes captures sont invalidées. Un refus d’outil récupérable ne donne pas le contrôle à un autre agent. Réutiliser un enfant exige une nouvelle acquisition et une observation fraîche.
 
 `computer_observe` transmet une véritable image au modèle, avec ses dimensions et un identifiant de capture. Les actions utilisent les coordonnées de cette image. Le Studio les convertit en pixels physiques de l’écran, y compris pour les captures réduites et les moniteurs à origine négative. Chaque lot d’actions nécessite une observation récente. Si une action expire, l’agent doit observer l’état actuel au lieu de la répéter à l’aveugle. Chaque capture est un instantané qui peut montrer une interface en cours de chargement, pas une interface stabilisée.
 
@@ -75,19 +75,19 @@ N’utilisez pas la souris ou le clavier en même temps que l’agent. Gardez le
 
 ## Développement et validation
 
-Le pilote Node démarre son exécuteur natif masqué à la demande. Le gestionnaire sépare les autorisations des conversations du détenteur global, identifié par exécution, agent et session native. Un pont natif privé vérifie la filiation dans le registre des sous-agents et le modèle dans la branche sélectionnée de la session et le catalogue ; les indications de modèle des requêtes d’outils ne peuvent pas accorder un accès. L’extension transmet les images par le circuit existant des fournisseurs.
+Le pilote Node démarre son exécuteur natif masqué à la demande. Le gestionnaire sépare les autorisations des conversations du détenteur global, identifié par exécution, agent et session native. Un pont natif privé vérifie la filiation dans le registre des sous-agents et le modèle dans la branche sélectionnée de la session et le catalogue ; les indications de modèle des requêtes d’outils ne peuvent pas accorder un accès. Le Studio exécute ces fonctions dans son serveur ; les captures arrivent au modèle comme des pièces jointes, à leur taille exacte.
 
-La preuve de délégation couvre un tour ordinaire avec Computer Use activé mais sans enfant ni pilote, un vrai enfant natif, la propriété exclusive, la libération automatique et la réutilisation du même enfant avec une nouvelle capture. Elle utilise uniquement un fournisseur local et un faux bureau. Cette évolution ne résout pas tous les problèmes de fenêtres temporaires, d’actions natives partielles ou de rétention des anciennes captures ; les protections de focus, d’annulation et d’absence de rejeu restent actives.
+La preuve d’intégration couvre le mode désactivé, le renvoi vers le modèle choisi, un sous-agent qui voit la capture exacte, clique au bon endroit puis libère le bureau, l’arrêt d’urgence et l’activation pendant un tour. Elle utilise uniquement un fournisseur local et un faux bureau. Cette évolution ne résout pas tous les problèmes de fenêtres temporaires, d’actions natives partielles ou de rétention des anciennes captures ; les protections de focus, d’annulation et d’absence de rejeu restent actives.
 
 ```sh
 npm run test:computer-use
 npm run test:computer-use:ui
-npm run test:computer-use:native
+npm run test:native
 npm run test:computer-use:worker
 powershell.exe -NoProfile -NonInteractive -File runtime/computer-use-overlay.selftest.ps1
 ```
 
-Les vérifications automatisées utilisent un faux pilote de bureau et des images synthétiques. Le test d’intégration d’agent natif utilise le moteur installé, un fournisseur local déterministe, des données temporaires et des processus isolés. Ces vérifications ne capturent pas le bureau personnel, ne déplacent pas le vrai pointeur et ne font pas d’appels payants à un modèle. Elles ne remplacent pas un essai coordonné sur le vrai bureau pour les entrées, la mise à l’échelle des moniteurs, les restrictions de focus Windows et le raccourci global.
+Les vérifications automatisées utilisent un faux pilote de bureau et des images synthétiques. `npm run test:native`, après `npm run setup:runtime`, utilise le vrai moteur, un fournisseur local déterministe, des données temporaires et des processus isolés. Ces vérifications ne capturent pas le bureau personnel, ne déplacent pas le vrai pointeur et ne font pas d’appels payants à un modèle. Elles ne remplacent pas un essai coordonné sur le vrai bureau pour les entrées, la mise à l’échelle des moniteurs, les restrictions de focus Windows et le raccourci global.
 
 ## Navigateur intégré : un profil isolé, sans contrôle du bureau
 

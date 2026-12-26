@@ -46,7 +46,7 @@ While the setup is incomplete, a new conversation shows three steps instead of p
 
 ### Interactive questions and conversation images
 
-The **Questions** icon, left of the model below the message field, enables the question tool for this conversation. It is on by default and can be changed between runs. **Preferences → Models & agents → Allow questions by default** sets the initial value, shared by devices connected to this PC. Saved conversation choices take precedence. The agent offers choices with short descriptions, collapsed by default and accessible via **Show description**. Select an option, write another answer, or skip. Studio uses Prime Agent’s native interactive protocol and records the result in its tool history. Answering on a phone also resolves the request on the PC. Reloading the page restores requests while the run and server remain active; stopping the engine cancels them.
+The **Questions** icon, left of the model below the message field, enables the question tool for this conversation. It is on by default and can be changed between runs. **Preferences → Models & agents → Allow questions by default** sets the initial value, shared by devices connected to this PC. Saved conversation choices take precedence. The agent offers choices with short descriptions, collapsed by default and accessible via **Show description**. Select an option, write another answer, or skip. Once sent, your answers show as a message in the conversation and the agent goes on with them. Answering on a phone also resolves the request on the PC. Reloading the page restores requests while the run and server remain active; stopping the engine cancels them.
 
 The single `question` tool can group 1 to 6 related questions. A free-text field is always visible for each question. With two or more questions, previous/next arrows and a counter (for example **2/5**) let you browse cards without losing your choices. Keyboard arrows navigate only while the navigation controls have focus. Answer each question or use **Skip this question**, then **Send answers**; otherwise, the form returns to the first undecided question. **Skip all** cancels the batch. Batch free-text answers are limited to 1000 characters each. Unsent drafts do not survive a page reload. Sent answers remain readable in history.
 
@@ -84,9 +84,9 @@ The model and thinking selectors beside the message field belong to the current 
 
 You can change thinking while the agent is working. The engine applies the supported level to subsequent model calls, without interrupting the current call or tool. A message confirms acceptance; if it fails, the selector returns to its previous value. Choose the model between runs.
 
-Open **Preferences → Models & agents → Configure** on the PC. The first area sets the main agent of new sessions: its thinking level, its [skills](#skills-visible-to-the-agent) and its model, with the conversation selector, its integrated search and shared favorites. Selections are saved immediately. The status at the top of the window shows when saving finishes. The model and thinking level write only the native `defaultProvider`, `defaultModel` and `defaultThinkingLevel` fields in `~/.prime/agent/settings.json`, as in Prime Agent 0.9.1. The choice applies to Studio’s selector and future launches. **Prime Agent automatic selection** removes the two model fields; **Default effort** removes the thinking field. **New session**, **Ctrl+N** and opening an empty conversation use this default model even if a different model was selected in the previous conversation. An unsent draft keeps its explicit model choice when you switch panes or reload Studio. Existing conversations restore the model from their history.
+Open **Preferences → Models & agents → Configure** on the PC. The first area sets the main agent of new sessions: its thinking level, its [skills](#skills-visible-to-the-agent) and its model, with the conversation selector, its integrated search and shared favorites. Selections are saved immediately. The status at the top of the window shows when saving finishes. The model and thinking level write only the native `defaultProvider`, `defaultModel` and `defaultThinkingLevel` fields in `~/.prime/agent/settings.json`. The choice applies to Studio’s selector and future launches. **Prime Agent automatic selection** removes the two model fields; **Default effort** removes the thinking field. **New session**, **Ctrl+N** and opening an empty conversation use this default model even if a different model was selected in the previous conversation. An unsent draft keeps its explicit model choice when you switch panes or reload Studio. Existing conversations restore the model from their history.
 
-The **Subagents** area, verified with Prime Agent **0.9.7**, defines the default model and reasoning level for all projects. The model button opens the same selector as conversations: identical catalog, integrated search by name, provider or ID, and shared favorites. Available levels depend on the selected model. **Engine default** uses the native default model, or the parent model when none is set. **Parent level** preserves reasoning-level inheritance.
+The **Subagents** area defines the default model and reasoning level for all projects. The model button opens the same selector as conversations: identical catalog, integrated search by name, provider or ID, and shared favorites. Available levels depend on the selected model. **Engine default** uses the native default model, or the parent model when none is set. **Parent level** preserves reasoning-level inheritance.
 
 Level 3 sets the model and reasoning for children spawned by subagents. Each empty field inherits level 2 in the selected scope. In **This project** mode, leaving level 3 empty uses that project’s level 2, not the global level 3. Neither level 3 field is required.
 
@@ -118,7 +118,7 @@ Each installed skill adds its name, description and path to the starting context
 - The skills built into the engine (`edit`, `compact`, `agent-message`…) always stay visible and are not in the list.
 - The choice is fixed at the first message. Changing it later would send the whole cached context again.
 
-A preset, the global subagent settings and the **Agents** tab offer the same list. In a preset, the main agent follows this default unless you choose otherwise. By default, level 2 inherits from the main agent and level 3 inherits from level 2. If a subagent sees fewer skills than its parent, the parent is told and can give it the file to read. A subagent that already exists keeps its list.
+A preset offers the same list for the main agent, which follows this default unless you choose otherwise. Sub-agents see all skills: this choice does not apply to them.
 
 Studio versions before 4.6.4-beta.2 hide presets that contain a skill selection.
 
@@ -134,11 +134,8 @@ The [MCP manager](mcp.md), separate from the model configurator, is also availab
 | `~/.prime/agent/settings.json`, `models.json`, `auth.json` | Engine configuration; the configurator can write `models.json` and defaults in `settings.json` without sending secrets to the interface |
 | `.local/workspace.json`                                    | GUI projects, titles, pins and archives                                                                                                 |
 | `.local/subagent-defaults.json`                            | Subagent model and reasoning: global defaults and project overrides                                                                     |
-| `.local/kernel-venv/`                                      | Python environments per skill configuration, with validation markers; previous generations remain available                             |
-| `.local/kernel-ready.json`                                 | Path of the latest Python fully prepared and verified by Studio                                                                         |
 | `.local/attachments/`                                      | Original attached files and download metadata; keep them to reopen files from sessions                                                  |
 | `.local/metrics/`                                          | Content-free usage metrics: tokens, cache, estimated cost, durations and statuses per request; kept 90 days                             |
-| `~/.prime/agent/sessions/.studio-images/`                  | Images passed to the CLI, also recorded in native messages                                                                              |
 | Browser IndexedDB                                          | Draft attachments, separated by session or new project                                                                                  |
 | Browser local storage                                      | Drafts, theme and input preferences                                                                                                     |
 | Browser Cache Storage                                      | PWA icons and reconnection screen; no conversations or sent attachments                                                                 |
@@ -146,31 +143,19 @@ The [MCP manager](mcp.md), separate from the model configurator, is also availab
 | `.local/logs/server.log`                                   | Background server log                                                                                                                   |
 | `.local/logs/launcher.log`                                 | Launcher diagnostics                                                                                                                    |
 
-| Environment variable           | Purpose                                                                                                             |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                         | HTTP port; defaults to `3088`                                                                                       |
-| `PRIME_AGENT_CLI`              | Path to Prime Agent’s `cli.js` or npm folder                                                                        |
-| `PRIME_AGENT_CODING_AGENT_DIR` | Prime Agent configuration folder                                                                                    |
-| `PRIME_AGENT_SESSION_DIR`      | Folder for reading and creating sessions                                                                            |
-| `PRIME_AGENT_GUI_DATA_DIR`     | GUI metadata folder; defaults to `.local`                                                                           |
-| `PRIME_AGENT_GUI_NODE`         | Node executable used by the VBS launcher                                                                            |
-| `PRIME_AGENT_KERNEL_PYTHON`    | Already-prepared external Python with runtime, libraries and Python skills; verified without automatic installation |
-| `PRIME_GUI_UV`                 | Path to the `uv` executable used to prepare Studio environments                                                     |
+| Environment variable           | Purpose                                                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `PORT`                         | HTTP port; defaults to `3088`                                                                                            |
+| `PRIME_AGENT_CLI`              | Another Prime Agent 0.10 or later to use (program or folder); otherwise Studio takes its own, then the one on the `PATH` |
+| `PRIME_AGENT_CODING_AGENT_DIR` | Prime Agent configuration folder                                                                                         |
+| `PRIME_AGENT_SESSION_DIR`      | Folder for reading and creating sessions                                                                                 |
+| `PRIME_AGENT_GUI_DATA_DIR`     | GUI metadata folder; defaults to `.local`                                                                                |
+| `PRIME_AGENT_GUI_NODE`         | Node executable used by the VBS launcher                                                                                 |
 
 ### Python and skills
 
-When no external Python is configured, Studio prepares the runtime and enabled project Python skills on Windows. Discovery follows Prime Agent settings, including extra paths and disabled skills. Parents and their subagents use this preparation, including after resuming.
+There is nothing to prepare in the Windows application: it contains the engine and uv, and the engine installs its own Python environment on the first server start. An Internet connection is then required. This environment is in `.local`, under the data folder; Python skills run in it.
 
-To repair an older installation missing `agent_message`, run on the PC:
-
-```powershell
-npm run setup:runtime
-npm stop
-npm run start:silent
-```
-
-You do not need to delete the old venv. Setup checks imports and automatically creates a complete environment when needed. For another project: `npm run setup:runtime -- "C:\project path"`. An already-open kernel keeps its environment until restarted; stopping Studio also ends active runs but preserves conversations.
-
-If `PRIME_AGENT_KERNEL_PYTHON` is set, you manage that Python’s packages. Studio installs nothing into it and reports missing imports precisely. The runtime and enabled messaging skill are required; other unavailable skills are reported as optional. A managed environment is reported as successfully prepared only after complete verification.
+From the sources, run `npm run setup:runtime`: the command downloads the engine and uv, then prepares Python.
 
 The control server listens only on `127.0.0.1`. Optional mobile access goes through an authenticated gateway that allows commands according to its mode. External origins and unknown hostnames are rejected; only interface files and allowed routes are served. Do not expose it through a public proxy: this is a personal local application.

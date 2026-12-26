@@ -40,7 +40,7 @@ L’agent principal reste en tête. Les enfants de chaque parent apparaissent du
 
 **Hors hiérarchie** signale un modèle ou une réflexion qui différait du réglage Studio quand le parent a délégué la tâche. Sa description compare le choix attendu au choix utilisé. Changer les valeurs par défaut du projet ne modifie pas cette comparaison. Une ancienne délégation sans réglage enregistré ou un champ non configuré ne déclenche pas d’alerte.
 
-Les notes envoyées par `rlm.progress_note(...)` apparaissent sur la carte du sous-agent avec sa dernière activité, lorsque le moteur fournit ces données. L’ancienneté utilise le temps actif mesuré par le moteur : une mise en veille du PC ne rend pas les agents artificiellement inactifs. Pendant l’exécution d’un outil, le Studio ne déduit pas une inactivité de sa durée. Ces notes sont du texte et ne constituent pas un verdict de réussite.
+Les notes envoyées par `rlm.progress_note(...)` apparaissent sur la carte du sous-agent avec l’heure de sa dernière activité, lorsque le moteur fournit ces données. Ces notes sont du texte et ne constituent pas un verdict de réussite.
 
 Lorsqu’un sous-agent en cours d’exécution ne signale aucune progression depuis 5 minutes, sa carte affiche un rappel discret. Le serveur cumule le temps observé même si le panneau est fermé ou si le parent change de tour. Les interruptions de suivi ne comptent pas ; redémarrer le serveur remet le compteur à zéro. Ce rappel propose deux actions, jamais automatiques : **Demander un point au parent** envoie un message de pilotage à la session parente pour qu’elle vérifie ce sous-agent (sans relancer la tâche en double), et **Arrêter ce sous-agent** arrête après confirmation ce sous-agent et les sous-agents qu’il a lancés. Le parent est informé de l’annulation. Ce sous-agent disparaît de la liste, mais son fichier de conversation reste sur le disque. Ces boutons restent masqués en lecture seule.
 
@@ -48,7 +48,7 @@ Pendant une exécution lancée par le Studio, la liste se rafraîchit toutes les
 
 Hors exécution, le Studio affiche les délégations conservées dans le registre natif de Prime Agent. **Historique** signifie que des échanges ont été retrouvés mais que l’état actuel de cet agent n’est pas connu. Certaines anciennes sessions n’ont plus de délégations enregistrées. L’indication d’indisponibilité du suivi ne provoque aucun redémarrage.
 
-Le suivi utilise le protocole de Prime Agent **0.9.7**. Consulter une carte ne reprend pas, n’arrête pas et ne détache pas l’agent. La liste présente au plus 200 sous-agents et chaque aperçu les 150 derniers messages ; les raisonnements internes ne sont pas développés dans cet aperçu.
+Consulter une carte ne reprend pas, n’arrête pas et ne détache pas l’agent. La liste présente au plus 200 sous-agents et chaque aperçu les 150 derniers messages ; les raisonnements internes ne sont pas développés dans cet aperçu.
 
 ## Fichiers
 

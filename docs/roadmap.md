@@ -34,7 +34,7 @@ Les notes et le journal court d’un plan donnent le contexte du résultat sans 
 
 ## Outils disponibles pour les agents
 
-Les nouvelles exécutions du Studio et leurs sous-agents reçoivent six outils via l’extension native de Prime Agent 0.9.7. Aucun fork du moteur n’est nécessaire.
+Les agents des conversations du Studio, sous-agents compris, disposent de six fonctions. Ils les appellent en Python avec `prime_studio`, par exemple `prime_studio.roadmap_read`.
 
 | Outil               | Rôle                                                                                                                                                                           |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -59,6 +59,4 @@ Le fichier est limité à 4 Mio. L’activité reste en mémoire et disparaît a
 
 ## Vérifications
 
-`node --test test/roadmap*.test.mjs` couvre le stockage, les conflits, les accès HTTP, l’identité des agents et les liens vers les conversations. `node scripts/test-roadmap-native.mjs` vérifie les six outils dans de vrais processus Prime Agent parent et enfant avec un fournisseur déterministe local, sans requête à un modèle externe.
-
-`node scripts/test-roadmap-native-packaged.mjs` refait cette preuve depuis une copie isolée des ressources de bureau, avec un Node copié lancé hors du dépôt. Il ne modifie pas l’application installée ni les sessions utilisées par l’utilisateur.
+`node --test test/roadmap*.test.mjs` couvre le stockage, les conflits, les accès HTTP, l’identité des agents et les liens vers les conversations. `npm run test:native`, après `npm run setup:runtime`, vérifie avec le vrai moteur et un modèle local simulé qu’un agent crée un plan, coche une tâche et déclare son activité, et qu’un sous-agent lit la Roadmap.

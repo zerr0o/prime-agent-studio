@@ -4,6 +4,18 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## 6.0.0
+
+- **The engine is included**: Studio runs with **Prime Agent 0.10.10**, shipped in the installer. There are no more components to download or repair. On the first start, the engine installs its Python by itself.
+- **Faster**: a message leaves almost at once. On our test PC, the wait before it is sent to the model goes from about 5 seconds to less than half a second.
+- **Nothing to do again**: your settings, accounts, MCP connections, plans and conversations are kept. You can go back to the previous version until the next update. See [Data and updates](desktop.md#data-and-updates).
+- **Personal instructions**: in **Preferences → Models and agents**, a text added to all your conversations and their sub-agents, in every project. See [Personal instructions](configuration.md#personal-instructions).
+- **Global memories**: they are no longer added to conversations, and the **Inject shared memories** option is gone. They stay in a file, named below your personal instructions. See [Global memories](knowledge.md#global-memories).
+- **Questions from the agent**: your answer appears as a message of the conversation, and the agent goes on with it.
+- **Skills of sub-agents**: sub-agents see all skills. The choice of skills applies to the main agent only.
+- **Project knowledge**: the search also finds the work of sub-agents started by other sub-agents.
+- **Removed**: the **Terminal** tab of the command catalog, and the JavaScript extensions of Prime Agent, which the engine no longer loads.
+
 ## 5.1.0
 
 - **The Browser of the PC on your tablet and phone (Android)**: with full remote control, the Browser shows the real page running on the PC. Touch it, scroll it, write in it and hear it, even when Studio is minimized on the PC. The sound also comes out of the PC. See [the browser of the PC on the device](pwa.md#the-browser-of-the-pc-on-the-device).

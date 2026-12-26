@@ -2,7 +2,7 @@
 
 **English** · [Français](../knowledge.md) · [← Back to README](../../README.md)
 
-Available since version 3.0.0, this view lets you find past work from a project, its session memories and the refinements recorded by Prime Agent. Global memories and refinements are labelled **Global** and remain shared across projects.
+Available since version 3.0.0, this view lets you find past work from a project, its session memories and the refinements recorded by Prime Agent. Global entries are labelled **Global** and remain shared across projects. [Global memories](#global-memories) are the exception.
 
 ## Read a source
 
@@ -16,7 +16,7 @@ On phones, a result opens in the same panel. **Results** returns to the list. Br
 
 ## Correct the harness
 
-**Roll back this refinement** fills the composer with `/refine rollback <id>` in the session that owns the refinement. **Correct** fills `/refine Correct <kind>:<id>:` for a memory, prompt, skill or subagent; describe the fix, then send. Global entries use `--global` in the current conversation. Nothing runs until you send the command. Prime Agent applies it and records a new refinement; Studio never writes `harness_state.json` itself.
+**Roll back this refinement** fills the composer with `/refine rollback <id>` in the session that owns the refinement. **Correct** fills `/refine Correct <kind>:<id>:` for a memory, prompt, skill or subagent; describe the fix, then send. Global entries use `--global` in the current conversation. Nothing runs until you send the command. Prime Agent applies it and records a new refinement. Studio writes to `harness_state.json` only to set the [global memories](#global-memories) aside.
 
 ## Reuse work with an agent
 
@@ -24,19 +24,19 @@ New runs started by Studio receive two tools, `studio_knowledge_search` and `stu
 
 The agent searches within its execution project and reads useful sources. The tool cannot choose a different project. Content from an old conversation remains reference material to verify; it does not replace your current request. Searches do not automatically add the full history to context. A run started before this feature was enabled must finish; the tools become available when the session resumes.
 
-### Choose shared memories
+### Global memories
 
-The conversation option **Inject shared memories** is off by default, including for an older conversation with no saved choice. Turn it on before sending to reuse global memories. The choice is saved for that conversation and inherited by its subagents; it does not become the default for new conversations. Wait for the run to finish before changing it.
+Studio does not add global memories to conversations. When a conversation starts, it moves them to `harness/memories-aside.json`, in the Prime Agent folder, with the refinement history of the global file. Nothing is deleted. **Preferences → Models and agents → Personal instructions** shows how many there are and this file.
 
-When the option is off, the engine does not inject global memories or global refinement summaries. The `studio_knowledge_search` and `studio_knowledge_read` tools exclude them too, even when given a previously returned source ID. Local memories and project work remain available. The **Project knowledge** view, which you browse yourself, still displays global sources.
+For a rule that holds in every project, use [Personal instructions](configuration.md#personal-instructions). Studio asks agents to keep their memories in their conversation and to suggest that you add such rules to your instructions.
 
-This setting deletes no files or information already exchanged in the conversation history. Global instructions, skills, subagent definitions and MCP connections remain independent. It does not restrict access to files, the network or other agents: it is not a sandbox. To start without information already received, create a new conversation with the option off.
+The `studio_knowledge_search` and `studio_knowledge_read` tools exclude global memories and refinements. The **Project knowledge** view shows the other global sources.
 
 ## Sources and limits
 
-Native JSONL files remain the source of truth. Studio reads the current branch of each conversation, subagents preserved in native artifact directories, harness entries in `harness_state.json` and native `prime-agent.refinement` events. Refinement history remains readable after switching branches. Global memories and refinements are shared across projects by Prime Agent.
+Native JSONL files remain the source of truth. Studio reads the current branch of each conversation, subagents preserved in native artifact directories, harness entries in `harness_state.json` and native `prime-agent.refinement` events. Refinement history remains readable after switching branches. Global entries are shared across projects by Prime Agent.
 
-Browsing changes no memories, refinements or conversations; only a command you send changes the harness. There is no second memory engine or permanent indexing process. A derived local cache, in `knowledge-index` under the Studio data directory, avoids rereading unchanged conversations. Appends are read incrementally. You can delete this cache while Studio is closed; the next search rebuilds it.
+Browsing changes no memories, refinements or conversations. There is no second memory engine or permanent indexing process. A derived local cache, in `knowledge-index` under the Studio data directory, avoids rereading unchanged conversations. Appends are read incrementally. You can delete this cache while Studio is closed; the next search rebuilds it.
 
 Large excerpts and changes are bounded and labelled. Some unreadable or oversized sources may be skipped with a warning. Tool arguments and results, images and private reasoning are not indexed. Responses and memories may contain sensitive information: authenticated remote access has the same reading rights as conversation history.
 
@@ -44,6 +44,4 @@ Large excerpts and changes are bounded and labelled. Some unreadable or oversize
 
 `npm run test:knowledge` checks the UI against synthetic files in French and English, on desktop and mobile. `npm run test:navigation` checks nested projects and conversations. `npm test` covers sources, bounds, project isolation, concurrent cache writes and HTTP access.
 
-`npm run test:shared-memories:native` checks the context sent to a local fixture provider: simultaneous conversations, subagent inheritance, preference changes, resuming and keeping local memories. Unit tests also cover compaction and branch-summary filters. No external model is called.
-
-`npm run test:knowledge:native` verifies actual tool calls by Prime Agent and a subagent using a local fixture provider, with no external model request. After `npm run desktop:resources`, `npm run test:knowledge:packaged` checks the copied resources outside the checkout with multiple concurrent readers.
+`npm run test:native`, after `npm run setup:runtime`, checks with the real engine and a simulated local model that an agent finds and reads an earlier conversation.

@@ -7,8 +7,8 @@
       "fr": "docs/computer-use.md",
       "en": "docs/en/computer-use.md",
       "reviewed": {
-        "fr": "c751b3515c018165b1d702e870de1cf60200affd038147cd5284b7414ea7c399",
-        "en": "69f36cd3714dcb6b3d965ca8972dcf37650b1efd0e775fc838136afc8c21e136"
+        "fr": "b95f5ab92d32cee4535bc8df6e4b52ba2cef8263daaff2f3c8ff3c4a169dc01b",
+        "en": "7556f592d8e01e80085f4a18ca85da549ecbd3a9aee845ae56868e6c786e9821"
       }
     },
     {
@@ -16,8 +16,8 @@
       "fr": "docs/roadmap.md",
       "en": "docs/en/roadmap.md",
       "reviewed": {
-        "fr": "dbff522d97dcb569c30e44c4aff77aed717095e3bfd9a245e86b62acec97c347",
-        "en": "b57540a4e35c2f9a326939da5603e8880d9a8b5a4745f2e521ff71ea41a65b33"
+        "fr": "0d27b6332667e88c6d2afd40f0160169a73a559ab25db1e7d2af15aa8c22dca4",
+        "en": "bb51359ebe66c390245ce962508d9983579182474101c30c932275689583cdc7"
       }
     },
     {
@@ -25,8 +25,8 @@
       "fr": "docs/desktop.md",
       "en": "docs/en/desktop.md",
       "reviewed": {
-        "fr": "0b45b305f38103d0b3f55ac3cb1853f12537e1718305743a548b404523098344",
-        "en": "9ab576d02a9c349090f653ed13e7d5fa6ada258322f9605e9f418795e5e627a5"
+        "fr": "a4158ff051069c08b70c9b622c8835f7c8399aa3c859719e5df763847d097d49",
+        "en": "dc2c4df796b2d6a9f7397e6d3782c6d7e2da8ecec83b6234f7e5297a4ce72e3f"
       }
     },
     {
@@ -34,8 +34,8 @@
       "fr": "README.fr.md",
       "en": "README.md",
       "reviewed": {
-        "fr": "536ec1b20b5467346d0d5ae93d39df7c0b3bc24071dd406f0d337ad145708e32",
-        "en": "a16a643291623f325cffbe2593ddadef0392c7669818cd8d764e638d29a79dcb"
+        "fr": "3b12ba126f01d71145e83af61ca3dfafe86a48b36c4a9fd617234b4c0f588870",
+        "en": "cb58539479e58f160c64f2b844462e3715253c705533b609cb75e4836895fa83"
       }
     },
     {
@@ -43,8 +43,8 @@
       "fr": "docs/changelog.md",
       "en": "docs/en/changelog.md",
       "reviewed": {
-        "fr": "26d38f1d1ceb766f70e7070fffc1dc5732d6a373afdcbed61a1870fd47b6e8a1",
-        "en": "808e409a755c9db0ae2aeabcec4953f4cb01a2ea0d2626a1de6cb73e0add5c50"
+        "fr": "6278d8e23615283deaa1254d14806603f31915699acaaeead1e6a71eb76eb977",
+        "en": "177a71f416c0c2c2d08ce3dd8977087de8a2f5d43d4cb7f9c6ff414584ef42ae"
       }
     },
     {
@@ -52,8 +52,8 @@
       "fr": "docs/commands.md",
       "en": "docs/en/commands.md",
       "reviewed": {
-        "fr": "6a209de6814e0408b47c84aa1b3534b6121313e6657c7d09d9e403f84e990d30",
-        "en": "153ab0cf5a6d00eec26e5ae20382d1596bb08ce3ee0dbd1c1a609ad1822e2ec7"
+        "fr": "f1908ad48db7d0224b5b123e73c77ef6c567dbc6da91b5f5abb8df2524765243",
+        "en": "b36c25975871bfa4b3ee39780681bbe239718b0558edc5c9fa6b3bb35e1217b5"
       }
     },
     {
@@ -61,8 +61,8 @@
       "fr": "docs/configuration.md",
       "en": "docs/en/configuration.md",
       "reviewed": {
-        "fr": "bda378de370cd9258ffafb9f1d52476e006bc7c2ca506c5c2a07fe46b4dec06a",
-        "en": "31379754bba57c9a4e375fb7588af3c616494aea13c5ec6df0a5f2cdaf673033"
+        "fr": "aee4615bf1e658b55a3d138ceca6920a0012be02aa66b186665156f518017e4a",
+        "en": "a1ebd7d55b5bca1e2edf9c699158ffca94a8b7bb7d1bc53d57ceb3ff33c38d8a"
       }
     },
     {
@@ -70,8 +70,8 @@
       "fr": "docs/development.md",
       "en": "docs/en/development.md",
       "reviewed": {
-        "fr": "f511b0903d51886c7556bdc05127178e7784db6bdd2da783c4e73622bc0707d9",
-        "en": "a8107296bc216e8b4766dc9498e22891c6f104f0120929244f7632b253255b4a"
+        "fr": "e14125922d49e6ace4d160b7f085c262c5bbc9dd3673dea66a22cc73f14f216a",
+        "en": "418a74a6e5df81b2d92ee9017983ee8d56d061265e274fc4565d345c13a3bbce"
       }
     },
     {
@@ -79,8 +79,8 @@
       "fr": "docs/inspector.md",
       "en": "docs/en/inspector.md",
       "reviewed": {
-        "fr": "c5f1b855f7e50fb4e075825aee8018f44c0a6ef76eea73fae63c79d489b9c939",
-        "en": "ce5a6f406b6f94f34ddbaab3ec9dad1ef5accfd20c734c9c10e2a5eaaebac554"
+        "fr": "b3113f01560612be6e7ee6f350bc5df6e65e86096bcaa7b48793e21da5afc0d4",
+        "en": "72b39f086d826a3371ff08e38e71db34633cf538d35585f3987b4ad28ea145b0"
       }
     },
     {
@@ -97,8 +97,8 @@
       "fr": "docs/mcp.md",
       "en": "docs/en/mcp.md",
       "reviewed": {
-        "fr": "096872c9b5546577f12289c46002c51a45330528a1860cb5370be1a8da26f4c5",
-        "en": "df40190131b2c75c90624070215ca901c9830c136549c7734501e6658c7256b4"
+        "fr": "06edb760f78618b0becfe1366e88315ad5ef521cecc676be0abdc145e731e00b",
+        "en": "7cb8c7c3220022d74e1883bb4e13bd8bb1a24c119d8768a6b367c2deb31a0bb9"
       }
     },
     {
@@ -106,8 +106,8 @@
       "fr": "docs/providers.md",
       "en": "docs/en/providers.md",
       "reviewed": {
-        "fr": "45b3d12d839a161a58cb848b2bb269fdca38691ce759402c0b38f64a04d2ae46",
-        "en": "4f344d23ec7f3b2cca01eb6ca749574ef6a4b83e303275958d3b7ad7b9e68a0c"
+        "fr": "47649d360a45f11a3bc6a7dda784e431cfb1aee74d100c1515f5c31163181767",
+        "en": "a77d59d4c341767705ee01439b59d62135454a27f2d5ef5608b59758cdf4452d"
       }
     },
     {
@@ -142,8 +142,8 @@
       "fr": "docs/knowledge.md",
       "en": "docs/en/knowledge.md",
       "reviewed": {
-        "fr": "fefe011a891c9a65f6212e69e5d9a2cbc6d11ed4401186ffb9a2ffa0882dcc53",
-        "en": "b7e8ced582fadc2ed932492485e6046dd798f869847c36bd1185e685482703f0"
+        "fr": "00e2bb0c4b1e819b6b59087cfb9c88f7f2d1960c0515e2196a03afbfa68eceae",
+        "en": "efe84afa6f3e6fc251c71519d95c12f182378cf1375c27857669babad452578e"
       }
     },
     {
@@ -151,8 +151,8 @@
       "fr": "docs/api.md",
       "en": "docs/en/api.md",
       "reviewed": {
-        "fr": "f8b55465c5c7e582a084df239093b66d47d8f5318684cea5a6469c09670635a9",
-        "en": "64e940b28470b04c2bdb5c7087067699432a0c9635ad035cf2c49d97898b7c85"
+        "fr": "7cd5cdc088b68f7d95d810dce51bd6f6676f9d3834ae21b25238ef70b548de9e",
+        "en": "5d5b7bfa342f22aa406716ecb7dbd88e4e4b6593075a71ffb2f53a4da0cabf18"
       }
     },
     {

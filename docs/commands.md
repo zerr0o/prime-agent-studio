@@ -54,10 +54,6 @@ Dans le fil, chaque relance tient sur une ligne ; cliquez dessus pour lire la co
 
 Pour faire dérouler un plan, choisissez **Travailler dessus** dans la [Roadmap](roadmap.md) et cochez **Continuer jusqu’à ce que tout soit fait**. La barre montre alors l’avancement du plan.
 
-## Commandes du terminal
-
-Les commandes propres au terminal et les commandes d’extensions interactives sont visibles dans l’onglet **Terminal**, avec leur limitation. Elles ne sont jamais envoyées silencieusement au modèle. Le Studio n’ouvre pas de terminal pour les exécuter. `/logout` est notamment une commande d’authentification du fournisseur Prime Agent ; pour fermer l’accès au Studio distant, utilisez **Préférences → Se déconnecter**.
-
 ## Skills
 
 Dans les onglets **Skills** et **Prompts**, choisissez **Global · Tous les projets** ou **Projet sélectionné**, puis **Ouvrir le dossier**. Le Studio ouvre le dossier natif correspondant : `~/.prime/agent/skills` ou `prompts` pour le global, `.prime/agent/skills` ou `prompts` dans le projet. Un dossier absent est créé à la demande. Depuis un accès distant en contrôle complet, l’ouverture a lieu sur le PC qui héberge le Studio.
@@ -87,9 +83,9 @@ description: Vérifier les conventions de ce projet.
 Lisez les conventions du projet puis analysez la demande de l’utilisateur.
 ```
 
-Les skills Python nécessitent leurs dépendances dans l’environnement Python du moteur. Le catalogue n’installe ni packages ni dépendances. La configuration et les installations restent natives ; le menu n’exécute aucun script d’extension pour découvrir les ressources.
+Les skills Python nécessitent leurs dépendances dans l’environnement Python du moteur. Le catalogue n’installe ni packages ni dépendances. La configuration et les installations restent natives.
 
-Une session en cours affiche les ressources réellement chargées par son worker. Les nouveaux fichiers sont pris en compte par les nouvelles sessions ; aucune session active n’est rechargée ou arrêtée par le catalogue.
+Le catalogue est le même pour toutes les conversations du projet. Le moteur relit les ressources à chaque tour : un nouveau fichier est pris en compte au message suivant. Le catalogue ne recharge ni n’arrête aucune session active.
 
 ## Prompts réutilisables
 
@@ -99,4 +95,4 @@ Les fichiers Markdown de `~/.prime/agent/prompts`, `.prime/agent/prompts` et des
 /review "src/fichier avec espaces.js"
 ```
 
-Le catalogue et les envois sont disponibles sur PC, mobile et dans la PWA après connexion. Leur lecture ne crée aucune session et ne contacte aucun modèle.
+Le catalogue et les envois sont disponibles sur PC, mobile et dans la PWA après connexion. Leur lecture ne crée aucune conversation et ne contacte aucun modèle.

@@ -40,7 +40,7 @@ The main agent stays first. Each parent’s children appear newest first by star
 
 **Outside hierarchy** marks a model or reasoning level that differed from the Studio setting when the parent delegated the task. Its description compares the expected and actual choices. Changing a project default later does not change this comparison. Older agents without a recorded policy and fields without a configured value produce no warning.
 
-Notes sent through `rlm.progress_note(...)` appear on the subagent card alongside its last activity when the engine provides these values. Activity age uses the engine’s active-time measurement: putting the PC to sleep does not make agents appear inactive. While a tool executes, Studio does not infer inactivity from its duration. Notes are plain text, not success verdicts.
+Notes sent through `rlm.progress_note(...)` appear on the subagent card with the time of its last activity, when the engine provides these values. Notes are plain text, not success verdicts.
 
 When a running sub-agent reports no progress for 5 minutes, its card shows a quiet reminder. The server counts observed time even when the panel is closed or the parent starts a new turn. Gaps in observation do not count; restarting the server resets the counter. The reminder offers two actions, never automatic: **Ask the parent to check** sends a steering message to the parent session so it checks that sub-agent (without restarting the task twice), and **Stop this sub-agent** stops this sub-agent and the sub-agents it started after confirmation. The parent is told it was cancelled. This sub-agent is removed from the list, but its transcript file stays on disk. These buttons stay hidden in read-only mode.
 
@@ -48,7 +48,7 @@ During a run launched by Studio, the list refreshes every few seconds while the 
 
 Outside a run, Studio displays delegations retained in Prime Agent’s native registry. **History** means exchanges were found but the agent’s current status is unknown. Some older sessions no longer have registered delegations. An unavailable tracking indicator triggers no restart.
 
-Tracking uses Prime Agent **0.9.7**’s protocol. Viewing a card does not resume, stop or detach the agent. The list shows up to 200 subagents and each preview the latest 150 messages; internal reasoning is not expanded in that preview.
+Viewing a card does not resume, stop or detach the agent. The list shows up to 200 subagents and each preview the latest 150 messages; internal reasoning is not expanded in that preview.
 
 ## Files
 
