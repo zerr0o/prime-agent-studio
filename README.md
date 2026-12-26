@@ -86,8 +86,8 @@ The opt-in **public API** connects external applications and scripts to projects
 
 ## Quick start
 
-1. <a id="windows-application"></a><a id="windows-application-and-updates"></a>**Install.** Download the [Windows x64 installer](https://github.com/zerr0o/prime-agent-studio/releases/latest), then open **Prime Agent Studio**. Node.js, the engine **Prime Agent 0.10.10** and uv are included.
-2. **Prepare.** Install **Git for Windows**, required separately. On the first start, the engine installs its Python: an Internet connection is needed.
+1. <a id="windows-application"></a><a id="windows-application-and-updates"></a>**Install.** Download the [Windows x64 installer](https://github.com/zerr0o/prime-agent-studio/releases/latest), then open **Prime Agent Studio**. Node.js is included.
+2. **Prepare.** Choose **Repair Studio** at first launch to download the engine and missing components, or reuse an existing installation. **Git Bash is required separately.** Initial setup needs Internet access.
 3. **Start a project.** Connect a model provider, add a project folder with **+**, choose a model and send your first request.
 
 Agent work runs on your PC. Model and tool calls can send data to the services you configure; provider fees may apply.

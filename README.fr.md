@@ -86,8 +86,8 @@ L’**API publique**, à activer explicitement, relie applications externes et s
 
 ## Démarrage rapide
 
-1. <a id="application-windows"></a><a id="application-windows-et-mises-à-jour"></a>**Installez.** Téléchargez l’[installateur Windows x64](https://github.com/zerr0o/prime-agent-studio/releases/latest), puis ouvrez **Prime Agent Studio**. Node.js, le moteur **Prime Agent 0.10.10** et uv sont inclus.
-2. **Préparez.** Installez **Git pour Windows**, requis séparément. Au premier démarrage, le moteur installe son Python : une connexion Internet est nécessaire.
+1. <a id="application-windows"></a><a id="application-windows-et-mises-à-jour"></a>**Installez.** Téléchargez l’[installateur Windows x64](https://github.com/zerr0o/prime-agent-studio/releases/latest), puis ouvrez **Prime Agent Studio**. Node.js est inclus.
+2. **Préparez.** Au premier lancement, choisissez **Réparer Studio** pour télécharger le moteur et les composants manquants, ou réutilisez une installation existante. **Git Bash est requis séparément.** La configuration initiale demande Internet.
 3. **Lancez un projet.** Connectez un fournisseur de modèles, ajoutez un dossier de projet avec **+**, choisissez un modèle et envoyez votre première demande.
 
 Les agents travaillent sur votre PC. Les appels aux modèles et aux outils peuvent transmettre des données aux services configurés ; des frais fournisseurs peuvent s’appliquer.
