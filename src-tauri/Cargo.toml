@@ -1,6 +1,6 @@
 [package]
 name = "prime-agent-studio"
-version = "6.0.0-dev.2"
+version = "6.0.0-dev.3"
 description = "Prime Agent Studio desktop application"
 authors = ["zerr0o"]
 edition = "2021"
