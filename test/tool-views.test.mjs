@@ -155,7 +155,7 @@ test('malformed and duplicated instance references are rejected', () => {
       { id: 'roadmap', locked: true },
     ],
     // One past the stored-tool budget (64 slots + one per late primary).
-    Array.from({ length: 67 }, (_, i) => ({ id: `tool:files:v${i}`, locked: false })),
+    Array.from({ length: 68 }, (_, i) => ({ id: `tool:files:v${i}`, locked: false })),
   ])
     assert.equal(validateToolBindings({ version: 1, entries }), null);
 });
@@ -184,7 +184,8 @@ test('all tool kinds have independent locks; unlock resumes live focus', () => {
     assert.equal(views.context(first.id).sessionId, 'session-b');
   }
   assert.equal(changed.length, TOOL_KINDS.length * 2);
-  assert.equal(saved.get(TOOL_STORAGE_KEY).entries.length, TOOL_KINDS.length * 3);
+  // The first tool of a kind comes back by itself: nothing to save while it holds nothing.
+  assert.equal(saved.get(TOOL_STORAGE_KEY).entries.length, TOOL_KINDS.length * 2);
   assert.equal('history' in saved.get(TOOL_STORAGE_KEY).entries[0], false);
 });
 
@@ -287,16 +288,17 @@ test('a full tool registry reopens a parked same-kind pin without stealing an op
     getSnapshot: () => snapshot,
     create: (entry) => ({ root: { id: entry.id } }),
   });
-  assert.equal(views.entries.size, 66);
+  assert.equal(views.entries.size, 67);
   assert.ok(views.ensure('browser'), 'the browser primary fits alongside all prior bindings');
   assert.ok(views.ensure('media'), 'the media primary fits alongside all prior bindings');
+  assert.ok(views.ensure('activity'), 'the activity primary fits alongside all prior bindings');
   const reopened = views.createView('files');
   assert.equal(reopened.id, 'tool:files:parked');
   assert.equal(views.context(reopened.id).sessionId, 'session-a');
   assert.equal(views.entries.get('tool:files:open').locked, false);
   snapshot.panelIds.push(reopened.id);
   assert.equal(views.createView('files'), null);
-  assert.equal(views.entries.size, 66);
+  assert.equal(views.entries.size, 67);
 });
 
 test('unreadable binding metadata keeps primary targets unavailable until explicit unlock', () => {
@@ -412,6 +414,7 @@ test('Media follows focus and pins a conversation exactly like Agents', () => {
   for (const id of ['media', extra.id]) {
     assert.equal(views.context(id).sessionId, 'session-a', 'unpinned media follows the focused view');
     assert.equal(views.toggleLock(id), true);
+    assert.equal(written.at(-1)[1].entries.find((entry) => entry.id === id).locked, true);
   }
   snapshot.focused = b;
   assert.equal(views.context('media').sessionId, 'session-a', 'the pinned primary keeps its session');
@@ -425,7 +428,7 @@ test('Media follows focus and pins a conversation exactly like Agents', () => {
   assert.equal(views.toggleLock('media'), true, 'unlock rejoins the focused conversation');
   assert.equal(views.context('media').sessionId, 'session-b');
   const stored = written.at(-1)[1];
-  assert.equal(stored.entries.find((entry) => entry.id === 'media').locked, false);
+  assert.ok(!stored.entries.some((entry) => entry.id === 'media'), 'a primary that holds nothing is not saved');
   assert.ok(
     validateToolBindings(stored)?.entries.some((entry) => entry.id === extra.id),
     'media instance bindings round-trip through storage',

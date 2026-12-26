@@ -149,7 +149,7 @@ const DOCK = {
   sessionHandle: '.session-drag-handle',
 };
 // Mirrors TOOL_KINDS (public/docking-layout.js).
-const SINGLETONS = ['roadmap', 'session', 'agents', 'files', 'performance'];
+const SINGLETONS = ['roadmap', 'session', 'agents', 'files', 'performance', 'activity'];
 const LAYOUT_KEY = 'prime-studio.docking.layout';
 const PRESETS_KEY = 'prime-studio.docking.presets';
 const CONV_KEY = 'prime-studio.docking.conversations';

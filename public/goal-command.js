@@ -1,5 +1,7 @@
 // One reading of the /goal command and of the engine's goal notices, shared by the
 // server, the composer and the transcript.
+import { wakeUpNotice } from './agent-messages.js';
+
 export const GOAL_LIMIT = 4000; // Characters the engine accepts in an objective.
 
 /** `{ action, objective? }` of a /goal command, or null for any other text. */
@@ -28,4 +30,13 @@ export function goalNotice(message) {
   }
   const action = message.role === 'user' && goalCommand(message.text)?.action;
   return action && action !== 'start' ? { key: `goal.did_${action}`, icon: 'target' } : null;
+}
+
+/** The same for every message that the transcript reduces to one line, wake-ups included. */
+export function quietNotice(message) {
+  // The message of an agent keeps its card, also when a wake-up comes with it.
+  const wakeUp = !message.agentMessage && wakeUpNotice(message);
+  if (!wakeUp) return goalNotice(message);
+  const { instruction, alone } = wakeUp;
+  return { key: 'activity.notice', icon: 'clock', preview: instruction, text: alone ? instruction : message.text };
 }

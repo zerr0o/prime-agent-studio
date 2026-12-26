@@ -168,6 +168,27 @@ source = await prime_studio.studio_knowledge_read(id=found["items"][0]["id"])
 print(found["total"], source["id"] == found["items"][0]["id"], "Vue compacte" in str(found) + str(source))`,
     };
   if (/arguments invalides/i.test(prompt)) return { code: `await prime_studio.roadmap_read(target="ailleurs", page=2)` };
+  // Ten seconds: the shortest interval of the engine.
+  const [, asked] = /programme un réveil : ([^"\\]+)/i.exec(prompt) || [];
+  if (asked)
+    return {
+      code: `created = await rlm_heartbeat.create(${JSON.stringify(asked)}, interval="every 10s", label="Surveillance")\nprint(created["heartbeat"]["id"])`,
+    };
+  if (/retire tes réveils/i.test(prompt))
+    return {
+      code: `for heartbeat in (await rlm_heartbeat.list())["heartbeats"]:
+    await rlm_heartbeat.delete(heartbeat["id"])
+print("retirés")`,
+    };
+  const serve = `import sys
+script = "import time; print('Serveur prêt sur http://localhost:5173/', flush=True); time.sleep(90)"
+server = bash(f'"{sys.executable}" -c "{script}"')
+print("lancé")`;
+  if (/laisse un serveur en marche/i.test(prompt)) return { code: serve };
+  if (/confie une surveillance/i.test(prompt))
+    return { code: `await rlm.spawn('Programme un réveil : Regarde le serveur.', name='veilleur')\n${serve}` };
+  if (/confie un serveur/i.test(prompt))
+    return { code: `agent = await rlm.spawn('Laisse un serveur en marche.', name='intendant')\nprint(agent.name)` };
   return null;
 }
 
@@ -235,7 +256,7 @@ export async function rustProvider({ port = 0 } = {}) {
         run(`agent = await rlm.spawn('${task}', name='assistant-de-test')\nprint(agent.name)`);
       } else if (/écris à ton parent/i.test(prompt) && !result) {
         run("await agent_message.send('Rapport du sous-agent.', receiver_role='parent')");
-      } else if (/longue réponse/i.test(prompt)) {
+      } else if (/longue réponse|run#\d+\].*tour complet/i.test(prompt)) {
         for (let index = 1; index <= 200 && !res.destroyed; index++) {
           frame({ content: `ligne ${index}\n` });
           await wait(50);

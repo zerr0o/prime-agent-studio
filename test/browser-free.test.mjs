@@ -269,7 +269,7 @@ test('its panel is a plain browser for the layouts, never lent to a conversation
   assert.equal(isFreePanel(views.createView('browser').id), false);
   // 5.0.0-beta.1 reads the same document and keeps every entry.
   assert.ok(validateToolBindings(saved).entries.some((entry) => entry.id === id));
-  while (views.entries.size < 66) views.createView('browser');
+  while (views.entries.size < 67) views.createView('browser');
   assert.equal(views.createView('free_browser'), null);
   for (let i = 0; i < 3; i++) assert.equal(isFreePanel(views.createView('browser').id), false);
 });

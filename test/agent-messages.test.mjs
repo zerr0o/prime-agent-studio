@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAgentEnvelope, nativeAgentMessage, queuedAgentMessage, queuedNotice } from '../public/agent-messages.js';
+import {
+  parseAgentEnvelope,
+  nativeAgentMessage,
+  queuedAgentMessage,
+  queuedNotice,
+  wakeUpNotice,
+} from '../public/agent-messages.js';
+import { quietNotice } from '../public/goal-command.js';
 import { normalizeEvent, normalizeMessage } from '../lib/agent.mjs';
 import { applyRuntimeStatus } from '../public/runtime-status.js';
 
@@ -124,6 +131,38 @@ test('backup status persists while streaming and clears on restore without chang
   assert.match(run.statusLabel, /providerRetry\.restored/);
   applyRuntimeStatus(run, { status: 'retry_failed', retryEnded: true }, tr);
   assert.equal(run.statusLabel, 'providerRetry.failed');
+});
+
+test('a wake-up says what it asks, alone, with another notice or only announced', () => {
+  const inbox = (summary, body) => ({
+    customType: 'inbox_notice',
+    text: `<harness_notice kind="inbox" time="04:58 UTC">${summary}; ${body}</harness_notice>`,
+  });
+  const shown = 'shown below and marked read; total waiting: 0.\n\n';
+  const wakeUp = '[heartbeat: every 10m run#3]\n\nVérifie :\n\n- le serveur\n- les tests';
+  const instruction = 'Vérifie :\n\n- le serveur\n- les tests';
+  const command = '<harness_notice kind="bash_completed" pid="7" exit_code="0">\nCommand: "npm test"\n</harness_notice>';
+  for (const [message, alone] of [
+    [inbox('1 new message (heartbeat)', `${shown}${wakeUp}\n`), true],
+    [inbox('2 new messages (1 heartbeat, 1 bash-done)', `${shown}${wakeUp}\n\n${command}\n`), false],
+    [inbox('2 new messages (1 bash-done, 1 heartbeat)', `${shown}${command}\n\n${wakeUp}\n`), false],
+    [{ customType: 'heartbeat_prompt', text: wakeUp }, true],
+  ]) {
+    assert.deepEqual(wakeUpNotice(message), { instruction, alone }, message.text);
+    // Nothing of a message is out of reach: one click away, or on its own card.
+    const { preview, text } = quietNotice(message);
+    assert.deepEqual([preview, text], [instruction, alone ? instruction : message.text]);
+  }
+  const report = inbox('2 new messages (1 agent-message, 1 heartbeat)', `${shown}[agent-message from child:aide]\n\nÉchec.\n\n${wakeUp}\n`);
+  assert.equal(quietNotice({ ...report, agentMessage: nativeAgentMessage({ ...report, content: report.text }) }), null);
+  const waiting = 'total waiting: 2. Call `await rlm.inbox.read()` to drain waiting messages.';
+  assert.deepEqual(wakeUpNotice(inbox('2 new messages (1 heartbeat, 1 cell-done)', waiting)), { instruction: '', alone: false });
+  for (const message of [
+    inbox('1 new message (bash-done)', `${shown}${command}\n`),
+    { role: 'user', text: wakeUp },
+    { customType: 'goal_context', text: 'heartbeat' },
+  ])
+    assert.equal(wakeUpNotice(message), null);
 });
 
 test('the notices that the engine queues for its agent are not messages of the user', () => {

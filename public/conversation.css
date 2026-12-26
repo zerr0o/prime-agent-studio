@@ -366,7 +366,7 @@
   .composer-area {
     padding-bottom: calc(12px + var(--studio-safe-bottom));
   }
-  .composer-footnote:not(:has(.composer-context-gauge:not([hidden]))) {
+  .composer-footnote:not(:has(:is(.composer-context-gauge, .activity-chip):not([hidden]))) {
     display: none;
   }
 }

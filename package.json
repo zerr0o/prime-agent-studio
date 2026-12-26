@@ -42,7 +42,7 @@
     "test:worktrees": "node --test test/worktrees.test.mjs test/worktree-routes.test.mjs && node scripts/test-worktrees-ui.mjs",
     "test:commands": "node scripts/test-commands-ui.mjs && node scripts/test-command-chips.mjs && node scripts/test-composer-slash-ui.mjs",
     "test:goal": "node --test test/goal.test.mjs && node scripts/test-goal-ui.mjs",
-    "test:native": "node scripts/test-rust-engine-native.mjs && node scripts/test-rust-tools-native.mjs && node scripts/test-rust-subagents-native.mjs && node scripts/test-rust-browser-native.mjs && node scripts/test-rust-computer-native.mjs && node scripts/test-rust-migration-native.mjs && node scripts/test-goal-native.mjs && node scripts/test-commands-native.mjs && node scripts/test-continuation-native.mjs && node scripts/test-claude-native.mjs",
+    "test:native": "node scripts/test-rust-engine-native.mjs && node scripts/test-rust-tools-native.mjs && node scripts/test-rust-subagents-native.mjs && node scripts/test-rust-browser-native.mjs && node scripts/test-rust-computer-native.mjs && node scripts/test-rust-migration-native.mjs && node scripts/test-goal-native.mjs && node scripts/test-commands-native.mjs && node scripts/test-continuation-native.mjs && node scripts/test-activity-native.mjs && node scripts/test-claude-native.mjs",
     "test:reasoning": "node scripts/test-reasoning-ui.mjs",
     "test:remote-access": "node scripts/test-remote-access-ui.mjs",
     "test:explorer": "node scripts/test-open-directory.mjs",

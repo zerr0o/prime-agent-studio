@@ -52,21 +52,21 @@
 // refs `tool:<kind>:<nonce>` (see isToolPanel): valid panel ids without being
 // fixed ids. Session, Agents and Files dock separately. The sidebar stays
 // a fixed global nav outside the layout tree.
-// Performance, Explorer and Media stay closed by default until explicitly
+// Performance, Explorer, Media and Activity stay closed by default until explicitly
 // added as a tab. Preferences are a window of their own, never a panel.
 
 /** Maximum conversation instances mounted at once, legacy primary included. */
 export const MAX_CONVERSATIONS = 16;
 
 /** Tool kinds that support extra lockable instances (all non-conversation kinds). */
-export const TOOL_KINDS = Object.freeze(['roadmap', 'session', 'agents', 'files', 'performance', 'explorer', 'browser', 'media']);
+export const TOOL_KINDS = Object.freeze(['roadmap', 'session', 'agents', 'files', 'performance', 'explorer', 'browser', 'media', 'activity']);
 
 /** Maximum tool tabs mounted at once, the five singleton primaries included. */
 export const MAX_TOOL_PANELS = 16;
 
 const CONV_REF_PATTERN = /^conv:[A-Za-z0-9_-]{1,64}$/;
 const TOOL_REF_PATTERN =
-  /^tool:(roadmap|session|agents|files|performance|explorer|browser|media):[A-Za-z0-9_-]{1,64}$/;
+  /^tool:(roadmap|session|agents|files|performance|explorer|browser|media|activity):[A-Za-z0-9_-]{1,64}$/;
 const SINGLETON_SET = new Set(TOOL_KINDS);
 
 /**

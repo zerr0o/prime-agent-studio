@@ -66,6 +66,22 @@ export function nativeAgentMessage(message) {
   }
   return parseAgentEnvelope(textOf(message.content));
 }
+/** What a wake-up asks the agent, and whether the message says nothing else. Null for any other one. */
+export function wakeUpNotice({ customType, text }) {
+  if (customType !== 'inbox_notice' && customType !== 'heartbeat_prompt') return null;
+  // The engine delivers it alone, with another notice, or only announces it.
+  const asked =
+    /(?:^|\n)\[heartbeat: [^\n]+ run#\d+\]\n\n([\s\S]*?)(?=\n\n(?:\[(?:heartbeat: |agent-message )|<harness_notice )|\s*<\/harness_notice>\s*$|\s*$)/.exec(
+      text,
+    );
+  if (asked) {
+    const rest = text.replace(asked[0], '').replace(/^<harness_notice [^\n]*|<\/harness_notice>\s*$/g, '');
+    return { instruction: asked[1], alone: !rest.trim() };
+  }
+  return /^<harness_notice kind="inbox"[^>\n]*>[^\n]*\bheartbeat\b/.test(text)
+    ? { instruction: '', alone: false }
+    : null;
+}
 /** What the engine queues for its agent only, as the end of a command. */
 export const queuedNotice = (text) =>
   /^Inbox: \d+ new (?:messages? \([\w ,-]+\)|[\w-]+ messages)$/.test(text);

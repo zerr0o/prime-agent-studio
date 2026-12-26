@@ -4,7 +4,7 @@ export const TOOL_STORAGE_KEY = 'docking.tools';
 // Tool kinds added after the original 64-slot budget. They are seeded FIRST and
 // each owns one extra slot, so every late primary still fits a full legacy
 // registry saved before that kind existed.
-const LATE_PRIMARIES = Object.freeze(['browser', 'media']);
+const LATE_PRIMARIES = Object.freeze(['browser', 'media', 'activity']);
 const MAX_STORED_TOOLS = 64 + LATE_PRIMARIES.length;
 // An independent browser is an ordinary browser panel for the layouts, told apart by its
 // identifier alone: an older Studio opens the same documents and shows a plain browser.
@@ -201,10 +201,14 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
       });
   }
   let sequence = 0;
+  // The first tool of each kind comes back by itself: it is saved for what it holds. An older Studio
+  // locks every tool when it reads one that it does not have.
   const persist = () =>
     write(TOOL_STORAGE_KEY, {
       version: 1,
-      entries: [...entries.values()].map(({ id, locked, target, filters }) => ({ id, locked, target, ...(filters && { filters }) })),
+      entries: [...entries.values()]
+        .filter(({ id, kind, locked, filters }) => id !== kind || locked || filters)
+        .map(({ id, locked, target, filters }) => ({ id, locked, target, ...(filters && { filters }) })),
     });
   function context(id) {
     const entry = entries.get(id);

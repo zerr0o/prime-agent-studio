@@ -1,4 +1,5 @@
 import { formatMessage as tr, requestLanguage } from './public/i18n-core.js';
+import { wakeUpNotice } from './public/agent-messages.js';
 import { createVoice } from './lib/voice.mjs';
 import { createVotes } from './lib/votes.mjs';
 import { createCanvasStore } from './lib/canvas-store.mjs';
@@ -50,6 +51,7 @@ import { createLiveMessages, routeLiveMessages } from './lib/live-messages.mjs';
 import { createLiveSessionClient } from './lib/live-session-client.mjs';
 import { createConversationSettings, thinkingLevels } from './lib/conversation-settings.mjs';
 import { createDesktopNotifications } from './lib/desktop-notifications.mjs';
+import { createWakeUps } from './lib/wake-ups.mjs';
 import { createPushService } from './lib/push.mjs';
 import { validateImages, imageBodyLimit } from './lib/images.mjs';
 import { createFileStore, validateFiles, appendFileMessage, splitFileMessage } from './lib/files.mjs';
@@ -146,6 +148,7 @@ const publicRun = ({
   quota,
   budget,
   goal,
+  commands,
 }) => {
   const { text, attachments } = splitFileMessage(prompt);
   return {
@@ -170,6 +173,7 @@ const publicRun = ({
     ...(quota ? { quota } : {}),
     ...(budget ? { budget } : {}),
     ...(goal ? { goal } : {}),
+    commands: commands || [],
   };
 };
 
@@ -312,7 +316,11 @@ export function createApp(options = {}) {
       sessionDir,
       dataDir,
       onSessionArchived: sid =>
-        Promise.all([browser.manager.close(sid), runtime.freeSessions?.((held) => held.sessionId === sid)]),
+        Promise.all([
+          browser.manager.close(sid),
+          runtime.freeSessions?.((held) => held.sessionId === sid),
+          wakeUps.pause(({ sessionId }) => sessionId === sid),
+        ]),
       initialCwd: options.initialCwd || process.env.PRIME_AGENT_GUI_INITIAL_CWD || ROOT,
     });
   const votes = createVotes(dataDir);
@@ -492,6 +500,22 @@ export function createApp(options = {}) {
   const syncTimer = setInterval(scheduledSync, 5 * 60000);
   syncStartup.unref();
   syncTimer.unref();
+  // Also a turn of its own: the settings of the conversation apply, and the user can stop it.
+  const wakeUps = createWakeUps({
+    dataDir,
+    manage: (request) => runtime.manageWakeUp(request),
+    busy: (id) => cleaning() || sessionLocks.has(id) || conversationSettings.busy(id),
+    async wake(sessionId) {
+      const saved = await store.history(sessionId).catch((error) => {
+        if (error.status !== 404) throw error;
+      });
+      const browserLanguage = [...runs.values()].findLast((run) => run.sessionId === sessionId)?.browserLanguage;
+      if (saved)
+        await startRun({ cwd: saved.cwd, sessionId, message: '' }, { browserLanguage, wakeUp: true });
+      return !!saved;
+    },
+    onFailure: ({ sessionId, cwd }) => announceEnd({ id: randomUUID(), sessionId, cwd, status: 'failed' }),
+  });
   async function readRawArchive(req) {
     const type = String(req.headers['content-type'] || '');
     if (!/^application\/octet-stream(?:\s*;|$)/i.test(type))
@@ -529,6 +553,7 @@ export function createApp(options = {}) {
       computerTool: (...args) => computerBridge.call(...args),
       openConversation,
       onSessionWoken: (session) => void followSession(session),
+      onWakeUps: wakeUps.note,
       computer: { config: computerBridge.config },
     });
   const modelConfig = options.modelConfig || createModelConfigStore({ agentHome });
@@ -881,6 +906,13 @@ export function createApp(options = {}) {
       .filter((r) => r.status === 'running' || r.status === 'stopping')
       .map(withComputerFlag);
   }
+  /** On this PC, and on the phones that asked for it. */
+  function announceEnd(run) {
+    desktopNotifications.publish('turnComplete', run, undefined, run.outcome);
+    void pushService
+      .notify('turnComplete', { sessionId: run.sessionId, runId: run.id, outcome: run.outcome })
+      .catch(() => {});
+  }
   function pushEvent(run, event) {
     if (event.kind === 'subagent_idle') {
       void computerBridge.releaseAgent(run.id, event.agentId).catch(() => {});
@@ -929,6 +961,8 @@ export function createApp(options = {}) {
           })
           .catch(console.error);
     }
+    if (event.kind === 'commands') run.commands = event.commands;
+    if (event.kind === 'message' && wakeUpNotice(event.message)) run.woken = true;
     if (event.kind === 'goal') {
       run.goal = event.goal;
       // What a finished run means for its goal, never for one it left alone.
@@ -946,13 +980,11 @@ export function createApp(options = {}) {
       if (run.status === 'failed' && isModelAvailabilityError(run.error))
         void models({ refresh: true }).catch(() => {});
       run.endedAt = new Date().toISOString();
+      // The engine stopped them with the conversation.
+      run.commands = [];
       // An agent handles by itself the refusal of a conversation it wanted to open.
-      if (['completed', 'failed'].includes(run.status) && (run.sessionId || !run.openedByAgent)) {
-        desktopNotifications.publish('turnComplete', run, undefined, run.outcome);
-        void pushService
-          .notify('turnComplete', { sessionId: run.sessionId, runId: run.id, outcome: run.outcome })
-          .catch(() => {});
-      }
+      const heard = wakeUps.ended(run) && (run.sessionId || !run.openedByAgent);
+      if (['completed', 'failed'].includes(run.status) && heard) announceEnd(run);
       if (
         run.sessionId &&
         ![...runs.values()].some(
@@ -1254,7 +1286,7 @@ export function createApp(options = {}) {
     }
   }
 
-  async function startRun(body, { authorize, apiRequestId, browserLanguage, native } = {}) {
+  async function startRun(body, { authorize, apiRequestId, browserLanguage, native, wakeUp } = {}) {
     await authorize?.();
     // Admission revision for the Computer Use opt-in: slow validation
     // follows, and a stop landing meanwhile must win. A stale grant is
@@ -1306,7 +1338,7 @@ export function createApp(options = {}) {
     const files = validateFiles(body.files);
     if (images.length + files.length > 8)
       throw new HttpError(400, tr('server.ajoutez_au_maximum_8_pieces_jointes'));
-    if (typeof body.message !== 'string' || (!body.message.trim() && !images.length && !files.length))
+    if (typeof body.message !== 'string' || (!body.message.trim() && !images.length && !files.length && !wakeUp))
       throw new HttpError(400, tr('server.ecrivez_un_message_avant_de_l_envoyer'));
     if (body.message.length > 200000)
       throw new HttpError(400, tr('server.le_message_depasse_200_000_caracteres'));
@@ -1451,7 +1483,7 @@ export function createApp(options = {}) {
       ...(skills !== undefined ? { skills } : {}),
       browser: !authorize && (body.browser ?? settings?.browser === true),
       browserLanguage: browserLanguage || 'fr',
-      prompt: body.message.trim() || tr('ui.analyse_les_pieces_jointes'),
+      prompt: body.message.trim() || (wakeUp ? '' : tr('ui.analyse_les_pieces_jointes')),
       goal: announcedGoal(body.message, existing?.goal),
       ...(worktreeAuth
         ? {
@@ -1508,6 +1540,7 @@ export function createApp(options = {}) {
         sharedMemories,
         skills,
         ...native,
+        ...(wakeUp ? { wakeUp } : {}),
         onEvent: (event) => pushEvent(run, event),
       });
       if (existing?.id) await store.consumePastudioModelGate?.(existing.id).catch(() => {});
@@ -1538,6 +1571,8 @@ export function createApp(options = {}) {
       roadmapBridge.revokeOwner(run.id);
       await computerBridge.revokeOwner(run.id);
       await run.handle?.cancel();
+      // An agent that wakes by itself would soon be back.
+      if (!run.prompt || run.woken) await wakeUps.pause(({ sessionId }) => sessionId === run.sessionId);
     }
     return { stopped: true, ...withComputerFlag(run) };
   }
@@ -1774,6 +1809,7 @@ export function createApp(options = {}) {
             subagentModel: subagentPolicy?.global?.model ?? null,
             studioPreferences: prefs,
             runs: activeRuns(),
+            wakeUps: wakeUps.list(),
             preferences: basePreferences,
             canvas: await canvasHead(),
             ...(light ? { light: true } : {}),
@@ -2113,6 +2149,7 @@ export function createApp(options = {}) {
             metricsId: metricsProjectId(project.cwd),
           })),
           runs: activeRuns(),
+          wakeUps: wakeUps.list(),
           studioPreferences: await studioPreferences(),
           canvas: await canvasHead(),
         });
@@ -2523,6 +2560,9 @@ export function createApp(options = {}) {
           );
         const removed = await store.removeProject(project.cwd);
         await browser.manager.closeProject(project.cwd);
+        // Also those of its task worktrees.
+        const gone = new Set(project.sessions.map(({ id }) => id));
+        await wakeUps.pause(({ sessionId, cwd }) => gone.has(sessionId) || cwdKey(cwd) === cwdKey(project.cwd));
         return json(res, 200, removed);
       }
       if (method === 'PATCH' && path === '/api/conversation-settings')
@@ -2586,6 +2626,22 @@ export function createApp(options = {}) {
       if (method === 'POST' && path === '/api/runs')
         return json(res, 201, await startRun(await readBody(req), { browserLanguage: requestLanguage(req.headers) }));
       if (method === 'GET' && path === '/api/runs/events') return subscribeAll(res, url);
+      const commandRoute = path.match(/^\/api\/runs\/([a-f0-9-]+)\/commands\/([a-f0-9]{32})(\/stop)?$/);
+      if (commandRoute) {
+        const [, runId, commandId, stop] = commandRoute;
+        const run = runs.get(runId);
+        if (!run?.commands?.some(({ id }) => id === commandId)) throw new HttpError(404, tr('activity.commandGone'));
+        if (method === 'GET' && !stop) return json(res, 200, { output: await run.handle.commandOutput(commandId) });
+        if (method === 'POST' && stop) {
+          await run.handle.stopCommand(commandId);
+          return json(res, 200, { stopped: true });
+        }
+      }
+      const wakeUpRoute = path.match(/^\/api\/wake-ups\/([a-f0-9-]{36})\/(pause|resume|stop)$/);
+      if (method === 'POST' && wakeUpRoute) {
+        await wakeUps.change(wakeUpRoute[1], wakeUpRoute[2]);
+        return json(res, 200, { wakeUps: wakeUps.list() });
+      }
       const runRoute = path.match(/^\/api\/runs\/([a-f0-9-]+)\/(events|stop|interactions)$/);
       if (runRoute) {
         const run = runs.get(runRoute[1]);
@@ -2729,6 +2785,7 @@ export function createApp(options = {}) {
     await computerBridge.close();
     await computer.close();
     await runtime.close();
+    await wakeUps.close();
     await metrics.close();
     await roadmapRoutes.close();
     await roadmap.close();
@@ -2750,6 +2807,7 @@ export function createApp(options = {}) {
     remoteNetwork,
     publicApiAccess,
     publicApi,
+    wakeUps,
     roadmap,
     roadmapBridge,
     computer,

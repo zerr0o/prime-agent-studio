@@ -15,7 +15,7 @@ import {
   shouldAutoLoad,
   drawnScale,
 } from './conversation-window.js';
-import { goalNotice } from './goal-command.js';
+import { quietNotice } from './goal-command.js';
 // Presentation only: native messages and streaming events remain unchanged.
 const technicalTypes = new Set([
   'agent_message',
@@ -400,7 +400,7 @@ export function createConversationRenderer({
     };
     for (const m of messages) {
       const hasTools = m.tools?.length > 0;
-      if (goalNotice(m)) {
+      if (quietNotice(m)) {
         flush();
         parts.push({ key: `goal:${m.id}`, node: renderMessage(m) });
       } else if (m.role !== 'assistant') activity.push(m);

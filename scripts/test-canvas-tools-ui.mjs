@@ -74,7 +74,7 @@ try {
   const at = await empty();
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await menu.waitFor();
-  assert.deepEqual((await menu.locator('button').allInnerTexts()).slice(-8), [
+  assert.deepEqual((await menu.locator('button').allInnerTexts()).slice(-9), [
     'Roadmap',
     'Session',
     'Agents',
@@ -83,6 +83,7 @@ try {
     'Explorateur',
     'Navigateur',
     'Média',
+    'Activité',
   ]);
   assert.equal(await menu.locator('hr').count(), 1);
   await menu.locator('button', { hasText: 'Session' }).click();

@@ -34,8 +34,8 @@
       "fr": "README.fr.md",
       "en": "README.md",
       "reviewed": {
-        "fr": "00a5196c1cf217f8e6b8dfc021e7c81c736303a403eaf5190da5f80ccf34fc61",
-        "en": "de31618583eaae2fccaaa7f8db3143e21ba302edf9bca3d017b45daff4ae8f3c"
+        "fr": "4ba166fbdf1d6d2f15d794c9f3c09bde87fad891c24f68b703125dd7d8b4da5a",
+        "en": "75dc8fe6db288a9a351beed4810cf32eeb5b4bb72daba29c2cafecd1870f022b"
       }
     },
     {
@@ -43,8 +43,8 @@
       "fr": "docs/changelog.md",
       "en": "docs/en/changelog.md",
       "reviewed": {
-        "fr": "44f1fc971dfa5f1c75ebdcb7d2364c07a10fda8a0ab21c870314055071a97b79",
-        "en": "3fa8583fd7f34b3e1d9510534b8e175393f050257381f3a8b378823427188148"
+        "fr": "89faa3d6f0f05da1b49d13a8c16799987a02b8fd628cc84d1048827e200e3420",
+        "en": "5c7a1fa03f122cb01dbfecd54a0055caf25629547d6dd69a335776620ba85b47"
       }
     },
     {
@@ -70,8 +70,8 @@
       "fr": "docs/development.md",
       "en": "docs/en/development.md",
       "reviewed": {
-        "fr": "e14125922d49e6ace4d160b7f085c262c5bbc9dd3673dea66a22cc73f14f216a",
-        "en": "418a74a6e5df81b2d92ee9017983ee8d56d061265e274fc4565d345c13a3bbce"
+        "fr": "e140357971cfc7be1998157f6ca5c62e681e523fe859f848fbfea3faa356c32d",
+        "en": "2f1d1646a691636cc032712200c8c2fe1ce3162ad924d0dd232cb2d3308f9566"
       }
     },
     {
@@ -165,12 +165,21 @@
       }
     },
     {
+      "id": "activity",
+      "fr": "docs/activity.md",
+      "en": "docs/en/activity.md",
+      "reviewed": {
+        "fr": "85aef8d2f670deebc1d5ec14bfeaa37bccf0e18a70c2fcf0b53da4244136e5a2",
+        "en": "b98ae79d94dc599e638ce0b44eb048bffb3a7cb542743596ce223373674d34cf"
+      }
+    },
+    {
       "id": "canvas",
       "fr": "docs/canvas.md",
       "en": "docs/en/canvas.md",
       "reviewed": {
-        "fr": "6c123fc42ff4885b2434b06fe7545e44672a34bbd74e5a258ce0e77ecbfaf77b",
-        "en": "838f587ac250a5bc8922099d43700a3ce01ce62cc7139b32e194a7cfe167c4e9"
+        "fr": "6825caf0e5ff0447fb0ccd2b5022096b778a1839ce505b1f35d4ffac25fffe3a",
+        "en": "9198fcab1ddadff38ecfd44869c6a50878d0d28f524b578928dae660a03a5296"
       }
     }
   ]

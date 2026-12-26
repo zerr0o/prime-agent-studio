@@ -5,6 +5,68 @@ export const languages = [
   { id: 'en', label: 'English' },
 ];
 export const messages = {
+  // Activity panel: commands that run and wake-ups
+  'docking.activity': { fr: 'Activité', en: 'Activity' },
+  'activity.open': { fr: 'Ouvrir Activité', en: 'Open Activity' },
+  'activity.here': { fr: 'Cette conversation', en: 'This conversation' },
+  'activity.commands': {
+    fr: { one: '{count} commande en cours', other: '{count} commandes en cours' },
+    en: { one: '{count} command running', other: '{count} commands running' },
+  },
+  'activity.wakeUps': {
+    fr: { one: '{count} réveil', other: '{count} réveils' },
+    en: { one: '{count} wake-up', other: '{count} wake-ups' },
+  },
+  'activity.wakes': { fr: 'Réveil {when}', en: 'Wakes {when}' },
+  'activity.wakesPaused': { fr: 'Réveils en pause', en: 'Wake-ups paused' },
+  'activity.running': { fr: 'En cours', en: 'Running' },
+  'activity.done': { fr: 'Terminée', en: 'Done' },
+  'activity.failed': { fr: 'Échec (code {code})', en: 'Failed (code {code})' },
+  'activity.stop': { fr: 'Arrêter', en: 'Stop' },
+  'activity.output': { fr: 'Sortie de la commande', en: 'Command output' },
+  'activity.silent': { fr: 'Aucune sortie pour le moment.', en: 'No output yet.' },
+  'activity.commandGone': { fr: 'Cette commande n’est plus suivie.', en: 'This command is no longer followed.' },
+  'activity.waits': {
+    fr: { one: 'Attend la fin d’une commande', other: 'Attend la fin de {count} commandes' },
+    en: { one: 'Waiting for a command to end', other: 'Waiting for {count} commands to end' },
+  },
+  'activity.next': { fr: 'Prochain {when}', en: 'Next {when}' },
+  'activity.retry': { fr: 'Nouvel essai {when}', en: 'Retry {when}' },
+  'activity.paused': { fr: 'En pause', en: 'Paused' },
+  'activity.armed': { fr: 'Réveil programmé', en: 'Wake-up scheduled' },
+  'activity.pause': { fr: 'Mettre en pause', en: 'Pause' },
+  'activity.resume': { fr: 'Reprendre', en: 'Resume' },
+  'activity.delete': { fr: 'Supprimer le réveil', en: 'Delete wake-up' },
+  'activity.options': { fr: 'Options du réveil', en: 'Wake-up options' },
+  'activity.count': {
+    fr: { one: '{count} fois', other: '{count} fois' },
+    en: { one: '{count} time', other: '{count} times' },
+  },
+  'activity.soon': { fr: 'dans un instant', en: 'in a moment' },
+  'activity.in': { fr: 'dans {time}', en: 'in {time}' },
+  'activity.at': { fr: 'à {time}', en: 'at {time}' },
+  'activity.on': { fr: 'le {day} à {time}', en: 'on {day} at {time}' },
+  'activity.every': { fr: 'Toutes les {time}', en: 'Every {time}' },
+  'activity.everyHours': {
+    fr: { one: 'Toutes les heures', other: 'Toutes les {count} h' },
+    en: { one: 'Every hour', other: 'Every {count} h' },
+  },
+  'activity.everyDays': {
+    fr: { one: 'Tous les jours', other: 'Tous les {count} jours' },
+    en: { one: 'Every day', other: 'Every {count} days' },
+  },
+  'activity.notice': { fr: 'Réveil', en: 'Wake-up' },
+  'activity.empty': { fr: 'Rien en cours', en: 'Nothing running' },
+  'activity.emptyHint': {
+    fr: 'Les commandes que l’agent fait tourner et les réveils qu’il programme apparaissent ici.',
+    en: 'The commands that the agent runs and the wake-ups that it programs show here.',
+  },
+  'activity.example': {
+    fr: 'Demandez-lui par exemple : « Vérifie le déploiement toutes les 10 minutes. »',
+    en: 'Ask it for example: “Check the deployment every 10 minutes.”',
+  },
+  'wakeups.gone': { fr: 'Ce réveil n’existe plus.', en: 'This wake-up no longer exists.' },
+  'wakeups.unanswered': { fr: 'Le moteur n’a pas lancé ce réveil.', en: 'The engine did not start this wake-up.' },
   // Persistent goals
   'goal.label': { fr: 'Objectif', en: 'Goal' },
   'goal.active': { fr: 'Objectif en cours', en: 'Goal in progress' },

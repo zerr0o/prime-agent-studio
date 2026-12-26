@@ -25,7 +25,7 @@ import { createSettings } from './settings.js';
 import { positionMenu } from './sidebar-menu.js';
 import { categoryDrop, setupTagMenu, tagSettings } from './tags.js';
 import { createLiveMessages, requestId } from './live-messages.js';
-import { createGoalUI, renderGoalNotice } from './goal.js';
+import { createGoalUI, renderQuietNotice } from './goal.js';
 import { goalCommand } from './goal-command.js';
 import { attachmentMessage, createImageComposer, renderImages } from './images.js';
 import { createMcpSettings } from './mcp.js';
@@ -67,6 +67,7 @@ import {
 } from './project-navigation.js';
 import { createKnowledgeBrowser } from './knowledge.js';
 import { createPerformance } from './performance.js';
+import { activityOf, createActivityChips, createActivityPanel } from './activity.js';
 import { installConversationFind } from './conversation-find.js';
 import { createMediaPanel } from './media-panel.js';
 import { createChatMedia } from './media-chat.js';
@@ -739,6 +740,8 @@ const icons = {
   alert: 'm12 3 10 18H2L12 3Zm0 5v6m0 3v.01',
   user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-3a8 5 0 0 1 16 0v3',
   activity: 'M4 3v18h17M8 17v-5m5 5V7m5 10V4',
+  pulse: 'M2 12h4.5l3-8 5 16 3-8H22',
+  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6.5V12l3.5 2',
   brain: 'M12 4C8 0 4 4 5 7c-5 1-4 7-1 8-1 5 5 8 8 4 3 4 9 1 8-4 3-1 4-7-1-8 1-3-3-7-7-3Zm0 0v15',
   tool: 'M21 3a6 6 0 0 1-8 8L5 21l-3-3 9-9a6 6 0 0 1 8-8l-4 4 3 3 3-5Z',
 };
@@ -800,6 +803,7 @@ const state = {
   viewRunId: null,
   history: [],
   runs: new Map(),
+  wakeUps: [],
   models: [],
   version: null,
   online: false,
@@ -1816,6 +1820,10 @@ function updateComposer(view = null) {
   }
   // The send in flight belongs to its origin view only (docked panes).
   const sendingHere = state.sending && (!state.sendingViewId || !target || target.id === state.sendingViewId);
+  const commandsLeft = running && (run.commands || []).filter((command) => command.running).length;
+  updateActivityChip(N?.footnote || document.querySelector('.conversation-column .composer-footnote'), () =>
+    activityOf(activityState(), target ? target.sessionId : state.sessionId),
+  );
   const activity = () =>
     !running && sendingHere
       ? tr('ui.envoi_du_message')
@@ -1823,9 +1831,11 @@ function updateComposer(view = null) {
         ? tr('ui.arret_de_l_agent')
         : run?.interactions?.some((item) => item.status === 'pending')
           ? tr('questions.waiting')
-          : run?.goal?.status === 'active' && run.activityStatus === 'turn_end'
-            ? tr('goal.background')
-            : run?.statusLabel || tr('ui.l_agent_travaille');
+          : run?.activityStatus === 'turn_end' && commandsLeft
+            ? tr('activity.waits', { count: commandsLeft })
+            : run?.goal?.status === 'active' && run.activityStatus === 'turn_end'
+              ? tr('goal.background')
+              : run?.statusLabel || tr('ui.l_agent_travaille');
   const goal = viewOverview || viewLoading ? null : goalOf(target);
   const goalShown = goalUI.update(N?.area || document.querySelector('.conversation-column .composer-area'), {
     view: target,
@@ -1914,10 +1924,18 @@ function renderProjects() {
     unreadIds: allSessions()
       .filter((s) => sessionActivity.isUnread(s.id))
       .map((s) => s.id),
+    waking: wakingSessions(),
     sync: syncSnapshot,
   });
   renderSyncFooter();
   renderSyncHeader();
+}
+/** Those that wake by themselves, and those whose wake-ups are all paused. */
+function wakingSessions() {
+  const waking = new Map();
+  for (const { sessionId, status } of state.wakeUps)
+    if (status === 'active' || !waking.has(sessionId)) waking.set(sessionId, status);
+  return [...waking];
 }
 function activityDot(status, project = false) {
   const dot = el('span', `${status}-dot${project ? ' project-activity-dot' : ''}`);
@@ -2681,7 +2699,7 @@ function renderMessage(m, index, nodes = messageNodes, cwd) {
     signature = JSON.stringify(m),
     old = nodes.get(id);
   if (old?.signature === signature) return old.node;
-  const notice = renderGoalNotice(m, id, { el, icon, makeDetails, dateLabel });
+  const notice = renderQuietNotice(m, id, { el, icon, makeDetails, dateLabel });
   if (notice) {
     nodes.set(id, { node: notice, signature });
     return notice;
@@ -4510,6 +4528,10 @@ function applyRunEvent(run, e) {
     case 'status':
       applyRuntimeStatus(run, e, tr);
       break;
+    case 'commands':
+      run.commands = e.commands;
+      renderNavigation();
+      break;
     case 'goal':
       run.goal = e.goal;
       goalPending.delete(run.id);
@@ -4647,6 +4669,7 @@ function streamLost(run) {
 async function finishRun(run, e) {
   run.replayedDone = true;
   run.status = e.status || 'completed';
+  run.commands = [];
   refreshSubscriptions(true);
   if (run.status === 'failed') void refreshModelCatalog();
   run.endedAt = new Date().toISOString();
@@ -4949,6 +4972,8 @@ async function stopRun() {
   renderDetails();
   try {
     await api(`/api/runs/${encodeURIComponent(r.id)}/stop`, { method: 'POST', body: {} });
+    // Stopping an agent that woke by itself also pauses its wake-ups.
+    void refreshOverview();
   } catch (e) {
     r.status = 'running';
     renderNavigation();
@@ -4972,6 +4997,14 @@ async function refreshRunOutcomes() {
     canvasUI.refresh();
   } catch {} // Remote consultation has no access to it: cards only miss past errors.
 }
+// A wake-up that comes before the next refresh: the page shows its turn as soon as it begins.
+let expectedWakeUp = null;
+function expectWakeUp() {
+  clearTimeout(expectedWakeUp);
+  const times = state.wakeUps.filter(({ status }) => status === 'active');
+  const wait = Math.min(...times.map(({ retryAt, nextRunAt }) => Date.parse(retryAt || nextRunAt))) + 2000 - Date.now();
+  if (wait > 0 && wait < 10000) expectedWakeUp = setTimeout(() => void refreshOverview(), wait);
+}
 let overviewPromise = null,
   overviewQueued = false;
 function refreshOverview() {
@@ -4989,6 +5022,8 @@ function refreshOverview() {
         state.projects = data.projects || [];
         canvasUI?.sync(data.canvas);
         const remoteRuns = data.runs || [];
+        state.wakeUps = data.wakeUps || [];
+        expectWakeUp();
         for (const remote of remoteRuns) {
           const existing = state.runs.get(remote.id);
           if (existing) Object.assign(existing, remote);
@@ -5407,6 +5442,7 @@ function applyBootstrapCore(data) {
   // Version and models hydrate separately (hydrateBootstrap): the engine
   // version check and the cold model catalog must not block the list.
   for (const run of data.runs || []) state.runs.set(run.id, run);
+  state.wakeUps = data.wakeUps || [];
   // Known before the first render: the setup steps never flash or lag.
   state.subagentModel = typeof data.subagentModel === 'string' ? data.subagentModel : undefined;
 }
@@ -6202,8 +6238,68 @@ function openPerformance(context, opener) {
   performancePopup.ui.setDocked({ visible: true });
 }
 $('detail-performance').onclick = (event) => openPerformance(toolContext('session'), event.currentTarget);
+const activityState = () => ({
+  runs: [...state.runs.values()].filter(isRunning),
+  wakeUps: state.wakeUps,
+  readOnly: state.readOnly,
+});
+function makeActivity(getSessionId) {
+  const ownerOf = (id) => state.projects.find((item) => item.sessions?.some((row) => row.id === id));
+  return createActivityPanel({
+    el,
+    icon,
+    api,
+    toast,
+    getState: () => ({ ...activityState(), sessionId: getSessionId() }),
+    describe(id) {
+      const owner = ownerOf(id);
+      const run = [...state.runs.values()].findLast((item) => item.sessionId === id);
+      return {
+        title: session(id)?.title || run?.prompt?.slice(0, 100) || tr('ui.nouvelle_session'),
+        project: owner?.name,
+        color: projectFolderColor(owner),
+      };
+    },
+    openSession(id) {
+      activityPopup?.dialog.close();
+      return selectSession(id, ownerOf(id)?.cwd);
+    },
+    onWakeUps(list) {
+      state.wakeUps = list;
+      renderNavigation();
+    },
+  });
+}
+let activityPopup = null;
+/** A tab or a window of the canvas. A small screen has neither: the panel covers it. */
+function openActivity(opener) {
+  if (dockingUI?.active) {
+    const placed = dockingUI.canvas || groupsOf(dockingUI.getLayout()).some((group) => group.panels.includes('activity'));
+    return placed ? dockingUI.openPanel('activity') : openBeside('activity');
+  }
+  if (!activityPopup) {
+    const dialog = el('dialog', 'modal activity-dialog');
+    bindAttribute(dialog, 'aria-label', () => tr('docking.activity'));
+    const close = el('button', 'secondary-button', () => tr('ui.fermer'));
+    close.onclick = () => dialog.close();
+    const ui = makeActivity(() => convViews?.focused()?.sessionId || state.sessionId);
+    dialog.append(close, ui.root);
+    document.body.append(dialog);
+    dialog.addEventListener('close', () => {
+      ui.setDocked(null);
+      activityPopup.opener.focus({ preventScroll: true });
+    });
+    activityPopup = { dialog, ui };
+  }
+  activityPopup.opener = opener;
+  activityPopup.dialog.showModal();
+  activityPopup.ui.setDocked({ visible: true });
+}
+const updateActivityChip = createActivityChips({ el, icon, open: openActivity });
+$('detail-activity').onclick = (event) => openActivity(event.currentTarget);
 function bindToolSession(entry, own) {
   own('detail-performance').onclick = (event) => openPerformance(toolContext(entry.id), event.currentTarget);
+  own('detail-activity').onclick = (event) => openActivity(event.currentTarget);
   const context = () => toolContext(entry.id);
   own('copy-project-path').onclick = () => {
     const value = context();
@@ -6485,6 +6581,11 @@ function createToolInstance(entry) {
     document.body.append(ui.root);
     return { ui, root: ui.root };
   }
+  if (entry.kind === 'activity') {
+    const ui = makeActivity(() => toolContext(entry.id).sessionId);
+    document.body.append(ui.root);
+    return { ui, root: ui.root };
+  }
   if (entry.kind === 'performance') {
     const ui = createPerformance({ api, getContext: () => toolContext(entry.id) });
     document.body.append(ui.root);
@@ -6731,11 +6832,15 @@ function showBrowserForSession(sid) {
   if (open) dockingUI.openPanel(open);
   else {
     const entry = toolForContext('browser', resolveToolTarget(null, toolSnapshot()));
-    if (!entry) return;
-    const tools = groups.find(group => !isConversationPanel(group.active));
-    const target = tools || groups.find(group => group.active === convViews.focusedId()) || groups[0];
-    dockingUI.openPanel(entry.id, target.id, undefined, tools ? 'center' : 'right');
+    if (entry) openBeside(entry.id);
   }
+}
+/** With the other tools, or next to the conversation: never on top of it. */
+function openBeside(id) {
+  const groups = groupsOf(dockingUI.getLayout());
+  const tools = groups.find(group => !isConversationPanel(group.active));
+  const target = tools || groups.find(group => group.active === convViews.focusedId()) || groups[0];
+  dockingUI.openPanel(id, target.id, undefined, tools ? 'center' : 'right');
 }
 
 function syncDockingState() {
@@ -6782,6 +6887,7 @@ const windowsUI = createDocking({
     ...inspectorUI.roots(),
     ...(toolViews.ensure('explorer') ? { explorer: toolViews.entries.get('explorer').root } : {}),
     media: toolViews.ensure('media').root,
+    activity: toolViews.ensure('activity').root,
     ...(toolViews.ensure('performance') ? { performance: toolViews.entries.get('performance').root } : {}),
   },
   read: readStorage,

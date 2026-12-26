@@ -40,12 +40,14 @@ const titles = {
   explorer: 'docking.explorer',
   performance: 'docking.performance',
   media: 'docking.media',
+  activity: 'docking.activity',
 };
 const tabPaths = {
   browser: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Z',
   // Frame + play triangle: images and video in one glyph, one path like the rest.
   media: 'M3 4.5h18v15H3v-15Zm7 4 5 3.5-5 3.5v-7Z',
   explorer: 'M3 4h6l2 3h10v13H3V4Zm3 7h12M6 15h8',
+  activity: 'M2 12h4.5l3-8 5 16 3-8H22',
   performance: 'M4 3v18h17M8 17v-5m5 5V7m5 10V4',
   conversation: 'M21 4H3v13h5l4 4 4-4h5V4Z',
   roadmap: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15',

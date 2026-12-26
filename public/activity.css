@@ -1,0 +1,315 @@
+/* Activity panel, with the shapes of the Agents and Performance ones */
+.activity-panel {
+  height: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+}
+.activity-panel[hidden] {
+  display: none;
+}
+.activity-panel h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.activity-panel p {
+  margin: 0;
+  line-height: 1.6;
+}
+.activity-summary {
+  color: var(--muted);
+}
+.activity-group {
+  margin-top: 22px;
+}
+.activity-heading {
+  margin: 0 0 9px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.activity-conversation {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+}
+.activity-conversation:hover {
+  color: var(--text);
+}
+.activity-conversation > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-conversation svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.activity-cards {
+  display: grid;
+  gap: 7px;
+}
+.activity-card {
+  min-width: 0;
+  padding: 8px 8px 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.activity-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.activity-card-head svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.activity-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  text-align: left;
+}
+.activity-toggle svg {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+.activity-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.activity-toggle code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px var(--font-mono);
+}
+.activity-card .secondary-button {
+  flex: none;
+  padding: 5px 10px;
+  font-size: 11px;
+}
+.activity-card [aria-disabled='true'] {
+  opacity: 0.4;
+}
+.activity-mark {
+  flex: none;
+  color: var(--muted);
+}
+[data-state='armed'] > * > .activity-mark {
+  color: var(--accent);
+}
+.activity-card strong,
+.activity-instruction {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.activity-card strong {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.activity-card .activity-instruction {
+  margin: 2px 6px 0 22px;
+  color: var(--muted);
+}
+.activity-instruction[hidden] {
+  display: none;
+}
+.activity-actions {
+  display: flex;
+  flex: none;
+}
+.activity-actions[hidden] {
+  display: none;
+}
+.activity-actions .icon-button {
+  width: 28px;
+  height: 28px;
+}
+/* A dot and a few words, as everywhere else */
+.activity-card .activity-status,
+.activity-card .activity-error {
+  margin: 4px 6px 0 0;
+  padding-left: 22px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.activity-status {
+  position: relative;
+}
+.activity-status::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: calc(0.8em - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+[data-state='running'] > .activity-status::before {
+  background: var(--green);
+}
+[data-state='armed'] > .activity-status::before {
+  background: var(--accent);
+}
+[data-state='delayed'] > .activity-status::before {
+  background: var(--amber);
+}
+[data-state='failed'] > .activity-status::before {
+  background: var(--red);
+}
+.activity-card .activity-error {
+  color: var(--amber);
+}
+.activity-output {
+  max-height: 260px;
+  margin: 9px 4px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--code);
+  font: 11px/1.65 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.activity-output a {
+  color: var(--accent-text);
+}
+.activity-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  max-width: 340px;
+  margin-top: 26px;
+  color: var(--muted);
+}
+.activity-empty[hidden] {
+  display: none;
+}
+.activity-empty strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.activity-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--accent-bg);
+}
+.activity-empty-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Under a composer */
+.activity-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.activity-chip[hidden] {
+  display: none;
+}
+.activity-chip:hover {
+  color: var(--text);
+}
+.activity-chip > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.activity-chip svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+.activity-chip[data-state='running'] svg {
+  color: var(--green);
+}
+.activity-chip[data-state='armed'] svg {
+  color: var(--accent);
+}
+.activity-chip[data-state='paused'] svg {
+  color: var(--amber);
+}
+
+/* In the list of conversations */
+.session-wake {
+  flex: none;
+  color: var(--accent);
+}
+.session-wake[data-state='paused'] {
+  color: var(--muted);
+}
+.session-wake svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+
+.activity-dialog {
+  width: min(560px, calc(100vw - 24px));
+  height: min(720px, calc(100dvh - 48px));
+  padding: 14px;
+}
+.activity-dialog > button {
+  display: block;
+  margin-left: auto;
+}
+.activity-dialog .activity-panel {
+  height: calc(100% - 40px);
+  padding: 12px 2px;
+  background: none;
+}
+
+@media (any-pointer: coarse) {
+  .activity-toggle,
+  .activity-conversation,
+  .activity-chip {
+    min-height: 40px;
+  }
+  .activity-actions .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+  .activity-card .secondary-button {
+    min-height: 40px;
+  }
+}

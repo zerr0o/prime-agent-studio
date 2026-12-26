@@ -59,9 +59,12 @@ try {
       if (onCanvas) {
         await page.click('#canvas-fit');
         await page.waitForTimeout(900);
-        await menuAt(await at('#canvas', 0.5, 0.985));
-        await page.locator('.canvas-menu button', { hasText: 'Explorateur' }).click();
-        await page.waitForTimeout(900);
+        // The devices share this canvas: with a second Explorer, the menus would cover the windows.
+        if (!(await page.locator('.canvas-window-icon[data-dock-type="explorer"]').count())) {
+          await menuAt(await at('#canvas', 0.5, 0.985));
+          await page.locator('.canvas-menu button', { hasText: 'Explorateur' }).click();
+          await page.waitForTimeout(900);
+        }
         await page.click('#canvas-fit');
         await page.waitForTimeout(900);
       } else {

@@ -42,6 +42,8 @@ Studio starts its own engine daemon in the background at a private communication
 
 A parent response does not stop the tasks it delegated: Studio keeps the conversation open until its subagents and the commands left running have finished. A message from another agent wakes a conversation kept at rest; it then shows as a run.
 
+The engine keeps the wake-ups of the agents (`rlm_heartbeat`) with the session, but it only triggers them in an open session. As Studio closes the session at the end of the turn, `lib/wake-ups.mjs` remembers the wake-ups that the engine reports, in `.local/wake-ups.json`, and opens the conversation again when one is due: the engine then starts the turn itself. The engine stays the only reference, and the list of Studio is replaced each time the conversation opens. When the session closes, only the wake-ups stay scheduled: Studio cancels the resume that the engine plans by itself after a usage limit. `lib/agent-commands.mjs` likewise follows the commands of the agents of a turn, which the engine does not report. `node scripts/test-activity-native.mjs` checks all of it with the real engine, and `node scripts/test-activity-ui.mjs` the **Activity** tab.
+
 Studio applies the goal rules (`lib/goal.mjs`): an interrupted goal is reloaded paused, it can start again after an error, three continuations without action pause it, and its text keeps its line breaks. `npm run test:goal` checks the interface and `npm run test:native` the engine, with a simulated local provider.
 
 Closing a tab does not kill the agent. **Stop** closes the run and its descendants. Closing or restarting the server interrupts active runs; already-recorded messages remain readable and the conversation can be resumed.

@@ -1601,7 +1601,7 @@ a.sidebar-settings {
   row-gap: 0;
 }
 /* The hint borrows the height of its flex line. Alone on a new line it collapses. */
-.composer-quotas:not([hidden]) + span {
+.composer-quotas:not([hidden]) ~ span:last-child {
   align-self: stretch;
   align-content: center;
   line-height: 0;
@@ -4402,7 +4402,7 @@ a.sidebar-settings {
   }
 }
 @media (pointer: coarse) {
-  .composer-footnote:not(:has(.composer-context-gauge:not([hidden]))) {
+  .composer-footnote:not(:has(:is(.composer-context-gauge, .activity-chip):not([hidden]))) {
     display: none;
   }
 }

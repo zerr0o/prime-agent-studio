@@ -1,6 +1,6 @@
 import { t as tr, bindText, bindAttribute } from './i18n.js';
 import { positionMenu } from './sidebar-menu.js';
-import { GOAL_LIMIT, goalCommand, goalNotice, isPendingGoal } from './goal-command.js';
+import { GOAL_LIMIT, goalCommand, isPendingGoal, quietNotice } from './goal-command.js';
 
 export function goalDuration(seconds) {
   const minutes = Math.floor(seconds / 60);
@@ -287,8 +287,8 @@ export function createGoalUI({ el, icon, act }) {
 }
 
 /** One quiet transcript line; the engine's full notice stays one click away. */
-export function renderGoalNotice(message, id, { el, icon, makeDetails, dateLabel }) {
-  const notice = goalNotice(message);
+export function renderQuietNotice(message, id, { el, icon, makeDetails, dateLabel }) {
+  const notice = quietNotice(message);
   if (!notice) return null;
   const node = makeDetails('goal-notice', `goal:${id}`);
   node.dataset.messageId = id;
@@ -297,9 +297,14 @@ export function renderGoalNotice(message, id, { el, icon, makeDetails, dateLabel
     icon(notice.icon),
     el('span', '', () => tr(notice.key, notice.params)),
   );
-  bindAttribute(summary, 'title', () => dateLabel(message.timestamp));
+  if (notice.preview === undefined) bindAttribute(summary, 'title', () => dateLabel(message.timestamp));
+  else
+    summary.append(
+      el('span', 'goal-notice-preview', notice.preview.replace(/\s+/g, ' ')),
+      el('time', '', () => dateLabel(message.timestamp)),
+    );
   const text = el('div', 'goal-notice-text');
-  bindText(text, () => message.text);
+  bindText(text, () => notice.text || message.text);
   node.append(summary, text);
   return node;
 }

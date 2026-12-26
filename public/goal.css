@@ -110,7 +110,7 @@
 .goal-action-icon:empty {
   display: none;
 }
-.goal-menu {
+.popover-menu[popover] {
   margin: 0;
   inset: auto;
   color: inherit;
@@ -158,6 +158,18 @@
 }
 .goal-notice summary::-webkit-details-marker {
   display: none;
+}
+.goal-notice-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.goal-notice[open] .goal-notice-preview {
+  display: none;
+}
+.goal-notice time {
+  order: 1;
+  flex: none;
 }
 .goal-notice summary::after {
   content: '';

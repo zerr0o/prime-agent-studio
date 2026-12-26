@@ -220,6 +220,7 @@ export function createProjectNavigation({
         run.goal?.status,
       ]),
       unreadIds,
+      context.waking,
       sectionOpen,
       expanded,
       [...limits],
@@ -240,6 +241,7 @@ export function createProjectNavigation({
         || (a.categoryOrder || 0) - (b.categoryOrder || 0);
     });
     const tagsById = new Map(tags.map((item) => [item.id, item]));
+    const waking = new Map(context.waking);
     const searching = Boolean(needle || archived);
     const groups = categoryGroups(root, categories, categoryClosed, searching, (id) => {
       categoryClosed[id] = !categoryClosed[id];
@@ -453,6 +455,15 @@ export function createProjectNavigation({
             mark.removeAttribute('aria-hidden');
             mark.setAttribute('role', 'img');
             for (const name of ['title', 'aria-label']) bindAttribute(mark, name, () => t(`goal.${goal}`));
+            button.append(mark);
+          }
+          if (waking.has(s.id)) {
+            const mark = icon('clock', 'session-wake');
+            mark.dataset.state = waking.get(s.id);
+            mark.removeAttribute('aria-hidden');
+            mark.setAttribute('role', 'img');
+            const label = waking.get(s.id) === 'paused' ? 'activity.wakesPaused' : 'activity.armed';
+            for (const name of ['title', 'aria-label']) bindAttribute(mark, name, () => t(label));
             button.append(mark);
           }
           if (status !== 'idle') button.append(activityDot(status));

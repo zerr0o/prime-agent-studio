@@ -71,10 +71,24 @@ async function seedSession(sessionDir, cwd, id, title, turns, updatedAt) {
 }
 
 // Follows the runtime contract of lib/agent.mjs with scripted answers. Words in
-// the message pick a scenario: "question", "erreur" or "long".
+// the message pick a scenario: "question", "erreur", "long" or "serveur", that leaves a
+// command running after the answer.
 function createScriptedRuntime(sessionDir) {
   const live = new Set();
-  return {
+  const wakeUps = new Map();
+  function programme(sessionId, cwd, wakeUp) {
+    wakeUps.set(sessionId, [wakeUp]);
+    runtime.onWakeUps({ sessionId, cwd, wakeUps: [wakeUp] });
+  }
+  const runtime = {
+    programme,
+    async manageWakeUp({ sessionId, action }) {
+      const [wakeUp] = wakeUps.get(sessionId);
+      const nextRunAt = action === 'resume' ? new Date(Date.now() + wakeUp.schedule.intervalMs).toISOString() : undefined;
+      const changed = { ...wakeUp, status: action === 'resume' ? 'active' : 'paused', nextRunAt };
+      wakeUps.set(sessionId, [changed]);
+      return changed;
+    },
     getStatus: async () => ({ available: true, version: 'simulation' }),
     getModels: async () => ({
       models: MODELS.map((model) => ({
@@ -101,12 +115,20 @@ function createScriptedRuntime(sessionDir) {
         await appendFile(file, line(entry));
       };
       let stopped = false;
-      let answer;
+      let answer, command, stopCommand;
       const emit = (event) => input.onEvent(event);
       const run = async () => {
         await wait(60);
         emit({ kind: 'session', sessionId, cwd: input.cwd });
-        await save({ role: 'user', content: input.message, timestamp: Date.now() });
+        if (input.wakeUp) {
+          const [wakeUp] = wakeUps.get(sessionId);
+          const text = `<harness_notice kind="inbox" time="10:00 UTC">1 new message (heartbeat); shown below and marked read; total waiting: 0.\n\n[heartbeat: ${wakeUp.schedule.expression} run#${wakeUp.runCount}]\n\n${wakeUp.instruction}\n</harness_notice>`;
+          await save({ role: 'custom', customType: 'inbox_notice', content: text, display: true, timestamp: Date.now() });
+          emit({ kind: 'message', message: { role: 'system', customType: 'inbox_notice', text, tools: [], timestamp: Date.now() } });
+          const now = Date.now();
+          const nextRunAt = new Date(now + wakeUp.schedule.intervalMs).toISOString();
+          programme(sessionId, input.cwd, { ...wakeUp, runCount: wakeUp.runCount + 1, lastRunAt: new Date(now).toISOString(), nextRunAt });
+        } else await save({ role: 'user', content: input.message, timestamp: Date.now() });
         const fails = /erreur/i.test(input.message);
         if (/question/i.test(input.message)) {
           const request = {
@@ -154,6 +176,16 @@ function createScriptedRuntime(sessionDir) {
         };
         await save(message);
         emit({ kind: 'message', message: { role: 'assistant', text, tools: [], stopReason: message.stopReason } });
+        if (/serveur/i.test(input.message) && !stopped) {
+          command = { id: randomUUID().replaceAll('-', ''), command: 'npm run dev -- --host', startedAt: new Date().toISOString(), running: true };
+          emit({ kind: 'commands', commands: [command] });
+          emit({ kind: 'status', status: 'turn_end' });
+          await new Promise((done) => (stopCommand = done));
+          const durationMs = Date.now() - Date.parse(command.startedAt);
+          command = { ...command, running: false, exitCode: 1, durationMs };
+          emit({ kind: 'commands', commands: [command] });
+          await wait(1500);
+        }
         const status = stopped ? 'stopped' : fails ? 'failed' : 'completed';
         const result = {
           kind: 'done',
@@ -170,7 +202,20 @@ function createScriptedRuntime(sessionDir) {
         async cancel() {
           stopped = true;
           answer?.({ cancelled: true });
+          stopCommand?.();
           return control.done;
+        },
+        async commandOutput() {
+          const ticks = Math.floor((Date.now() - Date.parse(command.startedAt)) / 1000);
+          return [
+            '\x1b[32m  VITE v7.1.0\x1b[0m  ready in 312 ms',
+            '',
+            '  ➜  Local:   http://localhost:5173/',
+            ...Array.from({ length: ticks }, (_, index) => `[${index + 1}] page reload src/app.js`),
+          ].join('\n');
+        },
+        async stopCommand() {
+          stopCommand();
         },
         async respond(id, response) {
           if (!answer) throw new Error('Cette demande n’attend plus de réponse.');
@@ -185,6 +230,7 @@ function createScriptedRuntime(sessionDir) {
       await Promise.all([...live].map((control) => control.cancel()));
     },
   };
+  return runtime;
 }
 
 export async function createCanvasSandbox({ root, port = 0, agents = 0, connectNative }) {
@@ -246,6 +292,7 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0, connectN
     opened.push(path);
     return { opened: true };
   };
+  const runtime = createScriptedRuntime(sessionDir);
   const app = createApp({
     openFile: open,
     runFile: open,
@@ -256,7 +303,7 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0, connectN
     dataDir,
     initialCwd: folder(PROJECTS[0][0]),
     desktopRoot: '',
-    runtime: createScriptedRuntime(sessionDir),
+    runtime,
     connectNative,
   });
   if (fresh)
@@ -267,6 +314,7 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0, connectN
     app.server.listen(port, '127.0.0.1', done);
   });
   const url = `http://127.0.0.1:${app.server.address().port}`;
+  runtime.onWakeUps = app.wakeUps.note;
   let closed = false;
   // Keeps a few agents busy so that states change while the owner looks around.
   const keepBusy = async ({ sessionId, cwd }, rank) => {
@@ -290,6 +338,16 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0, connectN
     url,
     root,
     projects: PROJECTS.map(([name, color, count]) => ({ name, color, count, cwd: folder(name) })),
+    /** An agent of a conversation programs a wake-up. */
+    programme: (project, item, { minutes, ...wakeUp }) =>
+      runtime.programme(`demo-${project}-${item}`, folder(PROJECTS[project][0]), {
+        id: randomUUID(),
+        status: 'active',
+        schedule: { kind: 'interval', expression: `every ${minutes}m`, intervalMs: minutes * 60000 },
+        nextRunAt: new Date(Date.now() + minutes * 60000).toISOString(),
+        runCount: 0,
+        ...wakeUp,
+      }),
     async close() {
       closed = true;
       await app.close();

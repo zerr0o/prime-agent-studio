@@ -110,7 +110,7 @@ function assertInvariants(doc, label) {
 }
 
 test('fixed panel ids match the V4 set and ratios bound splits', () => {
-  assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'performance', 'explorer', 'browser', 'media']);
+  assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'performance', 'explorer', 'browser', 'media', 'activity']);
   assert.equal(MAX_CONVERSATIONS, 16);
   assert.equal(MAX_TOOL_PANELS, 16);
   assert.equal(MIN_RATIO, 0.15);

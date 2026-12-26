@@ -97,7 +97,7 @@ try {
     await page
       .locator('#docking-add-menu > *')
       .evaluateAll((all) => all.slice(-3).map((node) => node.dataset.dockAdd || node.tagName)),
-    ['media', 'HR', 'free_browser'],
+    ['activity', 'HR', 'free_browser'],
   );
   await page.keyboard.press('Escape');
   await dock('free_browser');
@@ -173,7 +173,7 @@ try {
     await menu
       .locator('> *')
       .evaluateAll((all) => all.slice(-3).map((node) => node.innerText || node.tagName)),
-    ['Média', 'HR', 'Navigateur indépendant'],
+    ['Activité', 'HR', 'Navigateur indépendant'],
   );
   await menu.locator('button').last().click();
   await settle();

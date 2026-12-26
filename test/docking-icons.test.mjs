@@ -62,6 +62,7 @@ test('tabIcon renders every tab family through string path shapes', () => {
     files: 'files',
     browser: 'browser',
     media: 'media',
+    activity: 'activity',
     'tool:browser:n3': 'browser',
     'tool:media:n4': 'media',
     'conv:live-1': 'conversation',
