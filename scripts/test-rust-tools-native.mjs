@@ -246,7 +246,12 @@ try {
   );
   pass('conversation woken by the message of another agent: followed live, with the tools of Studio');
   await finished(await start('Bonjour', { sessionId: id }));
-  pass('the user goes on with that conversation');
+  const instructions = provider.requests
+    .map(({ messages }) => JSON.stringify(messages[0]))
+    .filter((system) => system.includes(`${id}.jsonl`));
+  assert.match(instructions[0], new RegExp(`receiver_name=.{1,3}${main.sessionId}`));
+  assert.deepEqual(new Set(instructions), new Set([instructions[0]]), 'the same with each message');
+  pass('the user goes on with that conversation, which still knows who opened it');
 
   // A name is an address: the engine refuses it twice, and the agent deals with it alone.
   const { sequence } = await api('GET', '/api/desktop-notifications');
