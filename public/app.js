@@ -1469,9 +1469,10 @@ async function checkComponentsUpdateBanner() {
 }
 async function api(path, { method = 'GET', body, signal } = {}) {
   const pushWrite = path === '/api/push/subscriptions' || path === '/api/push/focus';
+  const write = method.toUpperCase() !== 'GET';
   if (
     state.readOnly &&
-    method.toUpperCase() !== 'GET' &&
+    write &&
     !(method.toUpperCase() === 'POST' && ['/api/sessions/read', '/api/browser/watch', '/api/browser/unwatch'].includes(path)) &&
     !pushWrite
   )
@@ -1481,8 +1482,9 @@ async function api(path, { method = 'GET', body, signal } = {}) {
     r = await fetch(path, {
       method,
       signal,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      // Remote access refuses a change that is not JSON, also when there is nothing to say.
+      headers: write ? { 'Content-Type': 'application/json' } : undefined,
+      body: write ? JSON.stringify(body || {}) : undefined,
     });
     data = await r.json();
   } catch (error) {
