@@ -159,6 +159,10 @@
 .goal-notice summary::-webkit-details-marker {
   display: none;
 }
+/* Its name stays whole: only the instruction shortens. */
+.goal-notice summary > :has(+ .goal-notice-preview) {
+  flex: none;
+}
 .goal-notice-preview {
   overflow: hidden;
   text-overflow: ellipsis;

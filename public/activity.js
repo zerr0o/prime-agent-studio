@@ -46,16 +46,14 @@ export function activityOf({ runs, wakeUps }, sessionId) {
     wakeUps: sessionId ? wakeUps.filter((item) => item.sessionId === sessionId) : [],
   };
 }
-/** In a few words, or '' without any. */
-export function activityText({ commands, wakeUps }) {
+/** In a few words, the commands first. Nothing without any. */
+export function activityWords({ commands, wakeUps }) {
   const running = commands.filter((command) => command.running).length;
   const next = Math.min(...wakeUps.filter(isArmed).map(wakesAt));
   return [
     running && tr('activity.commands', { count: running }),
     next !== Infinity ? tr('activity.wakes', { when: whenText(next) }) : wakeUps.length && tr('activity.wakesPaused'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  ].filter(Boolean);
 }
 
 // Colors and moves of the cursor mean nothing here, and a progress bar rewrites its own line.
@@ -78,10 +76,11 @@ export function createActivityChips({ el, icon, open }) {
   const chips = new Map();
   function paint({ button, label, read }) {
     const activity = read();
-    const text = activityText(activity);
-    button.hidden = !text;
-    if (label.textContent === text) return;
-    label.textContent = text;
+    const words = activityWords(activity);
+    button.hidden = !words.length;
+    if (label.textContent === words.join(' · ')) return;
+    // Each on its own: short of room, the last one leaves whole.
+    label.replaceChildren(...words.map((text, index) => el('span', '', index ? ` · ${text}` : text)));
     button.dataset.state = activity.commands.some(({ running }) => running)
       ? 'running'
       : activity.wakeUps.some(isArmed) ? 'armed' : 'paused';
@@ -102,8 +101,7 @@ export function createActivityChips({ el, icon, open }) {
       button.append(icon('pulse'), label);
       bindAttribute(button, 'title', () => tr('activity.open'));
       button.onclick = () => open(button);
-      // Before the hint, that small panes leave out.
-      footnote.lastElementChild.before(button);
+      footnote.querySelector('.composer-status').append(button);
       chips.set(footnote, (chip = { button, label }));
     }
     chip.read = read;
@@ -169,18 +167,22 @@ export function createActivityPanel({ el, icon, api, toast, getState, describe, 
     const stop = el('button', 'secondary-button', () => tr('activity.stop'));
     stop.type = 'button';
     const status = el('p', 'activity-status');
+    // As in a terminal: the whole command, then what it writes.
+    const whole = el('pre', 'activity-command');
     const output = el('pre', 'activity-output');
     output.tabIndex = 0;
-    output.hidden = true;
     bindAttribute(output, 'aria-label', () => tr('activity.output'));
+    const terminal = el('div', 'activity-terminal');
+    terminal.hidden = true;
+    terminal.append(whole, output);
     const head = el('div', 'activity-card-head');
     head.append(toggle, stop);
-    root.append(head, status, output);
+    root.append(head, status, terminal);
     // What the output shows, and whether nothing can come after it.
     let command, runId, shown, complete;
     let reading = false;
     async function read() {
-      if (output.hidden || reading || complete) return;
+      if (terminal.hidden || reading || complete) return;
       reading = true;
       const last = !command.running;
       try {
@@ -200,8 +202,8 @@ export function createActivityPanel({ el, icon, api, toast, getState, describe, 
       reading = false;
     }
     toggle.onclick = () => {
-      output.hidden = !output.hidden;
-      toggle.setAttribute('aria-expanded', String(!output.hidden));
+      terminal.hidden = !terminal.hidden;
+      toggle.setAttribute('aria-expanded', String(!terminal.hidden));
       void read();
     };
     stop.onclick = () => act(stop, `/api/runs/${runId}/commands/${id}/stop`);
@@ -213,7 +215,7 @@ export function createActivityPanel({ el, icon, api, toast, getState, describe, 
         const seconds = running ? (now - Date.parse(command.startedAt)) / 1000 : command.durationMs / 1000;
         root.dataset.state = running ? 'running' : exitCode ? 'failed' : 'done';
         say(name, command.command.replace(/\s+/g, ' ').trim());
-        name.title = command.command;
+        say(whole, (name.title = command.command.trim()));
         const facts = [
           running ? tr('activity.running') : exitCode ? tr('activity.failed', { code: exitCode }) : tr('activity.done'),
           goalDuration(Math.max(0, seconds)),
@@ -229,7 +231,10 @@ export function createActivityPanel({ el, icon, api, toast, getState, describe, 
   function wakeUpCard(id) {
     const root = el('article', 'activity-card');
     const title = el('strong');
-    const instruction = el('p', 'activity-instruction');
+    // Two lines of it, the whole once pressed.
+    const instruction = el('summary');
+    const fold = el('details', 'activity-instruction');
+    fold.append(instruction);
     const status = el('p', 'activity-status');
     const error = el('p', 'activity-error');
     const main = el('button', 'icon-button');
@@ -265,7 +270,7 @@ export function createActivityPanel({ el, icon, api, toast, getState, describe, 
     actions.append(main, more, menu);
     const head = el('div', 'activity-card-head');
     head.append(icon('clock', 'activity-mark'), title, actions);
-    root.append(head, instruction, status, error);
+    root.append(head, fold, status, error);
     let paused;
     main.onclick = () => act(main, `/api/wake-ups/${id}/${paused ? 'resume' : 'pause'}`);
     return {
@@ -278,9 +283,8 @@ export function createActivityPanel({ el, icon, api, toast, getState, describe, 
             bindAttribute(main, name, () => tr(paused ? 'activity.resume' : 'activity.pause'));
         }
         root.dataset.state = paused ? 'paused' : wakeUp.error ? 'delayed' : 'armed';
-        say(title, (title.title = wakeUp.label || wakeUp.instruction));
-        instruction.hidden = !wakeUp.label;
-        say(instruction, (instruction.title = wakeUp.instruction));
+        say(title, wakeUp.label || tr('activity.notice'));
+        say(instruction, wakeUp.instruction);
         const facts = [
           paused
             ? tr('activity.paused')

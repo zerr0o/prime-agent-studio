@@ -4,13 +4,13 @@
 
 The **Activity** tab shows what your agents have running and when they will wake up, in all your conversations. Those of the open conversation come first.
 
-A conversation with a running command or a scheduled wake-up says so under its message field, for example “1 command running · Wakes in 4 min”. Press it to open the tab. You also find it in the **Session** tab, and in the **…** menu of a tab group, under **Add Tab**. On the Canvas, it is a window linked to its conversation. On a small screen, it opens over the conversation.
+A conversation with a running command or a scheduled wake-up says so under its message field, next to the context, for example “1 command running · Wakes in 4 min”. When space is short, the command comes before the wake-up. Press it to open the tab. You also find it in the **Session** tab, and in the **…** menu of a tab group, under **Add Tab**. On the Canvas, it is a window linked to its conversation. On a small screen, it opens over the conversation.
 
 ## Commands
 
 An agent can start a command and keep working: a development server, a build, long tests. It shows here after three seconds.
 
-- **See the output**: press the command. Its last 200 lines appear and stay up to date. Addresses are links, handy to open a local server.
+- **Unfold**: press the command to read the whole of it, with the last 200 lines of its live output. Addresses are links, handy to open a local server.
 - **Stop**: ends the command, not the agent. The agent is told and can go on.
 - As long as a command runs, the conversation stays open and says “Waiting for a command to end”. The agent goes on with the result. Stopping the agent also stops its commands.
 
@@ -18,7 +18,7 @@ An agent can start a command and keep working: a development server, a build, lo
 
 An agent can schedule a wake-up to come back to a task by itself. Ask for it, for example: “Check the deployment every 10 minutes and fix what fails.”
 
-At the given time, Studio opens the conversation again and the agent goes on with its instruction. A **Wake-up** line marks that start in the conversation, and a clock in the sidebar points out the conversations that have a wake-up. The tab shows the instruction, how often it comes, the next wake-up and how many times it has already happened.
+At the given time, Studio opens the conversation again and the agent goes on with its instruction. A **Wake-up** line marks that start in the conversation, and a clock in the sidebar points out the conversations that have a wake-up. The tab shows the instruction, how often it comes, the next wake-up and how many times it has already happened. Press the instruction to read the whole of it.
 
 - **Pause** and **Resume**: a paused wake-up stays so until you resume it, also after a restart.
 - **Delete**: in the **…** menu of the wake-up.

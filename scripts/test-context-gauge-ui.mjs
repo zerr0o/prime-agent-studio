@@ -155,7 +155,7 @@ try {
       // Measure the real badges, not fixed text widths: FR and EN have different wrap points.
       await gauge.evaluate(async (button, mode) => {
         const { refreshFooterQuotas, renderFooterQuotas } = await import('/public/quota.js');
-        const row = button.parentElement;
+        const row = button.closest('.composer-footnote');
         const pane = row.closest('.dock-panel-frame') || row.closest('.conversation-column');
         const initialStyle = pane.style.cssText;
         const hint = row.lastElementChild;
@@ -181,7 +181,7 @@ try {
           }, true);
           renderFooterQuotas(button);
           for (const effect of row.getAnimations({ subtree: true })) effect.finish();
-          const slot = button.nextElementSibling;
+          const slot = row.querySelector('.composer-quotas');
           for (const width of mode === 'phone' ? [320, 390] : [650, 420, 560, 700, 775, 900, 1200, 240]) {
             pane.style.flex = 'none';
             pane.style.width = `${width}px`;
@@ -196,11 +196,14 @@ try {
             const help = hint.getBoundingClientRect();
             check(badges.length === Math.min(windows, 2), 'missing badge');
             if (width >= 320) {
-              check(badges.every((b) => b.top === rect.top && b.height === rect.height), 'quotas wrapped');
-            } else if (badges.at(-1).top > rect.top) {
+              const middle = (box) => box.top + box.height / 2;
+              check(badges.every((b) => Math.abs(middle(b) - middle(rect)) < 1), 'quotas wrapped');
+            } else if (badges.at(-1).top >= badges[0].bottom) {
               check(slot.lastChild.firstChild.getBoundingClientRect().left === rect.left, 'indented provider');
             }
             check(gauge.right <= rect.left || gauge.bottom <= rect.top, 'gauge overlaps quotas');
+            const status = button.parentElement.getBoundingClientRect();
+            check(gauge.bottom > rect.top || rect.left === status.left, 'lines not aligned');
             check(row.scrollWidth <= row.clientWidth && slot.scrollWidth <= slot.clientWidth, 'overflow');
             if (help.height) {
               check(hint.scrollWidth <= hint.clientWidth && rect.right <= help.left, 'hint clipped or overlaps');

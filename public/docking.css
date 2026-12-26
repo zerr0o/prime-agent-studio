@@ -599,11 +599,6 @@
   min-height: 44px;
   padding: 0;
 }
-.dock-panel .composer-footnote #send-hint,
-.dock-panel .composer-footnote [data-cvw='send-hint'] {
-  display: inline;
-  font-size: 9px;
-}
 /* Nine complete text lines at the 200px cap (including 2px padding). */
 .dock-panel .composer-form textarea {
   line-height: 22px;
@@ -634,9 +629,6 @@
   .dock-panel .composer-toolbar {
     gap: 8px;
     margin-top: 2px;
-  }
-  .dock-panel .composer-footnote {
-    line-height: 1.5;
   }
   .dock-panel #composer,
   .dock-panel .cv-composer-form textarea {

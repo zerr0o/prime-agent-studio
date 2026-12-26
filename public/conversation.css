@@ -314,6 +314,29 @@
   grid-row: 1;
   min-width: 0;
 }
+/* Too narrow for one line: the model and its effort above, the options beside the buttons. */
+@container dock-panel (max-width: 540px) {
+  .has-live-messages .model-controls {
+    display: contents;
+  }
+  .has-live-messages .model-fields {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .has-live-messages :is(.composer-permissions, .live-message-actions) {
+    grid-row: 2;
+  }
+}
+@media (max-width: 540px) {
+  .has-live-messages .model-controls {
+    display: contents;
+  }
+  .has-live-messages .model-fields {
+    grid-area: 1 / 1 / auto / -1;
+  }
+  .has-live-messages :is(.composer-permissions, .live-message-actions) {
+    grid-row: 2;
+  }
+}
 #composer-form #send-button,
 #composer-form #stop-button {
   grid-column: 2;

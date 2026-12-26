@@ -190,7 +190,9 @@ function fakeDom(t) {
   t.after(() => {
     globalThis.document = previous;
   });
-  return { gauge: element('span') };
+  const gauge = element('button');
+  const status = (gauge.parentElement = element('div'));
+  return { gauge, status };
 }
 
 test('a forced client read asks the server for a fresh snapshot', async () => {
@@ -306,7 +308,7 @@ test('the footer shows every window with its upstream label, keeps the last good
       cached: false,
     };
   };
-  const badges = () => dom.gauge.nextElementSibling?.children ?? [];
+  const badges = () => dom.status.nextElementSibling?.children ?? [];
   await refreshFooterQuotas(api, true);
   renderFooterQuotas(dom.gauge);
   assert.deepEqual(
@@ -335,7 +337,7 @@ test('the footer shows every window with its upstream label, keeps the last good
   await refreshFooterQuotas(api, true);
   renderFooterQuotas(dom.gauge);
   assert.equal(badges().length, 0);
-  assert.equal(dom.gauge.nextElementSibling.hidden, true);
+  assert.equal(dom.status.nextElementSibling.hidden, true);
 });
 
 test('a forced refresh is never swallowed by an ordinary pass in flight', async (t) => {

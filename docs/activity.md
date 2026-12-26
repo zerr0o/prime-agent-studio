@@ -4,13 +4,13 @@
 
 L’onglet **Activité** montre ce que vos agents font tourner et quand ils se réveilleront, dans toutes vos conversations. Celles de la conversation ouverte viennent en premier.
 
-Une conversation qui a une commande en cours ou un réveil programmé le dit sous sa zone de saisie, par exemple « 1 commande en cours · Réveil dans 4 min ». Appuyez dessus pour ouvrir l’onglet. Vous le trouvez aussi dans l’onglet **Session**, et dans le menu **…** d’un groupe d’onglets, sous **Ajouter un onglet**. Sur le Canvas, c’est une fenêtre reliée à sa conversation. Sur un petit écran, il s’ouvre par-dessus la conversation.
+Une conversation qui a une commande en cours ou un réveil programmé le dit sous sa zone de saisie, à côté du contexte, par exemple « 1 commande en cours · Réveil dans 4 min ». S’il manque de place, la commande passe avant le réveil. Appuyez dessus pour ouvrir l’onglet. Vous le trouvez aussi dans l’onglet **Session**, et dans le menu **…** d’un groupe d’onglets, sous **Ajouter un onglet**. Sur le Canvas, c’est une fenêtre reliée à sa conversation. Sur un petit écran, il s’ouvre par-dessus la conversation.
 
 ## Commandes
 
 Un agent peut lancer une commande et continuer à travailler : un serveur de développement, une compilation, de longs tests. Elle apparaît ici après trois secondes.
 
-- **Voir la sortie** : appuyez sur la commande. Ses 200 dernières lignes s’affichent et se mettent à jour. Les adresses y sont des liens, pratique pour ouvrir un serveur local.
+- **Déplier** : appuyez sur la commande pour la lire en entier, avec les 200 dernières lignes de sa sortie en direct. Les adresses y sont des liens, pratique pour ouvrir un serveur local.
 - **Arrêter** : met fin à la commande, pas à l’agent. Il est prévenu et peut poursuivre.
 - Tant qu’une commande tourne, la conversation reste ouverte et indique « Attend la fin d’une commande ». L’agent reprend avec le résultat. Arrêter l’agent arrête aussi ses commandes.
 
@@ -18,7 +18,7 @@ Un agent peut lancer une commande et continuer à travailler : un serveur de dé
 
 Un agent peut programmer un réveil pour revenir de lui-même sur un travail. Demandez-le lui, par exemple : « Vérifie le déploiement toutes les 10 minutes et corrige ce qui échoue. »
 
-À l’heure dite, Studio rouvre la conversation et l’agent reprend avec sa consigne. Une ligne **Réveil** marque ce début dans la conversation, et une horloge signale dans la barre latérale les conversations qui ont un réveil. L’onglet montre la consigne, la fréquence, le prochain réveil et le nombre de fois où il a déjà eu lieu.
+À l’heure dite, Studio rouvre la conversation et l’agent reprend avec sa consigne. Une ligne **Réveil** marque ce début dans la conversation, et une horloge signale dans la barre latérale les conversations qui ont un réveil. L’onglet montre la consigne, la fréquence, le prochain réveil et le nombre de fois où il a déjà eu lieu. Appuyez sur la consigne pour la lire en entier.
 
 - **Mettre en pause** et **Reprendre** : un réveil en pause le reste jusqu’à ce que vous le repreniez, aussi après un redémarrage.
 - **Supprimer** : dans le menu **…** du réveil.

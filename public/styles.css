@@ -1587,56 +1587,78 @@ a.sidebar-settings {
     min-height: 44px;
   }
 }
+/* Below the message: the conversation, the accounts, then the keys. They share a line when it is
+   wide enough, else each group takes its own, except the keys. */
 .composer-footnote {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  color: var(--faint);
-  margin-top: 12px;
-  padding: 0 3px;
-}
-.composer-footnote:has(> .composer-quotas:not([hidden])) {
   flex-wrap: wrap;
-  justify-content: flex-start;
-  row-gap: 0;
+  align-items: center;
+  column-gap: 25px;
+  /* One line from the start: the message does not move when they come. */
+  min-height: 22px;
+  margin-top: 8px;
+  padding: 0 3px;
+  font-size: 11px;
+  line-height: 22px;
+  color: var(--muted);
 }
-/* The hint borrows the height of its flex line. Alone on a new line it collapses. */
-.composer-quotas:not([hidden]) ~ span:last-child {
+.composer-status {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+}
+.composer-status:not(:has(> :not([hidden]))) {
+  display: none;
+}
+/* Under the others, the keys have no height. */
+.composer-footnote > span:last-child {
   align-self: stretch;
   align-content: center;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
   line-height: 0;
-}
-.composer-quotas:not([hidden]) {
-  display: inline-flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  gap: 2px 25px;
-  overflow: clip;
-  margin-right: auto;
-}
-.composer-quotas strong { color: var(--text); font-weight: 600; }
-.composer-quotas .composer-context-gauge + .composer-context-gauge {
-  /* Keep the divider in the gap so it is clipped at the start of a line. */
-  margin-left: -13px;
-  border-left: 1px solid var(--line);
-  padding-left: 12px;
-}
-.composer-quotas .composer-context-gauge {
-  font-size: 11px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  min-width: 0;
-  flex-shrink: 1;
+  color: var(--faint);
 }
 .composer-context-gauge {
-  font-size: 10px;
   color: var(--muted);
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  flex-shrink: 0;
 }
 .composer-context-gauge[hidden] {
   display: none !important;
+}
+.composer-status > .composer-context-gauge {
+  flex: none;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.composer-quotas:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 25px;
+  min-width: 0;
+  overflow: clip;
+}
+.composer-quotas .composer-context-gauge {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.composer-quotas .composer-context-gauge + .composer-context-gauge {
+  /* Keep the divider in the gap so it is clipped at the start of a line. */
+  margin: 4px 0 4px -13px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  line-height: 14px;
+}
+.composer-quotas strong {
+  color: var(--text);
+  font-weight: 600;
 }
 .composer-context-gauge[data-level="warning"],
 .composer-quotas [data-level="warning"] {
@@ -1645,21 +1667,6 @@ a.sidebar-settings {
 .composer-context-gauge[data-level="danger"],
 .composer-quotas [data-level="danger"] {
   color: var(--red);
-}
-.composer-footnote > span:last-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-@media (max-width: 480px) {
-  .composer-footnote { gap: 8px; }
-  .composer-context-gauge { font-size: 9px; }
-}
-.composer-footnote > span:first-child {
-  display: flex;
-  align-items: center;
-  gap: 5px;
 }
 .details-panel {
   width: var(--detail-width);
@@ -2852,9 +2859,6 @@ a.sidebar-settings {
   .composer-area {
     padding: 0 25px 19px;
   }
-  .composer-footnote {
-    font-size: 7px;
-  }
   .details-panel {
     padding: 24px 18px 0;
   }
@@ -2893,9 +2897,6 @@ a.sidebar-settings {
     max-width: 790px;
     padding-left: 30px;
     padding-right: 30px;
-  }
-  .composer-footnote {
-    font-size: 8px;
   }
 }
 @media (max-width: 760px) {
@@ -3052,9 +3053,6 @@ a.sidebar-settings {
   }
   .composer-form textarea {
     min-height: 43px;
-  }
-  .composer-footnote #send-hint {
-    display: none;
   }
   .messages {
     padding: 25px 19px;
@@ -3214,13 +3212,6 @@ a.sidebar-settings {
 .composer-form textarea {
   font-size: 14px;
 }
-.composer-footnote {
-  font-size: 10px;
-  line-height: 1.5;
-}
-.composer-footnote #send-hint {
-  font-size: 9px;
-}
 .context-label {
   font-size: 10px;
 }
@@ -3313,15 +3304,6 @@ a.sidebar-settings {
 .toast {
   font-size: 12px;
 }
-@media (max-width: 1250px) {
-  .composer-footnote {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .composer-footnote #send-hint {
-    display: none;
-  }
-}
 @media (max-width: 760px) {
   .composer-form textarea {
     font-size: 14px;
@@ -3358,9 +3340,6 @@ a.sidebar-settings {
   .message-model {
     max-width: 115px;
     font-size: 9px;
-  }
-  .composer-footnote {
-    font-size: 10px;
   }
 }
 
@@ -4338,9 +4317,6 @@ a.sidebar-settings {
 .workspace-question-alert:hover {
   background: var(--surface-hover);
 }
-.composer-footnote {
-  justify-content: flex-end;
-}
 .passkey-settings {
   margin-top: 28px;
 }
@@ -4401,8 +4377,20 @@ a.sidebar-settings {
     font-size: 10px;
   }
 }
+@media (any-pointer: coarse) {
+  /* A finger needs more room than the text, without spreading the lines. */
+  .composer-status > button {
+    position: relative;
+  }
+  .composer-status > button::after {
+    content: '';
+    position: absolute;
+    inset: -9px -7px;
+  }
+}
 @media (pointer: coarse) {
-  .composer-footnote:not(:has(:is(.composer-context-gauge, .activity-chip):not([hidden]))) {
+  /* No keys here. */
+  .composer-footnote > span:last-child {
     display: none;
   }
 }

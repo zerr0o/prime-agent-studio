@@ -48,7 +48,8 @@ try {
   step('A conversation with nothing running and no wake-up says nothing');
 
   sandbox.programme(0, 1, { minutes: 10, label: 'Suivi du déploiement', instruction: 'Vérifie le déploiement.', runCount: 12, nextRunAt: inMinutes(4) });
-  sandbox.programme(2, 0, { minutes: 1440, instruction: 'Résume les nouvelles demandes.', nextRunAt: inMinutes(300) });
+  const request = `Résume les nouvelles demandes.\n\n${'Classe-les par projet, et signale celles qui bloquent une version. '.repeat(3)}`;
+  sandbox.programme(2, 0, { minutes: 1440, instruction: request, nextRunAt: inMinutes(300) });
   await start(1, 'Lance le serveur.');
   await refresh(page);
   await expect(chip).toHaveText('1 commande en cours · Réveil dans 4 min', { timeout: 30000 });
@@ -75,6 +76,9 @@ try {
   const output = command.locator('.activity-output');
   await expect(output).toBeHidden();
   await command.locator('.activity-toggle').click();
+  const whole = command.locator('.activity-command');
+  await expect(whole).toHaveText(/^cd "C:.*--no-fund \\\n {2}&& npm run dev -- --host --port 5173$/);
+  assert.ok(await whole.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight));
   await expect(output).toContainText('VITE v7.1.0  ready');
   assert.doesNotMatch(await output.textContent(), /\x1b|\[32m/);
   await expect(output.locator('a')).toHaveAttribute('href', 'http://localhost:5173/');
@@ -89,7 +93,14 @@ try {
   await page.evaluate(() => getSelection().removeAllRanges());
   await expect.poll(lines).toBeGreaterThan(selected);
   await page.screenshot({ path: join(shots, 'activity-tab.png'), animations: 'disabled' });
-  step('The output of a command is read live, without the codes of the terminal, with its links');
+  step('A press unfolds the whole command, and its output live, without the codes of the terminal, with its links');
+
+  const asked = card('Résume').locator('.activity-instruction > summary');
+  const cut = () => asked.evaluate((node) => node.scrollHeight > node.clientHeight + 1);
+  assert.equal(await cut(), true, 'two lines at first');
+  await asked.click();
+  assert.equal(await cut(), false);
+  step('A press unfolds the instruction of a wake-up too');
 
   await command.getByRole('button', { name: 'Arrêter' }).click();
   await expect(command).toContainText('Échec (code 1)');
@@ -134,9 +145,25 @@ try {
   await expect(card('Relis les journaux')).toContainText('1 fois', { timeout: 15000 });
   step('When it is due, the conversation goes on by itself, from a line that says why');
 
+  const pane = page.locator('.dock-panel-frame').filter({ has: notice });
+  const resize = (width) =>
+    pane.evaluate((node, value) => Object.assign(node.style, { width: value, maxWidth: value, transition: 'none' }), width);
+  for (const width of [300, 420, 700]) {
+    await resize(`${width}px`);
+    const [name, context, activity] = await Promise.all(
+      [notice.locator('summary > :has(+ .goal-notice-preview)'), pane.locator('.composer-status > .composer-context-gauge'), pane.locator('.activity-chip')]
+        .map((item) => item.boundingBox()),
+    );
+    assert.ok(name.height < 20, `${width} px: its name on one line`);
+    assert.ok(activity.x > context.x + context.width && Math.abs(activity.y - context.y) < 2, `${width} px: next to the context`);
+  }
+  await resize('');
+  step('In a small pane, the line keeps its name whole, and the activity stays next to the context');
+
   await page.locator('#toggle-canvas').click();
   await expect(chip.first()).toBeVisible();
-  await page.locator('.canvas-window .activity-chip:visible').first().click();
+  // The window in use: the others only take it at the first press.
+  await page.locator('.canvas-window[aria-label^="Accélérer le mixage"] .activity-chip').click();
   const window = page.locator('.canvas-window:has(.canvas-window-icon[data-dock-type="activity"])');
   await expect(window).toBeVisible();
   await expect(window.locator('.activity-card').first()).toBeVisible();
@@ -166,14 +193,43 @@ try {
   step('On a phone, it covers the conversation, with targets for the finger, and leaves for another one');
 
   const salt = 'e54d6dd09bb15f7c347b38b671472aa9';
-  const gateway = createLanGateway({
-    host: '127.0.0.1',
-    port: 0,
-    upstreamPort: new URL(sandbox.url).port,
-    config: { readOnly: true, salt, codeHash: hashAccessCode('49283175', salt) },
-  });
-  await new Promise((done) => gateway.listen(0, '127.0.0.1', done));
-  const away = await open({}, `http://127.0.0.1:${gateway.address().port}`, '49283175');
+  /** A device of the network, through the gateway that every remote access uses. */
+  async function remote(readOnly, options) {
+    const gateway = createLanGateway({
+      host: '127.0.0.1',
+      port: 0,
+      upstreamPort: new URL(sandbox.url).port,
+      config: { readOnly, salt, codeHash: hashAccessCode('49283175', salt) },
+    });
+    await new Promise((done) => gateway.listen(0, '127.0.0.1', done));
+    const device = await open(options, `http://127.0.0.1:${gateway.address().port}`, '49283175');
+    const close = async () => {
+      await device.context().close();
+      gateway.closeAllConnections();
+      await new Promise((done) => gateway.close(done));
+    };
+    return { device, close };
+  }
+  const tablet = await remote(false, { viewport: { width: 1280, height: 800 }, hasTouch: true, isMobile: true });
+  sandbox.programme(0, 1, { minutes: 10, label: 'Suivi à distance', instruction: 'Vérifie.', nextRunAt: inMinutes(5) });
+  await start(1, 'Lance le serveur.');
+  await row(tablet.device, 'demo-0-1').locator('.session-select').tap();
+  await tablet.device.locator('.activity-chip:visible').tap();
+  const remoteCard = (text) => tablet.device.locator('.activity-card:visible').filter({ hasText: text });
+  await remoteCard('npm run dev').getByRole('button', { name: 'Arrêter' }).tap();
+  await expect(remoteCard('npm run dev')).toContainText('Échec (code 1)');
+  const distant = remoteCard('Suivi à distance');
+  await distant.getByRole('button', { name: 'Mettre en pause' }).tap();
+  await expect(distant).toContainText('En pause');
+  await distant.getByRole('button', { name: 'Reprendre' }).tap();
+  await expect(distant).toContainText('Prochain dans 10 min');
+  await distant.getByRole('button', { name: 'Options du réveil' }).tap();
+  await tablet.device.getByRole('button', { name: 'Supprimer le réveil' }).tap();
+  await expect(distant).toHaveCount(0);
+  await tablet.close();
+  step('A tablet with full control stops a command, pauses, resumes and deletes a wake-up');
+
+  const { device: away, close: leave } = await remote(true);
   await expect(away.locator('html')).toHaveAttribute('data-read-only', 'true');
   await row(away, 'demo-0-2').locator('.session-select').click();
   // Its composer is hidden: from the Session tab.
@@ -183,8 +239,7 @@ try {
   await expect(away.locator('.activity-card .icon-button:visible')).toHaveCount(0);
   const [{ id }] = (await (await fetch(`${sandbox.url}/api/overview`)).json()).wakeUps;
   assert.equal(await away.evaluate(async (path) => (await fetch(path, { method: 'POST' })).status, `/api/wake-ups/${id}/pause`), 405);
-  gateway.closeAllConnections();
-  await new Promise((done) => gateway.close(done));
+  await leave();
   step('Read-only access sees the same, without any action');
 
   assert.deepEqual(errors, []);

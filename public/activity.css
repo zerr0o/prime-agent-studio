@@ -117,12 +117,16 @@
   color: var(--accent);
 }
 .activity-card strong,
-.activity-instruction {
+.activity-instruction > summary {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+.activity-instruction[open] > summary {
+  display: block;
+  white-space: pre-line;
 }
 .activity-card strong {
   flex: 1;
@@ -130,12 +134,11 @@
   font-weight: 600;
   line-height: 1.5;
 }
-.activity-card .activity-instruction {
+.activity-instruction {
   margin: 2px 6px 0 22px;
+  line-height: 1.6;
   color: var(--muted);
-}
-.activity-instruction[hidden] {
-  display: none;
+  cursor: pointer;
 }
 .activity-actions {
   display: flex;
@@ -186,18 +189,33 @@
 .activity-card .activity-error {
   color: var(--amber);
 }
-.activity-output {
-  max-height: 260px;
+.activity-terminal {
   margin: 9px 4px 0 0;
-  padding: 10px 12px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--code);
+}
+.activity-terminal[hidden] {
+  display: none;
+}
+.activity-terminal pre {
+  max-height: 260px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
   font: 11px/1.65 var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.activity-terminal .activity-command {
+  max-height: 400px;
+  border-bottom: 1px solid var(--line);
+}
+.activity-command::before {
+  content: '$ ';
+  color: var(--faint);
 }
 .activity-output a {
   color: var(--accent-text);
@@ -233,9 +251,9 @@
   height: 18px;
 }
 
-/* Under a composer */
+/* Under a composer, next to the context */
 .activity-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
@@ -250,7 +268,16 @@
 .activity-chip:hover {
   color: var(--text);
 }
+/* One line: what does not fit goes to the next one, out of sight. */
 .activity-chip > span:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  min-width: 0;
+  height: 1lh;
+  overflow: hidden;
+}
+.activity-chip > span:last-child > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -301,8 +328,7 @@
 
 @media (any-pointer: coarse) {
   .activity-toggle,
-  .activity-conversation,
-  .activity-chip {
+  .activity-conversation {
     min-height: 40px;
   }
   .activity-actions .icon-button {

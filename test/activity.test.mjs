@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activityOf, activityText, scheduleText, whenText } from '../public/activity.js';
+import { activityOf, activityWords, scheduleText, whenText } from '../public/activity.js';
 
 const MINUTE = 60000;
 const interval = (minutes) => scheduleText({ kind: 'interval', expression: `every ${minutes}m`, intervalMs: minutes * MINUTE });
@@ -26,10 +26,10 @@ test('the next wake-up is a delay when it is near, and a date when it is not', (
 test('a conversation says what it has running, then its next wake-up', () => {
   const armed = (minutes) => ({ sessionId: 'a', status: 'active', nextRunAt: new Date(Date.now() + minutes * MINUTE).toISOString() });
   const runs = [{ sessionId: 'a', commands: [{ running: true }, { running: false }] }];
-  assert.equal(activityText(activityOf({ runs, wakeUps: [armed(30), armed(4)] }, 'a')), '1 commande en cours · Réveil dans 4 min');
-  assert.equal(activityText(activityOf({ runs: [], wakeUps: [{ sessionId: 'a', status: 'paused' }] }, 'a')), 'Réveils en pause');
+  assert.deepEqual(activityWords(activityOf({ runs, wakeUps: [armed(30), armed(4)] }, 'a')), ['1 commande en cours', 'Réveil dans 4 min']);
+  assert.deepEqual(activityWords(activityOf({ runs: [], wakeUps: [{ sessionId: 'a', status: 'paused' }] }, 'a')), ['Réveils en pause']);
   const delayed = { ...armed(1), retryAt: new Date(Date.now() + 9 * MINUTE).toISOString() };
-  assert.equal(activityText(activityOf({ runs: [], wakeUps: [delayed] }, 'a')), 'Réveil dans 9 min');
-  assert.equal(activityText(activityOf({ runs, wakeUps: [armed(4)] }, 'b')), '');
-  assert.equal(activityText(activityOf({ runs: [{ sessionId: null }], wakeUps: [armed(4)] }, null)), '');
+  assert.deepEqual(activityWords(activityOf({ runs: [], wakeUps: [delayed] }, 'a')), ['Réveil dans 9 min']);
+  assert.deepEqual(activityWords(activityOf({ runs, wakeUps: [armed(4)] }, 'b')), []);
+  assert.deepEqual(activityWords(activityOf({ runs: [{ sessionId: null }], wakeUps: [armed(4)] }, null)), []);
 });

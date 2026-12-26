@@ -8,7 +8,7 @@ Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-
 
 - **The engine is included**: Studio runs with **Prime Agent 0.10.10**, shipped in the installer. There are no more components to download or repair. On the first start, the engine installs its Python by itself.
 - **Faster**: a message leaves almost at once. On the test PC, the wait before it is sent to the model goes from about 5 seconds to less than half a second.
-- **Activity**: a new tab shows the commands that your agents have running, with their live output and a **Stop** button. A conversation that waits for a command says so under its message field. See [Activity](activity.md).
+- **Activity**: a new tab shows the commands that your agents have running, with their live output and a **Stop** button. Press a command to read the whole of it. A conversation that waits for a command says so under its message field. See [Activity](activity.md).
 - **Wake-ups**: an agent can schedule a wake-up to come back to a task by itself, for example every 10 minutes. Studio opens the conversation again at the given time, also after a restart. You see each wake-up, and you can pause or delete it. See [Wake-ups](activity.md#wake-ups).
 - **Nothing to do again**: your settings, accounts, MCP connections, plans and conversations are kept. You can go back to the previous version until the next update. See [Data and updates](desktop.md#data-and-updates).
 - **Personal instructions**: in **Preferences → Models and agents**, a text added to all your conversations and their sub-agents, in every project. See [Personal instructions](configuration.md#personal-instructions).
@@ -19,6 +19,8 @@ Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-
 - **Preferences**: they always open in their own window, also when you quit Studio, update it or click the sync status. They are no longer a tab or a window of the canvas. The rest of your layout is kept.
 - **Canvas with the mouse**: dragging a window that is not selected now moves the view, as with a finger. To move a window, select it, then take it by its header. See [Move around](canvas.md#move-around).
 - **Long turns**: after the page was loaded again, a message sent while the agent works could be missing from its place, and so could the beginning of the turn. Everything now shows in order, and the page has much less to download.
+- **Small panes**: below the message, the context and the activity of the conversation share a line, and your accounts take the next one. The model and its effort have a line of their own.
+- **Remote access**: **Cancel sign-in** for an account and **Forget configuration** for the synchronization also work from a phone or a tablet.
 - **Menus**: a menu, or a filter of the Explorer, closes as soon as you press beside it, on the canvas and with a finger too.
 - **Removed**: the **Terminal** tab of the command catalog, and the JavaScript extensions of Prime Agent, which the engine no longer loads.
 

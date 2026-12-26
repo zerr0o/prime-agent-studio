@@ -41,6 +41,9 @@ const PARAGRAPHS = [
   'J’ai comparé les deux approches. La première est plus simple à maintenir. La seconde est plus rapide sur de très gros volumes, ce qui n’est pas ton cas.',
   '| Mesure | Avant | Après |\n| --- | --- | --- |\n| Ouverture | 420 ms | 180 ms |\n| Mémoire | 96 Mo | 71 Mo |',
 ];
+// Shows the context and the cache under each composer, as in real life.
+const USAGE = { input: 20, output: 900, cacheRead: 5100, cacheWrite: 0 };
+const SERVER = 'cd "C:/Projets/Atelier audio" && npm install --no-audit --no-fund \\\n  && npm run dev -- --host --port 5173';
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const line = (value) => `${JSON.stringify(value)}\n`;
 
@@ -59,6 +62,7 @@ async function seedSession(sessionDir, cwd, id, title, turns, updatedAt) {
       provider: 'simulation',
       model: 'demo',
       stopReason: 'stop',
+      usage: USAGE,
       content: [{ type: 'text', text: PARAGRAPHS[(turn + title.length) % PARAGRAPHS.length] }],
       timestamp: updatedAt,
     });
@@ -95,6 +99,7 @@ function createScriptedRuntime(sessionDir) {
         ...model,
         id: `simulation/${model.id}`,
         provider: 'simulation',
+        contextWindow: 200000,
         ...(model.reasoning ? { thinkingLevels: ['low', 'medium', 'high'] } : {}),
       })),
       default: { model: 'simulation/demo', thinking: 'medium' },
@@ -171,13 +176,14 @@ function createScriptedRuntime(sessionDir) {
           provider: 'simulation',
           model: String(input.model || 'demo').split('/').at(-1),
           stopReason: stopped ? 'aborted' : 'stop',
+          usage: USAGE,
           content: [{ type: 'text', text }],
           timestamp: Date.now(),
         };
         await save(message);
         emit({ kind: 'message', message: { role: 'assistant', text, tools: [], stopReason: message.stopReason } });
         if (/serveur/i.test(input.message) && !stopped) {
-          command = { id: randomUUID().replaceAll('-', ''), command: 'npm run dev -- --host', startedAt: new Date().toISOString(), running: true };
+          command = { id: randomUUID().replaceAll('-', ''), command: SERVER, startedAt: new Date().toISOString(), running: true };
           emit({ kind: 'commands', commands: [command] });
           emit({ kind: 'status', status: 'turn_end' });
           await new Promise((done) => (stopCommand = done));

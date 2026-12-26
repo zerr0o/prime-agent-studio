@@ -830,7 +830,9 @@ export function createConversationViews(deps) {
     contextGauge.hidden = true;
     const hint = cvNode('span', '', 'send-hint');
     bindText(hint, () => tr('ui.entree_pour_envoyer_maj_entree_pour_un_saut_de_ligne'));
-    footnote.append(contextGauge, hint);
+    const status = cvNode('div', 'composer-status');
+    status.append(contextGauge);
+    footnote.append(status, hint);
     area.append(runStatus, form, footnote);
     Object.assign(refs, {
       area,

@@ -101,12 +101,12 @@ function quotaSegment(window) {
 }
 export function renderFooterQuotas(gauge) {
   if (!gauge) return;
-  let slot = gauge.nextElementSibling;
+  let slot = gauge.parentElement.nextElementSibling;
   if (!slot?.classList.contains('composer-quotas')) {
     if (!reports.length) return;
     slot = document.createElement('span');
     slot.className = 'composer-quotas';
-    gauge.after(slot);
+    gauge.parentElement.after(slot);
   }
   const key = JSON.stringify([getLanguage(), reports]);
   if (slot._quotaKey === key) return;

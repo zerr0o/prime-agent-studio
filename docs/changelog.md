@@ -8,7 +8,7 @@ Les changements par version. Retrouvez les installateurs et les archives du code
 
 - **Le moteur est inclus** : Studio fonctionne avec **Prime Agent 0.10.10**, livré dans l’installateur. Il n’y a plus de composants à télécharger ni à réparer. Au premier démarrage, le moteur installe lui-même son Python.
 - **Plus rapide** : un message part presque tout de suite. Sur le PC de test, l’attente avant l’envoi au modèle passe d’environ 5 secondes à moins d’une demi-seconde.
-- **Activité** : un nouvel onglet montre les commandes que vos agents font tourner, avec leur sortie en direct et un bouton **Arrêter**. Une conversation qui attend une commande le dit sous sa zone de saisie. Voir [Activité](activity.md).
+- **Activité** : un nouvel onglet montre les commandes que vos agents font tourner, avec leur sortie en direct et un bouton **Arrêter**. Appuyez sur une commande pour la lire en entier. Une conversation qui attend une commande le dit sous sa zone de saisie. Voir [Activité](activity.md).
 - **Réveils** : un agent peut programmer un réveil pour revenir de lui-même sur un travail, par exemple toutes les 10 minutes. Studio rouvre la conversation à l’heure dite, aussi après un redémarrage. Vous voyez chaque réveil, et vous pouvez le mettre en pause ou le supprimer. Voir [Réveils](activity.md#réveils).
 - **Rien à refaire** : vos réglages, vos comptes, vos connexions MCP, vos plans et vos conversations sont conservés. Vous pouvez revenir à la version précédente jusqu’à la mise à jour suivante. Voir [Données et mises à jour](desktop.md#données-et-mises-à-jour).
 - **Consignes personnelles** : dans **Préférences → Modèles et agents**, un texte ajouté à toutes vos conversations et à leurs sous-agents, dans tous les projets. Voir [Consignes personnelles](configuration.md#consignes-personnelles).
@@ -19,6 +19,8 @@ Les changements par version. Retrouvez les installateurs et les archives du code
 - **Préférences** : elles s’ouvrent toujours dans leur propre fenêtre, aussi quand vous quittez Studio, le mettez à jour ou cliquez sur l’état de la synchronisation. Elles ne sont plus un onglet ni une fenêtre du Canvas. Le reste de votre disposition est conservé.
 - **Canvas à la souris** : glisser une fenêtre non sélectionnée déplace maintenant la vue, comme au doigt. Pour déplacer une fenêtre, sélectionnez-la, puis prenez-la par son en-tête. Voir [Se déplacer](canvas.md#se-déplacer).
 - **Longs tours** : après un rechargement de la page, un message envoyé pendant que l’agent travaille pouvait manquer à sa place, et le début du tour aussi. Tout s’affiche maintenant dans l’ordre, et la page a beaucoup moins à télécharger.
+- **Petits volets** : sous le message, le contexte et l’activité de la conversation partagent une ligne, et vos comptes prennent la suivante. Le modèle et son effort ont leur propre ligne.
+- **Accès à distance** : **Annuler la connexion** d’un compte et **Oublier la configuration** de la synchronisation marchent aussi depuis un téléphone ou une tablette.
 - **Menus** : un menu, ou un filtre de l’Explorateur, se ferme dès que vous appuyez à côté, aussi sur le Canvas et au doigt.
 - **Retiré** : l’onglet **Terminal** du catalogue de commandes, et les extensions JavaScript de Prime Agent, que le moteur ne charge plus.
 
