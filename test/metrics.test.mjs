@@ -75,6 +75,13 @@ test('ledger backfill is incremental, idempotent and excludes child attribution 
   await appendFile(join(sessionDir, 'parent.jsonl'), next.slice(40) + '\n');
   await reopened.refresh();
   assert.equal((await reopened.summary()).totals.messages, 3);
+  // Studio rewrote an earlier line, then the conversation went on: nothing is lost.
+  const parent = join(sessionDir, 'parent.jsonl');
+  const shorter = (await readFile(parent, 'utf8')).replace('secret-response', 'short');
+  const last = { ...message, id: 'm3', message: { ...message.message, timestamp: ts + 2 } };
+  await writeFile(parent, shorter + jsonl([last]));
+  await reopened.refresh();
+  assert.equal((await reopened.summary()).totals.messages, 4);
   const ledger = await readFile(
     join(root, 'metrics', new Date(ts).toISOString().slice(0, 10) + '.jsonl'),
     'utf8',

@@ -14,7 +14,7 @@ const outside = await mkdtemp(join(tmpdir(), 'studio-packaged-'));
 const env = { ...process.env, PRIME_STUDIO_TEST_RUNTIME_ROOT: studio };
 delete env.PRIME_AGENT_CLI;
 try {
-  for (const name of ['test-commands-native.mjs', 'test-continuation-native.mjs'])
+  for (const name of ['test-commands-native.mjs', 'test-continuation-native.mjs', 'test-claude-native.mjs'])
     execFileSync(join(dirname(studio), 'node.exe'), [join(dirname(fileURLToPath(import.meta.url)), name)], {
       cwd: outside,
       env,

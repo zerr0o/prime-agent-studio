@@ -200,6 +200,9 @@ test('merge keeps both offline branches, converges and remaps colliding short id
   const parent = merged.entries.find((e) => e.id === last.parentId);
   assert.equal(parent.v, 'theirs', 'remapped entry keeps its child chain');
   assert.equal(mergeEntries(merged.entries, theirs.slice(0, 2), 'b').added, 0, 'idempotent');
+  const changed = mergeEntries([header, { ...base[0], v: 'changed here' }, base[1]], base, 'b');
+  assert.deepEqual([changed.added, changed.remapped], [0, 0], 'still the same entry');
+  assert.equal(changed.entries[1].v, 'changed here');
 });
 
 test('two machines sync through an encrypted passive store', async (t) => {
