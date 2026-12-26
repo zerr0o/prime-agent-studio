@@ -1,7 +1,7 @@
 import { t as tr, bindText, bindAttribute, translateKnown } from './i18n.js';
 import { composerText, setComposerText, setComposerSending } from './composer.js';
 import { attachmentMessage } from './images.js';
-import { queuedAgentMessage } from './agent-messages.js';
+import { queuedAgentMessage, queuedNotice } from './agent-messages.js';
 import { goalNotice } from './goal-command.js';
 const icons = {
   edit: 'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z',
@@ -216,8 +216,10 @@ export function createLiveMessages({
     value.sessionId && value.cwd ? `${value.sessionId}\n${value.cwd}\n${value.runId || 'idle'}` : '';
   const path = (value) => `/api/live/sessions/${encodeURIComponent(value.sessionId)}`;
   const items = (lane) => (lane === 'steering' ? snapshot?.steering || [] : snapshot?.followUps || []);
-  // The goal bar shows its own pending pause or resume: no row here for it.
-  const shown = (lane) => items(lane).filter((text) => !goalNotice({ role: 'user', text }));
+  // The goal bar shows its own pending pause or resume, and nobody wrote the notices of the
+  // engine: no row here for them.
+  const hidden = (text) => queuedNotice(text) || !!goalNotice({ role: 'user', text });
+  const shown = (lane) => items(lane).filter((text) => !hidden(text));
   const count = () => shown('steering').length + shown('followUp').length;
   const editable = () =>
     snapshot?.available === true && !context().readOnly && context().online && !context().stopping;
@@ -260,7 +262,7 @@ export function createLiveMessages({
         section.append(node('h3', '', () => laneLabel(lane)));
         const list = node('ol');
         messages.forEach((text, index) => {
-          if (goalNotice({ role: 'user', text })) return;
+          if (hidden(text)) return;
           const item = { lane, index, expectedText: text };
           const row = node('li', 'live-queue-item');
           row.dataset.lane = lane;

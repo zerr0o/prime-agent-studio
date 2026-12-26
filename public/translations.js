@@ -2415,10 +2415,6 @@ export const messages = {
     fr: 'Nouvelle tentative en cours…',
     en: 'Retrying…',
   },
-  'ui.le_debut_de_cette_execution_sera_recharge_depuis_l_historique_a_l': {
-    fr: 'Le début de cette exécution sera rechargé depuis l’historique à la fin.',
-    en: 'The beginning of this run will be reloaded from history when it finishes.',
-  },
   'ui.evenement_prime_agent_invalide': {
     fr: 'Événement Prime Agent invalide',
     en: 'Invalid Prime Agent event',

@@ -66,6 +66,9 @@ export function nativeAgentMessage(message) {
   }
   return parseAgentEnvelope(textOf(message.content));
 }
+/** What the engine queues for its agent only, as the end of a command. */
+export const queuedNotice = (text) =>
+  /^Inbox: \d+ new (?:messages? \([\w ,-]+\)|[\w-]+ messages)$/.test(text);
 export function queuedAgentMessage(text) {
   const envelope = parseAgentEnvelope(text);
   if (envelope) return envelope;

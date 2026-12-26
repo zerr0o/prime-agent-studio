@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAgentEnvelope, nativeAgentMessage, queuedAgentMessage } from '../public/agent-messages.js';
+import { parseAgentEnvelope, nativeAgentMessage, queuedAgentMessage, queuedNotice } from '../public/agent-messages.js';
 import { normalizeEvent, normalizeMessage } from '../lib/agent.mjs';
 import { applyRuntimeStatus } from '../public/runtime-status.js';
 
@@ -124,4 +124,15 @@ test('backup status persists while streaming and clears on restore without chang
   assert.match(run.statusLabel, /providerRetry\.restored/);
   applyRuntimeStatus(run, { status: 'retry_failed', retryEnded: true }, tr);
   assert.equal(run.statusLabel, 'providerRetry.failed');
+});
+
+test('the notices that the engine queues for its agent are not messages of the user', () => {
+  for (const text of [
+    'Inbox: 1 new message (bash-done)',
+    'Inbox: 2 new bash-done messages',
+    'Inbox: 3 new messages (2 bash-done, 1 cell-done)',
+  ])
+    assert.ok(queuedNotice(text), text);
+  for (const text of ['Inbox: 3 new messages', 'Inbox: 1 new message (bash-done), what is it?', 'inbox', '/goal pause'])
+    assert.ok(!queuedNotice(text), text);
 });

@@ -15,6 +15,8 @@ Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-
 - **Skills of sub-agents**: sub-agents see all skills. The choice of skills applies to the main agent only.
 - **Project knowledge**: the search also finds the work of sub-agents started by other sub-agents.
 - **Preferences**: they always open in their own window, also when you quit Studio, update it or click the sync status. They are no longer a tab or a window of the canvas. The rest of your layout is kept.
+- **Long turns**: after the page was loaded again, a message sent while the agent works could be missing from its place, and so could the beginning of the turn. Everything now shows in order, and the page has much less to download.
+- **Menus**: a menu, or a filter of the Explorer, closes as soon as you press beside it, on the canvas and with a finger too.
 - **Removed**: the **Terminal** tab of the command catalog, and the JavaScript extensions of Prime Agent, which the engine no longer loads.
 
 ## 5.1.0

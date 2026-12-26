@@ -56,6 +56,7 @@ import { createFileStore, validateFiles, appendFileMessage, splitFileMessage } f
 import { createProjectFiles, mediaTypeFor, parseByteRange } from './lib/project-files.mjs';
 import { createFilePreviewSettings } from './lib/file-preview-settings.mjs';
 import { openFile as openLocalFile, fileLaunchMode } from './lib/open-file.mjs';
+import { createRunEvents } from './lib/run-events.mjs';
 import { runFile as runLocalFile } from './lib/run-file.mjs';
 import { createSessionInspector } from './lib/session-inspector.mjs';
 import { sanitizeInspectorForReadOnly } from './lib/lan.mjs';
@@ -976,15 +977,7 @@ export function createApp(options = {}) {
       inspector.invalidate(run.sessionId);
     publicApi.noteEvent(run, event);
     metrics.noteEvent(run, event);
-    const item = { ...event, seq: ++run.seq };
-    const wire = `id: ${item.seq}\ndata: ${JSON.stringify(item)}\n\n`;
-    run.events.push({ item, wire });
-    run.bytes += Buffer.byteLength(wire);
-    // Streaming output is bounded per execution; durable native history remains available.
-    while (run.bytes > 16 * 1024 * 1024 && run.events.length > 1) {
-      const removed = run.events.shift();
-      run.bytes -= Buffer.byteLength(removed.wire);
-    }
+    const { item, wire } = run.events.add(event);
     for (const client of run.clients) {
       if (client.writableLength > 16 * 1024 * 1024) {
         client.destroy();
@@ -1143,9 +1136,7 @@ export function createApp(options = {}) {
       startedAt: new Date().toISOString(),
       browserLanguage: 'fr',
       interactions: [],
-      seq: 0,
-      events: [],
-      bytes: 0,
+      events: createRunEvents(),
       clients: new Set(),
       finished: false,
       ...fields,
@@ -1576,12 +1567,12 @@ export function createApp(options = {}) {
   /** What a client missed, then the rest as it comes. */
   function follow(run, client, after, projectEvent) {
     if (!Number.isSafeInteger(after) || after < 0) after = 0;
-    if (run.events[0]?.item.seq > after + 1) {
-      const marker = { kind: 'replay_truncated', sessionId: run.sessionId };
+    const { truncated, from, entries } = run.events.since(after);
+    if (truncated) {
+      const marker = { kind: 'replay_truncated', sessionId: run.sessionId, from };
       client.write(`data: ${JSON.stringify(projectEvent ? projectEvent(marker) : marker)}\n\n`);
     }
-    for (const event of run.events)
-      if (event.item.seq > after) client.write(streamWire(client, event.item, event.wire));
+    for (const { item, wire } of entries) client.write(streamWire(client, item, wire));
     if (run.finished) client.end();
     else run.clients.add(client);
   }

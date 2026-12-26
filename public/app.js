@@ -4218,12 +4218,30 @@ async function loadSessionIntoView(view) {
 }
 
 function historyBeforeRun(messages, run) {
-  const start = toTime(run.startedAt);
-  let i = messages.findIndex(
-    (m) => m.role === 'user' && m.text?.trim() === run.prompt?.trim() && toTime(m.timestamp) >= start - 1000,
-  );
-  if (i < 0) i = messages.findIndex((m) => toTime(m.timestamp) >= start);
+  const since = (time) => messages.findIndex((m) => toTime(m.timestamp) >= time);
+  let i;
+  if (run.replayFrom !== undefined) i = run.replayFrom === null ? -1 : since(run.replayFrom);
+  else {
+    const start = toTime(run.startedAt);
+    i = messages.findIndex(
+      (m) => m.role === 'user' && m.text?.trim() === run.prompt?.trim() && toTime(m.timestamp) >= start - 1000,
+    );
+    if (i < 0) i = since(start);
+  }
   return i < 0 ? messages : messages.slice(0, i);
+}
+/** Of a long run, the server only sends the end again: the saved conversation holds the rest. */
+async function loadRunStart(run) {
+  const view = convViews?.byRun(run.id) || historyOwner(run.sessionId);
+  if (!view) return;
+  run.base = historyBeforeRun(view.history, run);
+  const { sessionId, token } = view;
+  const history = await loadRecentViewHistory(run.sessionId, view).catch(() => null);
+  if (!history || run.replayedDone || !historyBindingCurrent(view, sessionId, token)) return;
+  acceptViewHistory(view, history);
+  run.base = historyBeforeRun(view.history, run);
+  if (view === state || convViews?.isFocused(view.id)) state.history = view.history;
+  paintHistoryView(view);
 }
 async function selectSession(id, cwd, opts) {
   if (convViews) return viewsSelectSession(id, cwd, opts);
@@ -4321,6 +4339,7 @@ function initializeRun(run, history) {
   run.lastSeq = 0;
   run.currentMessage = null;
   run.initialUserEchoSeen = false;
+  run.replayFrom = undefined;
 }
 function upsertSession(id, run) {
   projectNavigation.bindSession(run.id, id);
@@ -4454,6 +4473,11 @@ function applyRunEvent(run, e) {
             status: incoming.isError ? 'error' : 'done',
           });
       }
+      // The first message of what was sent again was still being written: its time is known now.
+      if (run.replayFrom === null && ['user', 'assistant'].includes(incoming.role)) {
+        run.replayFrom = toTime(incoming.timestamp);
+        run.base = historyBeforeRun(run.base, run);
+      }
       break;
     }
     case 'tool_start': {
@@ -4491,8 +4515,12 @@ function applyRunEvent(run, e) {
       renderNavigation();
       break;
     case 'replay_truncated':
-      if (state.viewRunId === run.id)
-        toast(() => tr('ui.le_debut_de_cette_execution_sera_recharge_depuis_l_historique_a_l'));
+      run.messages = [];
+      run.currentMessage = null;
+      // The first message to come is a new one, not the request that began the run.
+      run.initialUserEchoSeen = true;
+      run.replayFrom = e.from;
+      void loadRunStart(run);
       break;
     case 'done':
       for (const entry of toolViews?.entries.values() || [])

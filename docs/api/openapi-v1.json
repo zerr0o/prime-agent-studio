@@ -1045,7 +1045,7 @@
       "get": {
         "operationId": "events",
         "summary": "Server-sent event stream of a run.",
-        "description": "Frames are `id: <seq>` + `data: <RunEvent>`, with `: heartbeat` comments. Resume with the Last-Event-ID header or the after query cursor: buffered events with a higher sequence replay, a `replay_truncated` marker precedes them when the buffer start is newer than the cursor, and the stream ends when the run finishes.",
+        "description": "Frames are `id: <seq>` + `data: <RunEvent>`, with `: heartbeat` comments. Resume with the Last-Event-ID header or the after query cursor: buffered events with a higher sequence replay, without the outdated outputs of a tool, so sequences can skip numbers. When the buffer start is newer than the cursor, a `replay_truncated` marker comes first and the replay starts with a message. The stream ends when the run finishes.",
         "security": [
           {
             "bearerAuth": []
