@@ -79,7 +79,7 @@ async function turn(message, options = {}) {
     if (Date.now() > end) throw new Error(`Timed out: ${message}`);
   return run;
 }
-const output = (run) => JSON.stringify(run.events.map(({ item }) => item).filter((item) => item.kind === 'tool_end'));
+const output = (run) => JSON.stringify(run.events.since(0).entries.map(({ item }) => item).filter((item) => item.kind === 'tool_end'));
 const agentsOf = async (run) => {
   const query = `cwd=${encodeURIComponent(cwd)}&sessionId=${run.sessionId}`;
   const { agents } = await api('GET', `/api/inspector?${query}`);

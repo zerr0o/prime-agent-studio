@@ -240,7 +240,17 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0, connectN
           Date.now() - ++age * 2700000,
         );
     }
+  // Never on the real desktop: a test can press the wrong line of a menu.
+  const opened = [];
+  const open = async (path) => {
+    opened.push(path);
+    return { opened: true };
+  };
   const app = createApp({
+    openFile: open,
+    runFile: open,
+    openDirectory: open,
+    openTerminal: open,
     agentHome,
     sessionDir,
     dataDir,
@@ -276,6 +286,7 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0, connectN
   for (const [rank, demo] of demos.slice(0, agents).entries()) void keepBusy(demo, rank);
   return {
     app,
+    opened,
     url,
     root,
     projects: PROJECTS.map(([name, color, count]) => ({ name, color, count, cwd: folder(name) })),

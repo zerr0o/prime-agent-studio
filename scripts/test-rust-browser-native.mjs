@@ -67,7 +67,7 @@ const finished = async (run, status = 'completed') => {
   return run;
 };
 const output = (run) =>
-  JSON.stringify(run.events.map(({ item }) => item).filter((item) => item.kind === 'tool_end').map((item) => item.result));
+  JSON.stringify(run.events.since(0).entries.map(({ item }) => item).filter((item) => item.kind === 'tool_end').map((item) => item.result));
 const systemOf = (request) => JSON.stringify(request.messages[0]);
 
 try {

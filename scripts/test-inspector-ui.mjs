@@ -407,6 +407,8 @@ try {
     await expect(page.locator('.inspector-code')).toContainText('<script>');
     assert.equal(await page.evaluate(() => window.__fileXss), undefined);
     await page.keyboard.press('Escape');
+    // Emptied, then the focus goes back to the file: only after that does it go elsewhere.
+    await expect(page.locator('.inspector-code')).toHaveCount(0);
     const noGetOpen = await context.request.get(
       url + `/api/project-files/open?${new URLSearchParams({ cwd, path: 'report.pdf' })}`,
     );

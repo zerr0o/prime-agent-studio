@@ -99,25 +99,34 @@ try {
       };
       const places = onCanvas
         ? {
-            'the surface': () => at('#canvas', 0.35, 0.985),
-            'a conversation': () => at('[data-item="demo-1-3"]', 0.5, 0.35),
-            'the title of a window': () => at('[data-item="demo-1-3"] .canvas-window-title', 0.8),
-            'the sidebar': () => at('#session-search', 0.9, 0.5),
+            'the surface': ['#canvas', [0.35, 0.985], [0.7, 0.985]],
+            'a conversation': ['[data-item="demo-1-3"]', ...[0.5, 0.1, 0.9, 0.02].flatMap((x) => [[x, 0.35], [x, 0.95]])],
+            'the title of a window': ['[data-item="demo-1-3"] .canvas-window-bar', ...[0.3, 0.03, 0.6, 0.75].map((x) => [x, 0.5])],
+            'the sidebar': ['.sidebar', [0.015, 0.5]],
           }
         : {
-            'the conversation': () => at('.conversation-scroll:visible', 0.5, 0.4),
-            'the message box': () => at('.composer-form textarea:visible', 0.6, 0.5),
-            'the bar of the tabs': () => at('.dock-bar', 0.8, 0.5),
-            'the sidebar': () => at('#session-search', 0.9, 0.5),
+            'the conversation': ['.conversation-scroll:visible', [0.5, 0.4]],
+            'the message box': ['.composer-form textarea:visible', [0.6, 0.5]],
+            'the bar of the tabs': ['.dock-bar', [0.8, 0.5]],
+            'the sidebar': ['.sidebar', [0.015, 0.5]],
           };
       for (const [menu, [selector, open]] of Object.entries(menus))
-        for (const [place, where] of Object.entries(places)) {
+        for (const [place, [where, ...spots]] of Object.entries(places)) {
           const said = `${menu}, then ${place} (${touch ? 'finger' : 'mouse'}, ${onCanvas ? 'canvas' : 'tabs'})`;
           await open();
           await page.waitForTimeout(350);
           const shown = page.locator(selector).first();
           assert.ok(await shown.isVisible(), `opens: ${said}`);
-          await press(await where());
+          // Where the menu does not cover it.
+          const covers = (point) =>
+            shown.evaluate((node, [x, y]) => node.contains(document.elementFromPoint(x, y)), point);
+          let beside = null;
+          for (const spot of spots) {
+            const point = await at(where, ...spot);
+            if (!beside && !(await covers(point))) beside = point;
+          }
+          assert.ok(beside, `covered: ${said}`);
+          await press(beside);
           await page.waitForTimeout(350);
           checks++;
           if (await shown.isVisible().catch(() => false)) {
@@ -155,6 +164,7 @@ try {
     }
   assert.deepEqual(kept, [], `${kept.length} of ${checks} stay open`);
   assert.deepEqual(errors, []);
+  assert.deepEqual(sandbox.opened, [], 'no line of a menu was pressed');
   console.log(`ok - ${checks} presses beside a menu, each closes it.`);
 } finally {
   await browser.close();

@@ -49,7 +49,7 @@ const start = async (message, options = {}) => {
   return app.runs.get(id);
 };
 const of = (sessionId) => [...app.runs.values()].filter((run) => run.sessionId === sessionId);
-const events = (run, kind) => run.events.map((event) => event.item).filter((item) => item.kind === kind);
+const events = (run, kind) => run.events.since(0).entries.map((event) => event.item).filter((item) => item.kind === kind);
 const outputs = (run) => JSON.stringify(events(run, 'tool_end').map((item) => item.result));
 const finished = async (run) => {
   await until(() => run.finished, 'the end of the run');
@@ -95,7 +95,7 @@ try {
   request = await pending(run);
   await until(() => events(run, 'status').at(-1)?.status === 'turn_end', 'the end of the turn');
   await api('POST', `/api/live/sessions/${run.sessionId}/messages`, { cwd, message: 'Clé refusée', mode: 'steer', requestId: 'refused-key-request' });
-  await until(() => /Clé de test refusée/.test(JSON.stringify(run.events)), 'the error of the model');
+  await until(() => /Clé de test refusée/.test(JSON.stringify(run.events.since(0).entries)), 'the error of the model');
   await respond(run, request, { value: request.options[1] });
   await finished(run);
   pass('an error of the model, then a good answer: the turn is a success');
@@ -239,7 +239,7 @@ try {
   assert.equal(await done(), 1);
   const [incoming] = events(woken, 'message');
   assert.equal(incoming.message.agentMessage?.text, 'Avance sur la roadmap');
-  assert.ok(Date.parse(woken.startedAt) <= Date.parse(woken.events[0].item.at || new Date()));
+  assert.ok(Date.parse(woken.startedAt) <= Date.parse(woken.events.since(0).entries[0].item.at || new Date()));
   assert.deepEqual(
     [events(woken, 'tool_end').length, events(woken, 'text').map((item) => item.delta).join('')],
     [1, 'Bonjour du moteur Rust. Résultat : coché\n'],
