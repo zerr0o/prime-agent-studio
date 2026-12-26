@@ -7,7 +7,7 @@ Les changements par version. Retrouvez les installateurs et les archives du code
 ## 6.0.0
 
 - **Le moteur est inclus** : Studio fonctionne avec **Prime Agent 0.10.10**, livré dans l’installateur. Il n’y a plus de composants à télécharger ni à réparer. Au premier démarrage, le moteur installe lui-même son Python.
-- **Plus rapide** : un message part presque tout de suite. Sur notre PC de test, l’attente avant l’envoi au modèle passe d’environ 5 secondes à moins d’une demi-seconde.
+- **Plus rapide** : un message part presque tout de suite. Sur le PC de test, l’attente avant l’envoi au modèle passe d’environ 5 secondes à moins d’une demi-seconde.
 - **Rien à refaire** : vos réglages, vos comptes, vos connexions MCP, vos plans et vos conversations sont conservés. Vous pouvez revenir à la version précédente jusqu’à la mise à jour suivante. Voir [Données et mises à jour](desktop.md#données-et-mises-à-jour).
 - **Consignes personnelles** : dans **Préférences → Modèles et agents**, un texte ajouté à toutes vos conversations et à leurs sous-agents, dans tous les projets. Voir [Consignes personnelles](configuration.md#consignes-personnelles).
 - **Mémoires globales** : elles ne sont plus ajoutées aux conversations, et l’option **Injecter les mémoires partagées** disparaît. Elles restent dans un fichier, indiqué sous vos consignes personnelles. Voir [Mémoires globales](knowledge.md#mémoires-globales).

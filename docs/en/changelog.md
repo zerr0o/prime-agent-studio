@@ -7,7 +7,7 @@ Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-
 ## 6.0.0
 
 - **The engine is included**: Studio runs with **Prime Agent 0.10.10**, shipped in the installer. There are no more components to download or repair. On the first start, the engine installs its Python by itself.
-- **Faster**: a message leaves almost at once. On our test PC, the wait before it is sent to the model goes from about 5 seconds to less than half a second.
+- **Faster**: a message leaves almost at once. On the test PC, the wait before it is sent to the model goes from about 5 seconds to less than half a second.
 - **Nothing to do again**: your settings, accounts, MCP connections, plans and conversations are kept. You can go back to the previous version until the next update. See [Data and updates](desktop.md#data-and-updates).
 - **Personal instructions**: in **Preferences → Models and agents**, a text added to all your conversations and their sub-agents, in every project. See [Personal instructions](configuration.md#personal-instructions).
 - **Global memories**: they are no longer added to conversations, and the **Inject shared memories** option is gone. They stay in a file, named below your personal instructions. See [Global memories](knowledge.md#global-memories).
