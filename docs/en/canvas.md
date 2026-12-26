@@ -21,7 +21,7 @@ The **Canvas** button is at the top right, next to **Roadmap**. It becomes **Win
 | Click a conversation in the sidebar | Adds it near the others of its project, or goes to it if it is already there |
 | Drag a conversation from the sidebar | Places it where you drop it |
 | Right-click the background or inside a frame | New conversation, existing conversation or tool, at the click |
-| Drag the header of a window | Moves it; it stays in its project |
+| Drag the header of the selected window | Moves it; it stays in its project |
 | Drag the title of a project | Moves the whole project |
 | Drag an edge or a corner | Resizes the window |
 | × in the header of a window | Removes it from the canvas; the conversation is kept |
@@ -32,7 +32,7 @@ The frame of a project follows its windows. Right-click its title, or the header
 
 | Action | Effect |
 | --- | --- |
-| Drag the background, or the middle button anywhere | Moves the view |
+| Drag the background or a window that is not selected, or the middle button anywhere | Moves the view |
 | Click a window, anywhere on it | Selects it: its outline lights up. A conversation becomes active, ready to type |
 | Click, wheel or text selection in the selected window | Acts directly inside |
 | Wheel everywhere else | Zooms around the pointer |
@@ -47,7 +47,7 @@ At the bottom right: zoom, actual size, **Show everything** and previous view. A
 
 From the keyboard: arrows to move, **+** and **-** to zoom, **0** for 100%, **1** to show everything, **Esc** to go back. On a window: **Enter** opens it, **Shift** + arrows moves it, **Delete** removes it, **Shift + F10** opens the menu.
 
-These rules are the same for every window and at every zoom. The click that selects does nothing else: no button is pressed by mistake. The view only moves if the window reaches out of the screen, just enough to show it whole. Dragging a window that is not selected moves it; after that, take it by its header.
+These rules are the same for every window and at every zoom. The click that selects does nothing else: no button is pressed by mistake. The view only moves if the window reaches out of the screen, just enough to show it whole. A window that is not selected never moves: dragging it moves the view, as with a finger. To move a window, select it, then take it by its header.
 
 Faint dots in the background make moves visible and give way around the pointer. The graphics card draws them. To hide them: **Preferences → Appearance → Dots behind the Canvas**.
 

@@ -108,6 +108,9 @@ try {
 
   // Tied from the title of a conversation
   const drag = async (locator, dx, dy) => {
+    // A window is taken in use first: only then does it follow the pointer.
+    await locator.click();
+    await settle();
     const box = await locator.boundingBox();
     await page.mouse.move(box.x + 12, box.y + box.height / 2);
     await page.mouse.down();

@@ -21,7 +21,7 @@ Le bouton **Canvas** est en haut à droite, à côté de **Roadmap**. Il devient
 | Clic sur une conversation dans la barre latérale | L’ajoute près des autres de son projet, ou la rejoint si elle est déjà là |
 | Glisser une conversation depuis la barre latérale | La pose à l’endroit choisi |
 | Clic droit sur le fond ou dans un cadre | Nouvelle conversation, conversation existante ou outil, à l’endroit du clic |
-| Glisser l’en-tête d’une fenêtre | La déplace ; elle reste dans son projet |
+| Glisser l’en-tête de la fenêtre sélectionnée | La déplace ; elle reste dans son projet |
 | Glisser le titre d’un projet | Déplace tout le projet |
 | Glisser un bord ou un coin | Redimensionne la fenêtre |
 | × dans l’en-tête d’une fenêtre | La retire du Canvas ; la conversation est conservée |
@@ -32,7 +32,7 @@ Le cadre d’un projet suit ses fenêtres. Le clic droit sur son titre, ou sur l
 
 | Action | Effet |
 | --- | --- |
-| Glisser le fond, ou bouton central partout | Déplace la vue |
+| Glisser le fond ou une fenêtre non sélectionnée, ou bouton central partout | Déplace la vue |
 | Clic sur une fenêtre, n’importe où | La sélectionne : son contour s’allume. Une conversation devient active, prête à écrire |
 | Clic, molette ou sélection de texte dans la fenêtre sélectionnée | Agit directement dedans |
 | Molette partout ailleurs | Zoome autour du pointeur |
@@ -47,7 +47,7 @@ En bas à droite : zoom, taille réelle, **Tout afficher** et cadrage précéden
 
 Au clavier : flèches pour se déplacer, **+** et **-** pour zoomer, **0** pour 100 %, **1** pour tout afficher, **Échap** pour revenir. Sur une fenêtre : **Entrée** l’ouvre, **Maj** + flèches la déplace, **Suppr** la retire, **Maj + F10** ouvre le menu.
 
-Ces règles sont les mêmes pour toutes les fenêtres et à tous les zooms. Le clic qui sélectionne ne fait rien d’autre : aucun bouton n’est activé par erreur. La vue bouge seulement si la fenêtre dépasse de l’écran, juste assez pour la montrer entière. Glisser une fenêtre non sélectionnée la déplace ; ensuite, prenez-la par son en-tête.
+Ces règles sont les mêmes pour toutes les fenêtres et à tous les zooms. Le clic qui sélectionne ne fait rien d’autre : aucun bouton n’est activé par erreur. La vue bouge seulement si la fenêtre dépasse de l’écran, juste assez pour la montrer entière. Une fenêtre non sélectionnée ne bouge jamais : la glisser déplace la vue, comme au doigt. Pour déplacer une fenêtre, sélectionnez-la, puis prenez-la par son en-tête.
 
 Des points discrets en arrière-plan rendent les déplacements visibles et s’écartent autour de la souris. Ils sont dessinés par la carte graphique. Pour les masquer : **Préférences → Apparence → Points en arrière-plan du Canvas**.
 

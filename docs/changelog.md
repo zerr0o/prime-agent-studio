@@ -15,6 +15,7 @@ Les changements par version. Retrouvez les installateurs et les archives du code
 - **Skills des sous-agents** : les sous-agents voient tous les skills. Le choix des skills concerne seulement l’agent principal.
 - **Connaissances du projet** : la recherche trouve aussi les travaux des sous-agents lancés par d’autres sous-agents.
 - **Préférences** : elles s’ouvrent toujours dans leur propre fenêtre, aussi quand vous quittez Studio, le mettez à jour ou cliquez sur l’état de la synchronisation. Elles ne sont plus un onglet ni une fenêtre du Canvas. Le reste de votre disposition est conservé.
+- **Canvas à la souris** : glisser une fenêtre non sélectionnée déplace maintenant la vue, comme au doigt. Pour déplacer une fenêtre, sélectionnez-la, puis prenez-la par son en-tête. Voir [Se déplacer](canvas.md#se-déplacer).
 - **Longs tours** : après un rechargement de la page, un message envoyé pendant que l’agent travaille pouvait manquer à sa place, et le début du tour aussi. Tout s’affiche maintenant dans l’ordre, et la page a beaucoup moins à télécharger.
 - **Menus** : un menu, ou un filtre de l’Explorateur, se ferme dès que vous appuyez à côté, aussi sur le Canvas et au doigt.
 - **Retiré** : l’onglet **Terminal** du catalogue de commandes, et les extensions JavaScript de Prime Agent, que le moteur ne charge plus.

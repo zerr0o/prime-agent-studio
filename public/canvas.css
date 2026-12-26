@@ -131,9 +131,15 @@
 .canvas:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
-/* The surface captures the pointer during a gesture: its cursor is enough. */
-.canvas:is(.is-panning, .is-dragging) {
+/* The surface captures the pointer during a gesture: its cursor is enough. A hand moves the
+   surface, a cross what is under it. */
+.canvas.is-panning {
   cursor: grabbing;
+}
+.canvas.is-dragging,
+.canvas-frame-title,
+.canvas-window.is-used > .canvas-window-bar {
+  cursor: move;
 }
 /* Control held: a ring where it was pressed, which aims, and a knob under the pointer.
    It covers the windows meanwhile, and stays there out of sight: a rule on the windows
@@ -235,7 +241,6 @@
   font-size: min(calc(13px * var(--canvas-text)), 44px);
   line-height: 1.2;
   white-space: nowrap;
-  cursor: grab;
 }
 .canvas-frame-title:focus-visible {
   outline: calc(2px * var(--canvas-text)) solid var(--accent);

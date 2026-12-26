@@ -991,9 +991,10 @@ export function createCanvas({
         origin = one && { x: one.x, y: one.y, w: one.w, h: one.h };
         grab = one && toWorld(camera, at.x, at.y);
       };
-      // From afar the windows leave no room between them: a drag moves the surface. So does
-      // a finger, everywhere: it has to stay a moment on a window to take it, except by its corner.
-      if (!touch || edges) seize(level === 'far' ? group : item || group);
+      // A drag moves the surface, over a window too. Only the one in use is carried, by its
+      // header, and a project by its name. A finger has to stay a moment on them first.
+      const carried = edges || (item === used && target.closest('.canvas-window-bar')) ? item : group;
+      if (!touch || edges) seize(carried);
       const trail = [];
       let held = false;
       ours = touch;

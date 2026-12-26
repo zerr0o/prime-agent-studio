@@ -159,6 +159,9 @@ try {
     await settle();
     const z = await zoom();
     if ((await page.locator('.canvas-world').getAttribute('data-level')) !== 'far') {
+      // Taken in use first: only then does it follow the pointer.
+      await page.mouse.click(bar.x + 40, bar.y + 10);
+      await settle();
       const from = place(await doc(), 'demo-1-7');
       const box = await card('Corriger une erreur dans le panier (suite)').boundingBox();
       const grab = { x: box.x + 60, y: box.y + 14 };
@@ -176,7 +179,7 @@ try {
   }
   await page.click('#canvas-fit');
   await settle();
-  ok('A window follows the pointer exactly, whatever the zoom.');
+  ok('The window in use follows the pointer exactly, whatever the zoom.');
 
   // From afar the name of a project stays in front of its windows, moved or not.
   await page.mouse.move(under.x, under.y);

@@ -196,28 +196,42 @@ try {
   assert.ok(edge[0] > whole.x && edge[0] < whole.x + whole.width);
   ok('A window partly out of view comes back whole under the pointer.');
 
-  // A drag moves a window that is not in use, and selects text in the one that is.
+  // A drag moves the view, over a window too, by its bar or not. Only the one in use follows,
+  // by its bar; in what it holds, the drag selects text.
   await zoomTo(0.51);
-  const [from, to] = [await win('demo-1-4').boundingBox(), 40];
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2 + to, from.y + from.height / 2, { steps: 6 });
-  await page.waitForTimeout(100);
-  await page.mouse.up();
-  await settle();
-  assert.ok(Math.abs((await win('demo-1-4').boundingBox()).x - from.x - to) < 2);
-  assert.deepEqual(await inUse(), []);
+  const drag = async ([x, y], dx, dy) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await page.waitForTimeout(100);
+    await page.mouse.up();
+    await settle();
+  };
+  const layout = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('prime-studio.canvas')).items.map(({ id, x, y }) => [id, x, y]));
+  const places = await layout();
+  for (const used of [null, 'demo-1-3']) {
+    if (used) await page.mouse.click(...(await spot(used, 0.5, 0.5)));
+    for (const part of [0.5, 0.02]) {
+      const [before, at] = [await camera(), await spot('demo-1-4', 0.5, part)];
+      await drag(at, 40, 25);
+      const { x, y, z } = await camera();
+      assert.ok(Math.hypot(x - before.x - 40, y - before.y - 25) < 1 && z === before.z, `${used} ${part}`);
+      assert.deepEqual(await inUse(), used ? [used] : []);
+    }
+  }
+  assert.deepEqual(await layout(), places);
   await page.mouse.click(...(await spot('demo-1-4', 0.5, 0.5)));
-  const still = await camera();
-  const [textX, textY] = await line('demo-1-4');
-  await page.mouse.move(textX, textY);
-  await page.mouse.down();
-  await page.mouse.move(textX + 60, textY, { steps: 6 });
-  await page.mouse.up();
   await settle();
+  const still = await camera();
+  const from = await win('demo-1-4').boundingBox();
+  await drag(await spot('demo-1-4', 0.5, 0.02), 40, 25);
+  const to = await win('demo-1-4').boundingBox();
+  assert.ok(Math.hypot(to.x - from.x - 40, to.y - from.y - 25) < 2, JSON.stringify([from, to]));
+  await drag(await line('demo-1-4'), 60, 0);
   assert.ok((await page.evaluate(() => getSelection().toString())).length > 3);
   assert.deepEqual(await camera(), still);
-  ok('A drag moves a window, and selects text in the one in use.');
+  ok('A drag moves the view, even over a window; the one in use follows by its bar, and its text is selected.');
 
   // A double-click opens, wherever it lands on a window that was not in use, or on its bar.
   for (const [id, part, pause] of [

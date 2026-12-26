@@ -96,6 +96,9 @@ async function device(name, { url = sandbox.url, init, storage = {}, viewport = 
   };
   it.grab = async (key) => {
     const title = it.window(await it.idOf(key)).locator('.canvas-window-icon');
+    // Taken in use first: only then does it follow the pointer.
+    await title.click();
+    await page.waitForTimeout(1000);
     const box = await title.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
