@@ -19,6 +19,7 @@ import {
 } from './docking-layout.js';
 import { isFreeBrowser } from './tool-views.js';
 import { placeViewportMenu } from './file-links.js';
+import { onPressOutside } from './press-outside.js';
 import {
   MAX_PRESETS,
   MAX_PRESET_NAME,
@@ -700,10 +701,7 @@ export function createDocking({
     items[index]?.focus({ preventScroll: true });
   }
   for (const popup of menus) popup.addEventListener('keydown', (event) => popupKeys(event, popup));
-  document.addEventListener('pointerdown', (event) => {
-    if (!menu.hidden && !menus.some((popup) => popup.contains(event.target)))
-      closeMenu();
-  });
+  onPressOutside(() => menus, () => menu.hidden || closeMenu());
   window.addEventListener('resize', () => closeMenu());
 
   function conversationCount() {

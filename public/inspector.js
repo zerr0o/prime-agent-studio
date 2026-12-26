@@ -19,6 +19,7 @@ import {
   formatCommitDate,
 } from './files-workspace.js';
 import { placeViewportMenu } from './file-links.js';
+import { onPressOutside } from './press-outside.js';
 import { thinkingLabel } from './reasoning.js';
 import { languageForPath, enhanceFileBlock } from './code-highlight.js';
 import { voteButtons } from './votes.js';
@@ -2836,15 +2837,8 @@ export function createInspector({
     placeViewportMenu(gitMenu, rect.left, rect.bottom + 4);
     search.focus({ preventScroll: true });
   }
-  const closeGitMenuOnPointer = (event) => {
-    if (
-      !gitMenu.hidden &&
-      !event.target.closest('.git-branch-menu') &&
-      event.target !== gitMenuAnchor &&
-      !gitMenuAnchor?.contains(event.target)
-    )
-      closeGitMenu();
-  };
+  const pressing = new AbortController();
+  onPressOutside(() => [gitMenu, gitMenuAnchor], () => closeGitMenu(), pressing);
   const closeGitMenuOnKey = (event) => {
     if (gitMenu.hidden) return;
     if (event.key === 'Escape') {
@@ -2853,7 +2847,6 @@ export function createInspector({
       closeGitMenu(true);
     }
   };
-  document.addEventListener('click', closeGitMenuOnPointer);
   document.addEventListener('keydown', closeGitMenuOnKey, true);
   // In-app dialog for branch creation (never window.confirm).
   const gitDialog = document.createElement('dialog');
@@ -3122,9 +3115,7 @@ export function createInspector({
       }
     });
   }
-  const closeFileMenuOnPointer = (event) => {
-    if (!fileMenu.hidden && !event.target.closest('.inspector-file-menu')) closeFileMenu();
-  };
+  onPressOutside(() => [fileMenu], closeFileMenu, pressing);
   const closeFileMenuOnScroll = () => closeFileMenu();
   const closeFileMenuOnKey = (event) => {
     if (fileMenu.hidden) return;
@@ -3148,7 +3139,6 @@ export function createInspector({
       items[next]?.focus({ preventScroll: true });
     }
   };
-  document.addEventListener('click', closeFileMenuOnPointer);
   document.addEventListener('scroll', closeFileMenuOnScroll, true);
   document.addEventListener('keydown', closeFileMenuOnKey, true);
   window.addEventListener('resize', closeFileMenuOnScroll);
@@ -3823,11 +3813,10 @@ export function createInspector({
         } catch {}
       }
       viewer.remove();
-      document.removeEventListener('click', closeGitMenuOnPointer);
+      pressing.abort();
       document.removeEventListener('keydown', closeGitMenuOnKey, true);
       gitMenu.remove();
       gitDialog.remove();
-      document.removeEventListener('click', closeFileMenuOnPointer);
       document.removeEventListener('scroll', closeFileMenuOnScroll, true);
       document.removeEventListener('keydown', closeFileMenuOnKey, true);
       window.removeEventListener('resize', closeFileMenuOnScroll);

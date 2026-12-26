@@ -1,5 +1,5 @@
 import { t, bindAttribute } from './i18n.js';
-
+import { onPressOutside } from './press-outside.js';
 import { explorerFilters } from './tool-views.js';
 
 export function explorerContext(context, filters) {
@@ -32,6 +32,7 @@ export function createExplorer({ entry, makeNavigation, getContext, persist, el,
   const filters = entry.filters = explorerFilters(entry.filters);
   let lastContext, visible = false;
   const controls = [];
+  const pressing = new AbortController();
   for (const kind of ['categories', 'tags']) {
     const details = el('details', 'explorer-filter');
     const summary = el('summary');
@@ -82,9 +83,11 @@ export function createExplorer({ entry, makeNavigation, getContext, persist, el,
         event.stopPropagation(); details.open = false; summary.focus();
       }
     };
-    details.onfocusout = (event) => {
-      if (!details.contains(event.relatedTarget)) details.open = false;
+    // The keyboard went on to something else.
+    details.onfocusout = ({ relatedTarget }) => {
+      if (relatedTarget && !details.contains(relatedTarget)) details.open = false;
     };
+    onPressOutside(() => [details], () => (details.open = false), pressing);
   }
   function update() {
     const context = getContext();
@@ -98,5 +101,5 @@ export function createExplorer({ entry, makeNavigation, getContext, persist, el,
     visible = !!next?.visible; root.hidden = !visible;
     if (visible) update();
     else for (const details of bar.children) details.open = false;
-  } };
+  }, dispose: () => pressing.abort() };
 }

@@ -1,5 +1,6 @@
 import { t as tr, bindAttribute } from './i18n.js';
 import { getAllowOutsidePreview } from './file-preview-settings.js';
+import { onPressOutside } from './press-outside.js';
 // Path-looking references in messages are candidates, whatever their extension.
 // Plain prose, code blocks and external URLs stay unchanged. The server checks
 // each candidate (GET /api/project-files/check) and only real, readable targets
@@ -153,10 +154,7 @@ function ensureLinkMenu() {
   document.body.append(linkMenu);
   if (!linkMenuInstalled) {
     linkMenuInstalled = true;
-    document.addEventListener('click', (event) => {
-      if (linkMenu.hidden || event.target.closest('.inspector-file-menu')) return;
-      closeLinkMenu();
-    });
+    onPressOutside(() => [linkMenu], closeLinkMenu);
     document.addEventListener('scroll', () => closeLinkMenu(), true);
     window.addEventListener('resize', () => closeLinkMenu());
     document.addEventListener(

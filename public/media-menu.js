@@ -1,4 +1,5 @@
 import { placeViewportMenu } from './file-links.js';
+import { onPressOutside } from './press-outside.js';
 import { t as tr } from './i18n.js';
 
 let closeCurrent;
@@ -47,13 +48,7 @@ export function mediaMenu(event, tile, item, { api, onReference, context, toast 
   document.body.append(menu);
   placeViewportMenu(menu, event.clientX, event.clientY);
   const options = { signal: controller.signal, capture: true };
-  document.addEventListener(
-    'pointerdown',
-    (e) => {
-      if (!menu.contains(e.target)) close();
-    },
-    options,
-  );
+  onPressOutside(() => [menu], close, controller);
   document.addEventListener(
     'keydown',
     (e) => {

@@ -94,6 +94,7 @@ import { createVoiceUI } from './voice.js';
 import { createQuestions } from './questions.js';
 import { createComputerUse } from './computer-use.js';
 import { createBrowserPanels, endBrowser, paintBrowserOption, renderBrowserTool, showsPages } from './browser.js';
+import { onPressOutside } from './press-outside.js';
 import { createPushSettings } from './push.js';
 import {
   initSyncMonitor,
@@ -7798,10 +7799,8 @@ window.addEventListener('dragover', (e) => {
   e.preventDefault();
   e.dataTransfer.dropEffect = 'none';
 });
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('#project-menu') && !e.target.closest('.project-more')) closeProjectMenu();
-  if (!e.target.closest('#session-menu') && !e.target.closest('.session-more')) closeSessionMenu();
-});
+onPressOutside(() => [$('project-menu'), projectMenuAnchor], closeProjectMenu);
+onPressOutside(() => [$('session-menu'), sessionMenuAnchor], closeSessionMenu);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (document.querySelector('.inspector-viewer:modal, .performance-dialog:modal') || $('knowledge-dialog').open) return;

@@ -1,6 +1,7 @@
 import { rt } from './roadmap-i18n.js';
 import { onLanguageChange, t as i18nT } from './i18n.js';
 import { ROADMAP_PLAN_COLORS, normalizePlanColor } from './palettes.js';
+import { onPressOutside } from './press-outside.js';
 
 const node = (tag, cls, text) => {
   const el = document.createElement(tag);
@@ -1873,11 +1874,9 @@ export function createRoadmap({
   });
   // Document-level listeners are per-instance and removed in destroy/dispose,
   // so N mounted roadmaps never leak handlers or close each other's menus.
-  const onPointerDown = (event) => {
-    for (const menu of panel.querySelectorAll('.rm-menu[open]'))
-      if (!menu.contains(event.target)) menu.open = false;
-  };
-  document.addEventListener('pointerdown', onPointerDown);
+  const pressing = new AbortController();
+  const openMenus = () => panel.querySelectorAll('.rm-menu[open]');
+  onPressOutside(openMenus, () => openMenus().forEach((menu) => (menu.open = false)), pressing);
   panel.addEventListener('contextmenu', (event) => {
     if (event.target.closest('textarea, select, a, [contenteditable="true"]')) return;
     if (event.target.closest('input:not([type="checkbox"])')) return;
@@ -2046,7 +2045,7 @@ export function createRoadmap({
   }
   function destroy() {
     clearInterval(timer);
-    document.removeEventListener('pointerdown', onPointerDown);
+    pressing.abort();
     document.removeEventListener('visibilitychange', update);
     window.removeEventListener('resize', onResize);
     try {

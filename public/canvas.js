@@ -1,5 +1,6 @@
 import { t as tr, bindText, bindAttribute, onLanguageChange } from './i18n.js';
 import { placeViewportMenu } from './file-links.js';
+import { onPressOutside } from './press-outside.js';
 import { liftPages } from './browser-canvas.js';
 import { createJoystick } from './canvas-joystick.js';
 import { createGrid } from './canvas-grid.js';
@@ -1614,7 +1615,7 @@ export function createCanvas({
     placeViewportMenu(popup, x, y);
     popup.querySelector('button').focus({ preventScroll: true });
   }
-  document.addEventListener('pointerdown', (event) => event.target.closest?.('.canvas-menu') || closeMenu());
+  onPressOutside(() => popups, () => closeMenu());
   /** Every tool of the Add Tab menu, tied to `owner` or floating at `at`. */
   const toolEntries = (owner, at, kinds = TOOL_KINDS) =>
     kinds.filter((kind) => !owner || kind !== 'explorer').map((kind) => ({

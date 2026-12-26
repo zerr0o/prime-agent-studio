@@ -9,9 +9,10 @@ import { readFile } from 'node:fs/promises';
 
 // --- Minimal DOM stub (construction + open/close/destroy only) ---
 const listeners = { document: new Map(), window: new Map() };
-function track(map, type, fn) {
+function track(map, type, fn, { signal } = {}) {
   if (!map.has(type)) map.set(type, new Set());
   map.get(type).add(fn);
+  signal?.addEventListener('abort', () => untrack(map, type, fn));
 }
 function untrack(map, type, fn) {
   map.get(type)?.delete(fn);
@@ -139,13 +140,13 @@ const fakeDocument = {
   body,
   activeElement: null,
   hidden: false,
-  addEventListener: (t, fn) => track(listeners.document, t, fn),
+  addEventListener: (t, fn, options) => track(listeners.document, t, fn, options),
   removeEventListener: (t, fn) => untrack(listeners.document, t, fn),
   querySelector: () => null,
   getSelection: () => null,
 };
 const fakeWindow = {
-  addEventListener: (t, fn) => track(listeners.window, t, fn),
+  addEventListener: (t, fn, options) => track(listeners.window, t, fn, options),
   removeEventListener: (t, fn) => untrack(listeners.window, t, fn),
   innerWidth: 1600,
 };
@@ -289,10 +290,17 @@ test('captured OWN context: no fresh global read after await in actions', () => 
   assert.match(source, /onKnowledge\(snapshotContext\(\)\)/, 'onKnowledge carries own snapshot');
 });
 
-test('independence: document listeners cleaned, body chrome primary-only', () => {
-  assert.match(source, /removeEventListener\('pointerdown', onPointerDown\)/, 'pointerdown cleaned');
-  assert.match(source, /removeEventListener\('visibilitychange', update\)/, 'visibility cleaned');
-  assert.match(source, /removeEventListener\('resize', onResize\)/, 'resize cleaned');
+test('a closed roadmap leaves no listener behind', () => {
+  const heard = () =>
+    Object.values(listeners).flatMap((map) => [...map].flatMap(([type, fns]) => [...fns].map(() => type)));
+  const before = heard();
+  const view = createRoadmap(baseOpts(emptyCtx));
+  assert.ok(heard().length > before.length);
+  view.destroy();
+  assert.deepEqual(heard(), before);
+});
+
+test('independence: body chrome primary-only', () => {
   assert.match(source, /offLanguage\?\.\(\)/, 'language listener cleaned');
   assert.match(source, /Secondary instances never own page chrome/, 'chrome ownership documented');
 });
