@@ -79,9 +79,16 @@ test('ledger backfill is incremental, idempotent and excludes child attribution 
   const parent = join(sessionDir, 'parent.jsonl');
   const shorter = (await readFile(parent, 'utf8')).replace('secret-response', 'short');
   const last = { ...message, id: 'm3', message: { ...message.message, timestamp: ts + 2 } };
-  await writeFile(parent, shorter + jsonl([last]));
+  const failed = (id, at, status) => ({
+    ...last,
+    id,
+    message: { ...last.message, timestamp: at, stopReason: 'error', diagnostics: [{ type: 'provider_stream_failure', details: { status } }] },
+  });
+  await writeFile(parent, shorter + jsonl([last, failed('m4', ts + 3, 529), failed('m5', ts + 4, 429), failed('m6', ts + 5)]));
   await reopened.refresh();
-  assert.equal((await reopened.summary()).totals.messages, 4);
+  const { totals } = await reopened.summary();
+  assert.equal(totals.messages, 7);
+  assert.deepEqual([totals.errors['4xx'], totals.errors['5xx']], [1, 1], 'what the provider answered');
   const ledger = await readFile(
     join(root, 'metrics', new Date(ts).toISOString().slice(0, 10) + '.jsonl'),
     'utf8',

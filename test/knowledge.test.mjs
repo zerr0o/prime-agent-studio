@@ -307,22 +307,18 @@ test('unfinished JSONL appends become visible only when complete and nested chil
     f.cwd,
     join(f.options.agentHome, 'session-artifacts', 'main-session', 'sub-one'),
   );
-  const grandchild = await f.native(
-    'child-two',
-    [message('grandchild-msg', null, 'Nested result')],
-    f.cwd,
-    join(dirname(dirname(child)), 'session-artifacts', 'child-one', 'sub-two'),
-  );
-  await f.harness(
-    { nested: memory('nested', 'Mémoire de la délégation profonde') },
-    'session',
-    'child-two',
-    grandchild,
-  );
-  const found = await f.knowledge.search({ cwd: f.cwd, q: 'delegation profonde' });
-  assert.equal(found.total, 1);
-  assert.equal(found.items[0].sessionId, 'child-two');
-  assert.equal(found.items[0].sessionOpenable, false);
+  for (const [id, folder] of [
+    ['child-two', join(f.options.agentHome, 'session-artifacts', 'child-one', 'sub-two')],
+    // Before Prime Agent 0.10.
+    ['child-three', join(dirname(child), 'sub-three')],
+  ]) {
+    const grandchild = await f.native(id, [message(`${id}-msg`, null, 'Nested result')], f.cwd, folder);
+    await f.harness({ [id]: memory(id, 'Mémoire de la délégation profonde') }, 'session', id, grandchild);
+    const found = await f.knowledge.search({ cwd: f.cwd, q: `delegation profonde ${id}` });
+    assert.equal(found.total, 1, id);
+    assert.equal(found.items[0].sessionId, id);
+    assert.equal(found.items[0].sessionOpenable, false);
+  }
 });
 
 test('unsafe derived cache junction never writes native files and still allows read-only search', async (t) => {
