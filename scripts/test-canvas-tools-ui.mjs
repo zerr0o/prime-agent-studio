@@ -26,6 +26,13 @@ try {
     errors.push(`dialog: ${dialog.message()}`);
     void dialog.dismiss();
   });
+  // A Roadmap long enough to scroll, on both of its first tabs.
+  let { revision } = await sandbox.app.roadmap.read(sandbox.projects[1].cwd);
+  const seed = async (action, body) =>
+    ({ revision } = await sandbox.app.roadmap.mutate(sandbox.projects[1].cwd, { action, expectedRevision: revision, ...body }));
+  await seed('init');
+  for (let n = 1; n <= 30; n++) await seed('plan.create', { title: `Plan ${n}` });
+  await seed('backlog.add', { items: Array.from({ length: 60 }, (_, n) => ({ text: `Idée ${n + 1}` })) });
   await page.goto(sandbox.url);
   await page.locator('.session-row').first().waitFor();
   const settle = () => page.waitForTimeout(1000);
@@ -67,12 +74,11 @@ try {
   const at = await empty();
   await page.mouse.click(at.x, at.y, { button: 'right' });
   await menu.waitFor();
-  assert.deepEqual((await menu.locator('button').allInnerTexts()).slice(-9), [
+  assert.deepEqual((await menu.locator('button').allInnerTexts()).slice(-8), [
     'Roadmap',
     'Session',
     'Agents',
     'Fichiers',
-    'Préférences',
     'Performance',
     'Explorateur',
     'Navigateur',
@@ -207,19 +213,15 @@ try {
   // Pictures of the tools, at every distance, as for the conversations
   await page.click('#canvas-fit');
   await settle();
-  const free = await empty();
-  await page.mouse.click(free.x, free.y, { button: 'right' });
-  await menu.locator('button', { hasText: 'Préférences' }).click();
+  const board = tool('roadmap');
+  await board.locator('.canvas-window-title').dblclick();
   await settle();
-  const prefs = tool('preferences');
-  await prefs.locator('.canvas-window-title').dblclick();
-  await settle();
-  const reasoning = prefs.locator('.canvas-window-live input[type="radio"]');
-  const chosen = () => reasoning.evaluateAll((all) => all.findIndex((input) => input.checked));
-  const mode = await chosen();
-  assert.ok(mode >= 0);
+  const chosen = () =>
+    board.locator('.rm-tabs button').evaluateAll((all) => all.findIndex((tab) => tab.ariaCurrent === 'page'));
+  await board.locator('.rm-tabs button').nth(2).click();
+  assert.equal(await chosen(), 2);
   const reading = (place) =>
-    prefs.locator('.canvas-window-live').evaluate((body, place) => {
+    board.locator('.canvas-window-live').evaluate((body, place) => {
       const scroller = [...body.querySelectorAll('*')].find(
         (node) => node.scrollHeight > node.clientHeight + 100 && getComputedStyle(node).overflowY === 'auto',
       );
@@ -271,9 +273,9 @@ try {
   await settle();
   for (const body of bodies)
     assert.ok(await body.evaluate((node) => node.isConnected && node.firstElementChild), 'a tool is never rebuilt');
-  await prefs.locator('.canvas-window-title').dblclick();
+  await board.locator('.canvas-window-title').dblclick();
   await settle();
-  assert.equal(await chosen(), mode);
+  assert.equal(await chosen(), 2);
   assert.equal(await reading(), 90, 'a tool stays where it was left');
   // A floating tool seen from a distance follows the active conversation
   await page.click('#canvas-fit');
@@ -291,8 +293,6 @@ try {
     { timeout: 15000 },
   );
   ok('A tool stays the same one from afar and in Windows mode: never empty, never rebuilt, up to date.');
-  await prefs.hover();
-  await prefs.locator('.canvas-window-action[aria-label^="Fermer"]').click();
 
   // The figures of a tool wait for its return instead of being loaded again
   await page.click('#canvas-fit');

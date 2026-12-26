@@ -25,8 +25,8 @@
       "fr": "docs/desktop.md",
       "en": "docs/en/desktop.md",
       "reviewed": {
-        "fr": "a4158ff051069c08b70c9b622c8835f7c8399aa3c859719e5df763847d097d49",
-        "en": "dc2c4df796b2d6a9f7397e6d3782c6d7e2da8ecec83b6234f7e5297a4ce72e3f"
+        "fr": "3f99a942865d15723ec1136f52c6cc083f78f94ffc3690bba2ce2d1f60974951",
+        "en": "43a9e30af24d83ec3d17c4fff3e7f2075876cee91b435a2ed3be403764e92650"
       }
     },
     {
@@ -43,8 +43,8 @@
       "fr": "docs/changelog.md",
       "en": "docs/en/changelog.md",
       "reviewed": {
-        "fr": "6278d8e23615283deaa1254d14806603f31915699acaaeead1e6a71eb76eb977",
-        "en": "177a71f416c0c2c2d08ce3dd8977087de8a2f5d43d4cb7f9c6ff414584ef42ae"
+        "fr": "c1d25c529935b1e1be88d69a9f1ec66c51542f12bef8a179f617b00af67165a2",
+        "en": "02c13221cfcbe2f441608541e37b1ceac54842df12ebd1cb3fc7c8c049f14ccd"
       }
     },
     {
@@ -169,8 +169,8 @@
       "fr": "docs/canvas.md",
       "en": "docs/en/canvas.md",
       "reviewed": {
-        "fr": "51b5304147a41be1b4393749458cf8af525807006e95a89c92068aa606c52813",
-        "en": "cdd44674f69a8abc252a43988bc4e57303dc3c20f56b5477a4a8462a333cc393"
+        "fr": "7f5c3d6be78f7655eb3b39c8c00deef259cf2bd50b2fb7509533667ea7dd1edd",
+        "en": "aeb42be0db044393d89bb1c9e267c70f77b7179a07504bc33eeaaa59042c16a6"
       }
     }
   ]

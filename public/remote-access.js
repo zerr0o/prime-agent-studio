@@ -1,12 +1,5 @@
 import { t as tr, bindText, translateKnown } from './i18n.js';
-import { normalizeOpener } from './dialog-opener.js';
 export function createRemoteAccessSettings({ api, isRemote, toast }) {
-  // Singleton global manager: one live dialog, no per-clone copy. open(opener?)
-  // takes the actual launching button/element (or an Event, normalized here).
-  // A Preferences clone passes its own scoped button so ONLY its owning
-  // .settings-modal is released — never the global primary. Return ownership
-  // stays with the launching instance via its settings.js manager-close
-  // capture. The global read-only gate is unchanged.
   const $ = (id) => document.getElementById(id);
   const dialog = $('remote-access-dialog'),
     form = $('remote-code-form');
@@ -44,19 +37,8 @@ export function createRemoteAccessSettings({ api, isRemote, toast }) {
       showError();
       refresh();
     };
-  async function open(opener) {
-    const element = normalizeOpener(opener);
+  async function open() {
     if (isRemote()) return;
-    // Docked: the shared settings node stays open underneath (non-modal); the
-    // remote-access dialog stacks as a real modal and returns via managers.
-    const owner = element?.closest?.('.settings-modal');
-    if (owner) {
-      if (owner.matches?.(':modal')) owner.close();
-    } else {
-      // Legacy primary path (no opener): release the primary modal as before.
-      const parent = $('settings-dialog');
-      if (parent?.matches?.(':modal')) parent.close();
-    }
     clear();
     const turn = ++generation;
     busy = false;
@@ -85,8 +67,7 @@ export function createRemoteAccessSettings({ api, isRemote, toast }) {
       );
     }
   }
-  // Primary opener stays wired to the same open().
-  $('open-remote-access').onclick = (event) => open(event?.currentTarget || event?.target);
+  $('open-remote-access').onclick = () => void open();
   form.onsubmit = async (event) => {
     event.preventDefault();
     if (isRemote() || busy || !configured) return;
@@ -115,5 +96,4 @@ export function createRemoteAccessSettings({ api, isRemote, toast }) {
       }
     }
   };
-  return { open };
 }

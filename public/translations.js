@@ -417,7 +417,6 @@ export const messages = {
     en: 'Maximum 16 open conversations reached',
     fr: 'Maximum de 16 conversations ouvertes atteint',
   },
-  'docking.preferences': { fr: 'Préférences', en: 'Preferences' },
   'docking.add_tab': { fr: 'Ajouter un onglet', en: 'Add Tab' },
   'docking.tab_menu': { fr: 'Menu des onglets', en: 'Tab menu' },
   'docking.new_conversation': { fr: 'Nouvelle conversation', en: 'New conversation' },

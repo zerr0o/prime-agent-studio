@@ -81,7 +81,7 @@ Le bouton du Canvas est en haut à droite. Dans le Canvas, le menu latéral rest
 
 ## Outils
 
-Le clic droit propose les outils du menu **Ajouter un onglet** : Roadmap, Session, Agents, Fichiers, Préférences, Performance, Explorateur, Navigateur et Média.
+Le clic droit propose les outils du menu **Ajouter un onglet** : Roadmap, Session, Agents, Fichiers, Performance, Explorateur, Navigateur et Média.
 
 - **Flottant** : ajouté depuis le fond ou un cadre, l’outil suit la conversation active.
 - **Lié** : clic droit sur l’en-tête d’une conversation, puis **Ajouter un outil lié**. Un trait le relie à cette conversation et il se déplace avec son projet.

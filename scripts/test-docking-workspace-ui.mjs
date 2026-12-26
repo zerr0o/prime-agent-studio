@@ -1,4 +1,4 @@
-// Isolated docking workspace acceptance test (round 2: multi-conversation + prefs tab).
+// Isolated docking workspace acceptance test (round 2: multi-conversation).
 //
 // SCOPE: this file ONLY creates scripts/test-docking-workspace-ui.mjs plus its
 // OWN runtime artifacts under .local/docking-4.3/round2/ (captures + proof +
@@ -12,7 +12,7 @@
 // allowed and is NOT UI forcing (same rule as scripts/test-docking-ui.mjs).
 //
 // CONTRACT (round-2 docking, V4 geometry): at most 16 conversation panels;
-// panel ids conversation/roadmap/session/agents/files/preferences/performance/
+// panel ids conversation/roadmap/session/agents/files/performance/
 // explorer/browser/media plus conv:<id> refs plus tool:<kind>:<nonce> instances.
 // Session/Agents/Files are INDEPENDENT dock tabs (no monolithic inspector tab):
 // the inspector registers live unit roots (#inspector-session/agents/files).
@@ -20,7 +20,7 @@
 // (aria-selected stays per-group visibility). Creation flows through the native
 // #conversation-picker modal (2-step project -> session; parked views or new
 // empty; Escape resolves null). The AddTab submenu is short: new-conversation
-// plus the 7 singletons only. Tab-bar drops show the .dock-tab-insertion
+// plus the tools only. Tab-bar drops show the .dock-tab-insertion
 // marker with an AFTER-removal index; pane-body drops show the zone preview.
 // Sidebar sessions drag with the POINTER session-sorting gesture (6px
 // threshold, mouse down/move/up; HTML5 dragstart is prevented): drops resolve
@@ -149,7 +149,7 @@ const DOCK = {
   sessionHandle: '.session-drag-handle',
 };
 // Mirrors TOOL_KINDS (public/docking-layout.js).
-const SINGLETONS = ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance'];
+const SINGLETONS = ['roadmap', 'session', 'agents', 'files', 'performance'];
 const LAYOUT_KEY = 'prime-studio.docking.layout';
 const PRESETS_KEY = 'prime-studio.docking.presets';
 const CONV_KEY = 'prime-studio.docking.conversations';
@@ -2444,7 +2444,7 @@ try {
   // The session-bound conversation view remounts through Add Tab -> picker
   // (same conv id). New-empty parked views stay parked in the sidecar
   // registry (nothing deleted); later phases resolve live state dynamically.
-  for (const tab of ['roadmap', 'session', 'agents', 'files', 'preferences']) {
+  for (const tab of ['roadmap', 'session', 'agents', 'files']) {
     const present = (await layoutSignature(page)).groups.some((group) =>
       group.tabs.some((open) => open === tab || open.startsWith(`tool:${tab}:`)),
     );
@@ -3832,412 +3832,54 @@ try {
   step('Roadmap work request defaults to the focused session id; cancel sends nothing.');
   const viewP = reboundTabs[0];
 
-  // ------------------------------------------------ Phase 15: Preferences as a real dock tab (lifecycle batch).
-  proofPhase = 'prefs-dock';
-  async function revealOpener(page, openerId) {
-    // Panels render async after select (network fetch for remote): settle per
-    // tab with a bounded wait instead of a single synchronous read.
-    const opener = page.locator(`#settings-dialog #${openerId}`);
-    for (const tab of [
-      'models',
-      'tools',
-      'remote',
-      'sync',
-      'appearance',
-      'system',
-      'notifications',
-      'updates',
-    ]) {
-      await page
-        .locator(`#settings-dialog [data-settings-tab="${tab}"]`)
-        .click()
-        .catch(() => {});
-      try {
-        await expect(opener).toBeVisible({ timeout: 5000 });
-        return opener;
-      } catch {}
-    }
-    throw new Error(`Settings opener #${openerId} not reachable through any category`);
-  }
-  async function prefsState(page) {
-    return page.evaluate(() => {
-      const dialog = document.getElementById('settings-dialog');
-      const frame = document.getElementById('dock-view-preferences');
-      return {
-        inDock: !!dialog?.closest('#dock-workspace'),
-        open: dialog?.open || false,
-        modal: dialog?.matches(':modal') || false,
-        frameHidden: frame ? frame.hidden : null,
-        tabPresent: !!document.querySelector('button[data-dock-tab="preferences"]'),
-        inert: document.body.inert || !!dialog?.closest('[inert]'),
-        updatesVisible: !!document.querySelector('#settings-panel-updates')?.getClientRects().length,
-      };
-    });
-  }
-  // Open Preferences through AddTab (real menu path). Precondition: NO
-  // preferences-kind tab mounted. An earlier phase (T3b restore) mounts the
-  // primary, and AddTab with a kind already open mints a NEW clone instead
-  // of activating the primary — the primary would stay parked (open=false)
-  // while the clone shows. Close every preferences-kind tab through the
-  // real UI first, assert none mounted, then AddTab reopens the primary
-  // itself (same node): full lifecycle, nothing weakened.
-  async function prefsKindTabs(page) {
-    return (await layoutSignature(page)).groups
-      .flatMap((group) => group.tabs)
-      .filter((tab) => tab === 'preferences' || tab.startsWith('tool:preferences:'));
-  }
-  for (const tab of await prefsKindTabs(page)) {
-    await page.locator(`button[data-dock-tab="${tab}"]`).click();
-    await closeDockTab(page, tab);
-    await expect
-      .poll(() => prefsKindTabs(page).then((tabs) => tabs.includes(tab)), { timeout: 10000 })
-      .toBe(false);
-  }
-  assert.deepEqual(await prefsKindTabs(page), [], 'No preferences-kind tab may stay mounted before the AddTab reopen');
-  step('Preferences precondition: all prefs-kind tabs closed through the real UI, none mounted.');
-  const prefsGroup = (await layoutSignature(page)).groups[0].id;
-  await openDockMenu(page, { group: prefsGroup });
-  await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
-  await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
-  await expect(page.locator(DOCK.addMenu)).toBeVisible({ timeout: 10000 });
-  const prefsOption = page.locator(`${DOCK.addOption}[data-dock-add="preferences"]`);
-  assert.equal(
-    await prefsOption.isDisabled().catch(() => true),
-    false,
-    'AddTab preferences option must be enabled',
-  );
-  await prefsOption.click();
-  await expect(page.locator('button[data-dock-tab="preferences"]')).toBeAttached({ timeout: 10000 });
-  let prefs = await prefsState(page);
-  assert.equal(prefs.inDock, true, 'Settings dialog must live inside the dock workspace');
-  assert.equal(prefs.open, true, 'Docked preferences must be open');
-  assert.equal(prefs.modal, false, 'Docked preferences must NOT be modal');
-  assert.equal(prefs.inert, false, 'Docked preferences must not inert the page');
-  step('Preferences opens via AddTab as a non-modal dock tab (no modal, no inert).');
-  // Dirty-form probe, then same-group hide + rapid return. No text input is
-  // visible in Preferences with default fixture state (text-ish fields hide
-  // until their feature is configured), so the probe flips the visible
-  // enter-to-send checkbox and flips it back afterwards: the dock surface
-  // (node, category, control state) is what must survive hide/show.
-  const dirtyLocator = page.locator('#settings-dialog #enter-to-send');
-  await expect(dirtyLocator).toBeVisible({ timeout: 10000 });
-  const dirtyOriginal = await dirtyLocator.isChecked();
-  if (dirtyOriginal) await dirtyLocator.uncheck();
-  else await dirtyLocator.check();
-  const dirtyFlipped = !dirtyOriginal;
-  await page.evaluate(() => {
-    window.__prefsNode = document.getElementById('settings-dialog');
-  });
-  // Force same-group: move preferences into viewP's group, then switch to viewP's tab.
-  const pGroup = (await layoutSignature(page)).groups.find((group) => group.tabs.includes(viewP));
-  assert.ok(pGroup, 'A live group holding viewP must exist');
-  await dragMoveToGroup(page, 'preferences', pGroup.id);
-  await page.locator(`button[data-dock-tab="${viewP}"]`).click();
-  await expect
-    .poll(
-      () =>
-        prefsState(page).then((state) => (state.tabPresent ? `${state.open}/${state.frameHidden}` : 'gone')),
-      {
-        timeout: 15000,
-      },
-    )
-    .toBe('false/true');
-  prefs = await prefsState(page);
-  assert.equal(prefs.tabPresent, true, 'Switching tabs must hide Preferences WITHOUT removing its tab');
-  assert.equal(prefs.modal, false, 'Hidden Preferences must not linger as a modal');
-  // Rapid return: no waiting, then a single bounded settle for queued native closes.
-  await page.locator('button[data-dock-tab="preferences"]').click();
-  await expect
-    .poll(
-      () => prefsState(page).then((state) => (state.open && state.frameHidden === false ? 'ready' : 'wait')),
-      {
-        timeout: 15000,
-      },
-    )
-    .toBe('ready');
-  assert.equal(
-    await dirtyLocator.isChecked(),
-    dirtyFlipped,
-    'Rapid return must retain the dirty control state',
-  );
-  assert.equal(
-    await page.evaluate(() => document.getElementById('settings-dialog') === window.__prefsNode),
-    true,
-    'Preferences must be the SAME dialog node after hide/show (never rebuilt)',
-  );
-  step('Same-group hide keeps the Preferences tab; rapid return restores forms on the same node.');
-
-  // Nested child managers from the docked surface: real showModal stacking, clean return.
-  // Remote backend is seeded configured-but-disabled (lan-access.json before
-  // createApp + binding-proof networkOptions), so the genuine remote child is
-  // covered with zero host listeners. Pin backend state first via real API.
+  // ------------------------------------------------ Phase 15: Preferences are a window above the workspace, never a tab.
+  proofPhase = 'prefs-window';
+  const settings = page.locator('#settings-dialog');
+  const modals = () => page.evaluate(() => document.querySelectorAll('dialog:modal').length);
+  const settingsNode = await settings.elementHandle();
+  const layoutBefore = await layoutSignature(page);
+  const tabsBefore = await convTabIds(page);
+  // Each window opened from the Preferences lies above them, and gives them back.
   const remoteBackend = await (await fetch(`${url}/api/remote-access/network`)).json();
   assert.equal(remoteBackend.configured, true, 'Remote backend reports configured');
   assert.equal(remoteBackend.enabled, false, 'Remote backend reports disabled');
-  assert.ok(
-    Array.isArray(remoteBackend.channels) && remoteBackend.channels.length > 0,
-    'Remote backend reports channels',
-  );
-  for (const channel of remoteBackend.channels) {
-    assert.equal(channel.enabled, false, `Channel ${channel.kind} disabled`);
-    assert.equal(channel.status, 'disabled', `Channel ${channel.kind} status disabled`);
-  }
-  step('Remote backend configured-but-disabled on all channels (no listeners).');
-  for (const openerId of ['open-provider-settings', 'open-mcp-settings', 'open-remote-access']) {
-    const opener = await revealOpener(page, openerId);
-    await opener.click();
-    await expect
-      .poll(() => page.evaluate(() => document.querySelectorAll('dialog:modal').length), { timeout: 10000 })
-      .toBe(1);
-    prefs = await prefsState(page);
-    assert.equal(errors.length, 0, `${openerId}: opening must raise no page error (no InvalidStateError)`);
+  await page.locator('#open-settings').click();
+  await expect(settings).toBeVisible();
+  assert.equal(await settings.evaluate((dialog) => dialog.matches(':modal') && !dialog.closest('#dock-workspace')), true);
+  await expect(page.locator('#settings-title')).toBeVisible();
+  for (const [category, opener] of [
+    ['models', 'open-provider-settings'],
+    ['models', 'open-model-config'],
+    ['tools', 'open-mcp-settings'],
+    ['tools', 'settings-skills'],
+    ['tools', 'settings-prompts'],
+    ['remote', 'open-remote-access'],
+  ]) {
+    await page.locator(`#settings-tab-${category}`).click();
+    await page.locator(`#${opener}`).click();
+    await expect.poll(modals, { timeout: 15000 }).toBe(2);
     await page.keyboard.press('Escape');
-    await expect
-      .poll(() => page.evaluate(() => document.querySelectorAll('dialog:modal').length), { timeout: 10000 })
-      .toBe(0);
-    prefs = await prefsState(page);
-    assert.equal(prefs.open, true, `${openerId}: closing the child must return to docked Preferences`);
-    assert.equal(prefs.modal, false, `${openerId}: return stays non-modal`);
-    assert.equal(prefs.inert, false, `${openerId}: no inert leftovers`);
-    assert.equal(
-      await dirtyLocator.isChecked(),
-      dirtyFlipped,
-      `${openerId}: dirty control survives the round-trip`,
-    );
+    await expect.poll(modals).toBe(1);
+    await expect(page.locator(`#settings-panel-${category}`)).toBeVisible();
+    await expect(page.locator(`#${opener}`)).toBeFocused();
   }
-  step('Nested Providers/MCP/Remote open as real modals and return cleanly (no InvalidState, no inert).');
-  // Model config is terminal: prefs tab stays, nothing reopens, nothing breaks.
-  const modelOpener = await revealOpener(page, 'open-model-config');
-  await modelOpener.click();
-  await expect
-    .poll(() => page.evaluate(() => document.querySelectorAll('dialog:modal').length), { timeout: 15000 })
-    .toBe(1);
-  await page.keyboard.press('Escape');
-  await expect
-    .poll(() => page.evaluate(() => document.querySelectorAll('dialog:modal').length), { timeout: 10000 })
-    .toBe(0);
-  prefs = await prefsState(page);
-  assert.equal(prefs.tabPresent, true, 'Model config close keeps the Preferences tab');
-  assert.equal(errors.length, 0, 'Model config round-trip raises no page error');
-  step('Model config stacks terminally over docked Preferences and closes without damage.');
-  // Commands dialog from docked prefs.
-  const skillsOpener = await revealOpener(page, 'settings-skills');
-  await skillsOpener.click();
-  await expect
-    .poll(() => page.evaluate(() => document.querySelectorAll('dialog:modal').length), { timeout: 10000 })
-    .toBe(1);
-  await page.keyboard.press('Escape');
-  await expect
-    .poll(() => page.evaluate(() => document.querySelectorAll('dialog:modal').length), { timeout: 10000 })
-    .toBe(0);
-  assert.equal(errors.length, 0, 'Commands round-trip raises no page error');
-  step('Commands dialog stacks over docked Preferences and closes cleanly.');
-  // Flip back so the dirty-form probe leaves no residue (re-select appearance:
-  // nested openers leave their own category active and the box is hidden there).
-  await page.locator('#settings-dialog [data-settings-tab="appearance"]').click();
-  await expect(dirtyLocator).toBeVisible({ timeout: 10000 });
-  if (dirtyOriginal) await dirtyLocator.check();
-  else await dirtyLocator.uncheck();
-  assert.equal(await dirtyLocator.isChecked(), dirtyOriginal, 'Dirty probe restores the original state');
+  step('Providers, models, MCP, skills, prompts and remote access open above Preferences and return to their button.');
+  for (const closing of ['Escape', 'button']) {
+    if (closing === 'Escape') await page.keyboard.press('Escape');
+    else await settings.locator('.modal-heading [data-close-dialog]').click();
+    await expect(settings).toBeHidden();
+    assert.equal(await modals(), 0);
+    if (closing === 'Escape') await page.locator('#open-settings').click();
+  }
+  assert.deepEqual(await layoutSignature(page), layoutBefore, 'Preferences never change the workspace');
+  assert.deepEqual(await convTabIds(page), tabsBefore);
+  assert.equal(await settingsNode.evaluate((node) => node === document.getElementById('settings-dialog')), true);
   assert.equal(starts.length, workStarts, 'All Preferences flows must start zero model runs');
-  // Main-button entrypoint (user-authorized mode change): #open-settings opens
-  // a MODAL POPUP even with docking active, while AddTab keeps the non-modal
-  // dock tab. Same live form, never duplicated.
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-dialog')).toBeVisible({ timeout: 10000 });
-  const popupState = await page.evaluate(() => {
-    const dialog = document.getElementById('settings-dialog');
-    return {
-      open: dialog?.open || false,
-      modal: dialog?.matches(':modal') || false,
-      inDock: !!dialog?.closest('#dock-workspace'),
-      sameNode: dialog === window.__prefsNode,
-      dialogs: document.querySelectorAll('#settings-dialog').length,
-    };
-  });
-  measurements.popupEntrypoint = popupState;
-  assert.equal(popupState.open, true, 'Main button opens Preferences');
-  assert.equal(popupState.modal, true, 'Main button opens a real modal popup with docking active');
-  assert.equal(popupState.sameNode, true, 'Popup is the same live form (no duplicate, no rebuild)');
-  assert.equal(popupState.dialogs, 1, 'Exactly one settings form exists');
-  // Style regression pin (dock CSS once hid these under :modal): heading and
-  // close control must be genuinely visible in the popup.
-  await expect(page.locator('#settings-dialog #settings-title')).toBeVisible({ timeout: 10000 });
-  await expect(page.locator('#settings-dialog .modal-heading button[data-close-dialog]')).toBeVisible({
-    timeout: 10000,
-  });
-  await page.locator('#settings-dialog [data-settings-tab="models"]').click();
-  await expect(page.locator('#settings-panel-models')).toBeVisible({ timeout: 10000 });
-  await page.keyboard.press('Escape');
-  // Escape closes the popup. Its queued close event restores the same form to the active dock tab.
-  await expect(page.locator('#dock-view-preferences #settings-dialog[open][role="region"]:not(:modal)')).toBeVisible({
-    timeout: 10000,
-  });
-  assert.equal(
-    await page.locator('button[data-dock-tab="preferences"]').count(),
-    1,
-    'Closing the popup keeps the dock tab (separate entrypoints, shared form)',
-  );
-  assert.equal(starts.length, workStarts, 'Popup entrypoint starts zero model runs');
-  step('Main Preferences button opens a modal popup (same live form, dock tab preserved).');
-  // A registered but inactive tab must not hide its modal popup. Use a real
-  // sibling-tab click; keep the same form and layout through both close paths.
-  const inactivePrefsGroup = (await layoutSignature(page)).groups.find((group) =>
-    group.tabs.includes('preferences'),
-  );
-  const inactiveSibling = inactivePrefsGroup?.tabs.find((tab) => tab !== 'preferences');
-  assert.ok(inactiveSibling, 'This fixture must have a sibling tab beside Preferences');
-  await page.locator(`button[data-dock-tab="${inactiveSibling}"]`).click();
-  await expect
-    .poll(() => prefsState(page).then((state) => !state.open && state.frameHidden === true))
-    .toBe(true);
-  const inactiveLayoutBefore = await layoutSignature(page);
-  for (const closeWith of ['Escape', 'X']) {
-    await page.locator('#open-settings').click();
-    await expect(page.locator('#settings-dialog')).toBeVisible();
-    const popupInactive = await page.evaluate(() => {
-      const dialog = document.getElementById('settings-dialog');
-      return {
-        open: dialog.open,
-        modal: dialog.matches(':modal'),
-        rects: dialog.getClientRects().length,
-        sameNode: dialog === window.__prefsNode,
-        dialogs: document.querySelectorAll('#settings-dialog').length,
-      };
-    });
-    measurements.popupInactiveTab = { ...popupInactive, sibling: inactiveSibling };
-    assert.equal(popupInactive.open, true, 'Inactive-tab popup opens');
-    assert.equal(popupInactive.modal, true, 'Inactive-tab popup is modal');
-    assert.ok(popupInactive.rects > 0, 'Inactive-tab popup has a box, not the invisible modal freeze');
-    assert.equal(popupInactive.sameNode, true, 'The live form is not rebuilt');
-    assert.equal(popupInactive.dialogs, 1, 'Exactly one settings form exists');
-    await expect(page.locator('#settings-dialog #settings-title')).toBeVisible();
-    await expect(page.locator('#settings-dialog .modal-heading button[data-close-dialog]')).toBeVisible();
-    await page.locator('#settings-dialog [data-settings-tab="models"]').click();
-    await expect(page.locator('#settings-panel-models')).toBeVisible();
-    assert.equal(await dirtyLocator.isChecked(), dirtyOriginal, 'Popup preserves the form value');
-    assert.deepEqual(
-      await layoutSignature(page),
-      inactiveLayoutBefore,
-      'Popup open must not change groups, tabs or the active tab',
-    );
-    await page.locator('#settings-dialog [data-settings-tab="appearance"]').click();
-    if (closeWith === 'Escape') await page.keyboard.press('Escape');
-    else await page.locator('#settings-dialog .modal-heading button[data-close-dialog]').click();
-    // hidden is restored by the async close listener, not just dialog.close().
-    await expect
-      .poll(() =>
-        page.evaluate(() => {
-          const dialog = document.getElementById('settings-dialog');
-          return !dialog.open && dialog.hidden;
-        }),
-      )
-      .toBe(true);
-    assert.equal(await page.locator('button[data-dock-tab="preferences"]').count(), 1, 'Tab kept');
-    assert.equal(
-      await page.evaluate(() => document.getElementById('settings-dialog') === window.__prefsNode),
-      true,
-      'Closing the popup keeps the same live form',
-    );
-    assert.deepEqual(await layoutSignature(page), inactiveLayoutBefore, `${closeWith} preserves layout`);
-  }
-  assert.equal(starts.length, workStarts, 'Inactive-tab popup starts zero model runs');
-  step(
-    'Inactive Preferences tab + main button opens a visible modal popup (same node, layout/tabs kept, Esc + X).',
-  );
-  // Popup with NO dock tab: same modal behavior, and opening/closing it must
-  // not mutate layout or tabs (AddTab stays the only creation path).
-  // The close affordance belongs to the active tab.
-  await page.locator('button[data-dock-tab="preferences"]').click();
-  await expect(page.locator('#settings-dialog')).toBeVisible();
-  await closeDockTab(page, 'preferences');
-  await expect
-    .poll(() => convTabIds(page).then((tabs) => tabs.includes('preferences')), { timeout: 10000 })
-    .toBe(false);
-  const noTabLayoutBefore = await layoutSignature(page);
-  const noTabCountBefore = (await convTabIds(page)).length;
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-dialog')).toBeVisible({ timeout: 10000 });
-  const popupNoTab = await page.evaluate(() => {
-    const dialog = document.getElementById('settings-dialog');
-    return {
-      open: dialog?.open || false,
-      modal: dialog?.matches(':modal') || false,
-      sameNode: dialog === window.__prefsNode,
-      dialogs: document.querySelectorAll('#settings-dialog').length,
-    };
-  });
-  measurements.popupNoTab = popupNoTab;
-  assert.equal(popupNoTab.open, true, 'Main button opens Preferences with no dock tab');
-  assert.equal(popupNoTab.modal, true, 'No-tab popup is a real modal');
-  assert.equal(popupNoTab.sameNode, true, 'No-tab popup is the same live form');
-  assert.equal(popupNoTab.dialogs, 1, 'Exactly one settings form exists');
-  await page.locator('#settings-dialog [data-settings-tab="models"]').click();
-  await expect(page.locator('#settings-panel-models')).toBeVisible({ timeout: 10000 });
-  assert.deepEqual(
-    (await layoutSignature(page)).groups.map((group) => [group.id, group.tabs]),
-    noTabLayoutBefore.groups.map((group) => [group.id, group.tabs]),
-    'Popup open mutates no layout groups',
-  );
-  assert.equal((await convTabIds(page)).length, noTabCountBefore, 'Popup open creates no tab');
-  // Model config from the main modal (Flow prepareDockMove seam): the parent
-  // modal is deliberately released via counted close (popupOpen preserved),
-  // exactly ONE child modal shows, then Escape returns the SAME settings popup
-  // (MCP/Remote yield/return UX). The seam fixes session retention, not stacking.
-  const modelOpenerPopup = await revealOpener(page, 'open-model-config');
-  await modelOpenerPopup.click();
-  await expect(page.locator('#model-config-dialog')).toBeVisible({ timeout: 15000 });
-  assert.equal(
-    await page.evaluate(() => {
-      const settings = document.getElementById('settings-dialog');
-      const child = document.getElementById('model-config-dialog');
-      return (
-        settings?.open === false &&
-        child?.matches(':modal') === true &&
-        document.querySelectorAll('dialog:modal').length === 1
-      );
-    }),
-    true,
-    'Model child shows alone while the parent popup is released (counted close)',
-  );
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#settings-dialog')).toBeVisible({ timeout: 10000 });
-  assert.equal(
-    await page.evaluate(() => {
-      const dialog = document.getElementById('settings-dialog');
-      return dialog?.open === true && dialog?.matches(':modal') === true && dialog === window.__prefsNode;
-    }),
-    true,
-    'Model config close returns the same modal popup',
-  );
-  await expect(page.locator('#settings-panel-models')).toBeVisible({ timeout: 10000 });
-  assert.equal(errors.length, 0, 'Model-config-over-popup round-trip raises no page error');
-  step('Model config yields from the main popup and returns to it (same node).');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#settings-dialog')).toBeHidden({ timeout: 10000 });
-  assert.deepEqual(
-    (await layoutSignature(page)).groups.map((group) => [group.id, group.tabs]),
-    noTabLayoutBefore.groups.map((group) => [group.id, group.tabs]),
-    'Popup close mutates no layout groups',
-  );
-  assert.equal((await convTabIds(page)).length, noTabCountBefore, 'Popup close creates no tab');
-  assert.equal(starts.length, workStarts, 'No-tab popup starts zero model runs');
-  step('Main popup with no dock tab: same form, categories reachable, layout/tabs untouched.');
+  assert.equal(errors.length, 0, 'Preferences raise no page error');
+  step('Preferences open and close above the workspace, which stays as it was.');
 
   // ------------------------------------------------ Phase 16: ?settings=updates bootstrap with saved docking.
   proofPhase = 'updates-bootstrap';
-  if (
-    await page
-      .locator('button[data-dock-tab="preferences"]')
-      .count()
-      .then((n) => n > 0)
-      .catch(() => false)
-  ) {
-    await closeDockTab(page, 'preferences');
-    await expect(page.locator('button[data-dock-tab="preferences"]'))
-      .toBeHidden({ timeout: 10000 })
-      .catch(() => {});
-  }
   const updatesPage = await context.newPage();
   updatesPage.setDefaultTimeout(15000);
   updatesPage.on('pageerror', (error) =>
@@ -4245,101 +3887,36 @@ try {
   );
   await updatesPage.goto(`${url}/?settings=updates`);
   await expect(updatesPage.locator('#connection-label')).toContainText('connecté', { timeout: 20000 });
-  // Either valid mode: non-modal docked Updates tab, or the default modal
-  // popup. Intent (Updates visible, dialog open, closable) must never be lost.
-  const bootPrefs = await updatesPage.evaluate(() => {
-    const dialog = document.getElementById('settings-dialog');
-    const updatesPanel = document.getElementById('settings-panel-updates');
-    const updatesVisible = !!updatesPanel?.getClientRects().length;
-    const updatesSelected =
-      document
-        .querySelector('#settings-dialog [data-settings-tab="updates"]')
-        ?.getAttribute('aria-selected') === 'true';
-    return {
-      open: dialog?.open || false,
-      modal: dialog?.matches(':modal') || false,
-      inert: document.body.inert || !!dialog?.closest('[inert]'),
-      updatesVisible,
-      updatesSelected,
-      dockTab: !!document.querySelector('button[data-dock-tab="preferences"]'),
-    };
-  });
-  measurements.updatesBootstrap = bootPrefs;
-  assert.equal(bootPrefs.open, true, '?settings=updates must open Preferences (no lost intent)');
-  assert.equal(bootPrefs.updatesVisible, true, '?settings=updates must reveal the Updates section');
-  assert.equal(bootPrefs.updatesSelected, true, '?settings=updates must select the Updates category');
-  assert.ok(
-    (!bootPrefs.modal && bootPrefs.dockTab && !bootPrefs.inert) || bootPrefs.modal,
-    '?settings=updates presents docked non-modal Updates or the default modal popup (never a lost intent)',
-  );
-  if (bootPrefs.modal) {
-    await updatesPage.keyboard.press('Escape');
-    await expect(updatesPage.locator('#settings-dialog')).toBeHidden({ timeout: 10000 });
-  }
+  assert.equal(await updatesPage.locator('#settings-dialog').evaluate((dialog) => dialog.matches(':modal')), true);
+  await expect(updatesPage.locator('#settings-tab-updates')).toHaveAttribute('aria-selected', 'true');
+  await expect(updatesPage.locator('#settings-panel-updates')).toBeVisible();
+  await updatesPage.keyboard.press('Escape');
+  await expect(updatesPage.locator('#settings-dialog')).toBeHidden();
   await updatesPage.close();
-  step(
-    `?settings=updates bootstrap reveals Updates (${bootPrefs.modal ? 'modal popup' : 'docked tab'}, intent kept).`,
-  );
+  step('?settings=updates opens Preferences on Updates, above the saved workspace.');
 
-  // ------------------------------------------------ Phase 17: classic open, then viewport crossing both ways.
+  // ------------------------------------------------ Phase 17: viewport crossings, both ways, in tabs and classic.
   proofPhase = 'viewport-crossing';
-  await openLayoutDialog(page);
-  if (
-    await page
-      .locator(DOCK.toggle)
-      .isChecked()
-      .catch(() => true)
-  ) {
-    await page.locator(DOCK.toggle).uncheck();
+  async function useTabs(on) {
+    await openLayoutDialog(page);
+    await page.locator(DOCK.toggle).setChecked(on);
+    await page.locator(DOCK.closeSettings).click();
+    await expect(page.locator(DOCK.workspace)).toHaveCount(on ? 1 : 0, { timeout: 10000 });
   }
-  await page.locator(DOCK.closeSettings).click();
-  await expect(page.locator(DOCK.workspace)).toHaveCount(0, { timeout: 10000 });
-  await page.locator('#open-settings').click();
-  await expect(page.locator('#settings-dialog')).toBeVisible({ timeout: 10000 });
-  assert.equal(
-    await page.evaluate(() => document.getElementById('settings-dialog').matches(':modal')),
-    true,
-    'Classic settings must be modal',
-  );
-  await page.setViewportSize({ width: 800, height: 900 });
-  await expect(page.locator('#settings-dialog')).toBeVisible({ timeout: 10000 });
-  assert.equal(
-    await page.evaluate(() => document.getElementById('settings-dialog').matches(':modal')),
-    true,
-    'Narrow crossing must preserve the usable classic modal',
-  );
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  await expect(page.locator('#settings-dialog')).toBeVisible({ timeout: 10000 });
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#settings-dialog')).toBeHidden({ timeout: 10000 });
-  step('Classic settings open across viewport crossings stays a usable modal.');
-  // Docked prefs across the same crossing: silent close, clean restore.
-  await openLayoutDialog(page);
-  await page.locator(DOCK.toggle).check();
-  await page.locator(DOCK.closeSettings).click();
-  await expect(page.locator(DOCK.workspace)).toBeVisible({ timeout: 10000 });
-  const prefsGroup2 = (await layoutSignature(page)).groups[0].id;
-  await openDockMenu(page, { group: prefsGroup2 });
-  await expect(page.locator(DOCK.contextMenu)).toBeVisible({ timeout: 10000 });
-  await page.locator(DOCK.contextMenu).locator('[aria-controls="docking-add-menu"]').click();
-  await page.locator(`${DOCK.addOption}[data-dock-add="preferences"]`).click();
-  await expect(page.locator('button[data-dock-tab="preferences"]')).toBeAttached({ timeout: 10000 });
-  await page.setViewportSize({ width: 800, height: 900 });
-  await expect(page.locator(DOCK.workspace)).toHaveCount(0, { timeout: 10000 });
-  assert.equal(
-    await page.evaluate(() => document.querySelectorAll('dialog:modal').length),
-    0,
-    'Dock-off crossing must leave no modal trap',
-  );
-  assert.equal(
-    await page.evaluate(() => document.body.inert),
-    false,
-    'Dock-off crossing must leave no inert page',
-  );
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  await expect(page.locator(DOCK.workspace)).toBeVisible({ timeout: 10000 });
+  for (const tabs of [true, false]) {
+    await useTabs(tabs);
+    await page.locator('#open-settings').click();
+    for (const width of [800, 1600]) {
+      await page.setViewportSize({ width, height: width === 800 ? 900 : 1000 });
+      await expect(settings).toBeVisible();
+      assert.equal(await settings.evaluate((dialog) => dialog.matches(':modal')), true, `still a window at ${width}`);
+    }
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeHidden();
+  }
+  await useTabs(true);
   assert.equal(errors.length, 0, 'Viewport crossings raise zero page errors');
-  step('Docked Preferences across viewport crossings closes silently and restores cleanly.');
+  step('Preferences stay a usable window across viewport crossings, in tabs and in the classic layout.');
 
   // ------------------------------------------------ Phase 18: project round-trip keeps context + send binding.
   proofPhase = 'project-roundtrip';

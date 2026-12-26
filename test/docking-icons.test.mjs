@@ -60,14 +60,12 @@ test('tabIcon renders every tab family through string path shapes', () => {
     session: 'session',
     agents: 'agents',
     files: 'files',
-    preferences: 'preferences',
     browser: 'browser',
     media: 'media',
     'tool:browser:n3': 'browser',
     'tool:media:n4': 'media',
     'conv:live-1': 'conversation',
     'tool:roadmap:n1': 'roadmap',
-    'tool:preferences:n2': 'preferences',
   };
   for (const [id, type] of Object.entries(cases)) {
     const icon = tabIcon(id);

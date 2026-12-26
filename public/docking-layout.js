@@ -9,7 +9,7 @@
  *   LayoutDoc = { version: 4, root: LayoutNode }
  *   Group     = { kind: 'group', id, panels: PanelId[], active: PanelId | null }
  *   Split     = { kind: 'split', id, dir: 'row' | 'column', ratio, first, second }
- *   PanelId   = 'conversation' | 'roadmap' | 'session' | 'agents' | 'files' | 'preferences' | `conv:${InstanceId}` | `tool:${Kind}:${Nonce}`
+ *   PanelId   = 'conversation' | 'roadmap' | 'session' | 'agents' | 'files' | `conv:${InstanceId}` | `tool:${Kind}:${Nonce}`
  *
  * Conventions (part of the API contract):
  * - Tabs are panel ids: the fixed ids plus dynamic conversation refs
@@ -52,21 +52,21 @@
 // refs `tool:<kind>:<nonce>` (see isToolPanel): valid panel ids without being
 // fixed ids. Session, Agents and Files dock separately. The sidebar stays
 // a fixed global nav outside the layout tree.
-// Preferences, Performance, Explorer and Media stay closed by default until
-// explicitly added as a tab.
+// Performance, Explorer and Media stay closed by default until explicitly
+// added as a tab. Preferences are a window of their own, never a panel.
 
 /** Maximum conversation instances mounted at once, legacy primary included. */
 export const MAX_CONVERSATIONS = 16;
 
 /** Tool kinds that support extra lockable instances (all non-conversation kinds). */
-export const TOOL_KINDS = Object.freeze(['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
+export const TOOL_KINDS = Object.freeze(['roadmap', 'session', 'agents', 'files', 'performance', 'explorer', 'browser', 'media']);
 
 /** Maximum tool tabs mounted at once, the five singleton primaries included. */
 export const MAX_TOOL_PANELS = 16;
 
 const CONV_REF_PATTERN = /^conv:[A-Za-z0-9_-]{1,64}$/;
 const TOOL_REF_PATTERN =
-  /^tool:(roadmap|session|agents|files|preferences|performance|explorer|browser|media):[A-Za-z0-9_-]{1,64}$/;
+  /^tool:(roadmap|session|agents|files|performance|explorer|browser|media):[A-Za-z0-9_-]{1,64}$/;
 const SINGLETON_SET = new Set(TOOL_KINDS);
 
 /**
@@ -81,7 +81,7 @@ export function isConversationPanel(id) {
 /**
  * Dynamic-ref predicate: true ONLY for a `tool:<kind>:<nonce>` instance ref,
  * never for fixed primaries. The kind is always known
- * (roadmap/session/agents/files/preferences) and the nonce matches
+ * (one of TOOL_KINDS) and the nonce matches
  * [A-Za-z0-9_-]{1,64}. Preset anonymization relies on this: fixed primaries
  * persist verbatim while only dynamic refs become per-kind slots, so legacy
  * fixed-tool presets keep binding with the 2-arg call.
@@ -175,7 +175,7 @@ function allocateId(ids, prefix) {
 /**
  * Default desktop layout: a `row` split (id 'main', ratio 0.68) with the
  * conversation alone on the left and the tool panels tabbed on the right
- * (roadmap, session, agents, files, browser; roadmap active). Preferences stays closed.
+ * (roadmap, session, agents, files, browser; roadmap active).
  */
 export function createDefaultLayout() {
   return freezeDeep({
@@ -208,7 +208,7 @@ export function createDefaultLayout() {
  * rejected. Rejected (=> null): non-object input, missing or unsupported
  * version (only 4 accepted), missing/unknown `kind` or `dir`,
  * missing/wrongly-typed fields, unsafe node ids (not matching
- * /^[A-Za-z0-9_-]{1,64}$/), unknown panel ids, more than
+ * /^[A-Za-z0-9_-]{1,64}$/), no panel left that this version knows, more than
  * MAX_CONVERSATIONS conversation tabs, more than MAX_TOOL_PANELS tool tabs
  * (singletons plus tool: refs), duplicate panels (globally) or duplicate
  * node ids, `active` not in `panels` (non-empty groups) or non-null `active`
@@ -217,6 +217,8 @@ export function createDefaultLayout() {
  * cyclic references, or anything beyond the visit budget.
  * Unknown EXTRA fields are stripped (canonical nodes keep exactly the
  * schema fields). Finite out-of-range ratios are CLAMPED (see header).
+ * A panel that this version does not have, as Preferences since 6.0, is
+ * dropped with the group it leaves empty: the rest of the layout is kept.
  */
 export function validateLayout(input) {
   if (!checkDoc(input)) return null;
@@ -244,7 +246,6 @@ export function validateLayout(input) {
       if (!Array.isArray(node.panels) || node.panels.length > MAX_PANELS_PER_GROUP) return null;
       for (const panel of node.panels) {
         if (typeof panel !== 'string' || panel.length > 128) return null;
-        if (!isPanelId(panel)) return null;
       }
       if (node.panels.length === 0) {
         if (!isRoot) return null; // nested empty groups are invalid
@@ -297,26 +298,23 @@ export function validateLayout(input) {
   for (let i = order.length - 1; i >= 0; i -= 1) {
     const node = order[i];
     if (node.kind === 'group') {
-      canonical.set(node, {
-        kind: 'group',
-        id: node.id,
-        panels: [...node.panels],
-        active: node.active,
-      });
+      const panels = node.panels.filter(isPanelId);
+      const active = panels.includes(node.active) ? node.active : (panels[0] ?? null);
+      const emptied = node.panels.length > 0 && panels.length === 0;
+      canonical.set(node, emptied ? null : { kind: 'group', id: node.id, panels, active });
     } else {
-      canonical.set(node, {
-        kind: 'split',
-        id: node.id,
-        dir: node.dir,
-        ratio: clampRatio(node.ratio),
-        first: canonical.get(node.first),
-        second: canonical.get(node.second),
-      });
+      const first = canonical.get(node.first);
+      const second = canonical.get(node.second);
+      canonical.set(
+        node,
+        first && second
+          ? { kind: 'split', id: node.id, dir: node.dir, ratio: clampRatio(node.ratio), first, second }
+          : first || second,
+      );
     }
   }
   const root = canonical.get(input.root);
-  if (!root || (root.kind === 'split' && (!root.first || !root.second))) return null;
-  return freezeDeep({ version: VERSION, root });
+  return root ? freezeDeep({ version: VERSION, root }) : null;
 }
 
 function checkDoc(doc) {

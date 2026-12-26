@@ -14,6 +14,7 @@ Les changements par version. Retrouvez les installateurs et les archives du code
 - **Questions de l’agent** : votre réponse apparaît comme un message de la conversation, et l’agent continue avec elle.
 - **Skills des sous-agents** : les sous-agents voient tous les skills. Le choix des skills concerne seulement l’agent principal.
 - **Connaissances du projet** : la recherche trouve aussi les travaux des sous-agents lancés par d’autres sous-agents.
+- **Préférences** : elles s’ouvrent toujours dans leur propre fenêtre, aussi quand vous quittez Studio, le mettez à jour ou cliquez sur l’état de la synchronisation. Elles ne sont plus un onglet ni une fenêtre du Canvas. Le reste de votre disposition est conservé.
 - **Retiré** : l’onglet **Terminal** du catalogue de commandes, et les extensions JavaScript de Prime Agent, que le moteur ne charge plus.
 
 ## 5.1.0

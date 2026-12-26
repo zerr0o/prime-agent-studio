@@ -110,8 +110,7 @@ function assertInvariants(doc, label) {
 }
 
 test('fixed panel ids match the V4 set and ratios bound splits', () => {
-  assert.deepEqual(['conversation', ...TOOL_KINDS], ['conversation', 'roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
-  assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'preferences', 'performance', 'explorer', 'browser', 'media']);
+  assert.deepEqual([...TOOL_KINDS], ['roadmap', 'session', 'agents', 'files', 'performance', 'explorer', 'browser', 'media']);
   assert.equal(MAX_CONVERSATIONS, 16);
   assert.equal(MAX_TOOL_PANELS, 16);
   assert.equal(MIN_RATIO, 0.15);
@@ -124,7 +123,7 @@ test('panel id helpers classify singletons, legacy, and dynamic refs', () => {
   assert.ok(isConversationPanel('conv:slot-12'), 'dynamic ref');
   assert.ok(isConversationPanel('conv:Aa0-_'), 'charset');
   assert.ok(isToolPanel('tool:roadmap:a'), 'dynamic tool ref');
-  assert.ok(isToolPanel('tool:preferences:Aa0-_'), 'tool charset');
+  assert.ok(isToolPanel('tool:files:Aa0-_'), 'tool charset');
   assert.equal(toolKindOf('tool:session:xyz'), 'session', 'tool kind');
   assert.equal(toolKindOf('tool:files:slot-1'), 'files', 'tool slot kind');
   // Contract: fixed primaries map to themselves (parent registry uses this
@@ -139,7 +138,6 @@ test('panel id helpers classify singletons, legacy, and dynamic refs', () => {
   assert.equal(toolKindOf('tool:roadmap:'), null, 'empty nonce');
   assert.equal(toolKindOf(`tool:roadmap:${'x'.repeat(65)}`), null, 'over-long nonce');
   assert.equal(isToolPanel('roadmap'), false, 'primary is not a dynamic tool ref');
-  assert.equal(isToolPanel('preferences'), false, 'prefs primary is not a dynamic tool ref');
   assert.equal(isToolPanel('conv:a'), false, 'conversation is not a tool ref');
   assert.equal(isToolPanel('tool:inspector:a'), false, 'removed kind rejected');
   assert.equal(isConversationPanel('conv:'), false, 'empty id');
@@ -155,12 +153,12 @@ test('panel id helpers classify singletons, legacy, and dynamic refs', () => {
     isPanelId('roadmap') &&
       isPanelId('session') &&
       isPanelId('agents') &&
-      isPanelId('files') &&
-      isPanelId('preferences'),
+      isPanelId('files'),
     'singletons',
   );
+  assert.ok(!isPanelId('preferences') && !isPanelId('tool:preferences:n1'), 'Preferences are a window, never a panel');
   assert.ok(isPanelId('conversation') && isPanelId('conv:tab-1'), 'conversations');
-  assert.ok(isPanelId('tool:roadmap:n1') && isPanelId('tool:preferences:n2'), 'tool instances');
+  assert.ok(isPanelId('tool:roadmap:n1') && isPanelId('tool:files:n2'), 'tool instances');
   assert.ok(isPanelId('media') && isPanelId('tool:media:n9'), 'media primary and instances');
   assert.ok(isToolPanel('tool:media:n9'), 'media dynamic ref');
   assert.equal(isToolPanel('media'), false, 'media primary is not a dynamic tool ref');
@@ -171,9 +169,36 @@ test('panel id helpers classify singletons, legacy, and dynamic refs', () => {
   assert.equal(isPanelId('tool:roadmap:'), false, 'bad tool ref');
 });
 
-test('stored layout with a removed Context tab or instance takes the default-layout fallback', () => {
-  const restored = validateLayout({ version: 4, root: group('tools', ['conversation', 'context', 'tool:context:locked'], 'tool:context:locked') });
-  assert.equal(restored, null); // The workspace uses createDefaultLayout() for invalid saved layouts.
+test('a saved panel that this version does not have is dropped, the rest of the layout stays', () => {
+  // As saved up to 6.0.0-beta.1, with Preferences in a tab, active, and alone in a pane.
+  const saved = {
+    version: 4,
+    root: split(
+      'main',
+      'row',
+      0.6,
+      group('talks', ['conv:a', 'preferences', 'conv:b'], 'preferences'),
+      split(
+        'side',
+        'column',
+        0.3,
+        group('alone', ['tool:preferences:v1', 'context'], 'context'),
+        group('tools', ['roadmap', 'tool:preferences:v2', 'files'], 'files'),
+      ),
+    ),
+  };
+  const kept = validateLayout(saved);
+  assert.deepEqual(kept.root, split(
+    'main',
+    'row',
+    0.6,
+    group('talks', ['conv:a', 'conv:b'], 'conv:a'),
+    group('tools', ['roadmap', 'files'], 'files'),
+  ));
+  assertInvariants(kept, 'panels dropped');
+  assert.deepEqual(validateLayout(kept), kept, 'saved again as it is shown');
+  // Nothing left to show: the workspace opens its default layout.
+  assert.equal(validateLayout({ version: 4, root: group('root', ['preferences'], 'preferences') }), null);
 });
 
 test('default layout matches the contract', () => {
@@ -193,7 +218,7 @@ test('default layout matches the contract', () => {
     groupsOf(doc).map((g) => g.id),
     ['conversation-group', 'tools-group'],
   );
-  assert.deepEqual(openPanels(doc).sort(), [...ALL].sort(), 'preferences stays closed by default');
+  assert.deepEqual(openPanels(doc).sort(), [...ALL].sort());
 });
 
 test('validateLayout accepts canonical docs and strips extras', () => {
@@ -244,14 +269,9 @@ test('validateLayout rejects invalid docs with null', () => {
     'wrong version': { ...structuredClone(base), version: 5 },
     'missing version': { root: base.root },
     'missing root': { version: 4 },
-    'removed whole-inspector panel in v4': (() => {
+    'panel that is not an id': (() => {
       const d = structuredClone(base);
-      d.root.second.panels.push('inspector');
-      return d;
-    })(),
-    'unknown panel id': (() => {
-      const d = structuredClone(base);
-      d.root.second.panels.push('nope');
+      d.root.second.panels.push(42);
       return d;
     })(),
     'duplicate panel across groups': (() => {
@@ -828,48 +848,34 @@ test('validateLayout rejects v2 prefs and dynamic conversation refs around inspe
   assert.equal(validateLayout(v2), null);
 });
 
-test('v3 and v4 reject inspector but mutators treat it as an unknown no-op panel', () => {
+test('v3 rejects inspector and mutators treat it as an unknown no-op panel', () => {
   const withInspector = {
     version: 3,
     root: group('root', ['conversation', 'inspector'], 'conversation'),
   };
   assert.equal(validateLayout(withInspector), null, 'inspector rejected in v3');
-  assert.equal(
-    validateLayout({ version: 4, root: group('root', ['conversation', 'inspector'], 'conversation') }),
-    null,
-    'inspector rejected in v4',
-  );
   const doc = createDefaultLayout();
   assert.strictEqual(movePanel(doc, { panel: 'inspector', targetGroupId: 'tools-group' }), doc, 'move no-op');
   assert.strictEqual(closePanel(doc, 'inspector'), doc, 'close no-op');
   assert.strictEqual(activatePanel(doc, 'inspector'), doc, 'activate no-op');
 });
 
-test('validateLayout accepts conv: refs and preferences only in v4', () => {
+test('validateLayout accepts conv: and tool: refs only in v4', () => {
   const withConv = {
     version: 1,
     root: group('root', ['conversation', 'conv:tab-1'], 'conversation'),
   };
   assert.equal(validateLayout(withConv), null, 'conv: ref rejected in v1');
-  const withPrefs = {
-    version: 1,
-    root: group('root', ['conversation', 'preferences'], 'conversation'),
-  };
-  assert.equal(validateLayout(withPrefs), null, 'preferences rejected in v1');
-  for (const version of [2, 3]) {
+  for (const version of [2, 3])
     assert.equal(validateLayout({ ...withConv, version }), null, `conv: ref rejected in v${version}`);
-    assert.equal(validateLayout({ ...withPrefs, version }), null, `preferences rejected in v${version}`);
-  }
   const v4Conv = { ...structuredClone(withConv), version: 4 };
   assert.ok(validateLayout(v4Conv), 'conv: ref accepted in v4');
-  const v4Prefs = { ...structuredClone(withPrefs), version: 4 };
-  assert.ok(validateLayout(v4Prefs), 'preferences accepted in v4');
   const toolDoc = (version, panels) => validateLayout({ version, root: group('root', panels, panels[0]) });
   assert.equal(toolDoc(1, ['conversation', 'tool:roadmap:n1']), null, 'tool: ref rejected in v1');
   assert.equal(toolDoc(2, ['conversation', 'tool:roadmap:n1']), null, 'tool: ref rejected in v2');
   assert.equal(toolDoc(3, ['conversation', 'tool:roadmap:n1']), null, 'tool: ref rejected in v3');
   assert.ok(toolDoc(4, ['conversation', 'tool:roadmap:n1']), 'tool: ref accepted in v4');
-  assert.equal(toolDoc(4, ['conversation', 'tool:bogus:n1']), null, 'unknown tool kind rejected in v4');
+  assert.deepEqual(openPanels(toolDoc(4, ['conversation', 'tool:bogus:n1'])), ['conversation'], 'unknown tool kind dropped in v4');
   // Media joined in V4: legacy docs never carried it, so only V4 accepts it.
   for (const version of [1, 2, 3]) {
     assert.equal(toolDoc(version, ['conversation', 'media']), null, `media rejected in v${version}`);
@@ -908,29 +914,9 @@ test('validateLayout rejects unknown versions', () => {
   }
 });
 
-test('preferences docks as a closable singleton', () => {
-  let doc = createDefaultLayout();
-  assert.ok(!openPanels(doc).includes('preferences'), 'closed by default');
-  doc = movePanel(doc, { panel: 'preferences', targetGroupId: 'tools-group' });
-  assert.deepEqual(findById(doc, 'tools-group').panels, [
-    'roadmap',
-    'session',
-    'agents',
-    'files',
-    'browser',
-    'preferences',
-  ]);
-  assert.equal(findById(doc, 'tools-group').active, 'preferences');
-  assertInvariants(doc, 'preferences opened');
-  const closed = closePanel(doc, 'preferences');
-  assert.ok(!openPanels(closed).includes('preferences'), 'closed again');
-  assertInvariants(closed, 'preferences closed');
-  assert.strictEqual(closePanel(closed, 'preferences'), closed, 'reclose is a no-op');
-});
-
 test('media docks as a closable singleton beside its own instances', () => {
   let doc = createDefaultLayout();
-  assert.ok(!openPanels(doc).includes('media'), 'closed by default like preferences');
+  assert.ok(!openPanels(doc).includes('media'), 'closed by default');
   doc = movePanel(doc, { panel: 'media', targetGroupId: 'tools-group' });
   assert.deepEqual(findById(doc, 'tools-group').panels, [
     'roadmap',
@@ -1004,7 +990,7 @@ test('tool bound: 16 tool tabs validate, the 17th is rejected', () => {
     version: 4,
     root: group(
       'root',
-      ['roadmap', 'session', 'agents', 'files', 'preferences', ...toolIds('roadmap', 11)],
+      ['roadmap', 'session', 'agents', 'files', 'browser', ...toolIds('roadmap', 11)],
       'roadmap',
     ),
   };
@@ -1015,7 +1001,7 @@ test('tool bound: 16 tool tabs validate, the 17th is rejected', () => {
     version: 4,
     root: group(
       'root',
-      ['roadmap', 'session', 'agents', 'files', 'preferences', ...toolIds('roadmap', 12)],
+      ['roadmap', 'session', 'agents', 'files', 'browser', ...toolIds('roadmap', 12)],
       'roadmap',
     ),
   };
@@ -1030,7 +1016,7 @@ test('tool bound: 16 tool tabs validate, the 17th is rejected', () => {
       group('a', convIds(16), 'conversation'),
       group(
         'b',
-        ['roadmap', 'session', 'agents', 'files', 'preferences', ...toolIds('session', 11)],
+        ['roadmap', 'session', 'agents', 'files', 'browser', ...toolIds('session', 11)],
         'roadmap',
       ),
     ),
@@ -1061,7 +1047,7 @@ test('conversation bound: 16 instances validate, the 17th is rejected', () => {
       'row',
       0.5,
       group('a', convIds(16), 'conversation'),
-      group('b', ['roadmap', 'session', 'agents', 'files', 'preferences'], 'roadmap'),
+      group('b', ['roadmap', 'session', 'agents', 'files', 'browser'], 'roadmap'),
     ),
   };
   const fullClean = validateLayout(full);
@@ -1133,13 +1119,13 @@ test('random operations over v4 ids preserve invariants', () => {
     'session',
     'agents',
     'files',
-    'preferences',
+    'browser',
     'tool:roadmap:n1',
     'tool:roadmap:n2',
     'tool:session:n1',
     'tool:agents:n1',
     'tool:files:n1',
-    'tool:preferences:n1',
+    'tool:browser:n1',
   ];
   const zones = ['center', 'left', 'right', 'top', 'bottom'];
   let seed = 0x2f6e2b21;

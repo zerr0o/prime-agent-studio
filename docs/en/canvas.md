@@ -81,7 +81,7 @@ The Canvas button is at the top right. On a phone, the side menu stays within re
 
 ## Tools
 
-The right-click menu offers the tools of the **Add Tab** menu: Roadmap, Session, Agents, Files, Preferences, Performance, Explorer, Browser and Media.
+The right-click menu offers the tools of the **Add Tab** menu: Roadmap, Session, Agents, Files, Performance, Explorer, Browser and Media.
 
 - **Floating**: added from the background or a frame, the tool follows the active conversation.
 - **Linked**: right-click the header of a conversation, then **Add a linked tool**. A line joins it to that conversation and it moves with its project.

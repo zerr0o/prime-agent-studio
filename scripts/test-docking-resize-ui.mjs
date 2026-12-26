@@ -45,7 +45,6 @@ try {
       session: document.getElementById('inspector-session'),
       agents: document.getElementById('inspector-agents'),
       files: document.getElementById('inspector-files'),
-      preferences: document.getElementById('settings-dialog'),
     };
     const writes = [];
     const dock = createDocking({

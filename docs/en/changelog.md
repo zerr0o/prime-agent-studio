@@ -14,6 +14,7 @@ Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-
 - **Questions from the agent**: your answer appears as a message of the conversation, and the agent goes on with it.
 - **Skills of sub-agents**: sub-agents see all skills. The choice of skills applies to the main agent only.
 - **Project knowledge**: the search also finds the work of sub-agents started by other sub-agents.
+- **Preferences**: they always open in their own window, also when you quit Studio, update it or click the sync status. They are no longer a tab or a window of the canvas. The rest of your layout is kept.
 - **Removed**: the **Terminal** tab of the command catalog, and the JavaScript extensions of Prime Agent, which the engine no longer loads.
 
 ## 5.1.0

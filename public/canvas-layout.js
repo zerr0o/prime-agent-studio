@@ -14,7 +14,6 @@ export const GAP = 28;
 export const FRAME = { pad: 32, head: 64, gap: 120 };
 export const MAX_ITEMS = 400;
 const TOOL_SIZES = {
-  preferences: { w: 860, h: 740 },
   files: { w: 800, h: 740 },
   explorer: { w: 380, h: 740 },
   // Wide enough for a video.

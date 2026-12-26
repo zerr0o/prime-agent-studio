@@ -89,8 +89,10 @@ export function validateToolBindings(value) {
   const entries = [];
   const seen = new Set();
   for (const item of value.entries) {
-    if (!item || !toolKindOf(item.id) || seen.has(item.id) || typeof item.locked !== 'boolean') return null;
+    if (typeof item?.id !== 'string' || seen.has(item.id) || typeof item.locked !== 'boolean') return null;
     seen.add(item.id);
+    // A tool that this version does not have, as Preferences since 6.0: the others keep their lock.
+    if (!toolKindOf(item.id)) continue;
     const target = item.locked ? validTarget(item.target) : null;
     // An unreadable lock stays locked/unavailable. Never silently follow a
     // different active conversation after partial storage loss.
@@ -256,11 +258,8 @@ export function createToolViews({ read, write, getSnapshot, create, onChange = (
   }
   function discard(entry) {
     (entry.ui?.dispose || entry.ui?.destroy)?.call(entry.ui);
-    entry.passkeys?.dispose?.();
-    entry.push?.dispose?.();
     entry.root?.remove?.();
     entry.home?.remove?.();
-    entry.passkeyRoot?.remove?.();
     entry.ui = entry.root = null;
   }
   /** Ends an instance for good. The first one of each kind always stays. */

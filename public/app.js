@@ -585,7 +585,7 @@ function refreshComposerGauges(only = null) {
     }, 1000);
   }
 }
-let settingsDockApi = null;
+let settingsUI = null;
 let conversationPicker = null;
 const getDocking = () => dockingUI;
 // Shared entry for picker + sidebar drop: resolves a session/project to a view
@@ -670,11 +670,7 @@ let modelCatalogRequest = null;
 let modelCatalogPoll = null;
 let modelCatalogPollsRemaining = 0;
 const $ = (id) => document.getElementById(id);
-const toolTemplates = {
-  inspector: $('details-panel').cloneNode(true),
-  preferences: $('settings-dialog').cloneNode(true),
-  passkeys: $('passkey-dialog').cloneNode(true),
-};
+const inspectorTemplate = $('details-panel').cloneNode(true);
 const icons = {
   globe: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2c5 5 5 15 0 20-5-5-5-15 0-20Z',
   speaker: 'M11 5 6 9H3v6h3l5 4ZM15 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12',
@@ -1139,7 +1135,7 @@ const setupGate = createSetupGate({
     readOnly: state.readOnly,
     providersAvailable: state.providersAvailable,
   }),
-  connectProvider: setupStep((button) => providerSettingsUI.open(button)),
+  connectProvider: setupStep(() => providerSettingsUI.open()),
   chooseMainModel: setupStep((button) =>
     openModelPicker({
       button,
@@ -1535,17 +1531,13 @@ function applyPreferences() {
         ? 'light'
         : 'dark'
       : prefs.theme;
-  for (const key of ['project-order', 'session-order'])
-    for (const select of document.querySelectorAll(`#${key}, [data-panel-id="${key}"]`)) select.value = prefs[key] || 'manual';
-  for (const input of document.querySelectorAll('#enter-to-send, [data-panel-id="enter-to-send"]'))
-    input.checked = prefs.enterToSend;
-  for (const input of document.querySelectorAll('#code-highlight, [data-panel-id="code-highlight"]'))
-    input.checked = prefs.codeHighlight !== false;
-  for (const input of document.querySelectorAll('#canvas-dots, [data-panel-id="canvas-dots"]'))
-    input.checked = prefs.canvasDots !== false;
+  for (const key of ['project-order', 'session-order']) $(key).value = prefs[key] || 'manual';
+  $('enter-to-send').checked = prefs.enterToSend;
+  $('code-highlight').checked = prefs.codeHighlight !== false;
+  $('canvas-dots').checked = prefs.canvasDots !== false;
   canvasUI?.showGrid(prefs.canvasDots !== false);
   document
-    .querySelectorAll('[name="reasoning-mode"], [data-panel-name="reasoning-mode"]')
+    .querySelectorAll('[name="reasoning-mode"]')
     .forEach((input) => {
       input.checked = input.value === reasoningMode(prefs);
     });
@@ -2059,9 +2051,6 @@ function renderSyncHeader() {
   bindAttribute(node, 'aria-label', () => syncHeaderInfo()?.text || info.text);
   bindAttribute(node, 'title', () => syncHeaderInfo()?.text || info.text);
   renderSyncOrigin();
-}
-function openSyncPreferences() {
-  settingsUI.openTab('sync');
 }
 async function checkConversationSync(id, token) {
   if (!id) return;
@@ -5188,16 +5177,13 @@ function showModelConfigForm(model = null) {
   if (!model) scheduleCustomModel(false);
   requestAnimationFrame(() => $(model ? 'custom-model-name' : 'custom-model-provider').focus());
 }
-async function openModelConfig(preferencesOwner = settingsDockApi) {
+async function openModelConfig() {
   if (state.readOnly) {
     toast(() => tr('ui.la_configuration_des_modeles_est_disponible_uniquement_sur_l_ordi'), true);
     return;
   }
   const focusSection = focusPresets;
   focusPresets = false;
-  // Release the settings top layer (if modal) through the Preferences owner
-  // so the popup session survives the async model-picker open that follows.
-  preferencesOwner?.prepareDockMove?.();
   $('model-config-loading').hidden = false;
   bindText($('model-config-loading'), () => tr('ui.chargement_de_la_configuration'));
   $('model-config-content').hidden = true;
@@ -5965,7 +5951,8 @@ async function removeProject(event) {
     button.disabled = false;
   }
 }
-async function logout(button = $('logout-button')) {
+async function logout() {
+  const button = $('logout-button');
   button.disabled = true;
   try {
     saveDraft();
@@ -6382,9 +6369,11 @@ function toolContext(id) {
     !dockingUI?.active && TOOL_KINDS.includes(id)
       ? resolveToolTarget(null, toolSnapshot())
       : toolViews.context(id);
+  return describeTarget(owner, toolKindOf(id));
+}
+function describeTarget(owner, kind) {
   const view = owner.view || { sessionId: owner.sessionId, viewRunId: owner.run?.id };
   const generation = tripleForView(view);
-  const kind = toolKindOf(id);
   return {
     ...owner,
     cwd: owner.unavailable
@@ -6438,26 +6427,11 @@ function updateToolPanels() {
     toolViews.context(entry.id);
     if (!entry.ui) continue;
     if (entry.kind === 'session') renderToolSession(entry);
-    if (entry.kind === 'preferences') {
-      refreshToolPreferences(entry);
-      const context = toolContext(entry.id);
-      const key = JSON.stringify([
-        context.projectCwd,
-        context.sessionId,
-        context.unavailable,
-        context.readOnly,
-        context.remote,
-        context.online,
-      ]);
-      if (key !== entry.contextKey) {
-        entry.contextKey = key;
-        entry.ui.refreshContext();
-      }
-    } else if (!updated.has(entry.ui)) {
-      updated.add(entry.ui);
-      entry.ui.update();
-    }
+    if (updated.has(entry.ui)) continue;
+    updated.add(entry.ui);
+    entry.ui.update();
   }
+  updateSettings();
   computerUseUI?.update();
   dockingUI?.refreshTitles();
   syncBrowserPanels();
@@ -6491,21 +6465,10 @@ function createToolInstance(entry) {
     const ui = makeToolRoadmap(entry);
     return { ui, root: ui.root };
   }
-  const scope = clonePanelScope(
-    toolTemplates[entry.kind === 'preferences' ? 'preferences' : 'inspector'],
-    entry.id,
-  );
+  const scope = clonePanelScope(inspectorTemplate, entry.id);
   hydrateIcons(scope.root);
   entry.home = scope.root;
   document.body.append(scope.root);
-  if (entry.kind === 'preferences') {
-    const passkeys = clonePanelScope(toolTemplates.passkeys, entry.id);
-    hydrateIcons(passkeys.root);
-    document.body.append(passkeys.root);
-    entry.passkeyRoot = passkeys.root;
-    const ui = makeToolPreferences(entry, scope);
-    return { ...scope, ui, passkeyRoot: passkeys.root };
-  }
   scope.root.hidden = true;
   const ui = createInspector({
     api: inspectorApi,
@@ -6528,169 +6491,18 @@ function createToolInstance(entry) {
   if (entry.kind === 'session') bindToolSession(entry, scope.getElement);
   return result;
 }
-function makeToolPreferences(entry, scope) {
-  const ui = createSettings({
-    api,
-    ...scope,
-    instanceId: entry.id,
-    isPrimary: entry.id === 'preferences',
-    onStudioPreferences: applyStudioPreferences,
-    onTagSettings: (panel) => tagSettings(panel, { state, icon, save: saveTags, selectColor: selectProjectColor, palette: $('project-color-group') }),
-    onVoiceSettings: () => voiceUI?.reload(),
-    getContext: () => {
-      const context = toolContext(entry.id);
-      return { ...context, projectCwd: context.unavailable ? null : context.projectCwd };
-    },
-    openResources: (source, opener) => openToolResources(entry, source, opener),
-    copyText,
-    toast,
-    getModels: () => state.models,
-    openModelPicker,
-    icon,
-  });
-  // Some child requests can complete before the next dock notification.
-  Object.assign(entry, scope, { ui });
-  bindToolPreferences(entry);
-  return ui;
-}
-function bindComposerPreferences(own) {
-  own('enter-to-send').onchange = (event) => {
-    savePreferences({ enterToSend: event.target.checked });
-    applyPreferences();
-  };
-  own('canvas-dots').onchange = (event) => {
-    savePreferences({ canvasDots: event.target.checked });
-    applyPreferences();
-  };
-  own('code-highlight').onchange = (event) => {
-    savePreferences({ codeHighlight: event.target.checked });
-    applyPreferences();
-    messageNodes.clear();
-    if (convViews) for (const view of convViews.views.values()) convViews.markDirty(view.id);
-    renderMessages(true);
-  };
-}
-function bindToolPreferences(entry) {
-  const own = entry.getElement;
-  const root = entry.root;
-  bindOrderPreferences(own);
-  bindComposerPreferences(own);
-  for (const input of root.querySelectorAll('[name="reasoning-mode"], [data-panel-name="reasoning-mode"]'))
-    input.onchange = () => {
-      savePreferences({ reasoningMode: input.value });
-      applyPreferences();
-      messageNodes.clear();
-      for (const view of convViews.views.values()) convViews.markDirty(view.id);
-      renderMessages(true);
-    };
-  for (const button of root.querySelectorAll('[data-theme-choice]'))
-    button.onclick = () => {
-      savePreferences({ theme: button.dataset.themeChoice });
-      applyPreferences();
-    };
-  for (const button of root.querySelectorAll('[data-close-dialog]')) button.onclick = () => root.close();
-  own('open-model-config').onclick = () => void openModelConfig(entry.ui);
-  own('open-mcp-settings').onclick = (event) => void mcpSettingsUI.open(event.currentTarget);
-  own('open-provider-settings').onclick = (event) => void providerSettingsUI.open(event.currentTarget);
-  own('open-remote-access').onclick = (event) => void remoteAccessUI.open(event.currentTarget);
-  own('logout-button').onclick = () => void logout(own('logout-button'));
-  if (entry.id !== 'preferences') {
-    entry.passkeys = createPasskeySettings({
-      ...entry,
-      isPrimary: false,
-      getContext: () => toolContext(entry.id),
-    });
-    entry.push = createPushSettings({ ...entry, isPrimary: false, getContext: () => toolContext(entry.id) });
-    own('settings-tab-notifications')?.addEventListener(
-      'click',
-      () => void entry.push.refresh().catch(() => {}),
-    );
-  }
-  const heading = own('settings-title');
-  const group = el('div', 'settings-context-heading');
-  heading.replaceWith(group);
-  entry.contextLabel = el('p', 'settings-context-label');
-  group.append(heading, entry.contextLabel);
-  refreshToolPreferences(entry);
-}
-function refreshToolPreferences(entry) {
-  const own = entry.getElement;
-  if (!own) return;
-  const context = toolContext(entry.id);
-  own('enter-to-send').checked = prefs.enterToSend;
-  own('code-highlight').checked = prefs.codeHighlight !== false;
-  own('canvas-dots').checked = prefs.canvasDots !== false;
-  own('enter-to-send').closest('.settings-row').hidden = context.readOnly;
-  own('model-config-settings').hidden = context.readOnly;
-  own('remote-access-settings').hidden = context.readOnly;
-  own('provider-settings').hidden = context.readOnly || !state.providersAvailable;
-  own('mcp-settings').hidden = context.readOnly;
-  own('logout-button').hidden = !context.remote;
-  bindText(own('settings-runtime'), () =>
-    state.version?.available === false
-      ? tr('ui.prime_agent_introuvable_sur_cet_ordinateur')
-      : tr('ui.prime_agent_sessions_natives_conservees', { value1: state.version?.version || '' }),
-  );
-  if (entry.contextLabel)
-    bindText(entry.contextLabel, () =>
-      tr(entry.locked && dockingUI?.active ? 'docking.locked' : 'docking.following', {
-        name: toolTargetLabel(toolContext(entry.id)),
-      }),
-    );
-}
-function openToolResources(entry, source, opener) {
-  const context = toolContext(entry.id);
-  if (context.unavailable || context.readOnly || !context.projectCwd) return;
-  entry.resourceTarget = captureToolTarget(
-    context.view || {
-      projectCwd: context.projectCwd,
-      execCwd: context.execCwd,
-      sessionId: context.sessionId,
-    },
-    context.run,
-  );
-  const resourceContext = () => {
-    const owner = resolveToolTarget(entry.resourceTarget, toolSnapshot());
-    return {
-      ...owner,
-      cwd: owner.execCwd,
-      running: isRunning(owner.run),
-      remote: state.remote,
-      readOnly: state.readOnly || owner.unavailable,
-      loading: !state.initialized || !!owner.view?.loading,
-    };
-  };
-  entry.resources ||= createCommands({
-    api,
-    resourceOnly: true,
-    getContext: resourceContext,
-    onError: onComposerError,
-    onInsert: (command) => {
-      const own = resourceContext();
-      if (own.readOnly || own.loading) return false;
-      const id =
-        own.view?.id || openConversationView({ projectCwd: own.projectCwd, sessionId: own.sessionId });
-      const view = convViews.byId(id);
-      if (!view) return false;
-      if (dockingUI?.active) {
-        const mounted = groupsOf(dockingUI.getLayout()).flatMap((group) => group.panels);
-        if (!mounted.includes(view.id) && mounted.filter(isConversationPanel).length >= MAX_CONVERSATIONS) {
-          toast(() => tr('conversation_view.limit_reached'), true);
-          return false;
-        }
-      }
-      convViews.focusView(view.id);
-      afterViewFocused();
-      convViews.ensureFocusedVisible();
-      const units = ensureViewUnits(view);
-      (units?.text.select || selectComposerCommand)(command);
-      saveDraft();
-      resizeComposer(units?.nodes.textarea, view);
-      return true;
-    },
-  });
-  entry.ui.trackChild?.(entry.resources.dialog, opener);
-  void entry.resources.open(source);
+const settingsContext = () => {
+  const context = describeTarget(resolveToolTarget(null, toolSnapshot()));
+  return { ...context, projectCwd: context.unavailable ? null : context.projectCwd };
+};
+let settingsKey = '';
+function updateSettings() {
+  if (!settingsUI) return;
+  const { projectCwd, sessionId, unavailable, readOnly, remote, online } = settingsContext();
+  const key = JSON.stringify([projectCwd, sessionId, unavailable, readOnly, remote, online]);
+  if (key === settingsKey) return;
+  settingsKey = key;
+  settingsUI.refreshContext();
 }
 
 toolViews = createToolViews({
@@ -6809,9 +6621,6 @@ for (const [kind, root] of Object.entries(inspectorUI.roots())) {
   Object.assign(toolViews.entries.get(kind), { root, ui: inspectorUI, getElement: $ });
 }
 roadmapUI = toolViews.ensure('roadmap').ui;
-Object.assign(toolViews.entries.get('preferences'), { root: $('settings-dialog'), getElement: $ });
-// Shared dock-state sync: safe to call before the settings UI exists
-// (settingsDockApi is still null then) and after it is created.
 function browserSessionProject(sid,cwd) {
   const view=convViews?.bySession(sid);
   return state.projects.find(p=>p.sessions?.some(s=>s.id===sid)) ||
@@ -6934,11 +6743,6 @@ function syncDockingState() {
   }
   updateToolPanels();
 }
-// Main entrypoints always open the popup (Prefs default modal), even when
-// docked. The docked Preferences tab opens only via explicit AddTab.
-function openSettings() {
-  settingsUI.open();
-}
 const windowsUI = createDocking({
   panels: {
     ...(convViews
@@ -6947,7 +6751,6 @@ const windowsUI = createDocking({
     roadmap: $('roadmap-panel'),
     browser: toolViews.ensure('browser').root,
     ...inspectorUI.roots(),
-    preferences: $('settings-dialog'),
     ...(toolViews.ensure('explorer') ? { explorer: toolViews.entries.get('explorer').root } : {}),
     media: toolViews.ensure('media').root,
     ...(toolViews.ensure('performance') ? { performance: toolViews.entries.get('performance').root } : {}),
@@ -7049,7 +6852,6 @@ const windowsUI = createDocking({
   onCreateConversation: (opts) => convViews?.handleCreateConversation(opts) || null,
   onBeforeModeChange: () => convViews?.captureForModeChange(),
   onBeforeMove: (id, node) => {
-    if (toolKindOf(id) === 'preferences') toolViews?.entries.get(id)?.ui?.prepareDockMove?.();
     // Same-group timing: dock parks panels before onActivatePanel runs. Capture
     // the live host scroll here, while it still has layout — never from a
     // hidden node. Classic switches are already covered by onBeforeModeChange.
@@ -7503,7 +7305,7 @@ async function commandsAction(name, args) {
     case 'skills':
       return commandsUI.open('skill');
     case 'settings':
-      openSettings();
+      settingsUI.open();
       break;
     case 'mcp':
       $('open-mcp-settings').click();
@@ -7571,18 +7373,12 @@ async function commandsAction(name, args) {
 
 commandsUI = makeCommands(convViews.byId(PRIMARY_VIEW_ID), null, null, undefined, undefined, imageComposer);
 liveMessagesUI = makeLiveMessages(convViews.byId(PRIMARY_VIEW_ID), imageComposer);
-function bindOrderPreferences(get) {
-  for (const key of ['project-order', 'session-order']) {
-    const select = get(key);
-    select.value = prefs[key] || 'manual';
-    select.onchange = () => {
-      savePreferences({ [key]: select.value });
-      applyPreferences();
-      renderProjects();
-    };
-  }
-}
-bindOrderPreferences($);
+for (const key of ['project-order', 'session-order'])
+  $(key).onchange = () => {
+    savePreferences({ [key]: $(key).value });
+    applyPreferences();
+    renderProjects();
+  };
 function makeNavigation(options) {
   return createProjectNavigation({ el, icon, activityDot, selectProject, selectSession, selectRun,
     openProjectMenu, openSessionMenu, addProject: openProjectDialog, ranks: navigationRanks, ...options });
@@ -7634,10 +7430,10 @@ $('session-menu').onclick = (e) => {
 };
 $('export-session').onclick = () => exportSession();
 $('copy-project-path').onclick = () => copyText(state.projectCwd, () => tr('ui.chemin_du_projet_copie'));
-$('open-settings').onclick = () => openSettings();
+$('open-settings').onclick = () => settingsUI.open();
 // Full control may rotate the remote PIN via the gateway (it signs out remotes, deliberately).
 // Consultation stays blocked via readOnly.
-const remoteAccessUI = createRemoteAccessSettings({ api, isRemote: () => state.readOnly, toast });
+createRemoteAccessSettings({ api, isRemote: () => state.readOnly, toast });
 $('project-color-group').onchange = (event) => void setProjectFolderColor(event.target.value);
 $('project-menu').onclick = (e) => {
   const swatch = e.target.closest('[data-project-color]');
@@ -7937,20 +7733,23 @@ $('allow-shared-memories').onchange = () =>
     hostComposerView(),
   );
 questionsUI = makeQuestions(convViews.byId(PRIMARY_VIEW_ID), $('interactive-questions'));
-bindComposerPreferences($);
-document.querySelectorAll('[name="reasoning-mode"]').forEach((input) => {
-  input.onchange = () => {
-    savePreferences({ reasoningMode: input.value });
-    messageNodes.clear();
-    renderMessages();
-  };
-});
+function changePreference(patch, { redraw = false } = {}) {
+  savePreferences(patch);
+  applyPreferences();
+  if (!redraw) return;
+  messageNodes.clear();
+  for (const view of convViews.views.values()) convViews.markDirty(view.id);
+  renderMessages(true);
+}
+$('enter-to-send').onchange = (event) => changePreference({ enterToSend: event.target.checked });
+$('canvas-dots').onchange = (event) => changePreference({ canvasDots: event.target.checked });
+$('code-highlight').onchange = (event) =>
+  changePreference({ codeHighlight: event.target.checked }, { redraw: true });
+for (const input of document.querySelectorAll('[name="reasoning-mode"]'))
+  input.onchange = () => changePreference({ reasoningMode: input.value }, { redraw: true });
 document.querySelectorAll('[data-theme-choice]').forEach(
   (b) =>
-    (b.onclick = () => {
-      savePreferences({ theme: b.dataset.themeChoice });
-      applyPreferences();
-    }),
+    (b.onclick = () => changePreference({ theme: b.dataset.themeChoice })),
 );
 document
   .querySelectorAll('[data-close-dialog]')
@@ -8086,7 +7885,7 @@ setInterval(() => {
 setInterval(() => {
   if (state.initialized && !document.hidden) void refreshOverview();
 }, 10000);
-const mcpSettingsUI = createMcpSettings({ api, toast });
+createMcpSettings({ api, toast });
 const providerSettingsUI = createProviderSettings({
   api,
   toast,
@@ -8097,12 +7896,23 @@ const providerSettingsUI = createProviderSettings({
     refreshSubscriptions(true);
   },
 });
-const settingsUI = makeToolPreferences(toolViews.entries.get('preferences'), {
-  root: $('settings-dialog'),
-  getElement: $,
-  domId: (id) => id,
+settingsUI = createSettings({
+  api,
+  getContext: settingsContext,
+  onStudioPreferences: applyStudioPreferences,
+  onTagSettings: (panel) => tagSettings(panel, { state, icon, save: saveTags, selectColor: selectProjectColor, palette: $('project-color-group') }),
+  onVoiceSettings: () => voiceUI?.reload(),
+  // Those of the active conversation, where the chosen one goes.
+  openResources(source) {
+    const units = dockingUI.active && ensureViewUnits(convViews.focused());
+    void (units?.commands || commandsUI).open(source);
+  },
+  copyText,
+  toast,
+  getModels: () => state.models,
+  openModelPicker,
+  icon,
 });
-settingsDockApi = settingsUI;
 syncDockingState();
 const pushSettings = createPushSettings();
 pushSettings.listenMessages((sessionId) => selectSession(sessionId));
@@ -8114,8 +7924,6 @@ window.addEventListener('prime-desktop-notification-open', (event) => {
   // confirmed. The wheel keeps its own held key, so cancel it through its
   // module instead of closing the element directly.
   sessionWheel?.cancel?.();
-  // Clear the child-manager return target before its asynchronous close event.
-  settingsUI.dismiss();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close('cancel');
   // Owner project by membership (wheel-style): a worktree entry carries its
   // execution cwd, not the owning project, so never route on session cwd.
@@ -8289,6 +8097,6 @@ voiceUI = createVoiceUI({
 voiceUI.mount($('composer-form'), hostVoiceOrigin);
 for (const view of convViews.views.values())
   if (view.units?.nodes?.form && view.units.nodes.form !== $('composer-form')) voiceUI.mount(view.units.nodes.form, view);
-if ($('sync-footer')) $('sync-footer').onclick = () => openSyncPreferences();
+$('sync-footer').onclick = () => settingsUI.open('sync');
 bindToolSession(toolViews.entries.get('session'), $);
 void bootstrap();

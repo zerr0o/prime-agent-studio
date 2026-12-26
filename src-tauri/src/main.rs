@@ -162,8 +162,7 @@ pub(crate) fn show_main(app: &tauri::AppHandle) {
 // for quit. eval().is_ok() alone never proves anything opened.
 fn settings_panel_script(shell: &str) -> String {
     format!(
-        // 1. Served Studio hook: opens the real Preferences popup (also when
-        //    the dock layout hides the dialog).
+        // 1. Served Studio hook: opens the Preferences window.
         // 2. Older pages: unhide, show, then verify the modal really paints.
         //    A modal with no box makes the whole page inert (frozen window),
         //    so close it and fall back to the local shell instead.

@@ -363,6 +363,20 @@ test('applyPresetLayout binds tool slots with kind match, rejects deficits and m
 });
 
 
+test('a saved disposition with Preferences in a tab keeps the rest', () => {
+  const layout = {
+    version: 4,
+    root: {
+      kind: 'split', id: 'main', dir: 'row', ratio: 0.5,
+      first: { kind: 'group', id: 'a', panels: ['conversation'], active: 'conversation' },
+      second: { kind: 'group', id: 'b', panels: ['tool:preferences:slot-1', 'files', 'preferences'], active: 'preferences' },
+    },
+  };
+  const [{ name, layout: kept }] = validatePresets({ version: 1, items: [{ name: 'Work', layout }] }).items;
+  assert.equal(name, 'Work');
+  assert.deepEqual(kept.root.second, { kind: 'group', id: 'b', panels: ['files'], active: 'files' });
+});
+
 test('Performance primary and extra instances round-trip without changing older presets', () => {
   const old = createDefaultLayout();
   assert.deepEqual(applyPresetLayout(createPresetLayout(old), ['conversation']), old);

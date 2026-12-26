@@ -26,6 +26,13 @@ try {
       items: [item('demo-1-3', 0), item('demo-1-4', 760)],
     }),
   );
+  // A Roadmap long enough to scroll, on both of its first tabs.
+  let { revision } = await sandbox.app.roadmap.read(cwd);
+  const seed = async (action, body) =>
+    ({ revision } = await sandbox.app.roadmap.mutate(cwd, { action, expectedRevision: revision, ...body }));
+  await seed('init');
+  for (let n = 1; n <= 30; n++) await seed('plan.create', { title: `Plan ${n}` });
+  await seed('backlog.add', { items: Array.from({ length: 60 }, (_, n) => ({ text: `Idée ${n + 1}` })) });
   await page.goto(sandbox.url);
   await page.locator('#session-list .session-row[data-session-id="demo-1-3"] .session-select').click();
   const settle = () => page.waitForTimeout(1000);
@@ -49,7 +56,7 @@ try {
   await page.click('#canvas-fit');
   await settle();
   await page.mouse.click(surface.x + 30, surface.y + surface.height - 60, { button: 'right' });
-  await page.locator('.canvas-menu button', { hasText: 'Préférences' }).click();
+  await page.locator('.canvas-menu button', { hasText: 'Roadmap' }).click();
   await settle();
   await page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('prime-studio.canvas'));
@@ -110,7 +117,8 @@ try {
       await page.mouse.down();
       await page.mouse.up();
       assert.deepEqual(await inUse(), [id], said);
-      await page.mouse.move(...(await spot(id, 0.55, level < 0.2 ? 0.14 : 0.45)));
+      // The list of the Roadmap starts below its header.
+      await page.mouse.move(...(await spot(id, 0.55, level < 0.2 && id !== 'tool' ? 0.14 : 0.45)));
       await page.mouse.wheel(0, before > 100 ? -150 : 150);
       await page.waitForTimeout(250);
       assert.notEqual(await scrolled(id), before, `scrolls ${said}`);
@@ -129,17 +137,19 @@ try {
   // The first click does nothing else; the next one is for what it holds.
   for (const level of [0.51, 0.8]) {
     await zoomTo(level);
-    // A tab of the preferences that is not the open one.
-    const state = () =>
-      win('tool').evaluate((node) => [...node.querySelectorAll('.settings-panel')].map((panel) => panel.checkVisibility()).join());
-    const tab = await win('tool').locator('.settings-nav button:not(.active, [aria-selected="true"], [aria-current="true"])').nth(level < 0.6 ? 1 : 2).boundingBox();
-    const at = [tab.x + tab.width / 2, tab.y + tab.height / 2];
+    // A tab of the Roadmap that is not the open one.
+    const state = () => win('tool').locator('.rm-tabs [aria-current="page"]').innerText();
+    const tab = win('tool').locator('.rm-tabs [aria-current="false"]').nth(level < 0.6 ? 1 : 2);
+    // Up close, the first click also brings the whole window in view.
+    const press = async () => {
+      const { x, y, width, height } = await tab.boundingBox();
+      await page.mouse.click(x + width / 2, y + height / 2);
+      await page.waitForTimeout(400);
+    };
     const initial = await state();
-    await page.mouse.click(...at);
-    await page.waitForTimeout(400);
+    await press();
     assert.equal(await state(), initial, 'only taken in use');
-    await page.mouse.click(...at);
-    await page.waitForTimeout(400);
+    await press();
     assert.notEqual(await state(), initial, 'then answers at once');
   }
   ok('The first click only takes the window in use, the next one goes to what it holds.');
@@ -354,7 +364,7 @@ try {
   assert.ok(rounds > 12, `${rounds} rounds`);
   ok('Clicking quickly from window to window, the last click always wins.');
 
-  // Search in the conversation, with Preferences and the others open around it.
+  // Search in the conversation, with the other windows open around it.
   await page.click('#canvas-zoom');
   await page.locator('#session-list .session-row[data-session-id="demo-1-3"] .session-select').click();
   await page.waitForTimeout(1500);

@@ -888,18 +888,19 @@ try {
     await expect(page.locator(DOCK.addMenu)).toBeVisible();
     await page.locator(`${DOCK.addMenu} button[data-dock-add="roadmap"]`).click();
   }
-  // Preferences stays closed by default: reopen its primary through Add Tab.
+  // Media stays closed by default: reopen its primary through Add Tab.
   await page.locator('button[data-dock-tab]').first().click({ button: 'right' });
   await expect(page.locator(DOCK.menu)).toBeVisible();
   await page.locator(`${DOCK.menu} [aria-controls="docking-add-menu"]`).hover();
   await expect(page.locator(DOCK.addMenu)).toBeVisible();
-  await page.locator(`${DOCK.addMenu} button[data-dock-add="preferences"]`).click();
+  assert.equal(await page.locator(`${DOCK.addMenu} button[data-dock-add="preferences"]`).count(), 0);
+  await page.locator(`${DOCK.addMenu} button[data-dock-add="media"]`).click();
   const sixteenIds = (await toolTabsOf()).sort();
   assert.equal(sixteenIds.length, 10, 'ten roadmap instances join the six primaries');
   assert.ok(
     (await layoutSignature(page)).groups
       .flatMap((g) => g.tabs)
-      .filter((id) => ['roadmap', 'session', 'agents', 'files', 'browser', 'media', 'preferences'].includes(id) || id.startsWith('tool:')).length === 16,
+      .filter((id) => ['roadmap', 'session', 'agents', 'files', 'browser', 'media'].includes(id) || id.startsWith('tool:')).length === 16,
     'sixteen tool tabs mounted in total',
   );
   step('Ten roadmap tool instances mount through Add Tab (16-tool cap).');

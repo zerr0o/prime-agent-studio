@@ -51,6 +51,14 @@ export function cleanShared(key, raw) {
     ...rect,
   };
 }
+/** Without what this version cannot show, as a tool that Studio no longer has. */
+export const cleanEntries = (entries) =>
+  Object.fromEntries(
+    Object.entries(entries).flatMap(([key, entry]) => {
+      const value = entry.value && cleanShared(key, entry.value);
+      return entry.value && !value ? [] : [[key, { ...entry, value }]];
+    }),
+  );
 
 const keyOf = ({ tool, sessionId }) => (tool ? `t:${tool}` : sessionId ? `s:${sessionId}` : null);
 const projectKey = (cwd) => `p:${pathKey(cwd)}`;
@@ -162,7 +170,9 @@ export function createCanvasSync({ api, read, adopt, binding, bind, busy, readOn
   // `entries`: the shared layout as last seen here. `pending`: what this device changed since.
   const fresh = (id = '') => ({ id, revision: 0, entries: {}, pending: {} });
   const usable = stored?.id && Number.isInteger(stored.revision) && stored.entries && stored.pending;
-  let state = usable ? stored : fresh();
+  let state = usable
+    ? { ...stored, entries: cleanEntries(stored.entries), pending: cleanEntries(stored.pending) }
+    : fresh();
   let running = null;
   let timer = 0;
   // Nothing leaves before the server has said who this device is.

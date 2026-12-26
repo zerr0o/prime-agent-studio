@@ -35,7 +35,6 @@ const titles = {
   session: 'docking.session',
   agents: 'docking.agents',
   files: 'docking.files',
-  preferences: 'docking.preferences',
   browser: 'docking.browser',
   explorer: 'docking.explorer',
   performance: 'docking.performance',
@@ -53,8 +52,6 @@ const tabPaths = {
   agents:
     'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   files: 'M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7Z',
-  preferences:
-    'm10 3-.5 2-2 .9-1.8-.6-2 3.4L5.2 10v2l-1.5 1.3 2 3.4 1.8-.6 2 .9.5 2h4l.5-2 2-.9 1.8.6 2-3.4-1.5-1.3v-2l1.5-1.3-2-3.4-1.8.6-2-.9L14 3h-4ZM15 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
 };
 export function tabIcon(id) {
   const type = isConversationPanel(id) ? 'conversation' : toolKindOf(id) || id;
@@ -830,7 +827,6 @@ export function createDocking({
     workspace.append(parking);
     for (const [id, node] of Object.entries(panels)) {
       onBeforeMove?.(id, node);
-      if (node.matches('dialog:modal')) node.close();
       parking.append(node);
     }
     host.replaceChildren(build(layout.root));
@@ -1329,7 +1325,6 @@ export function createDocking({
     if (home) {
       try {
         onBeforeMove?.(id, node);
-        if (node.matches('dialog:modal')) node.close();
         home.marker.after(node);
         node.classList.remove('dock-panel');
         node.hidden = home.hidden;
@@ -1483,7 +1478,6 @@ export function createDocking({
       for (const [id, home] of homes) {
         const panel = panels[id];
         onBeforeMove?.(id, panel);
-        if (panel.matches('dialog:modal')) panel.close();
         home.marker.after(panel);
         panel.classList.remove('dock-panel');
         panel.hidden = home.hidden;

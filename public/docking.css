@@ -277,13 +277,6 @@
 .dock-workspace [hidden] {
   display: none !important;
 }
-/* A modal still cannot paint below a display:none ancestor. Keep the inactive
-   tab out of layout while letting its shared Preferences popup reach the top layer.
-   The :has(> dialog:modal) form covers scoped clones plus the legacy id. */
-.dock-panel-frame[hidden]:has(> #settings-dialog:modal),
-.dock-panel-frame[hidden]:has(> dialog:modal) {
-  display: contents !important;
-}
 .dock-panel {
   flex: 1;
   min-width: 0;
@@ -596,93 +589,6 @@
 .docking-preset-status.is-error {
   color: var(--red);
 }
-/* Owner/pin hint inside the Preferences popup header (modal only: the
-   docked header stays hidden). Plain typography, no header background. */
-.settings-context-heading {
-  min-width: 0;
-}
-.settings-context-label {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
-  font-weight: 400;
-  overflow-wrap: anywhere;
-}
-/* The same Preferences dialog becomes a non-modal region in its dock frame.
-   Scoped clones match by data-panel-id or .settings-modal class. */
-:is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) {
-  position: static;
-  inset: auto;
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-:is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) > .modal-heading,
-:is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) > .settings-actions {
-  display: none;
-}
-:is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-layout {
-  min-width: 0;
-}
-@container dock-panel (max-width: 700px) {
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav {
-    flex-direction: row;
-    overflow-x: auto;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-    padding: 7px;
-    gap: 3px;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav button {
-    flex: 0 0 auto;
-    min-height: 34px;
-    padding: 7px 9px;
-    font-size: 11px;
-    gap: 6px;
-    white-space: nowrap;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-nav button svg {
-    width: 15px;
-    height: 15px;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-panel {
-    padding: 20px 16px;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-row {
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-row > div:first-child {
-    flex: 1 1 160px;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-resource-actions {
-    flex-wrap: wrap;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .settings-section-heading h3 {
-    font-size: 18px;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-endpoint {
-    flex-wrap: wrap;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-token-head {
-    flex-direction: column;
-    gap: 4px;
-  }
-  :is(#dock-workspace, .canvas-window-live) :is(#settings-dialog, [data-panel-id='settings-dialog'], .settings-modal):not(:modal) .public-api-expiry {
-    white-space: normal;
-  }
-}
-
 /* Per-pane composer parity: same 44px send/stop base as #composer-form host,
    same grid toolbar (conversation-views.css), same focus border (styles.css),
    same footnote hint (styles.css #send-hint hides host only; panes use

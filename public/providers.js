@@ -1,6 +1,5 @@
 import { t as tr, bindText, bindAttribute, translatedOption, translateKnown } from './i18n.js';
 import { formatQuotaText, quotaUsage, validQuotaResult } from './quota.js';
-import { normalizeOpener } from './dialog-opener.js';
 export function quotaBar(label, usedPercent, rowClass, headClass) {
   const row = document.createElement('div');
   row.className = rowClass;
@@ -646,23 +645,13 @@ export function createProviderSettings({ api, toast, allowed, onChanged }) {
     clearTimeout(timer);
     view.replaceChildren();
     error();
-    lastOpener = null;
   });
   $('providers-close').onclick = $('providers-done').onclick = () => dialog.close();
-  // Singleton global manager: one live dialog. open(opener?) takes the actual
-  // launching button/element (or an Event, normalized here). A Preferences
-  // clone passes its own scoped button; the dialog stacks above the owning
-  // instance and return ownership stays with it via its settings.js
-  // manager-close capture. The global read-only gate is unchanged.
-  let lastOpener = null;
-  function open(opener) {
-    const element = normalizeOpener(opener);
-    if (element) lastOpener = element;
+  function open() {
     if (!allowed()) return;
     if (!dialog.open) dialog.showModal();
     void load();
   }
-  document.getElementById('open-provider-settings').onclick = (event) =>
-    open(event?.currentTarget || event?.target);
+  document.getElementById('open-provider-settings').onclick = open;
   return { open };
 }

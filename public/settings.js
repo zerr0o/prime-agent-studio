@@ -18,41 +18,22 @@ export function createSettings({
   toast,
   onStudioPreferences = () => {},
   onTagSettings = () => {},
-  onComputerPreferences = () => {},
   onVoiceSettings = () => {},
   getModels,
   openModelPicker,
   icon,
-  getElement = null,
-  domId = null,
-  instanceId = '',
-  isPrimary = true,
 } = {}) {
-  const scoped = typeof getElement === 'function';
-  const $ = (id) => (scoped ? getElement(id) : document.getElementById(id));
-  const scopedId = (logical) => (typeof domId === 'function' ? domId(logical) : logical);
-  // Global singleton manager dialogs stay global by design (one live node
-  // each); only the initiating instance restores on their close.
-  const globalById = (id) => document.getElementById(id);
-  const primary = isPrimary !== false;
-  const scope = { getElement: scoped ? getElement : null, domId, instanceId, isPrimary };
-  const updates = createDesktopUpdates({ api, getContext, ...scope });
-  const interactions = createInteractionSettings({ api, getContext, onStudioPreferences, ...scope });
-  const personalInstructions = createPersonalInstructions({ api, getContext, ...scope });
-  const computerPreferences = createComputerPreferences({
-    api,
-    getContext,
-    getModels,
-    openModelPicker,
-    onChanged: onComputerPreferences,
-    ...scope,
-  });
+  const $ = (id) => document.getElementById(id);
+  const updates = createDesktopUpdates({ api, getContext });
+  const interactions = createInteractionSettings({ api, getContext, onStudioPreferences });
+  const personalInstructions = createPersonalInstructions({ api, getContext });
+  const computerPreferences = createComputerPreferences({ api, getContext, getModels, openModelPicker });
   computerPreferences.start();
-  const voiceSettings = createVoiceSettings({ api, getContext, onChanged: onVoiceSettings, ...scope });
+  const voiceSettings = createVoiceSettings({ api, getContext, onChanged: onVoiceSettings });
   voiceSettings.start();
-  const syncSettings = createSyncSettings({ api, getContext, toast, ...scope });
-  const publicApi = createPublicApiSettings({ api, getContext, copyText, toast, icon, ...scope });
-  const filePreview = createFilePreviewSettings({ api, getContext, ...scope });
+  const syncSettings = createSyncSettings({ api, getContext, toast });
+  const publicApi = createPublicApiSettings({ api, getContext, copyText, toast, icon });
+  const filePreview = createFilePreviewSettings({ api, getContext });
   filePreview.start();
   // Storage opens its own window on demand: preferences never measure the cache.
   $('settings-storage').onclick = () => void openStorageDialog();
@@ -70,29 +51,7 @@ export function createSettings({
     generation = 0,
     system,
     setupUrl,
-    httpsBusy = false,
-    returnFrom,
-    returnButton,
-    dock = null,
-    programmaticCloses = 0,
-    suppressObserverOnce = false,
-    gatedOnce = false,
-    lastGateKey = '',
-    // Modal popup session: true while a main-entry/boot popup is user-facing
-    // (or was released for a node transfer and awaits restore). Dock resyncs
-    // never auto-convert it to a tab; the tab is explicit Add Tab only.
-    popupOpen = false,
-    // Popup visibility over a dock-hidden slot: the layout keeps the node
-    // hidden, so the attribute is lifted for the popup session and put back
-    // on close. No layout mutation, no tab, no active-tab change.
-    hideOnClose = false,
-    // Startup intent (?settings=updates): honored once at the first docked
-    // handshake even if the modal died before it (e.g. a pre-handshake parent
-    // move that bypassed prepareDockMove). Cleared on user cancel and on the
-    // handshake itself — never resurrected later.
-    bootUpdates = false,
-    bootPhase = true,
-    disposed = false;
+    httpsBusy = false;
   const node = (tag, className, message) => {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -109,9 +68,8 @@ export function createSettings({
     $(id).hidden = !value;
     bindText($(id), () => translateKnown(value || ''));
   };
-  function select(id, focus = false, opts = {}) {
+  function select(id, { focus = false, refresh = true } = {}) {
     selected = id;
-    const refresh = opts.refresh !== false;
     for (const tab of tabs) {
       const active = tab.dataset.settingsTab === id;
       tab.setAttribute('aria-selected', String(active));
@@ -121,49 +79,36 @@ export function createSettings({
       if (active && matchMedia('(max-width: 700px)').matches)
         tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
-    // Docked visibility resyncs (drag/move/tab toggle) pass { refresh: false } so
-    // the selected category and unsaved forms survive without re-fetching.
-    if (refresh) {
-      if (id === 'remote' && !getContext().readOnly) void refreshNetwork();
-      if (id === 'api' && !getContext().readOnly && !getContext().remote) void publicApi.refresh();
-      if (id === 'sync' && !getContext().readOnly) void syncSettings.refresh();
-      if (id === 'appearance' && !getContext().readOnly) void filePreview.refresh();
-      if (id === 'tags' && !getContext().readOnly) onTagSettings($('settings-panel-tags'));
-      if (id === 'system') {
-        void refreshSystem();
-        void refreshAutostart();
-        void refreshPort();
-      }
-      if (id === 'updates') void updates.refresh();
-      if (id === 'models') {
-        void interactions.refreshDefault();
-        void personalInstructions.refresh();
-      }
-      if (id === 'tools') {
-        computerPreferences.update();
-        void computerPreferences.refresh().catch(() => {});
-        void voiceSettings.refresh();
-      }
-      if (id === 'notifications') void interactions.refreshNotifications();
+    if (!refresh) return;
+    if (id === 'remote' && !getContext().readOnly) void refreshNetwork();
+    if (id === 'api' && !getContext().readOnly && !getContext().remote) void publicApi.refresh();
+    if (id === 'sync' && !getContext().readOnly) void syncSettings.refresh();
+    if (id === 'appearance' && !getContext().readOnly) void filePreview.refresh();
+    if (id === 'tags' && !getContext().readOnly) onTagSettings($('settings-panel-tags'));
+    if (id === 'system') {
+      void refreshSystem();
+      void refreshAutostart();
+      void refreshPort();
     }
+    if (id === 'updates') void updates.refresh();
+    if (id === 'models') {
+      void interactions.refreshDefault();
+      void personalInstructions.refresh();
+    }
+    if (id === 'tools') {
+      computerPreferences.update();
+      void computerPreferences.refresh().catch(() => {});
+      void voiceSettings.refresh();
+    }
+    if (id === 'notifications') void interactions.refreshNotifications();
   }
   for (const tab of tabs) tab.onclick = () => select(tab.dataset.settingsTab);
   const narrow = matchMedia('(max-width: 700px)');
-  const orientation = () => {
-    // Container-aware: a 260px dock pane on a wide desktop never trips the
-    // viewport query, so measure the dialog itself while docked. Attribute-only,
-    // never re-renders forms (dirty inputs untouched).
-    const horizontal = dock ? dialog.getBoundingClientRect().width <= 700 : narrow.matches;
+  const orientation = () =>
     dialog
       .querySelector('.settings-nav')
-      .setAttribute('aria-orientation', horizontal ? 'horizontal' : 'vertical');
-  };
+      .setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
   narrow.addEventListener('change', orientation);
-  const orientationObserver =
-    typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => orientation()) : null;
-  try {
-    orientationObserver?.observe(dialog);
-  } catch {}
   orientation();
   dialog.querySelector('.settings-nav').addEventListener('keydown', (event) => {
     if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -177,33 +122,8 @@ export function createSettings({
           ? visible.length - 1
           : (index + (['ArrowDown', 'ArrowRight'].includes(event.key) ? 1 : -1) + visible.length) %
             visible.length;
-    select(visible[next].dataset.settingsTab, true);
+    select(visible[next].dataset.settingsTab, { focus: true });
   });
-  function gateKey() {
-    try {
-      const context = getContext();
-      return [context.readOnly, context.remote, context.projectCwd].join('|');
-    } catch {
-      return '';
-    }
-  }
-  function safeShowModal() {
-    // showModal() throws InvalidStateError on an already-open dialog, modal or
-    // not — so never call it open. Non-modal dock display is released silently
-    // first (tab registration kept); the counter keeps that close silent. An
-    // already-open modal is a no-op.
-    if (dialog.open && !dialog.matches?.(':modal')) closeProgrammatic();
-    if (!dialog.open) dialog.showModal();
-  }
-  function showDocked() {
-    if (!dock || !dock.visible || dialog.open) return dialog.open;
-    suppressObserverOnce = true;
-    // Non-modal only: no inert page, no focus trap. Nested child dialogs keep
-    // real showModal() and stack above this surface. Not show(): it would take
-    // the focus away from what the user is typing.
-    dialog.open = true;
-    return true;
-  }
   function applyGating() {
     const context = getContext();
     for (const tab of tabs)
@@ -224,236 +144,25 @@ export function createSettings({
     $('settings-storage-row').hidden = context.readOnly === true || !isStorageAvailable();
     try { filePreview.render(); } catch {}
   }
-  function opened() {
-    if (!dialog.open) return;
-    // A visible popup is a live surface even over a dock-hidden slot: only a
-    // closed dialog skips the refresh, never a hidden layout flag.
-    if (!dialog.getClientRects().length) return;
-    if (dock) {
-      const key = gateKey();
-      if (gatedOnce && key === lastGateKey) {
-        // Drag/move/tab-visibility resync: keep the selected category and all
-        // unsaved forms, no re-fetch. A real initial open or a context change
-        // still takes the full path below.
-        applyGating();
-        select(selected, false, { refresh: false });
-        return;
-      }
-      lastGateKey = key;
-      gatedOnce = true;
-      applyGating();
-      select(selected);
-      return;
-    }
+  /** The only way in, whoever asks: the button, the sync footer, an update, the tray or quitting. */
+  function open(tab = selected) {
+    selected = tab;
+    if (!dialog.open) dialog.showModal();
     applyGating();
     select(selected);
   }
-  // Parent hook after bootstrap access mode or active-project change: re-apply
-  // readOnly/remote gating and re-assert the selected tab WITHOUT refetching,
-  // so dirty global forms survive a mere projectCwd change (opened() would
-  // full-refresh on a gateKey change and erase them). Safe no-op when closed
-  // or dock-hidden. Refreshes the gate marker so the next geometry resync
-  // does not refetch for this context change.
+  /** The rights or the project changed: what is being typed stays. */
   function refreshContext() {
     if (!dialog.open) return;
-    if (!dialog.getClientRects().length) return;
     applyGating();
-    select(selected, false, { refresh: false });
-    lastGateKey = gateKey();
-    gatedOnce = true;
+    select(selected, { refresh: false });
   }
-  const openObserver = new MutationObserver(() => {
-    if (suppressObserverOnce) {
-      suppressObserverOnce = false;
-      return;
-    }
-    opened();
+  // This event comes late: the window may already be open again.
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) generation++;
   });
-  openObserver.observe(dialog, { attributes: true, attributeFilter: ['open'] });
-  // dialog.close() queues its close event asynchronously, so a synchronous
-  // try/finally flag around close() cannot work. Count programmatic closes
-  // instead: increment only when open, so every increment pairs with exactly
-  // one close event, and consume one count per event. No timeouts.
-  function closeProgrammatic(value) {
-    if (!dialog.open) return false;
-    programmaticCloses++;
-    try {
-      dialog.close(value);
-    } catch {
-      programmaticCloses--;
-      return false;
-    }
-    return true;
-  }
-  // Called via onBeforeMove before the parent transfers the node: release the
-  // top layer when modal. popupOpen already marks the popup session, so the
-  // post-move setDocked restores it (modal) or converts it (live tab slot).
-  function prepareDockMove() {
-    if (dialog.matches?.(':modal')) closeProgrammatic();
-  }
-  // A popup over a dock-hidden slot must be visible: lift the layout's hidden
-  // attribute for the session (put back on close). Ancestor frames stay
-  // untouched; the parent re-applies layout hiding on its own renders.
-  function revealPopup() {
-    if (dock && dialog.hidden) {
-      dialog.hidden = false;
-      hideOnClose = true;
-    }
-  }
-  // Dynamically tracked children (per-instance resourceOnly commands dialogs
-  // supplied by the parent via trackChild) plus the known global singletons.
-  // A currently open child means this close is a parent yield, not a user
-  // cancel: the return path restores the popup session afterwards.
-  const trackedChildren = new Map();
-  const childManagerOpen = () =>
-    ['model-config-dialog', 'providers-dialog', 'mcp-dialog', 'remote-access-dialog', 'commands-dialog'].some(
-      (id) => document.getElementById(id)?.open,
-    ) || [...trackedChildren.keys()].some((node) => node?.open);
-  const onOwnedClose = () => {
-    generation++;
-    if (programmaticCloses > 0) {
-      programmaticCloses--;
-      return;
-    }
-    // A post-boot user close cancels pending startup intent; the parent's own
-    // pre-handshake move (same synchronous boot task) and programmatic closes
-    // never do.
-    if (bootUpdates && !bootPhase) bootUpdates = false;
-    // A close event is queued: if the dialog was reopened before it ran, it
-    // belongs to the previous session and must not hide the new popup.
-    if (dialog.open) return;
-    if (popupOpen) {
-      // Main/boot popup session ended: restore dock placement when a tab slot
-      // is live, never remove the tab (no transient tabs exist by design).
-      // A parent yield to a child modal keeps the session: its return path
-      // reopens the popup.
-      if (childManagerOpen()) return;
-      popupOpen = false;
-      if (hideOnClose && dock && !dock.visible) dialog.hidden = true;
-      hideOnClose = false;
-      if (dock && dock.visible) {
-        dialog.setAttribute('role', 'region');
-        showDocked();
-      }
-      return;
-    }
-    // Generic user close (X / data-close-dialog / Esc in classic) while docked
-    // removes the dock tab via the parent.
-    if (dock) dock.onClose?.();
-  };
-  dialog.addEventListener('close', onOwnedClose);
-  // Return to the category only when this panel launched the child manager.
-  const managers = {
-    'open-model-config': 'model-config-dialog',
-    'open-provider-settings': 'providers-dialog',
-    'open-mcp-settings': 'mcp-dialog',
-    'open-remote-access': 'remote-access-dialog',
-    'settings-skills': 'commands-dialog',
-    'settings-prompts': 'commands-dialog',
-  };
-  const onManagerClick = (event) => {
-    // Scoped clones carry rewritten physical ids: resolve the logical id via
-    // data-panel-id first so manager launches route from the owning instance.
-    const button = event.target.closest('button');
-    const logical = button?.getAttribute?.('data-panel-id') || button?.id;
-    const manager = managers[logical];
-    if (manager) {
-      returnFrom = manager;
-      returnButton = button;
-    }
-  };
-  dialog.addEventListener('click', onManagerClick, true);
-  // One shared close listener per global manager dialog: only the instance
-  // that launched it (returnFrom match) restores; siblings stay silent.
-  const onManagerClose = (id) => () => {
-      if (returnFrom !== id) return;
-      const back = returnButton;
-      returnFrom = undefined;
-      returnButton = undefined;
-      if (dock) {
-        if (popupOpen) {
-          // Nested modal over a main/boot popup: restore the popup session
-          // even with no Preferences tab (reveal first, then show).
-          revealPopup();
-          safeShowModal();
-          try {
-            back?.focus?.();
-          } catch {}
-          return;
-        }
-        // Respect a user-closed pane: never surprise-reopen a panel the user
-        // closed while the child modal was open. Focus back only if visible.
-        if (!dock.visible) return;
-        dock.onOpen?.();
-        showDocked();
-        try {
-          if (dock.visible) back?.focus?.();
-        } catch {}
-        return;
-      }
-      safeShowModal();
-      back?.focus?.();
-    };
-  const managerHandlers = new Map();
-  for (const id of new Set(Object.values(managers))) {
-    const handler = onManagerClose(id);
-    managerHandlers.set(id, handler);
-    globalById(id)?.addEventListener('close', handler);
-  }
-  // Per-instance dynamic child (parent-owned resourceOnly commands dialog).
-  // The parent calls entry.ui.trackChild(dialog, opener) just before
-  // entry.resources.open(source). Only this instance restores on that child's
-  // close; siblings stay silent. Preserves popupOpen/dock state, never touches
-  // programmaticCloses, removable on dispose or after close.
-  function trackChild(childDialog, opener) {
-    if (!childDialog || trackedChildren.has(childDialog)) return;
-    const handler = () => {
-      trackedChildren.delete(childDialog);
-      try {
-        childDialog.removeEventListener('close', handler);
-      } catch {}
-      if (disposed) return;
-      if (dock) {
-        if (popupOpen) {
-          revealPopup();
-          safeShowModal();
-          try {
-            opener?.focus?.();
-          } catch {}
-          return;
-        }
-        if (!dock.visible) return;
-        dock.onOpen?.();
-        showDocked();
-        try {
-          if (dock.visible) opener?.focus?.();
-        } catch {}
-        return;
-      }
-      if (!dialog.open) safeShowModal();
-      try {
-        opener?.focus?.();
-      } catch {}
-    };
-    trackedChildren.set(childDialog, { opener, handler });
-    try {
-      childDialog.addEventListener('close', handler);
-    } catch {}
-  }
-  for (const [id, source] of [
-    ['settings-skills', 'skill'],
-    ['settings-prompts', 'prompt'],
-  ])
-    $(id).onclick = (event) => {
-      // Docked: the shared settings node stays open underneath (non-modal); the
-      // child dialog stacks as a real modal and returns via trackChild.
-      // Classic: close first (the close event fires after the parent opens the
-      // child, so the yield guard still sees it open). The opener travels as
-      // the 2nd openResources arg for parent trackChild wiring.
-      const opener = event?.currentTarget || $(id);
-      if (!dock) dialog.close();
-      void openResources(source, opener);
-    };
+  $('settings-skills').onclick = () => openResources('skill');
+  $('settings-prompts').onclick = () => openResources('prompt');
 
   function controlsDisabled(value) {
     $('network-refresh').disabled = value;
@@ -474,7 +183,7 @@ export function createSettings({
         heading = node('div', 'network-heading'),
         title = node('div');
       const label = node('label', '', 'settings.' + channel.kind);
-      label.htmlFor = scopedId('network-' + channel.kind);
+      label.htmlFor = 'network-' + channel.kind;
       title.append(label, node('p', 'network-description', 'settings.' + channel.kind + '_note'));
       heading.append(title);
       const state = node('span', 'network-state', 'settings.status_' + channel.status);
@@ -498,7 +207,7 @@ export function createSettings({
         const fields = node('div', 'network-fields');
         const addressLabel = node('label', '', 'settings.interface'),
           address = node('select');
-        address.id = scopedId('network-address-' + channel.kind);
+        address.id = 'network-address-' + channel.kind;
         addressLabel.htmlFor = address.id;
         for (const item of channel.addresses)
           address.add(new Option(`${item.name} · ${item.address}`, item.address));
@@ -507,7 +216,7 @@ export function createSettings({
         address.dataset.unavailable = String(address.disabled);
         const portLabel = node('label', '', 'settings.port'),
           port = node('input');
-        port.id = scopedId('network-port-' + channel.kind);
+        port.id = 'network-port-' + channel.kind;
         portLabel.htmlFor = port.id;
         port.type = 'number';
         port.required = true;
@@ -546,7 +255,7 @@ export function createSettings({
         card.append(details);
       } else {
         const toggle = node('input', 'switch');
-        toggle.id = scopedId('network-https');
+        toggle.id = 'network-https';
         toggle.type = 'checkbox';
         toggle.setAttribute('role', 'switch');
         toggle.checked = channel.enabled;
@@ -562,7 +271,7 @@ export function createSettings({
         const portGroup = node('div'),
           portLabel = node('label', '', 'https.local_port'),
           port = node('input');
-        port.id = scopedId('network-port-https');
+        port.id = 'network-port-https';
         portLabel.htmlFor = port.id;
         port.type = 'number';
         port.required = true;
@@ -725,13 +434,9 @@ export function createSettings({
     $('network-generated-code').textContent = '';
     $('network-new-code').hidden = true;
   };
-  // Owned poller: only this dialog's open remote tab refreshes. Disposed with
-  // the instance, so clones never stack duplicate network polls.
-  const networkTimer = setInterval(() => {
-    if (disposed) return;
+  setInterval(() => {
     if (
       dialog.open &&
-      dialog.getClientRects().length &&
       selected === 'remote' &&
       document.visibilityState === 'visible' &&
       !$('network-content').contains(document.activeElement)
@@ -740,12 +445,11 @@ export function createSettings({
   }, 8000);
 
   const qrDialog = node('dialog', 'modal settings-qr');
-  qrDialog.id = scopedId('settings-qr-dialog');
-  qrDialog.setAttribute('data-panel-id', 'settings-qr-dialog');
-  qrDialog.setAttribute('aria-labelledby', scopedId('settings-qr-title'));
+  qrDialog.id = 'settings-qr-dialog';
+  qrDialog.setAttribute('aria-labelledby', 'settings-qr-title');
   const qrHeading = node('div', 'modal-heading'),
     qrTitle = node('h2', '', 'settings.qr_title');
-  qrTitle.id = scopedId('settings-qr-title');
+  qrTitle.id = 'settings-qr-title';
   const qrClose = button('ui.fermer', () => qrDialog.close(), 'secondary-button');
   qrHeading.append(qrTitle, qrClose);
   const qrStatus = node('p'),
@@ -1115,232 +819,20 @@ export function createSettings({
     }
   };
   // Text bindings update in place, preserving open connection options and unsaved fields.
-  const offLanguage = onLanguageChange(() => {
-    if (!disposed && dialog.open && (!dock || dock.visible) && selected === 'system')
-      void refreshSystem();
+  onLanguageChange(() => {
+    if (dialog.open && selected === 'system') void refreshSystem();
   });
   translateDOM(dialog);
-  // Opens straight on one tab: the previously selected tab is not refreshed first.
-  // Docked: route through the parent (same dock identity), keep the node non-modal.
-  const openTab = (id) => {
-    selected = id;
-    if (dock) {
-      dock.onOpen?.();
-      if (!dock.visible) return;
-      showDocked();
-      select(id);
-      return;
-    }
-    if (!dialog.open) safeShowModal();
-    else select(id);
-  };
-  const openUpdatesPane = () => {
-    if (dock) {
-      dock.onOpen?.();
-      if (!dock.visible) return;
-      showDocked();
-    } else if (!dialog.open) safeShowModal();
-    select('updates');
-  };
-  // Global desktop surface hooks belong to the primary only: a single
-  // updates opener, a single boot deep-link, no N duplicate registrations.
-  if (primary) registerUpdatesOpener(openUpdatesPane);
-  if (primary && new URLSearchParams(location.search).get('settings') === 'updates') {
-    selected = 'updates';
-    bootUpdates = true;
-    // Boot intent is a popup session like the main entry (never an auto tab).
-    popupOpen = true;
-    dialog.removeAttribute('role');
-    revealPopup();
-    safeShowModal();
+  registerUpdatesOpener(() => open('updates'));
+  // The Windows application calls it from the notification area.
+  window.__PRIME_STUDIO_OPEN_PREFERENCES__ = (tab = 'updates') => open(tab);
+  if (new URLSearchParams(location.search).get('settings') === 'updates') {
+    open('updates');
     const url = new URL(location.href);
     url.searchParams.delete('settings');
     history.replaceState(null, '', url);
   }
-  // End of the synchronous boot task: anything closing the dialog afterwards
-  // is a user cancel (clearing startup intent), never the boot handoff itself.
-  queueMicrotask(() => {
-    bootPhase = false;
-  });
   // Refresh autostart visibility once context is known, without overriding the system tab state.
   void refreshAutostart().catch(() => {});
-  // Docking contract (mirrors roadmapUI.setDocked). The parent owns the move:
-  // app delegates Preferences onBeforeMove to prepareDockMove (releases the
-  // top layer when modal), then the parent calls setDocked after transfer.
-  // One existing #settings-dialog DOM:
-  // non-modal show() only while docked-visible, closed when invisible or on
-  // classic restore, showModal() classic only. The `dock !== null` gates in the
-  // child-open branches above stay dormant until the parent calls setDocked.
-  function setDocked(next) {
-    const wasDocked = dock !== null;
-    dock = next || null;
-    // Already classic: strict no-op. Never touch a classic modal (deep-link or
-    // otherwise) on a parent resync.
-    if (!dock && !wasDocked) return;
-    if (!dock) {
-      // Actual exit to classic. An open popup stays open as a classic modal;
-      // otherwise release dock display silently (or restore a popup released
-      // for an undock transfer).
-      dialog.removeAttribute('role');
-      if (dialog.matches?.(':modal')) return;
-      if (popupOpen) {
-        // A parent yield to a child manager keeps the session closed: the
-        // child's return path reopens the popup, never a resync on top of it.
-        if (!childManagerOpen()) {
-          popupOpen = false;
-          safeShowModal();
-          popupOpen = dialog.open;
-        }
-      } else closeProgrammatic();
-      gatedOnce = false;
-      lastGateKey = '';
-      return;
-    }
-    // A visible modal popup is never auto-docked: the main entry and boot
-    // intent stay modal across transfers and resizes; only explicit Add Tab
-    // (on a closed dialog) ever shows tab display.
-    if (dialog.matches?.(':modal') && dialog.getClientRects().length) {
-      if (bootUpdates) {
-        bootUpdates = false;
-        applyGating();
-        select('updates');
-      }
-      popupOpen = true;
-      return;
-    }
-    // Remaining here: a closed dialog, or a parked (invisible) modal that can
-    // never serve as a popup. Startup intent or a released popup session is
-    // restored as a visible popup in place — never converted to a tab, never
-    // adding layout. Consumed here once; later resyncs and user-cancelled
-    // boots never reopen.
-    if (popupOpen && !bootUpdates && childManagerOpen()) return;
-    if (bootUpdates || popupOpen) {
-      const boot = bootUpdates;
-      bootUpdates = false;
-      popupOpen = false;
-      if (dialog.open) closeProgrammatic();
-      dialog.removeAttribute('role');
-      revealPopup();
-      safeShowModal();
-      popupOpen = dialog.open;
-      // Boot navigation opens fresh on Updates; a restored popup keeps state.
-      if (boot && dialog.open) select(selected);
-      return;
-    }
-    // Embedded settings tab display: no inert page, no focus trap. The region
-    // role fits a tab-embedded panel; classic restore removes it above.
-    dialog.setAttribute('role', 'region');
-    if (!dock.visible) {
-      closeProgrammatic();
-      return;
-    }
-    if (dialog.open) {
-      // Resync after drag/move: opened() takes the cheap gated path and keeps
-      // dirty inputs (gatedOnce + unchanged key).
-      opened();
-      return;
-    }
-    // Real (re)open while visible: the observer is suppressed for this one
-    // programmatic show; opened() runs explicitly for full gating + refresh.
-    suppressObserverOnce = true;
-    dialog.open = true;
-    opened();
-  }
-  // Main entry is ALWAYS a modal popup, even when docked. One live node:
-  // release dock display silently first (tab registration kept), reveal a
-  // dock-hidden slot, then show. Never adds a tab or moves the node.
-  function openPopup(tab) {
-    if (tab) selected = tab;
-    if (!dialog.matches?.(':modal')) {
-      dialog.removeAttribute('role');
-      revealPopup();
-      safeShowModal();
-    } else if (tab) select(tab);
-    popupOpen = dialog.open;
-  }
-  // Native tray entry. A raw showModal() from the shell would skip
-  // revealPopup(): a dock-hidden dialog then stays display:none while the
-  // whole page is inert, so the window looks frozen. Always use this path.
-  try {
-    if (primary) window.__PRIME_STUDIO_OPEN_PREFERENCES__ = (tab) => openPopup(tab || 'updates');
-  } catch {}
-  return {
-    open: openPopup,
-    dismiss: () => {
-      returnFrom = undefined;
-      returnButton = undefined;
-      // Explicit dismiss cancels pending startup intent like a user close,
-      // and ends any popup session so a notification cancel stays shut.
-      bootUpdates = false;
-      popupOpen = false;
-      if (dock) {
-        // Route through the close listener so the parent removes the dock tab
-        // exactly once (no double onClose).
-        if (dialog.open) dialog.close('cancel');
-        else dock.onClose?.();
-        return;
-      }
-      dialog.close('cancel');
-    },
-    setDocked,
-    prepareDockMove,
-    refreshContext,
-    trackChild,
-    openTab,
-    updates,
-    get root() {
-      return dialog;
-    },
-    get instanceId() {
-      return instanceId;
-    },
-    get isPrimary() {
-      return primary;
-    },
-    dispose: () => {
-      // Tear down ONLY this instance: stale-guard flights, stop the owned
-      // poller, drop owned observers/listeners, dispose children, remove the
-      // owned QR node. Global manager dialogs and shared services untouched.
-      disposed = true;
-      generation++;
-      try {
-        clearInterval(networkTimer);
-      } catch {}
-      try {
-        openObserver.disconnect();
-      } catch {}
-      try {
-        orientationObserver?.disconnect();
-      } catch {}
-      try {
-        narrow.removeEventListener('change', orientation);
-      } catch {}
-      try {
-        dialog.removeEventListener('close', onOwnedClose);
-      } catch {}
-      try {
-        dialog.removeEventListener('click', onManagerClick, true);
-      } catch {}
-      for (const [id, handler] of managerHandlers)
-        try {
-          globalById(id)?.removeEventListener('close', handler);
-        } catch {}
-      managerHandlers.clear();
-      for (const [node, entry] of trackedChildren)
-        try {
-          node?.removeEventListener?.('close', entry?.handler);
-        } catch {}
-      trackedChildren.clear();
-      try {
-        offLanguage?.();
-      } catch {}
-      for (const child of [updates, interactions, computerPreferences, voiceSettings, syncSettings, publicApi, filePreview])
-        try {
-          child?.dispose?.();
-        } catch {}
-      try {
-        qrDialog.remove();
-      } catch {}
-    },
-  };
+  return { open, refreshContext, updates };
 }

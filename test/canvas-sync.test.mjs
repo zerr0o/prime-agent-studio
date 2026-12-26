@@ -266,6 +266,34 @@ test('a tool travels with the conversation it is tied to, except to one never se
   assert.deepEqual(names(one), ['a1', 'tool:files:v2', 'tool:media:v3', 'tool:roadmap:v1']);
 });
 
+test('a window that this version does not have is forgotten on both sides, without a request', async (t) => {
+  const host = await server(t), old = 'tool:preferences:p1';
+  const one = device(host, pc());
+  await one.sync.sync();
+  // As left by a Studio that still showed Preferences on the canvas.
+  const value = { cwd: '', locked: false, target: null, x: 0, y: 2000, w: 860, h: 740 };
+  const file = join(host.dir, 'canvas-layout.json');
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  saved.entries[`t:${old}`] = { rev: saved.revision, at: 1, value };
+  await writeFile(file, JSON.stringify(saved));
+  host.restart();
+  const shared = structuredClone(one.sync.record());
+  shared.entries[`t:${old}`] = { rev: shared.revision, value };
+  shared.pending[`t:${old}`] = { value: { ...value, x: 40 }, at: 1 };
+  const two = device(host, { ...one.doc, items: [...one.doc.items, toolItem(old, 0, 2000)] }, { shared });
+  two.doc = validateCanvas(two.doc);
+  assert.deepEqual(names(two), ['a1', 'a2', 'b1']);
+  const before = host.calls.length;
+  two.sync.check(await host.store.head());
+  await new Promise(setImmediate);
+  assert.equal(host.calls.length, before);
+  assert.deepEqual(two.tools, {});
+  // A new device does not receive it either.
+  const three = device(host);
+  await three.sync.sync();
+  assert.deepEqual(names(three), ['a1', 'a2', 'b1']);
+});
+
 test('lost, damaged or restored, the shared file is joined again to what the devices hold', async (t) => {
   const host = await server(t), one = device(host, pc()), file = join(host.dir, 'canvas-layout.json');
   await one.sync.sync();

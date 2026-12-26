@@ -110,7 +110,7 @@ test('restore strips content/permissions and keeps an unreadable pin locked', ()
         locked: true,
         target: { ...captureToolTarget(a), readOnly: false, secret: 'x', history: ['private'] },
       },
-      { id: 'tool:preferences:extra', locked: true, target: { projectCwd: 'C:/A' } },
+      { id: 'tool:files:extra', locked: true, target: { projectCwd: 'C:/A' } },
     ],
   });
   assert.deepEqual(
@@ -122,10 +122,33 @@ test('restore strips content/permissions and keeps an unreadable pin locked', ()
   assert.doesNotMatch(JSON.stringify(validated), /secret|private|readOnly/);
 });
 
-test('malformed, duplicated and unknown instance references are rejected', () => {
+test('a saved tool that this version does not have is forgotten, the others keep their lock', () => {
+  const { a, b, snapshot } = make();
+  // Every Studio up to 6.0.0-beta.1 saved Preferences among its tools.
+  const entries = [
+    { id: 'browser', locked: false, target: null },
+    { id: 'preferences', locked: false, target: null },
+    { id: 'tool:preferences:v1', locked: true, target: captureToolTarget(a) },
+    { id: '__proto__', locked: false },
+    { id: 'files', locked: true, target: captureToolTarget(a) },
+  ];
+  let saved = { version: 1, entries };
+  const views = createToolViews({
+    read: () => saved,
+    write: (_, value) => (saved = structuredClone(value)),
+    getSnapshot: () => ({ ...snapshot, focused: b }),
+    create: (entry) => ({ root: { id: entry.id } }),
+  });
+  assert.equal(views.context('files').sessionId, 'session-a');
+  assert.equal(views.context('roadmap').sessionId, 'session-b', 'nothing else is locked');
+  assert.equal(views.ensure('tool:preferences:v1', { restored: true }), null);
+  views.createView('roadmap');
+  assert.doesNotMatch(JSON.stringify(saved), /preferences/);
+});
+
+test('malformed and duplicated instance references are rejected', () => {
   for (const entries of [
-    [{ id: '__proto__', locked: false }],
-    [{ id: 'tool:unknown:x', locked: false }],
+    [{ id: 7, locked: false }],
     [{ id: 'roadmap', locked: 'false' }],
     [
       { id: 'roadmap', locked: false },
@@ -221,9 +244,35 @@ test('late run creation promotes the submitted draft pin, not a rebound view or 
   assert.equal(views.entries.get('roadmap').target.viewRunId, 'new-run');
 });
 
+test('browser panels restore independent locks and resume following the focused conversation', () => {
+  const { a, b, snapshot } = make();
+  let saved;
+  const restore = () =>
+    createToolViews({
+      read: () => saved,
+      write: (_, value) => (saved = value),
+      getSnapshot: () => snapshot,
+      create: (entry) => ({ root: { id: entry.id } }),
+    });
+  snapshot.focused = a;
+  const tools = restore();
+  const following = tools.ensure('browser');
+  const pinned = tools.createView('browser');
+  assert.notEqual(following.root, pinned.root);
+  assert.equal(tools.toggleLock(pinned.id), true);
+  snapshot.focused = b;
+  for (const views of [tools, restore()]) {
+    assert.equal(views.context(following.id).sessionId, 'session-b');
+    assert.equal(views.context(pinned.id).sessionId, 'session-a');
+  }
+  const again = restore();
+  assert.equal(again.toggleLock(pinned.id), true);
+  assert.equal(again.context(pinned.id).sessionId, 'session-b');
+});
+
 test('a full tool registry reopens a parked same-kind pin without stealing an open panel', () => {
   const { a, b, snapshot } = make();
-  const entries = ['roadmap', 'session', 'agents', 'files', 'preferences'].map((id) => ({
+  const entries = ['roadmap', 'session', 'agents', 'files', 'performance'].map((id) => ({
     id,
     locked: false,
   }));
@@ -258,7 +307,7 @@ test('unreadable binding metadata keeps primary targets unavailable until explic
     getSnapshot: () => snapshot,
     create: (entry) => ({ root: { id: entry.id } }),
   });
-  for (const id of ['roadmap', 'session', 'agents', 'files', 'preferences']) {
+  for (const id of ['roadmap', 'session', 'agents', 'files']) {
     assert.equal(views.entries.get(id).locked, true);
     assert.equal(views.context(id).unavailable, true);
     assert.equal(views.toggleLock(id), true);
