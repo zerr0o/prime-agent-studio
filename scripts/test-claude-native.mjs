@@ -105,6 +105,9 @@ try {
   await runtime.close();
   runtime = start();
   await goesOn('After a restart of Studio');
+  await goesOn('<<<print(rlm.harness.create_memory(title="Colour", content="Blue").title)>>>');
+  await goesOn('It gets the new memories');
+  await goesOn('And keeps the old ones');
   checks.push('Each message sends again what Claude has already read, unchanged');
 
   await goesOn('<<<worker = await rlm.spawn("Say <" + "<<print(1)>" + ">>", name="worker")\nprint(worker.name)>>>');
@@ -121,6 +124,15 @@ try {
   await goesOn('Again');
   await goesOn('And again');
   checks.push('With other instructions, the conversation goes on without the earlier reasoning');
+
+  const long = 'word '.repeat(40000);
+  await goesOn(`One ${long}`);
+  await goesOn(`Two ${long}`);
+  await say('/compact');
+  assert.equal(await say('Shorter'), 1, 'what is left has another beginning');
+  sent = null;
+  for (const message of ['Three', 'Four', 'Five']) await goesOn(message);
+  checks.push('A compaction moves the conversation once');
 
   sessionId = undefined;
   const refusals = await say('/goal STEPS 9', { model: 'claude-sonnet-5-6' });

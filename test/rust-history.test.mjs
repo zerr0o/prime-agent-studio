@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { forgetReasoning, keepRows, reasoningRefused, SIGNED_WITH_CONTEXT } from '../lib/rust-history.mjs';
+import { forgetReasoning, keepContext, reasoningRefused, SIGNED_WITH_CONTEXT } from '../lib/rust-history.mjs';
 
 const REFUSAL =
   'Provider rejected the request (invalid_request_error, 400): messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block.';
@@ -41,6 +41,16 @@ async function conversation(t, entries) {
   const lines = async () => (await readFile(file, 'utf8')).split('\n').slice(0, -1);
   return { file, lines, entries: async () => (await lines()).map((line) => JSON.parse(line)) };
 }
+const sizeOf = (entries) => entries.reduce((size, entry) => size + Buffer.byteLength(JSON.stringify(entry)) + 1, 0);
+const memories = (id, parentId, digest) => ({
+  type: 'custom_message',
+  id,
+  parentId,
+  customType: 'harness_digest',
+  content: `[harness-digest] ${digest}`,
+  display: false,
+  details: { digest, stateFingerprint: digest },
+});
 /** What the engine reads: from the last entry up to the first. */
 function path(entries) {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
@@ -60,17 +70,17 @@ test('what the agent read before a message is written before it, once', async (t
   ];
   const { file, lines, entries } = await conversation(t, [...old, ...turn]);
   const before = await lines();
-  const from = old.reduce((size, entry) => size + Buffer.byteLength(JSON.stringify(entry)) + 1, 0);
-  const memories = custom('harness_digest', '[harness-digest]', { digest: 'x', stateFingerprint: 'f' });
+  const from = sizeOf(old);
+  const given = custom('harness_digest', '[harness-digest]', { digest: 'x', stateFingerprint: 'f' });
   const rows = [
-    memories,
+    given,
     turn[1].message,
     turn[2].message,
     custom('ipython_state_restored', '[python-state-restored]'),
     custom('inbox_notice', 'terminé'),
     turn[4].message,
   ];
-  await keepRows(file, from, rows);
+  await keepContext(file, from, rows);
 
   const after = await entries();
   assert.deepEqual(path(after.slice(1)), [
@@ -85,7 +95,7 @@ test('what the agent read before a message is written before it, once', async (t
     customType: 'harness_digest',
     content: '[harness-digest]',
     display: false,
-    details: memories.details,
+    details: given.details,
   });
   // The other lines stay as the engine wrote them.
   assert.deepEqual((await lines()).filter((line) => before.includes(line)).length, before.length - 2);
@@ -93,9 +103,59 @@ test('what the agent read before a message is written before it, once', async (t
   // Nothing is missing any more, or nothing was: the file is not written again.
   for (const same of [rows, [turn[1].message, turn[2].message]]) {
     const { mtimeMs } = await stat(file);
-    await keepRows(file, from, same);
+    await keepContext(file, from, same);
     assert.equal((await stat(file)).mtimeMs, mtimeMs);
   }
+});
+
+test('the memories that the agent has read stay where they are when new ones come', async (t) => {
+  const old = [
+    { type: 'session', id: 'une' },
+    // The previous engine left it out of the conversation long ago: it does not come back.
+    memories('m1', null, 'ancient'),
+    user('u1', 'm1', 'accentué : é', 10),
+    memories('m2', 'u1', 'known'),
+    user('u2', 'm2', `"customType":"harness_digest"`, 11),
+    answer('a2', 'u2', 12),
+  ];
+  const { file, lines, entries } = await conversation(t, [
+    ...old,
+    memories('m3', 'a2', 'new'),
+    user('u3', 'm3', 'suite', 20),
+    memories('m4', 'u3', 'newest'),
+    answer('a3', 'm4', 21),
+  ]);
+  const before = await lines();
+  await keepContext(file, sizeOf(old), []);
+  const kinds = (list) => list.filter(({ customType }) => customType).map(({ id, customType }) => [id, customType]);
+  assert.deepEqual(kinds(await entries()), [
+    ['m1', 'harness_digest'],
+    ['m2', 'studio_memories'],
+    ['m3', 'studio_memories'],
+    ['m4', 'harness_digest'],
+  ]);
+  assert.equal((await entries())[3].content, '[harness-digest] known');
+  const after = await lines();
+  for (const index of [0, 1, 2, 4, 5, 7, 8, 9]) assert.equal(after[index], before[index], `line ${index}`);
+});
+
+test('the summary of a compaction does not lose its memories later: it gives them up at once', async (t) => {
+  const compaction = (id, parentId) => ({
+    type: 'compaction',
+    id,
+    parentId,
+    summary: 'Résumé',
+    firstKeptEntryId: 'u1',
+    harnessDigest: 'known',
+    harnessStateFingerprint: 'known',
+  });
+  const old = [{ type: 'session', id: 'une' }, user('u1', null, 'un', 10), compaction('c1', 'u1'), memories('m1', 'c1', 'known')];
+  const { file, lines, entries } = await conversation(t, [...old, answer('a1', 'm1', 11), compaction('c2', 'a1')]);
+  const before = await lines();
+  await keepContext(file, sizeOf(old), []);
+  const { harnessDigest, harnessStateFingerprint, ...kept } = compaction('c2', 'a1');
+  assert.deepEqual((await entries()).at(-1), kept);
+  assert.deepEqual((await lines()).slice(0, -1), before.slice(0, -1));
 });
 
 test('without its signatures, a reasoning stays readable, and nothing stays of the refusal', async (t) => {
