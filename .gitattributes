@@ -2,3 +2,7 @@
 /test/fixtures/updater/payload.txt -text
 # Read by the Rust engine, on every platform.
 /runtime/rust-skills/** text eol=lf
+# Read by Docker, also from a Windows checkout.
+/Dockerfile text eol=lf
+/.dockerignore text eol=lf
+/compose.yaml text eol=lf

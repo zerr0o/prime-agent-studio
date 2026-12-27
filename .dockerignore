@@ -1,0 +1,15 @@
+# Only what Studio runs with.
+*
+!LICENSE
+!assets
+!index.html
+!lib
+!package.json
+!package-lock.json
+!public
+!runtime
+!scripts
+!server.mjs
+scripts/fixtures
+scripts/test-*
+**/__pycache__

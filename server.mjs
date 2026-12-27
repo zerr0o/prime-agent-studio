@@ -61,7 +61,7 @@ import { openFile as openLocalFile, fileLaunchMode } from './lib/open-file.mjs';
 import { createRunEvents } from './lib/run-events.mjs';
 import { runFile as runLocalFile } from './lib/run-file.mjs';
 import { createSessionInspector } from './lib/session-inspector.mjs';
-import { sanitizeInspectorForReadOnly } from './lib/lan.mjs';
+import { isGatewayPeerAllowed, sanitizeInspectorForReadOnly } from './lib/lan.mjs';
 import { createKnowledge } from './lib/knowledge.mjs';
 import { createRoadmapService } from './lib/roadmap.mjs';
 import { getStudioMachineId } from './lib/studio-identity.mjs';
@@ -87,6 +87,9 @@ import { forgetGitHead } from './lib/git-head.mjs';
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const OPENAPI_DOCUMENT = JSON.stringify(generateOpenApi(), null, 2) + '\n';
 const VERSION = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8')).version;
+// Without a desktop, as on a server, nothing can show a file or a folder.
+const HAS_DESKTOP =
+  ['win32', 'darwin'].includes(process.platform) || !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
 // Retired external providers (removed subscription engines, e.g. the Gemini
 // subscription). Old JSONL transcripts stay readable via store.history, but
 // starting a native run on a retired model id (gemini/...: never the native
@@ -1732,6 +1735,9 @@ export function createApp(options = {}) {
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     );
     try {
+      // Nothing here asks who is there. Should the port of a container be open to the Internet, stop there.
+      if (!isGatewayPeerAllowed('127.0.0.1', req.socket.remoteAddress?.replace(/^::ffff:/, '')))
+        throw new HttpError(403, tr('server.acces_limite_au_reseau_prive_configure'));
       const host = req.headers.host || '';
       if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host))
         throw new HttpError(403, tr('server.hote_non_autorise'));
@@ -1822,7 +1828,7 @@ export function createApp(options = {}) {
         const basePreferences = {
           attachments: true,
           inspector: true,
-          nativeFileOpen: true,
+          nativeFileOpen: HAS_DESKTOP,
           providers: true,
           directoryPicker: process.platform === 'win32',
           openTerminal: process.platform === 'win32',
@@ -2894,7 +2900,8 @@ if (isDirectInvocation(import.meta.url)) {
   await app.engineSettings.migrate().catch((error) => console.warn(`Legacy settings cleanup: ${error.message}`));
   // B2: replay-or-rollback pending .pastudio imports before accepting traffic.
   await app.projectArchives.recoverPending().catch(() => {});
-  app.server.listen(port, '127.0.0.1', () => {
+  // In its container, all addresses: compose.yaml publishes the port for the machine itself only.
+  app.server.listen(port, process.env.PRIME_STUDIO_LISTEN || '127.0.0.1', () => {
     console.log(`Prime Agent Studio ${VERSION} — http://127.0.0.1:${port}`);
     void startNetwork();
     // The engine installs its Python the first time: not while the user waits for an answer.

@@ -426,6 +426,10 @@ export function createDesktopUpdates({
     $('native').hidden = !native;
     if (!native) {
       if (remote) await refreshRemote();
+      else if (getContext().nativeFileOpen === false) {
+        message('scope', 'updates.server_scope');
+        message('browser', 'updates.server');
+      }
       return;
     }
     schedulePoll();

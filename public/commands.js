@@ -276,7 +276,8 @@ export function createCommands({
       );
   }
   function renderList({ keepPage = false } = {}) {
-    folders.hidden = !['skill', 'prompt'].includes(filter) || getContext().readOnly;
+    const context = getContext();
+    folders.hidden = !['skill', 'prompt'].includes(filter) || context.readOnly || context.nativeFileOpen === false;
     if (!keepPage) pageSize = 30;
     list.replaceChildren();
     const commands = available().filter((c) => filter === 'all' || c.source === filter);

@@ -139,7 +139,7 @@ export function createSettings({
     bindText($('settings-resource-note'), () =>
       tr(unavailable ? 'settings.choose_project' : 'settings.resources_scope'),
     );
-    $('settings-logs-row').hidden = context.readOnly;
+    $('settings-logs-row').hidden = context.readOnly || context.nativeFileOpen === false;
     // Local desktop only: a remote browser has no cache to measure here.
     $('settings-storage-row').hidden = context.readOnly === true || !isStorageAvailable();
     try { filePreview.render(); } catch {}

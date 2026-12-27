@@ -1251,6 +1251,11 @@ export const messages = {
     fr: 'Ouvrez le Studio dans l’application Windows pour installer une mise à jour ou redémarrer son serveur.',
     en: 'Open Studio in the Windows application to install an update or restart its server.',
   },
+  'updates.server_scope': { fr: 'Studio sur un serveur', en: 'Studio on a server' },
+  'updates.server': {
+    fr: 'Sur le serveur, dans le dossier de Studio : git pull, puis docker compose up -d --build. Vos comptes et vos conversations restent en place.',
+    en: 'On the server, in the Studio folder: git pull, then docker compose up -d --build. Your accounts and conversations stay in place.',
+  },
   'updates.app_version': { fr: 'Application installée', en: 'Installed application' },
   'updates.server_version': { fr: 'Serveur en cours', en: 'Running server' },
   'updates.check': { fr: 'Vérifier les mises à jour', en: 'Check for updates' },
@@ -5779,6 +5784,10 @@ export const messages = {
   'example.projectPath': {
     fr: 'C:\\Users\\vous\\Projets\\mon-projet',
     en: 'C:\\Users\\you\\Projects\\my-project',
+  },
+  'example.projectPathServer': {
+    fr: '/projects/mon-projet',
+    en: '/projects/my-project',
   },
   'example.provider': {
     fr: 'ex. opencode',

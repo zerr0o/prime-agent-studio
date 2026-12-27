@@ -34,8 +34,8 @@
       "fr": "README.fr.md",
       "en": "README.md",
       "reviewed": {
-        "fr": "fc0bc11a9053683ab24c27ca4d559128b59738c46e22fb1610e403b89513dc8e",
-        "en": "68cd3cfa004cd69badc77b8767744b08f8d0c6a28d8146a6e2349761c7bd8afe"
+        "fr": "e0abbe7bf9eeb19228ca56c817d09f98b0756d9daa83f0186d5ec5c38f1e85d1",
+        "en": "aaf59426296ffca2bef22daa695471ee18e6b6e36ab7fa8d72a2711011d19827"
       }
     },
     {
@@ -180,6 +180,15 @@
       "reviewed": {
         "fr": "f6717a3d2818b6848dd1dfcd0ff08c63a8c43ab10f8c35478b06de2f27a93d5b",
         "en": "0ba599fad86fe5f87144fe6e0359de8b464a6168a2d62177e6c098f5d6cd9313"
+      }
+    },
+    {
+      "id": "docker",
+      "fr": "docs/docker.md",
+      "en": "docs/en/docker.md",
+      "reviewed": {
+        "fr": "63e42035b6867340a2149e0ee3c7799f439c35a9871a6eb888a9d627bef28bf2",
+        "en": "f8e8dfb243727bd209d99db96ec264e24c48843fe451eca9ccf4f5136d1af110"
       }
     }
   ]

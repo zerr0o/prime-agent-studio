@@ -3331,6 +3331,7 @@ function commandsContextFor(view) {
     readOnly: state.readOnly,
     loading: !!view.loading || inOverview(view),
     remote: state.remote,
+    nativeFileOpen: state.nativeFileOpen,
   };
 }
 function questionsContextFor(view) {
@@ -5741,6 +5742,10 @@ function openProjectDialog() {
   selectProjectColor(colors, 'transparent');
   const syncInput = $('project-sync');
   if (syncInput) syncInput.checked = true;
+  const linux = state.projects.some((p) => p.cwd.startsWith('/'));
+  bindAttribute($('project-cwd'), 'placeholder', () =>
+    tr(linux ? 'example.projectPathServer' : 'example.projectPath'),
+  );
   $('project-error').hidden = true;
   $('project-browse').hidden = !state.directoryPickerAvailable;
   refreshProjectSyncSelect();
@@ -5894,7 +5899,9 @@ function openProjectMenu(cwd, anchor) {
   );
   const linkItem = $('project-menu').querySelector('[data-project-action="link"]');
   if (linkItem) linkItem.hidden = state.readOnly || p.sync === false || !getSyncSnapshot()?.configured;
-  $('project-menu').querySelector('[data-project-action="open"]').disabled = p.exists === false;
+  const openItem = $('project-menu').querySelector('[data-project-action="open"]');
+  if (!state.nativeFileOpen) openItem.hidden = true;
+  openItem.disabled = p.exists === false;
   const terminalButton = $('project-menu').querySelector('[data-project-action="terminal"]');
   if (terminalButton) {
     if (!state.terminalAvailable) terminalButton.hidden = true;

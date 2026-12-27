@@ -46,7 +46,7 @@ export function mediaMenu(event, tile, item, { api, onReference, context, toast,
           method: 'POST',
           body: { cwd: item.cwd, reference: item.path, basePath: item.basePath || '' },
         }),
-      !item.path || context.remote || context.readOnly,
+      !item.path || context.remote || context.readOnly || context.nativeFileOpen === false,
     );
   }
   action(tr('mediaPanel.reference'), () => onReference(item), context.readOnly);

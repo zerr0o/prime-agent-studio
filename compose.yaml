@@ -1,0 +1,25 @@
+# Prime Agent Studio on a server: docs/en/docker.md
+name: prime-agent-studio
+services:
+  studio:
+    build:
+      context: .
+      args:
+        PACKAGES: ${PACKAGES:-}
+    image: prime-agent-studio
+    ports:
+      # Studio asks for no password here, and its agents run commands. Keep 127.0.0.1: an SSH tunnel leads to it.
+      - 127.0.0.1:${STUDIO_PORT:-3088}:3088
+    volumes:
+      # Accounts, conversations, settings, and what the agents install.
+      - home:/home/node
+      - projects:/projects
+    restart: unless-stopped
+    stop_grace_period: 20s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: local
+volumes:
+  home:
+  projects:

@@ -97,6 +97,21 @@ test('server health and system settings report the packaged release version', as
   assert.equal((await api('/api/system')).json.studio, version);
 });
 
+test('without a password, only this machine and its private networks get an answer', async (t) => {
+  const { port } = await fixture(t);
+  const from = (localAddress) =>
+    new Promise((done, reject) => {
+      const req = request({ hostname: '127.0.0.1', port, path: '/api/health', localAddress }, (response) => {
+        response.resume();
+        done(response.statusCode);
+      });
+      req.on('error', reject);
+      req.end();
+    });
+  assert.equal(await from('127.0.0.1'), 200);
+  assert.equal(await from('127.0.0.2'), 403, 'neither of the two');
+});
+
 test('retired model choices are rejected for messages and defaults without switching to a paid model', async (t) => {
   const runtime = fakeRuntime();
   runtime.getModels = async () => ({
