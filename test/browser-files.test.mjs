@@ -147,7 +147,6 @@ test('asking before a new domain: files of this PC are one more domain, and a pa
   await manager.open('s', '.', page);
   assert.deepEqual([asked, remembered], [['file://', 'file://'], ['file://']]);
   assert.deepEqual(sent('policy/grant').map((c) => [c.origin, c.scope]), [['file://', 'top'], ['file://', 'frame']]);
-  assert.deepEqual(sent('Network.setBlockedURLs').at(-1).params, { urls: ['*'], urlPatterns: [{ urlPattern: 'file:///*', block: false }] });
   assert.equal(await request('near', 'file:///C:/dossier/image.png'), true);
   for (const url of ['file://serveur/x.png', 'file:///C:/a.lnk', 'http://127.0.0.1:3333/api/sessions']) assert.equal(await request(url, url), false);
   await manager.open('s', '.', web);
@@ -160,22 +159,26 @@ test('asking before a new domain: files of this PC are one more domain, and a pa
 
 test('a site already allowed shows in the frames of a local page, beside the others, until the page changes', async (t) => {
   const asked = [], other = 'https://other.test/';
-  const { manager, event, sent } = await browser(t, { askBeforeNewDomain: true, ask: ({ host }) => (asked.push(host), 'once') });
+  const { manager, event, sent, calls } = await browser(t, { askBeforeNewDomain: true, ask: ({ host }) => (asked.push(host), 'once') });
   const frame = async (url) => {
     event('Fetch.requestPaused', { requestId: url, frameId: 'child', resourceType: 'Document', request: { url } });
     for (let i = 0; i < 20; i++) await setImmediate();
     assert.ok(sent('Fetch.continueRequest').some((c) => c.params.requestId === url));
   };
-  const reachable = () => sent('Network.setBlockedURLs').at(-1).params.urlPatterns.map((p) => p.urlPattern);
+  const reachable = () => {
+    const held = new Set();
+    for (const { op, origin, scope } of calls) if (/^policy\/[gr]/.test(op)) held[op === 'policy/grant' ? 'add' : 'delete'](`${scope} ${origin}`);
+    return [...held];
+  };
   await manager.open('s', '.', web);
   await manager.open('s', '.', page);
-  assert.deepEqual(reachable(), ['file:///*']);
+  assert.deepEqual(reachable(), ['top file://', 'frame file://']);
   await frame(web);
   await frame(other);
   assert.deepEqual(asked, ['site.test', 'file://', 'other.test']);
-  assert.deepEqual(reachable(), ['file:///*', web + '*', other + '*']);
+  assert.deepEqual(reachable(), ['top file://', 'frame file://', 'frame https://site.test', 'frame https://other.test']);
   await manager.open('s', '.', other);
-  assert.deepEqual(reachable(), [other + '*']);
+  assert.deepEqual(reachable().sort(), ['frame https://other.test', 'top https://other.test']);
   assert.deepEqual(sent('policy/revoke').slice(-3).map((c) => [c.origin, c.scope]), [['file://', 'top'], ['file://', 'frame'], ['https://site.test', 'frame']]);
 });
 

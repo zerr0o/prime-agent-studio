@@ -1,7 +1,10 @@
 // A page of the browser shown on another device: who may ask, with what, and until when.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { addresses, afarSize, through } from '../lib/browser-afar.mjs';
 import { createStudioBrowser } from '../lib/browser-studio.mjs';
@@ -43,9 +46,11 @@ test('each side is told one address, and nothing else of the network of the othe
 /** The server and two gateways, as devices reach them. Only the interface of the PC is played. */
 async function studio(t, { silent = false } = {}) {
   const asked = [];
+  const uploadsFolder = await mkdtemp(join(tmpdir(), 'studio-afar-'));
   let current = null;
   const pipe = fakeBrowserPipe({
     intercept({ op, payload }) {
+      if (payload.method === 'DOM.describeNode') return Promise.resolve({ node: { localName: 'input', attributes: ['type', 'file'] } });
       if (op !== 'interface') return;
       asked.push(payload);
       if (silent) return Promise.reject(new Error('no answer'));
@@ -66,6 +71,7 @@ async function studio(t, { silent = false } = {}) {
     pushEvent() {},
     connectNative: pipe.connectNative,
     lifeline: 60,
+    uploadsFolder,
   });
   const json = (response, status, data) => {
     response.writeHead(status, { 'content-type': 'application/json' });
@@ -97,6 +103,7 @@ async function studio(t, { silent = false } = {}) {
       one.close();
     }
     await browser.close();
+    await rm(uploadsFolder, { recursive: true, force: true, maxRetries: 5 });
   });
   async function device(gateway) {
     const base = `http://127.0.0.1:${gateway.address().port}`;
@@ -113,6 +120,8 @@ async function studio(t, { silent = false } = {}) {
     return {
       post,
       get: (path) => fetch(base + path, { headers }),
+      send: (query, body) =>
+        fetch(`${base}/api/browser/upload?${new URLSearchParams({ sessionId: 'chat', ...query })}`, { method: 'POST', headers: { ...headers, 'content-type': 'application/octet-stream' }, body }),
       open: (more) => post('afar-open', { viewer: VIEWER, ...size, ...more }),
       async stream() {
         const stop = new AbortController();
@@ -151,8 +160,10 @@ test('reading only: refused by the gateway, and by the server without it', async
   const s = await studio(t);
   const reader = await s.device(s.reading);
   const body = { viewer: VIEWER, ...size, ticket: 'c'.repeat(64), answer: SDP, streamId: 'x', url: 'https://a.test' };
-  for (const action of [...ROUTES, 'watch', 'navigate', 'control', 'tab-new']) assert.equal((await reader.post(action, body)).status, 405, action);
-  assert.equal((await reader.get('/api/browser/live-stream')).status, 404);
+  for (const action of [...ROUTES, 'watch', 'navigate', 'control', 'tab-new', 'site', 'site-answer', 'choose', 'download-dismiss'])
+    assert.equal((await reader.post(action, body)).status, 405, action);
+  assert.equal((await reader.send(body, 'x')).status, 405);
+  for (const path of ['live-stream', 'download-file']) assert.equal((await reader.get(`/api/browser/${path}`)).status, 404, path);
   const direct = (action, method = 'POST') =>
     fetch(`http://127.0.0.1:${s.upstreamPort}/api/browser/${action}`, {
       method,
@@ -160,7 +171,7 @@ test('reading only: refused by the gateway, and by the server without it', async
       ...(method === 'POST' && { body: JSON.stringify({ sessionId: 'chat', ...body }) }),
     });
   for (const action of [...ROUTES, 'navigate', 'control']) assert.equal((await direct(action)).status, 403, action);
-  assert.equal((await direct('live-stream', 'GET')).status, 403);
+  for (const path of ['live-stream', 'download-file']) assert.equal((await direct(path, 'GET')).status, 403, path);
   assert.deepEqual(s.asked, []);
   // Nor by saying so oneself: the gateway writes these headers.
   const tablet = await s.device(s.full);
@@ -199,6 +210,33 @@ test('a ticket is worth nothing in other hands, nor once another device has the 
   const here = s.pipe.offerMount(free);
   await s.browser.manager.mount(free, here);
   assert.equal((await go(phone, here)).status, 409);
+});
+
+test('what a page asks for goes to the device that shows it, and to no other', async (t) => {
+  const s = await studio(t);
+  const [tablet, phone] = [await s.device(s.full), await s.device(s.full)];
+  const watching = await tablet.stream();
+  const { ticket } = await tablet.open();
+  await s.browser.manager.open('chat', '.', 'https://a.test/', { user: true });
+  assert.equal((await tablet.post('control', { ticket, control: 'user', tabId: s.browser.manager.state('chat').activeTab })).status, 200);
+  s.pipe.event('Page.fileChooserOpened', { backendNodeId: 7, mode: 'selectSingle' });
+  await wait(30);
+  const { id } = s.browser.manager.state('chat').chooser;
+  const piece = { id, index: 0, name: 'a.txt', offset: 0 };
+  for (const [other, status] of [[ticket, 409], [undefined, 403]]) {
+    for (const action of ['site', 'site-answer', 'site-forget', 'choose', 'download-dismiss'])
+      assert.equal((await phone.post(action, { ticket: other, id, choice: 'always' })).status, status, action);
+    assert.equal((await phone.send({ ...piece, ...(other && { ticket: other }) }, 'x')).status, status);
+  }
+  assert.equal((await phone.get(`/api/browser/download-file?${new URLSearchParams({ sessionId: 'chat', ticket, id: 1 })}`)).status, 409);
+  assert.equal((await tablet.send({ ...piece, ticket }, Buffer.alloc(8 * 1024 * 1024 + 2))).status, 413);
+  for (const bad of [{ index: 1 }, { index: 'x' }, { offset: -1 }, { offset: 0.5 }]) assert.equal((await tablet.send({ ...piece, ticket, ...bad }, 'x')).status, 400);
+  assert.equal((await tablet.send({ ...piece, ticket, id: 'other' }, 'x')).status, 409);
+  assert.deepEqual(await (await tablet.send({ ...piece, ticket }, 'bonjour')).json(), { size: 7 });
+  assert.equal((await tablet.post('choose', { id, ticket })).status, 200);
+  const [path] = s.pipe.calls.find(({ method }) => method === 'DOM.setFileInputFiles').params.files;
+  assert.equal(await readFile(path, 'utf8'), 'bonjour');
+  watching.stop();
 });
 
 test('an access taken back ends what the device sees, whatever takes it back', async (t) => {

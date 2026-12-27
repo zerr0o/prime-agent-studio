@@ -122,8 +122,8 @@ try {
   await writeFile(jobsFile(talkative), JSON.stringify({ jobs: [paused, resume], dispatches: [] }));
   await finished(await start('Bonjour.', { sessionId: talkative }));
   assert.deepEqual(
-    (await programmed(talkative)).map(({ source, status }) => [source, status]),
-    [['rlm_heartbeat', 'paused'], ['cron', 'cancelled']],
+    (await programmed(talkative)).map(({ source, status }) => [source, status]).sort(),
+    [['cron', 'cancelled'], ['rlm_heartbeat', 'paused']],
   );
   pass('the engine takes nothing up by itself after a usage limit');
 

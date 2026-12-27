@@ -84,6 +84,19 @@ for attempt in range(60):
     except prime_studio.StudioError as error:
         print(error) if attempt == 59 else await asyncio.sleep(0.25)`,
     };
+  if (/joins une note/i.test(prompt))
+    return {
+      code: `import re
+page = await prime_studio.browser_snapshot()
+ref = lambda name: re.search(f'"{name}" \\[(e[0-9]+)\\]', page).group(1)
+for file in ["C:/Windows/win.ini", "note.txt"]:
+    try:
+        print(await prime_studio.browser_upload(files=[file], ref=ref("Joindre")))
+    except prime_studio.StudioError as error:
+        print(error)
+print(await prime_studio.browser_click(ref=ref("Rapport")))
+print(await prime_studio.browser_snapshot())`,
+    };
   if (/ouvre la page/i.test(prompt)) return { code: `print(await prime_studio.browser_open(url="${address}"))` };
   if (/appuie sur une touche/i.test(prompt)) return { code: `print(await prime_studio.browser_press(key="Enter"))` };
   if (/confie le navigateur/i.test(prompt))

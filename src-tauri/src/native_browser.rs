@@ -1,7 +1,8 @@
 //! UI-thread-only host. Nothing here registers a Tauri webview, script, scheme or IPC handler.
-use super::{native_drag::{self, Origin}, native_sound::{self, Sound}, native_stream::Stream};
+use super::{native_drag::{self, Origin}, native_site::{self, Site}, native_sound::{self, Sound}, native_stream::Stream};
 use std::{cell::{Cell, RefCell}, path::Path, rc::Rc};
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
+use serde_json::Value;
 use windows::{
     core::{implement, w, Error, Interface, Ref, Result, HSTRING, PCWSTR, PWSTR},
     Win32::{
@@ -30,9 +31,11 @@ pub fn environment(dir: &Path, proxy: u16, strict: bool, ready: Ready<ICoreWebVi
     let options = CoreWebView2EnvironmentOptions::default();
     // Keep Wry's UI switches, but do not disable SmartScreen for external browsing.
     unsafe {
-        let h2 = if strict { " --disable-http2" } else { "" };
+        // A call between pages does not go through the proxy, and looks names up here. Where each
+        // domain is asked for, there is none.
+        let strict = if strict { " --disable-http2 --webrtc-ip-handling-policy=disable_non_proxied_udp --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"" } else { "" };
         options.set_additional_browser_arguments(
-            format!("--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --proxy-server=http://127.0.0.1:{proxy} --proxy-bypass-list=<-loopback> --disable-quic{h2} --force-webrtc-ip-handling-policy=disable_non_proxied_udp --dns-prefetch-disable --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\" --site-per-process"),
+            format!("--disable-features=msWebOOUI,msPdfOOUI --autoplay-policy=no-user-gesture-required --proxy-server=http://127.0.0.1:{proxy} --proxy-bypass-list=<-loopback> --disable-quic{strict} --dns-prefetch-disable --site-per-process"),
         );
         options.set_are_browser_extensions_enabled(false);
         CreateCoreWebView2EnvironmentWithOptions(
@@ -420,6 +423,7 @@ pub struct Tab {
     protected: Rc<dyn Fn()>,
     held: Cell<Held>,
     shortcut: Rc<dyn Fn(&str)>,
+    pub site: Site,
     surface: Cell<bool>,
     failed: Rc<Cell<bool>>,
 }
@@ -439,6 +443,15 @@ impl Drop for Tab {
     }
 }
 impl Tab {
+    /// Its page ends now, whatever it says, and the tab with its last download.
+    pub fn close(self: Rc<Self>) {
+        if !self.site.outlast(self.clone()) { return; }
+        let tab = Rc::downgrade(&self);
+        let _ = self.subscribe("Page.javascriptDialogOpening", Box::new(move |_, _| if let Some(tab) = tab.upgrade() {
+            let _ = tab.cdp(None, "Page.handleJavaScriptDialog", r#"{"accept":true}"#, Box::new(|_| ()));
+        }));
+        let _ = unsafe { self.view.Navigate(w!("about:blank")) };
+    }
     pub fn create(
         env: &ICoreWebView2Environment,
         parent: HWND,
@@ -454,6 +467,8 @@ impl Tab {
         on_disabled_click: Box<dyn Fn(f64, f64)>,
         on_canvas: Box<dyn Fn(&str, f64, f64, i16)>,
         protected: Rc<dyn Fn()>,
+        tell: Rc<dyn Fn(&str, Value)>,
+        follow: Rc<dyn Fn(Value)>,
         ready: Ready<Rc<Self>>,
     ) -> Result<()> {
         unsafe {
@@ -483,6 +498,7 @@ impl Tab {
                             let view = controller.CoreWebView2()?;
                             let mut process = 0;
                             view.BrowserProcessId(&mut process)?;
+                            let site = Site::listen(&view, tell, follow)?;
                             let tab = Tab {
                                 _passing: Passing::new(process),
                                 parent,
@@ -500,7 +516,7 @@ impl Tab {
                                 field: Rc::default(),
                                 listed: Cell::default(),
                                 corner: Cell::default(),
-                                on_disabled_click, on_canvas: on_canvas.into(), protected, held: Cell::new(Held::No), shortcut,
+                                on_disabled_click, on_canvas: on_canvas.into(), protected, held: Cell::new(Held::No), shortcut, site,
                                 controller,
                                 view,
                                 rect: Cell::default(),
@@ -639,43 +655,12 @@ impl Tab {
             })),
             &mut token,
         )?;
-        self.view.cast::<ICoreWebView2_4>()?.add_DownloadStarting(
-            &DownloadStartingEventHandler::create(Box::new(|_, a| {
-                a.ok_or_else(|| Error::from(E_POINTER))?.SetCancel(true)
-            })),
-            &mut token,
-        )?;
-        self.view.add_PermissionRequested(
-            &PermissionRequestedEventHandler::create(Box::new(|_, a| {
-                a.ok_or_else(|| Error::from(E_POINTER))?
-                    .SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)
-            })),
-            &mut token,
-        )?;
-        // A frame has its own permission event on newer runtimes. Mark it handled too.
-        self.view.cast::<ICoreWebView2_4>()?.add_FrameCreated(
-            &FrameCreatedEventHandler::create(Box::new(|_, args| {
-                let frame = args
-                    .ok_or_else(|| Error::from(E_POINTER))?
-                    .Frame()?
-                    .cast::<ICoreWebView2Frame3>()?;
-                let mut token = 0;
-                frame.add_PermissionRequested(
-                    &FramePermissionRequestedEventHandler::create(Box::new(|_, args| {
-                        let a = args.ok_or_else(|| Error::from(E_POINTER))?;
-                        a.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
-                        a.SetHandled(true)
-                    })),
-                    &mut token,
-                )
-            })),
-            &mut token,
-        )?;
         let failed = self.failed.clone();
         self.view.add_ProcessFailed(
-            &ProcessFailedEventHandler::create(Box::new(move |_, args| {
+            &ProcessFailedEventHandler::create(Box::new(move |view, args| {
                 let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_UNKNOWN_PROCESS_EXITED;
                 args.ok_or_else(|| Error::from(E_POINTER))?.ProcessFailedKind(&mut kind)?;
+                if let (COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, Some(view)) = (kind, view) { native_site::lost(&view); }
                 let fatal = matches!(kind, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED);
                 if !failed.get() {
                     failed.set(fatal);

@@ -30,6 +30,7 @@ __all__ = [
     "browser_tab_select",
     "browser_tabs",
     "browser_type",
+    "browser_upload",
     "computer_act",
     "computer_observe",
     "computer_release",

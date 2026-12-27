@@ -3,6 +3,7 @@ use super::{
     is_studio_url,
     native_browser::{self, Tab},
     native_channel::{self, Peer},
+    native_site,
     Desktop,
 };
 use serde_json::{json, Value};
@@ -50,6 +51,8 @@ struct Entry {
     seq: Cell<u64>,
     pick_generation: Cell<Option<u64>>,
     capture: RefCell<Option<Preview>>,
+    /// Of a profile whose old refusals are still remembered: the file that says they no longer are.
+    refusals: RefCell<Option<PathBuf>>,
 }
 thread_local! {static HOST:RefCell<Host>=RefCell::default();}
 fn hex(s: &str, n: usize) -> bool {
@@ -192,7 +195,7 @@ impl Entry {
             });
         }
         self.hide();
-        self.view.borrow_mut().take();
+        if let Some(v) = self.view.take() { v.close(); }
     }
     fn terminal(&self, name: &str, params: Value) {
         if current(self) {
@@ -547,6 +550,7 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
     let hint = gate.clone();
     let zoom = gate.clone();
     let native = gate.clone();
+    let (asks, downloads) = (gate.clone(), e.peer.clone());
     let main = window.clone();
     let told = window.clone();
     // The document of the interface, where the canvas draws the page. Answered at once on this
@@ -566,12 +570,12 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
         e.tab.clone(),
         Rc::new(lost),
         Rc::new(move |url, frame| {
-            let Some(e) = gate.upgrade().filter(|e| current(e)) else {
-                return false;
-            };
             if written(url, frame) {
                 return true;
             }
+            let Some(e) = gate.upgrade().filter(|e| current(e)) else {
+                return false;
+            };
             let allowed = if frame { frame_allows(url, e.strict, &e.grants.borrow(), |url| e.destination(url)) } else { e.allows(url, 0) };
             // Going elsewhere, the page does not come back to that file by itself.
             if !frame && *e.file.borrow() != local_file(url) { e.file.take(); }
@@ -630,6 +634,8 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
                 let _ = told.eval(format!("window.dispatchEvent(new CustomEvent('studio:browser-canvas',{{detail:{detail}}}))"));
             }
         }),
+        Rc::new(move |name, params| if let Some(e) = asks.upgrade().filter(|e| current(e)) { e.event(name, params, None); }),
+        Rc::new(move |params| downloads.event(json!({"event":"download","epoch":0,"tab":"","params":params}))),
         Box::new(move |r| {
             let result = r.map_err(|_| "host").and_then(|v| {
                 if !current(&e) || !e.peer.pending(id) {
@@ -644,14 +650,24 @@ fn create(env: &ICoreWebView2Environment, window: WebviewWindow, e: Rc<Entry>, i
                     move |text| title(json!({"title":text})),
                     move |back, forward| history(json!({"canGoBack":back,"canGoForward":forward})),
                 ).map_err(|_| "host")?;
-                *e.view.borrow_mut() = Some(v);
+                *e.view.borrow_mut() = Some(v.clone());
                 e.event("paneVisibility", json!({"visible":false}), None);
-                Ok(json!({"binding":e.tab,"proxyPort":e.proxy,"projectKey":e.project,"askBeforeNewDomain":e.strict}))
+                Ok(v)
             });
-            if result.is_err() {
-                e.retire()
+            let opened = json!({"binding":e.tab,"proxyPort":e.proxy,"projectKey":e.project,"askBeforeNewDomain":e.strict});
+            match result {
+                Err(error) => { e.retire(); e.peer.reply(id, Err(error)); }
+                Ok(v) => {
+                    // Before its first page. An older WebView2 cannot tell: it goes on as it was.
+                    let (peer, answer) = (e.peer.clone(), opened.clone());
+                    let mark = e.refusals.take();
+                    let known = mark.is_none() || v.site.forget_refusals(Box::new(move |r| {
+                        if let Some(mark) = mark.filter(|_| r.is_ok()) { let _ = std::fs::write(mark, b""); }
+                        peer.reply(id, Ok(answer));
+                    })).is_err();
+                    if known { e.peer.reply(id, Ok(opened)); }
+                }
             }
-            e.peer.reply(id, result)
         }),
     )
     .map_err(|_| "host")
@@ -689,6 +705,7 @@ fn open(app: &AppHandle, p: Arc<Peer>, tab: &str, epoch: u64, data: &Value, id: 
         seq: Cell::default(),
         pick_generation: Cell::default(),
         capture: Default::default(),
+        refusals: Default::default(),
     });
     let cached = HOST.with(|h| {
         let mut h = h.borrow_mut();
@@ -709,6 +726,8 @@ fn open(app: &AppHandle, p: Arc<Peer>, tab: &str, epoch: u64, data: &Value, id: 
         create(&env, win, x, id)
     } else {
         let path = app.state::<Desktop>().root.join("native-browser").join(project);
+        let mark = path.join("studio-asks-permissions");
+        if !mark.exists() { e.refusals.replace(Some(mark)); }
         native_browser::environment(&path, proxy, strict, Box::new(move |r| {
             let result = r.map_err(|_| "host").and_then(|env| {
                 use webview2_com::{BrowserProcessExitedEventHandler, Microsoft::Web::WebView2::Win32::ICoreWebView2Environment5};
@@ -737,6 +756,10 @@ fn open(app: &AppHandle, p: Arc<Peer>, tab: &str, epoch: u64, data: &Value, id: 
     if result.is_err() { e.retire(); }
     result
 }
+/// Of a question of a page, or of a download.
+fn number(d: &Value) -> R<u32> {
+    d["id"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("invalid")
+}
 fn mute_payload(d: &Value) -> R<bool> {
     d["muted"].as_bool().ok_or("invalid")
 }
@@ -755,13 +778,14 @@ fn method(p: &Value) -> R<&str> {
         })
         .ok_or("invalid")
 }
-fn allowed_method(method: &str, args: &Value) -> bool {
+/// `strict`: every child of the page is held until the backend guards it. Otherwise, none is.
+fn allowed_method(method: &str, args: &Value, strict: bool) -> bool {
     match method {
         "Target.getTargetInfo" => args.as_object().is_some_and(|a| a.is_empty()),
         "Target.setAutoAttach" => {
-            args["autoAttach"] == true
-                && args["flatten"] == true
-                && args["waitForDebuggerOnStart"] == true
+            args["flatten"] == true
+                && args["waitForDebuggerOnStart"] == strict
+                && (args["autoAttach"] == true || !strict)
         }
         "Accessibility.getFullAXTree"
         | "DOM.describeNode"
@@ -769,6 +793,7 @@ fn allowed_method(method: &str, args: &Value) -> bool {
         | "DOM.getBoxModel"
         | "DOM.resolveNode"
         | "DOM.scrollIntoViewIfNeeded"
+        | "DOM.setFileInputFiles"
         | "Fetch.continueRequest"
         | "Fetch.enable"
         | "Fetch.failRequest"
@@ -777,7 +802,6 @@ fn allowed_method(method: &str, args: &Value) -> bool {
         | "Input.insertText"
         | "Inspector.enable"
         | "Network.enable"
-        | "Network.setBlockedURLs"
         | "Network.setBypassServiceWorker"
         | "Network.setCacheDisabled"
         | "Page.createIsolatedWorld"
@@ -826,6 +850,11 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
             window.eval(format!("window.dispatchEvent(new CustomEvent('studio:browser-afar',{{detail:{detail}}}))")).map_err(|_| "host")?;
             return Ok(false);
         }
+        // Its tab may be closed since.
+        if op == "download/cancel" {
+            native_site::cancel_download(number(d)?).map_err(|_| "host")?;
+            return Ok(true);
+        }
         let e = lookup(tab, epoch)?;
         if op == "close" {
             e.retire();
@@ -843,6 +872,21 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
                 }
             }
             "mute" => v.mute(mute_payload(d)?).map_err(|_| "host")?,
+            "site/answer" => {
+                let (allow, keep) = (d["allow"].as_bool().ok_or("invalid")?, d["keep"].as_bool().ok_or("invalid")?);
+                v.site.answer(number(d)?, allow, keep).map_err(|_| "host")?;
+            }
+            "site/choices" => {
+                let p = p.clone();
+                v.site.choices(Box::new(move |r| p.reply(id, r.map_err(|_| "host")))).map_err(|_| "host")?;
+                return Ok(false);
+            }
+            "site/forget" => {
+                let (kind, site) = (d["kind"].as_str().ok_or("invalid")?, d["origin"].as_str().filter(|s| s.len() <= 2048).ok_or("invalid")?);
+                let p = p.clone();
+                v.site.forget(kind, site, Box::new(move |r| p.reply(id, r.map(|_| Value::Null).map_err(|_| "host")))).map_err(|_| "host")?;
+                return Ok(false);
+            }
             "inputOwner" => {
                 let human = match d["owner"].as_str() {
                     Some("human") if active(&e) && HOST.with(|h| h.borrow().panes.values().any(|(s, _)| s == &e.sid)) => true,
@@ -950,7 +994,7 @@ pub fn dispatch(app: AppHandle, p: Arc<Peer>, id: u64, m: Value) {
             "cdp" => {
                 let name = method(d)?;
                 let mut args = d["params"].clone();
-                if !args.is_object() || !allowed_method(name, &args) {
+                if !args.is_object() || !allowed_method(name, &args, e.strict) {
                     return Err("denied");
                 }
                 if name == "Input.dispatchMouseEvent" {
@@ -1128,16 +1172,17 @@ mod tests {
             "Page.startScreencast",
             "Page.captureScreenshot",
         ] {
-            assert!(!allowed_method(name, &json!({})), "{name}")
+            assert!(!allowed_method(name, &json!({}), false), "{name}")
         }
         assert!(!allowed_method(
             "Target.getTargetInfo",
-            &json!({"targetId":"x"})
+            &json!({"targetId":"x"}),
+            false
         ));
-        assert!(!allowed_method(
-            "Target.setAutoAttach",
-            &json!({"autoAttach":true,"flatten":true})
-        ));
-        assert!(allowed_method("DOMSnapshot.captureSnapshot", &json!({})));
+        for (on, held, strict, expected) in [(true, true, true, true), (true, false, true, false), (false, true, true, false), (true, false, false, true), (false, false, false, true), (true, true, false, false)] {
+            let args = json!({"autoAttach":on,"flatten":true,"waitForDebuggerOnStart":held});
+            assert_eq!(allowed_method("Target.setAutoAttach", &args, strict), expected, "{args} {strict}");
+        }
+        assert!(allowed_method("DOMSnapshot.captureSnapshot", &json!({}), true));
     }
 }

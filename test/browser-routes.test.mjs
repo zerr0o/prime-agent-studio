@@ -69,7 +69,7 @@ test('native identity gate, composer option, run question, durable domain answer
       process.env.PRIME_STUDIO_COMPUTER_USE_CONFIG = JSON.stringify(app.computerBridge.config);
       (await import('../runtime/studio-browser-extension.mjs')).default({ registerTool(t) { tools.set(t.name, t); } });
     } finally { if (prev === undefined) delete process.env.PRIME_STUDIO_COMPUTER_USE_CONFIG; else process.env.PRIME_STUDIO_COMPUTER_USE_CONFIG = prev; }
-    assert.equal(tools.size, 11);
+    assert.equal(tools.size, 12);
     const ctx = { cwd, sessionManager: { getSessionId: () => sid, getSessionFile: () => sessionFile } };
     const snap = await tools.get('browser_snapshot').execute('t', {}, undefined, undefined, ctx);
     assert.match(snap.content[0].text, /^Untrusted website/); assert.doesNotMatch(snap.content[0].text, /base64/);

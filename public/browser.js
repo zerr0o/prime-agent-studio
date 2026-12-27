@@ -3,6 +3,7 @@ import { createBrowserDirectory, createBrowserFeed, createBrowserSessionMenu } f
 import { createNativePane, nativeCore } from './browser-native.js';
 import { createAfar } from './browser-afar.js';
 import { createDevicePane, seesPages } from './browser-device.js';
+import { createSiteTools } from './browser-site.js';
 import { t as tr, bindText, bindAttribute } from './i18n.js';
 
 export function browserReference(item, url) {
@@ -22,6 +23,7 @@ export async function endBrowser(api, sessionId) {
   try { for (const route of ['mount','end']) await api(`/api/browser/${route}`,{method:'POST',body:{sessionId,ticket}}); }
   finally { await core.invoke('native_pane_mount',{sessionId:'',paneId,ticket}); }
 }
+const siteOf=url=>{ try { return browserOrigin(new URL(url)); } catch { return ''; } };
 let paneNumber=0;
 /** The Windows application, or another device that has full control of it. */
 export const showsPages = readOnly => window.__PRIME_STUDIO_DESKTOP__ === true || !readOnly && seesPages();
@@ -51,7 +53,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   label(field, 'browser.url'); label(input, 'browser.keys');
   bindAttribute(field, 'placeholder', () => tr('browser.url'));
   const message = document.createElement('p');
-  field.before(icon('lock')); empty.append(icon('globe'), message);
+  empty.append(icon('globe'), message);
   const foot = $('.browser-foot span'); foot.append(icon('monitor'), document.createElement('span'));
   function button(parent, key, glyph, click, text = false) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.action = key;
@@ -131,6 +133,8 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     }
   }
   stage.id=`browser-stage-${++paneNumber}`; stage.setAttribute('role','tabpanel'); label(stage,'browser.frame');
+  // The label of the address holds a button too: it stands for the field alone.
+  field.id=`browser-url-${paneNumber}`; field.parentElement.htmlFor=field.id;
   const actions = ['back','forward','reload'].map((action,i) => button(nav, action,
     ['arrow-left','arrow-right','refresh'][i], () => post('navigate', { action, tabId:state.activeTab })));
   nav.append(field.parentElement);
@@ -138,6 +142,9 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   // A field of the page in a frame of another site is not known here: its keyboard is asked for.
   const keys = remote && button(nav,'keyboard','keyboard',()=>native.keyboard());
   if (keys) keys.onmousedown=e=>e.preventDefault();
+  const site = createSiteTools({api,button,icon,toast,native,remote,nav,field,after:approval,
+    post:(route,body)=>post(route,{ticket:native.pickTicket,...body}),
+    link:(route,about)=>`/api/browser/${route}?${new URLSearchParams({sessionId:sid,ticket:native.pickTicket,...about})}`});
   tools.hidden = free; root.classList.toggle('is-device',remote);
   const addressError=document.createElement('span'); addressError.className='browser-address-error';
   addressError.id=`browser-address-error-${paneNumber}`; addressError.setAttribute('role','status');
@@ -148,7 +155,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   invalidAddress(false); field.oninput=()=>{ typing=true; invalidAddress(false); };
   nav.onsubmit=e=>{ e.preventDefault(); if (field.disabled) return;
     const url=normalizeBrowserAddress(field.value); invalidAddress(!url);
-    if (url) { typing=false; field.value=url; void post('navigate',{url}); }
+    if (url) { typing=false; field.value=url; if (remote) field.blur(); void post('navigate',{url}); }
   };
   const refreshRefs = () => api(`/api/browser/snapshot?${new URLSearchParams({ sessionId: sid })}`).catch(e => toast(e.message, true));
   const refs = button(tools,'refs','hash', () => { refsOn = !refsOn; paint(); if (refsOn) void refreshRefs(); }, true);
@@ -316,6 +323,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
       for (const choice of ['once','always','deny']) button(approval,choice,null,() => post('approval',{id:p.id,choice}),true).disabled = ro;
       approval.dataset.id = p.id; approval.dataset.ro = String(ro);
     }
+    site.paint(state,{place:[sid,page ? siteOf(state.url) : ''],ro});
     resize(); syncOverlay(); void follow(); void openLink();
   }
   let readOnly, previousEligibility;
@@ -414,7 +422,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
       away=kept=true; unwatch(); clearHint(); setPick(false);
       state={...state,binding:null}; native.release(true); void follow();
     },
-    dispose() { clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); (native.dispose || native.release)(); void follow(); unwatch(); ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',native.schedule); root.remove(); }
+    dispose() { site.dispose(); clearHint(); window.removeEventListener('studio:browser-pick',nativePick); window.removeEventListener('studio:browser-control-hint',hint); window.removeEventListener('pagehide',leave); (native.dispose || native.release)(); void follow(); unwatch(); ++seq; observer.disconnect(); document.removeEventListener('visibilitychange',native.schedule); root.remove(); }
   };
 }
 

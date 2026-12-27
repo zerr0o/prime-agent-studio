@@ -13,6 +13,8 @@ mod native_host;
 #[cfg(windows)]
 mod native_png;
 #[cfg(windows)]
+mod native_site;
+#[cfg(windows)]
 mod native_sound;
 #[cfg(windows)]
 mod native_stream;

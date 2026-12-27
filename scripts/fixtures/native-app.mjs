@@ -1,7 +1,8 @@
 // The Windows application, for the pages of the browser: its private pipe and what the interface asks
 // of it, played by pages of a real Chromium. Windows itself, its windows and its sound are not.
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 
 const fieldScript = await readFile(new URL('../../src-tauri/src/native_field.js', import.meta.url), 'utf8');
 const KEYS = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46 };
@@ -68,13 +69,34 @@ function bridge() {
   };
 }
 
-/** `browser`: the Chromium that plays the pages. The interface is given with `attach`. */
-export function createNativeApp(browser) {
+/** `browser`: the Chromium that plays the pages. The interface is given with `attach`.
+    `folder`: where the pages download. */
+export function createNativeApp(browser, folder) {
   let [emit, connected, frozen, interfacePage, context] = [() => {}, true, false, null, null];
   const [tabs, panes, active, humans, asked] = [new Map(), new Map(), new Map(), new Set(), new Map()];
+  // What the pages wait for, what was decided for good, and the files on their way.
+  const [waiting, choices, files] = [new Map(), [], new Map()];
   let questions = 0;
   const event = (tab, name, params) => emit({ event: name, tab: tab.binding, epoch: tab.epoch, params });
   const mounted = (paneId, sid, ticket) => emit({ event: 'mount', tab: '', epoch: 0, params: { paneId, sid, ticket } });
+
+  const answered = (tab, name, params = {}) =>
+    new Promise((done) => {
+      const id = ++questions;
+      waiting.set(id, (answer) => done({ id, ...answer }));
+      event(tab, name, { id, ...params });
+    });
+  async function download(tab, file) {
+    const { id, allow } = await answered(tab, 'downloadRequested');
+    if (!allow) return file.cancel();
+    const path = join(folder, file.suggestedFilename());
+    const tell = (state, received) => emit({ event: 'download', tab: '', epoch: 0, params: { id, path, received, total: 0, state } });
+    files.set(id, file);
+    tell('running', 0);
+    const failed = await file.saveAs(path).then(() => false, () => true);
+    files.delete(id);
+    tell(failed ? 'failed' : 'done', failed ? 0 : (await stat(path)).size);
+  }
 
   async function open(binding, epoch, { sid, projectKey, proxyPort }) {
     context ||= await browser.newContext({ hasTouch: true, locale: 'fr-FR' });
@@ -89,6 +111,7 @@ export function createNativeApp(browser) {
       await popup.close().catch(() => {});
       event(tab, 'popupRequested', { url });
     });
+    page.on('download', (file) => (tab.downloads = Promise.all([tab.downloads, download(tab, file)])));
     cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
       const next = () => cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
       if (!interfacePage || !tab.shown) return void next();
@@ -118,6 +141,7 @@ export function createNativeApp(browser) {
     async close(tab) {
       tabs.delete(tab.binding);
       if (active.get(tab.sid) === tab.binding) active.delete(tab.sid);
+      await tab.downloads;
       await tab.page.close().catch(() => {});
       // The last page of a profile takes its processes away.
       const { first, projectKey, proxyPort } = tab;
@@ -131,12 +155,20 @@ export function createNativeApp(browser) {
       tab.cdp.on(method, (params) => event(tab, method, params));
     },
     cdp: (tab, { method, params }) => tab.cdp.send(method, params),
+    'site/answer': (_tab, { id, ...answer }) => {
+      waiting.get(id)?.(answer);
+      waiting.delete(id);
+    },
+    'site/choices': ({ projectKey }) => choices.filter((one) => one.projectKey === projectKey),
+    'site/forget': ({ projectKey }, { kind, origin }) =>
+      void choices.splice(choices.findIndex((one) => one.projectKey === projectKey && one.kind === kind && one.origin === origin), 1),
     capture: async (tab) => ({ data: (await tab.cdp.send('Page.captureScreenshot')).data }),
   };
   async function call(op, binding, epoch, payload, signal) {
     signal?.throwIfAborted();
     if (!connected) throw refused('stale');
     if (op === 'open') return open(binding, epoch, payload);
+    if (op === 'download/cancel') return void files.get(payload.id)?.cancel();
     if (op === 'interface') {
       const id = ++questions;
       const answer = new Promise((resolve, reject) => {
@@ -267,6 +299,17 @@ export function createNativeApp(browser) {
     page: (sid) => tabs.get(active.get(sid))?.page,
     /** The page starts or stops making a sound. */
     play: (sid, playing) => event(tabs.get(active.get(sid)), 'audioChanged', { playing }),
+    /** The page asks the user for `kind`. True once it is allowed. */
+    async ask(sid, kind, user = true) {
+      const tab = tabs.get(active.get(sid));
+      const { projectKey } = tab;
+      const origin = `${new URL(tab.page.url()).origin}/`;
+      const known = choices.find((one) => one.projectKey === projectKey && one.kind === kind && one.origin === origin);
+      if (known) return known.allow;
+      const { allow, keep } = await answered(tab, 'permissionRequested', { kind, origin, user });
+      if (keep) choices.push({ projectKey, kind, origin, allow });
+      return allow;
+    },
     /** Whether the sound of the page is being taken from Windows. */
     heard: (sid) => !!tabs.get(active.get(sid))?.heard,
   };

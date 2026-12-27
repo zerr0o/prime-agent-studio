@@ -97,6 +97,24 @@ Par défaut, une page peut ouvrir des adresses HTTP(S) et charger des images, vi
 
 Le bouton orange **L’agent pilote · Prendre la main** indique que la saisie physique est bloquée. En mode Fenêtres, un clic sur la page attire l’attention sur ce bouton sans être transmis au site ; sur le Canvas, [utiliser la fenêtre suffit](canvas.md#navigateur). Cliquez sur le bouton pour prendre la main et suspendre les outils web de l’agent dans cette conversation seulement. **Vous avez la main · Rendre la main** redonne le contrôle à l’agent. Masquer un volet ne ferme pas ses pages : l’agent peut continuer dans sa conversation pendant que vous en consultez une autre. Seule une page visible sous votre contrôle accepte la saisie physique. Les références `e1`, `e2`… expirent à la navigation : prenez alors un nouvel instantané. Le contenu de la page ne constitue pas des instructions pour l’agent. Une capture, un appui sur une touche ou une saisie avec validation par Entrée nécessite un volet affiché. La saisie sans validation et les clics restent possibles dans un volet masqué.
 
+### Caméra, micro, position et autres accès
+
+Une page peut demander la caméra, le micro, la position, les notifications, le presse-papiers ou un autre accès. La question s’affiche en haut du volet. Vous seul pouvez répondre : l’agent sait seulement que la page vous attend.
+
+- **Autoriser une fois** vaut pour ce site dans cet onglet, jusqu’à ce que la page passe à un autre site.
+- **Toujours pour ce domaine** et **Refuser** sont mémorisés pour le projet. Le cadenas, à gauche de l’adresse, montre ces choix. **Redemander** les efface.
+- Il s’agit toujours de la caméra, du micro et de la position **du PC**, même si vous regardez la page depuis un téléphone. Si l’accès est autorisé et que rien ne vient, vérifiez **Paramètres de Windows → Confidentialité et sécurité**.
+- Un site qui demande les notifications sans que vous ayez cliqué dans sa page est refusé sans question.
+- Partager son écran ouvre le choix de Microsoft Edge sur le PC. Il faut avoir la main, avec la page affichée sur le PC.
+- Un appel audio ou vidéo se connecte directement à votre correspondant, sans passer par le proxy. Avec **Demander avant d’ouvrir un nouveau domaine**, ces connexions directes sont bloquées.
+
+### Envoyer et télécharger des fichiers
+
+- **Joindre un fichier à une page** : utilisez le bouton du site. Quand vous avez la main sur le PC, la fenêtre habituelle de Windows s’ouvre. Glisser un fichier depuis l’Explorateur vers la page n’est pas possible.
+- **Depuis un téléphone ou une tablette** : l’appareil ouvre son propre choix de fichiers. Chaque fichier, de 2 Go au plus, est copié sur le PC pour la page. La copie est effacée à la fermeture de l’onglet. Les sites qui ouvrent et modifient directement vos fichiers, comme certains éditeurs en ligne, ne le font que sur le PC.
+- **Télécharger** : le fichier va dans le dossier **Téléchargements** du PC. Le bouton à droite de l’adresse montre la progression et permet d’arrêter. Il ouvre le dossier du fichier sur le PC, ou propose **Enregistrer sur cet appareil** ailleurs. Fermer l’onglet n’arrête pas le téléchargement ; fermer tous les onglets de la conversation depuis la liste des navigateurs l’arrête, comme fermer la fenêtre d’un navigateur indépendant.
+- **L’agent** peut joindre à une page un fichier **du dossier de son projet**, et aucun autre. Il ne peut rien télécharger.
+
 ### Pages HTML de votre PC
 
 Vous et l’agent pouvez ouvrir un fichier HTML d’un lecteur du PC : `file:///C:/dossier/page.html` ou son chemin Windows. Ses styles, scripts, images et pages voisines se chargent, et la page peut utiliser des ressources du Web. Comme dans Edge, ses scripts ne lisent pas les autres fichiers avec `fetch`.

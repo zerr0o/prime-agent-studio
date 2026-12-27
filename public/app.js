@@ -686,6 +686,9 @@ const icons = {
   play: 'M7 4.5v15l12-7.5-12-7.5Z',
   hand: 'M8 13V6a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-12 5l-5-6a1.5 1.5 0 0 1 2-2l3 2Z',
   lock: 'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3',
+  camera: 'M3 6h12v12H3ZM15 11l6-4v10l-6-4',
+  mic: 'M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v4',
+  place: 'M12 22s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
   hash: 'M10 3 6 21M18 3l-4 18M3 9h18M2 15h18',
   plus: 'M12 5v14M5 12h14',
   bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4',
@@ -1480,12 +1483,13 @@ async function api(path, { method = 'GET', body, signal } = {}) {
     throw new Error(tr('ui.cette_connexion_permet_de_consulter_les_sessions'));
   let r, data;
   try {
+    const raw = body instanceof Blob;
     r = await fetch(path, {
       method,
       signal,
       // Remote access refuses a change that is not JSON, also when there is nothing to say.
-      headers: write ? { 'Content-Type': 'application/json' } : undefined,
-      body: write ? JSON.stringify(body || {}) : undefined,
+      headers: write ? { 'Content-Type': raw ? 'application/octet-stream' : 'application/json' } : undefined,
+      body: raw ? body : write ? JSON.stringify(body || {}) : undefined,
     });
     data = await r.json();
   } catch (error) {

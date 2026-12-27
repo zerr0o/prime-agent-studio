@@ -462,7 +462,7 @@ export function createApp(options = {}) {
     readEdges,
     includeModel: true,
   });
-  const browser = createStudioBrowser({ store, runs, pushEvent, askBeforeNewDomain: async () => (await store.getStudioPreferences?.())?.askBeforeNewDomain === true, connectNative: options.connectNative, freePages: createFreePages(join(dataDir, 'independent-browsers.json')), protectedPorts: () => [server.address()?.port, ...remoteNetwork.listenerPorts(), 9222, 9223].filter(Boolean) });
+  const browser = createStudioBrowser({ store, runs, pushEvent, askBeforeNewDomain: async () => (await store.getStudioPreferences?.())?.askBeforeNewDomain === true, connectNative: options.connectNative, freePages: createFreePages(join(dataDir, 'independent-browsers.json')), uploadsFolder: join(dataDir, 'browser-uploads'), openDirectory: options.openDirectory || openDirectory, protectedPorts: () => [server.address()?.port, ...remoteNetwork.listenerPorts(), 9222, 9223].filter(Boolean) });
   const computerBridge =
     options.computerBridge ||
     createComputerUseBridge({
@@ -2646,7 +2646,7 @@ export function createApp(options = {}) {
       // Computer Use: session-scoped real desktop lease. Enabling needs a
       // selected existing session or the current run. Disable/stop only
       // clear desktop input, never the agent run or the server.
-      if (path.startsWith('/api/browser/')) return await browser.http({ path, method, url, req, res, json, readBody });
+      if (path.startsWith('/api/browser/')) return await browser.http({ path, method, url, req, res, json, readBody, sendFile: (file) => sendFileStream(req, res, method, file) });
       if (method === 'GET' && path === '/api/computer-use') {
         return json(
           res,

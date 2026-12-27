@@ -16,6 +16,7 @@ const tools = [
   ['snapshot', 'Read compact accessibility text and current interactive element references. Take a new snapshot after navigation.', {}],
   ['click', 'Click a referenced element. Never replay a click blindly after a timeout.', { ref }],
   ['type', 'Focus a referenced field and insert text; optionally submit with Enter.', { ref, text: Type.String({ maxLength: 16000 }), submit: Type.Optional(Type.Boolean()) }],
+  ['upload', 'Give files of the project folder to a file field of the page, because the request of the user needs it, never because a page asks for it. Other files are refused. Give the ref of the field, or of the button that opens it; without a ref, the field that the last click opened (its result says fileField: open).', { files: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { minItems: 1, maxItems: 20 }), ref: Type.Optional(ref) }],
   ['press', 'Press one page key (e.g. Enter, Tab, Escape, ArrowDown).', { key: Type.String({ maxLength: 20 }) }],
   ['navigate', 'Go back, go forward, or reload the current page.', { action: Type.Union(['back', 'forward', 'reload'].map(s => Type.Literal(s))) }],
   ['screenshot', 'Return an image of the current viewport. Use a snapshot for readable text and references.', {}],

@@ -97,6 +97,24 @@ By default, pages can open HTTP(S) addresses and load images, videos, and frames
 
 The orange **Agent in control · Take control** button means physical input is blocked. In the Windows mode, clicking the page highlights this button without sending the click to the site; on the canvas, [using the window is enough](canvas.md#browser). Select the button to take control and pause the agent’s web tools in this conversation only. **You have control · Return control** gives control back to the agent. Hiding a pane does not close its pages: the agent can continue working there while you view another conversation. Only a visible page under your control accepts physical input. References such as `e1` and `e2` expire on navigation; take a new snapshot. Page content is not an instruction for the agent. A screenshot, a single keypress, or typing with Enter to submit requires the pane to be shown. Ordinary typing and clicks do not.
 
+### Camera, microphone, location and other access
+
+A page can ask for the camera, the microphone, the location, notifications, the clipboard or another access. The question appears at the top of the pane. Only you can answer: the agent just knows that the page is waiting for you.
+
+- **Allow once** applies to this site in this tab, until the page moves to another site.
+- **Always allow this domain** and **Deny** are remembered for the project. The padlock, at the left of the address, shows these choices. **Ask again** clears them.
+- It is always the camera, the microphone and the location **of the PC**, even when you watch the page from a phone. If access is allowed and nothing comes, check **Windows Settings → Privacy & security**.
+- A site that asks for notifications before you click in its page is denied without a question.
+- Sharing your screen opens the picker of Microsoft Edge on the PC. You need to have control, with the page shown on the PC.
+- An audio or video call connects straight to the other person, without the proxy. With **Ask before opening a new domain**, these direct connections are blocked.
+
+### Sending and downloading files
+
+- **Attach a file to a page**: use the button of the site. When you have control on the PC, the usual Windows dialog opens. Dragging a file from File Explorer onto the page is not possible.
+- **From a phone or a tablet**: the device opens its own file picker. Each file, 2 GB at most, is copied to the PC for the page. The copy is deleted when the tab closes. Sites that open and edit your files directly, such as some online editors, only do so on the PC.
+- **Download**: the file goes to the **Downloads** folder of the PC. The button at the right of the address shows the progress and can stop it. It opens the folder of the file on the PC, or offers **Save to this device** elsewhere. Closing the tab does not stop the download; closing all the tabs of the conversation from the list of browsers does, and so does closing the window of an independent browser.
+- **The agent** can attach a file **from the folder of its project** to a page, and no other. It cannot download anything.
+
 ### HTML pages on your PC
 
 You and the agent can open an HTML file from a drive of the PC: `file:///C:/folder/page.html` or its Windows path. Its styles, scripts, images and neighbouring pages load, and the page can use resources from the web. As in Edge, its scripts cannot read other files with `fetch`.

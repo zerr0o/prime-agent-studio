@@ -339,7 +339,7 @@ test('default mode skips network interception, accepts cross-origin commits and 
   try {
     await api.open('s','.','http://127.0.0.1:3010'); pipe.event('Page.frameNavigated',{frame:{id:'main',url:'https://other.test/'}});
     assert.equal(api.state('s').url,'https://other.test/'); assert.equal(api.list('s').tabs.length,1);
-    assert.ok(!pipe.calls.some(x=>x.method==='Fetch.enable' || x.method==='Target.setAutoAttach' || x.op==='policy/grant'));
+    assert.ok(!pipe.calls.some(x=>x.method==='Fetch.enable' || x.params?.waitForDebuggerOnStart || x.op==='policy/grant'));
     assert.deepEqual(grants.at(-1),[[],{unrestricted:true}]); await api.setAskBeforeNewDomain(true);
     assert.deepEqual(grants.at(-1),[[],undefined]); assert.equal(api.list('s').tabs[0].evictionReason,'policy');
     assert.equal(pipe.calls.filter(x=>x.op==='open').length,1); assert.equal(pipe.calls.filter(x=>x.op==='close').length,1);
@@ -396,7 +396,7 @@ for (const strict of [false,true]) test(`stale or unsupported children do not re
 
 test('a frame gone before the answer does not retire its page, nor lets anything through',async()=>{
   const gone=()=>Promise.reject(Object.assign(new Error('gone'),{nativeCode:'host'}));
-  const pipe=fakeBrowserPipe({intercept:({op,payload})=>op==='cdp' && (payload.params?.requestId==='gone' || payload.sessionId==='child' && payload.method==='Network.setBlockedURLs' && payload.params.urlPatterns.length>1) ? gone() : undefined});
+  const pipe=fakeBrowserPipe({intercept:({op,payload})=>op==='cdp' && payload.params?.requestId==='gone' ? gone() : undefined});
   const api=createBrowserManager({connectNative:pipe.connectNative,askBeforeNewDomain:true,ask:async()=>'once'});
   const settle=async()=>{for (let i=0;i<20;i++) await setImmediate();};
   const ask=async(requestId,url,sessionId)=>{pipe.event('Fetch.requestPaused',{requestId,frameId:'frame',resourceType:'Document',request:{url}},sessionId); await settle();};
@@ -407,8 +407,34 @@ test('a frame gone before the answer does not retire its page, nor lets anything
     assert.ok(pipe.calls.some(x=>x.method==='Runtime.runIfWaitingForDebugger' && x.sessionId==='child'));
     await ask('gone','https://site.test/a'); await ask('gone','file:///C:/a.html');
     await ask('near','https://other.test/'); assert.ok(answered('near'));
+    pipe.event('Target.detachedFromTarget',{sessionId:'child'});
     await ask('late','https://site.test/b','child'); assert.ok(!answered('late')); // Forgotten: held for good.
     assert.equal(api.list('s').activeTab,tab); assert.ok(!pipe.calls.some(x=>x.op==='close'));
+  } finally {await api.shutdown();}
+});
+
+test('a held navigation only waits for the user and the host: Chromium answers nothing else until its end',async()=>{
+  const pipe=fakeBrowserPipe(), asked=[];
+  const api=createBrowserManager({connectNative:pipe.connectNative,askBeforeNewDomain:true,ask:async({host})=>{asked.push(host); return 'once';}});
+  const held=async(requestId,url,more)=>{
+    const from=pipe.calls.length;
+    pipe.event('Fetch.requestPaused',{requestId,frameId:'main',resourceType:'Document',request:{url},...more});
+    for (let i=0;i<20;i++) await setImmediate();
+    return pipe.calls.slice(from).map(x=>x.method || `${x.op} ${x.origin} ${x.scope}`);
+  };
+  try {
+    await api.mount('s',pipe.offerMount('s')); await api.open('s','.','https://site.test/',{user:true}); await api.setControl('s','user');
+    const redirect={responseStatusCode:302,responseHeaders:[{name:'location',value:'https://cdn.test/file'}]};
+    assert.deepEqual(await held('redirect','https://site.test/file',redirect),
+      ['policy/revoke https://site.test top','policy/grant https://cdn.test top','policy/revoke https://site.test frame','policy/grant https://cdn.test frame','Fetch.continueRequest']);
+    pipe.event('Page.frameNavigated',{frame:{id:'main',url:'https://cdn.test/'}});
+    // A click there: the host refused it already, and the page keeps what it was given.
+    assert.deepEqual(await held('click','https://site.test/'),['Fetch.failRequest']);
+    // What a page is made of never asks: a refused image is no reason to stop an agent either.
+    await api.setControl('s','agent'); const [{ref}]=(await api.snapshot('s')).refs, click=api.click('s',ref);
+    const image=async url=>(await held(url,url,{resourceType:'Image'})).filter(name=>/^Fetch/.test(name));
+    assert.deepEqual([await image('https://ads.test/i.png'),await image('https://cdn.test/i.png')],[['Fetch.failRequest'],['Fetch.continueRequest']]);
+    assert.equal((await click).ref,ref); assert.deepEqual(asked,['cdn.test']);
   } finally {await api.shutdown();}
 });
 

@@ -129,9 +129,12 @@
   .browser-panel.is-device .browser-tab-close { min-width:32px; }
   .is-device .browser-nav { gap:2px; padding:4px 6px; }.is-device .browser-nav button { display:grid; place-items:center; padding:0; }
   .is-device .browser-row svg { width:18px; height:18px; }.is-device .browser-url svg { width:12px; height:12px; }
+  .browser-panel.is-device .browser-url [data-action=siteChoices] { min-width:26px; }
+  /* Written in, the address takes the whole line. */
+  .is-device .browser-nav:has(.browser-url input:focus)>button { display:none; }
   .is-device .browser-url { height:38px; }.is-device .browser-url input { font-family:inherit; font-size:16px; }
   .is-device .browser-tab { max-width:200px; }.is-device .browser-tab-title,.is-device .browser-tools button,.is-device .browser-status { font-size:13px; }
-  .is-device .browser-empty button { min-height:44px; padding:0 18px; font-size:14px; }.is-device .browser-approval button { min-height:40px; font-size:13px; }
+  .is-device .browser-empty button { min-height:44px; padding:0 18px; font-size:14px; }.is-device :is(.browser-approval,.browser-list) button { min-height:40px; font-size:13px; }.is-device .browser-line { font-size:13px; }
 }
 .browser-refusal { position:fixed; z-index:150; width:230px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--text); box-shadow:0 8px 24px #0006; font-size:12px; }
 .browser-refusal p { margin:0 0 8px; }
@@ -142,4 +145,19 @@
 .browser-foot { padding:0 12px; height:25px; border-top:1px solid var(--line); color:var(--muted); font-size:10px; }.browser-foot>span { gap:7px; }.browser-foot output { margin-left:auto; font:10px var(--font-mono); }
 .browser-empty { text-align:center; color:var(--muted); font-size:13px; }.browser-empty svg { width:30px; height:30px; }
 .browser-approval { padding:10px; border-bottom:1px solid var(--line); background:var(--surface-raised); }.browser-approval strong { display:block; font-size:12px; margin-bottom:6px; }.browser-approval button { margin:2px; }
+/* What a page asks for, what was decided for its site, and what it downloads. */
+.browser-url [data-action=siteChoices] { flex:none; margin-inline:-6px -4px; padding:4px; }
+.browser-line { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; font-size:12px; }
+.browser-line svg { display:block; width:14px; height:14px; }
+.browser-line>span:nth-child(2) { flex:1 1 100px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.browser-line-state { flex:none; color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.browser-line button { display:flex; align-items:center; gap:5px; }
+.browser-question strong { overflow-wrap:anywhere; }.browser-question .browser-line { margin:0 2px 6px; color:var(--muted); }
+:is(.browser-question,.browser-choices) .browser-line>span:nth-child(2) { white-space:normal; }
+.browser-list { flex:none; max-height:min(168px,40%); overflow:auto; box-sizing:border-box; padding:6px 10px; border-bottom:1px solid var(--line); background:var(--surface-raised); }
+.browser-list .browser-line { padding:4px 6px; border-radius:6px; }
+.browser-list p { margin:4px 6px; color:var(--muted); font-size:12px; }
+.browser-downloads .browser-line { background:linear-gradient(90deg,var(--accent-bg) var(--done),transparent 0); }
+.browser-downloads .is-failed .browser-line-state { color:var(--amber); }
+@container browser-pane (max-width:420px) { .browser-line [data-action=showDownload] span:last-child { display:none; } }
 @container dock-panel (max-width:480px) { .browser-tools { gap:4px; padding-inline:6px; }.browser-tools button { padding-inline:5px; }.browser-tools [data-action=pick]>span:last-child { display:none; } }

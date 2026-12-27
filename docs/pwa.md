@@ -55,6 +55,8 @@ Sur une tablette ou un téléphone Android en contrôle complet, l’outil [Navi
 - **Un appareil à la fois.** Le dernier qui ouvre la page l’obtient. L’autre l’indique, avec **Afficher ici** pour la reprendre. Le PC aussi peut la reprendre.
 - **Vous ou l’agent** : mêmes règles que sur le PC. **Prendre la main** est à droite des onglets de page ; sur le Canvas, toucher la fenêtre suffit.
 - **Clavier** : il s’ouvre quand vous touchez un champ. Pour un champ qui ne l’ouvre pas, comme dans un cadre d’un autre site, utilisez le bouton **Clavier**. Les listes et les dates s’ouvrent avec le sélecteur de l’appareil.
+- **Fichiers** : quand une page demande un fichier, l’appareil ouvre son propre choix, photos comprises. Un téléchargement va sur le PC, et **Enregistrer sur cet appareil** vous en donne une copie. Voir [les fichiers](computer-use.md#envoyer-et-télécharger-des-fichiers).
+- **Caméra, micro et position** : une page utilise toujours ceux du PC.
 - **Plein écran** donne tout l’écran au Navigateur, avec ses onglets et son adresse. Le même bouton en sort, ou le geste Retour d’Android.
 - **Quand vous partez**, la page revient au PC : 10 secondes après avoir quitté l’outil, 20 secondes après avoir quitté l’application, sauf si vous écoutez du son. Après une veille ou une coupure du réseau, elle revient seule.
 - **Son** : il sort sur l’appareil et aussi sur le PC. Pour le silence dans la pièce, coupez le son du PC avec son clavier : l’appareil continue. Le bouton du haut-parleur coupe seulement l’appareil. Toutes les pages du même projet s’entendent ensemble ; un navigateur indépendant n’est jamais mélangé avec un projet.

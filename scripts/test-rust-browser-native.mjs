@@ -27,9 +27,11 @@ await writeFile(
 let slow;
 const site = createServer((request, response) => {
   if (request.url === '/lente') return void (slow = response);
+  if (request.url === '/rapport') return void response.writeHead(200, { 'content-disposition': 'attachment' }).end('rapport');
   response.writeHead(200, { 'content-type': 'text/html;charset=utf-8' });
   response.end(`<!doctype html><html lang="fr"><title>Fiche</title><h1>Fiche d’essai</h1>
-<input aria-label="Nom"> <button onclick="total.textContent='Total : '+ ++this.value" value="0">Ajouter</button> <p id="total">Total : 0</p>`);
+<input aria-label="Nom"> <button onclick="total.textContent='Total : '+ ++this.value" value="0">Ajouter</button> <p id="total">Total : 0</p>
+<button onclick="piece.click()">Joindre</button><input type="file" id="piece" hidden onchange="this.files[0].text().then(text=>total.textContent='Reçu : '+text)"> <a href="/rapport">Rapport</a>`);
 });
 await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
 const page = `http://127.0.0.1:${site.address().port}`;
@@ -104,6 +106,13 @@ try {
   const [image] = JSON.stringify(provider.requests.at(-1).messages).match(/data:image\/(?:png|jpeg);base64,[^"]{400,}/) || [];
   assert.ok(image?.length < 360000);
   pass('open, read, type, click, screenshot: on a real page, and the model sees the image');
+
+  await writeFile(join(cwd, 'note.txt'), 'une note du projet');
+  run = await finished(await start('Joins une note', { sessionId }));
+  assert.match(output(run), /Only a file of the project folder/);
+  assert.match(output(run), /Reçu : une note du projet/);
+  assert.match(output(run), /Refused: only the user can download/);
+  pass('a page gets a file of the project, none of the rest of the PC, and the agent downloads nothing');
 
   await pc.locator('.browser-panel:visible').first().waitFor();
   await pc.screenshot({ path: join(root, 'studio.png') });
