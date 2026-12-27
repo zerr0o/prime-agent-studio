@@ -50,6 +50,7 @@ Chaque conversation conserve son brouillon, ses pièces jointes et sa position d
 
 - <a id="vos-modèles-à-portée-de-main"></a>**Choisissez vos agents.** Connectez les comptes fournisseurs ou les clés API pris en charge, puis réglez le modèle et le niveau de raisonnement de l’agent principal et de ses sous-agents de niveau 2 et 3. Enregistrez jusqu’à quatre **presets** nommés, gardez des valeurs par défaut propres à chaque projet et suivez en direct les quotas de vos abonnements Claude et OpenAI sous le champ de message.
 - <a id="pendant-que-lagent-travaille"></a><a id="images-questions-et-pièces-jointes"></a>**Gardez le dialogue.** Suivez les réponses en direct, orientez un agent actif, préparez un message de suivi et répondez à ses questions. Joignez des images et des fichiers, ou dictez un message vocal.
+- **Laissez-les continuer.** Suivez en direct les commandes que vos agents font tourner et arrêtez-les d’un clic. Demandez un réveil, et l’agent revient de lui-même sur un travail, par exemple toutes les 10 minutes. [Activité](docs/activity.md)
 - <a id="roadmap-du-projet"></a><a id="connaissances-du-projet"></a>**Planifiez et retrouvez.** Partagez une Roadmap avec les agents : plans, tâches imbriquées et backlog. Recherchez les travaux passés, les mémoires natives et les améliorations du harness, avec leurs sources.
 - <a id="session-agents-et-fichiers"></a>**Inspectez et livrez.** Lisez l’arbre des sous-agents, ses niveaux N1, N2 et N3, ses branches repliables, la consommation de tokens et les alertes des agents silencieux. Prévisualisez les fichiers, lisez en flux les vidéos, audios et PDF volumineux, examinez les diffs Git, gérez les branches, commitez les fichiers sélectionnés et poussez sans quitter Studio.
 - <a id="commandes-skills-et-mcp"></a>**Ajoutez vos outils.** Retrouvez commandes, skills et prompts de projet avec `/`. Connectez des serveurs MCP, notamment HTTP, stdio et OAuth.
@@ -63,7 +64,7 @@ Activez l’icône **Navigateur** sous le champ de message et l’agent peut ouv
 
 Désignez un élément pour ajouter une fiche à votre message : image recadrée, rôle et nom, texte visible, taille, couleurs et repère CSS. Les valeurs saisies ne sont jamais jointes, et un champ de mot de passe n’a ni image ni valeur. **Prendre la main** vous rend la page quand vous le voulez ; l’agent peut encore la lire et attend que vous la rendiez.
 
-Chaque projet utilise un profil séparé, sans vos cookies. Toutes les requêtes passent par un filtre de Studio, les téléchargements sont bloqués, les pages n’ont aucun accès à Studio et leur contenu est signalé à l’agent comme non fiable. Les pages tournent dans l’application Windows ; une tablette ou un téléphone Android en contrôle complet [les affiche et les utilise](docs/pwa.md#le-navigateur-du-pc-sur-lappareil). [Onglet Navigateur](docs/navigation.md#onglet-navigateur) · [Isolation et domaines](docs/computer-use.md#navigateur-intégré--un-profil-isolé-sans-contrôle-du-bureau)
+Chaque projet utilise un profil séparé, sans vos cookies. Sauf la connexion directe d’un appel audio ou vidéo, toutes les requêtes passent par un filtre de Studio. Les pages n’ont aucun accès à Studio et leur contenu est signalé à l’agent comme non fiable. Une page demande avant d’utiliser la caméra, le micro ou la position, et vous seul pouvez répondre. Vous pouvez [joindre des fichiers et télécharger](docs/computer-use.md#envoyer-et-télécharger-des-fichiers) ; l’agent peut seulement joindre un fichier de son projet. Les pages tournent dans l’application Windows ; une tablette ou un téléphone Android en contrôle complet [les affiche et les utilise](docs/pwa.md#le-navigateur-du-pc-sur-lappareil). [Onglet Navigateur](docs/navigation.md#onglet-navigateur) · [Isolation et domaines](docs/computer-use.md#navigateur-intégré--un-profil-isolé-sans-contrôle-du-bureau)
 
 ## Computer Use
 
@@ -86,8 +87,8 @@ L’**API publique**, à activer explicitement, relie applications externes et s
 
 ## Démarrage rapide
 
-1. <a id="application-windows"></a><a id="application-windows-et-mises-à-jour"></a>**Installez.** Téléchargez l’[installateur Windows x64](https://github.com/zerr0o/prime-agent-studio/releases/latest), puis ouvrez **Prime Agent Studio**. Node.js est inclus.
-2. **Préparez.** Au premier lancement, choisissez **Réparer Studio** pour télécharger le moteur et les composants manquants, ou réutilisez une installation existante. **Git Bash est requis séparément.** La configuration initiale demande Internet.
+1. <a id="application-windows"></a><a id="application-windows-et-mises-à-jour"></a>**Installez.** Téléchargez l’[installateur Windows x64](https://github.com/zerr0o/prime-agent-studio/releases/latest), puis ouvrez **Prime Agent Studio**. Node.js, le moteur **Prime Agent 0.10.10** et uv sont inclus.
+2. **Préparez.** Installez **Git pour Windows**, requis séparément. Au premier démarrage, le moteur installe son Python : une connexion Internet est nécessaire.
 3. **Lancez un projet.** Connectez un fournisseur de modèles, ajoutez un dossier de projet avec **+**, choisissez un modèle et envoyez votre première demande.
 
 Les agents travaillent sur votre PC. Les appels aux modèles et aux outils peuvent transmettre des données aux services configurés ; des frais fournisseurs peuvent s’appliquer.

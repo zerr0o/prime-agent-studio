@@ -50,6 +50,7 @@ Each conversation keeps its draft, attachments and reading position. Closing a t
 
 - <a id="your-models-within-reach"></a>**Choose your agents.** Connect supported provider accounts or API keys, then set the model and reasoning level of the main agent and of its level-2 and level-3 subagents. Save up to four named **presets**, keep project-specific defaults, and read your live Claude and OpenAI subscription quotas under the message field.
 - <a id="while-the-agent-is-working"></a><a id="images-questions-and-attachments"></a>**Keep the conversation moving.** Follow streaming responses, steer a running agent, queue a follow-up and answer its questions. Attach images and files, or dictate a voice message.
+- **Let them carry on.** Follow live the commands that your agents have running, and stop them in one click. Ask for a wake-up, and the agent comes back to a task by itself, for example every 10 minutes. [Activity](docs/en/activity.md)
 - <a id="project-roadmap"></a><a id="project-knowledge"></a>**Plan and remember.** Share a Roadmap with agents: plans, nested tasks and a backlog. Search past work, native memories and refinements, with links to their sources.
 - <a id="session-agents-and-files"></a>**Inspect and deliver.** Read the subagent tree with its N1, N2 and N3 levels, collapsible branches, token usage and alerts for silent agents. Preview project files, stream long video, audio and PDF, review Git diffs, manage branches, commit selected files and push without leaving Studio.
 - <a id="commands-skills-and-mcp"></a>**Bring your tools.** Find commands, skills and project prompts with `/`. Connect MCP servers, including HTTP, stdio and OAuth integrations.
@@ -63,7 +64,7 @@ Turn on the **Browser** icon under the message field and the agent can open page
 
 Point at an element to attach a card to your message: cropped image, role and name, visible text, size, colors and a CSS hint. Typed values are never sent, and a password field gets neither image nor value. **Take control** gives the page back to you whenever you want; the agent can still read it and waits for you.
 
-Each project uses a separate profile without your cookies. Every request passes a Studio egress filter, downloads are blocked, pages have no access to Studio and their content is flagged to the agent as untrusted. The pages run in the Windows application; an Android tablet or phone with full control [shows and uses them](docs/en/pwa.md#the-browser-of-the-pc-on-the-device). [Browser tab](docs/en/navigation.md#browser-tab) · [Isolation and domains](docs/en/computer-use.md#integrated-browser-an-isolated-profile-without-desktop-control)
+Each project uses a separate profile without your cookies. Except for the direct connection of an audio or video call, every request passes a Studio egress filter. Pages have no access to Studio and their content is flagged to the agent as untrusted. A page asks before it uses the camera, the microphone or the location, and only you can answer. You can [attach files and download](docs/en/computer-use.md#sending-and-downloading-files); the agent can only attach files of its project. The pages run in the Windows application; an Android tablet or phone with full control [shows and uses them](docs/en/pwa.md#the-browser-of-the-pc-on-the-device). [Browser tab](docs/en/navigation.md#browser-tab) · [Isolation and domains](docs/en/computer-use.md#integrated-browser-an-isolated-profile-without-desktop-control)
 
 ## Computer Use
 
@@ -86,8 +87,8 @@ The opt-in **public API** connects external applications and scripts to projects
 
 ## Quick start
 
-1. <a id="windows-application"></a><a id="windows-application-and-updates"></a>**Install.** Download the [Windows x64 installer](https://github.com/zerr0o/prime-agent-studio/releases/latest), then open **Prime Agent Studio**. Node.js is included.
-2. **Prepare.** Choose **Repair Studio** at first launch to download the engine and missing components, or reuse an existing installation. **Git Bash is required separately.** Initial setup needs Internet access.
+1. <a id="windows-application"></a><a id="windows-application-and-updates"></a>**Install.** Download the [Windows x64 installer](https://github.com/zerr0o/prime-agent-studio/releases/latest), then open **Prime Agent Studio**. Node.js, the engine **Prime Agent 0.10.10** and uv are included.
+2. **Prepare.** Install **Git for Windows**, required separately. On the first start, the engine installs its Python: an Internet connection is needed.
 3. **Start a project.** Connect a model provider, add a project folder with **+**, choose a model and send your first request.
 
 Agent work runs on your PC. Model and tool calls can send data to the services you configure; provider fees may apply.
