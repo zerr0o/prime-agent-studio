@@ -45,7 +45,15 @@
 // Until every probe below passes, the test reports status "blocked" with the
 // exact contract gaps instead of failing with an obscure timeout.
 
-import { openDockMenu, closeDockTab, seedSelection, manualDrag } from './fixtures/dock-menu.mjs';
+import {
+  openDockMenu,
+  closeDockTab,
+  layoutCard,
+  saveLayout,
+  seedSelection,
+  manualDrag,
+  useLayout,
+} from './fixtures/dock-menu.mjs';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
@@ -117,7 +125,6 @@ const DOCK = {
   dialog: '#docking-settings',
   toggle: '#docking-toggle',
   closeSettings: '#docking-close-settings',
-  reset: '#docking-reset',
   workspace: '#dock-workspace',
   dropPreview: '.dock-drop-preview',
   bar: '.dock-bar',
@@ -128,12 +135,9 @@ const DOCK = {
   addOption: '#docking-add-menu [data-dock-add]',
   moveMenu: '#docking-move-menu',
   moveOption: '#docking-move-menu [data-dock-move]',
+  presetForm: '#docking-save-form',
   presetName: '#docking-preset-name',
   presetSave: '#docking-save-layout',
-  presetChoice: '#docking-preset-choice',
-  presetLoad: '#docking-load-layout',
-  presetDelete: '#docking-delete-layout',
-  presetConfirm: '#docking-preset-confirm',
   presetCancel: '#docking-preset-cancel',
   presetStatus: '#docking-preset-status',
   insertion: '.dock-tab-insertion',
@@ -1417,15 +1421,11 @@ try {
     ['dialog', DOCK.dialog],
     ['toggle', DOCK.toggle],
     ['closeSettings', DOCK.closeSettings],
-    ['reset', DOCK.reset],
     ['contextMenu', DOCK.contextMenu],
     ['addMenu', DOCK.addMenu],
+    ['presetForm', DOCK.presetForm],
     ['presetName', DOCK.presetName],
     ['presetSave', DOCK.presetSave],
-    ['presetChoice', DOCK.presetChoice],
-    ['presetLoad', DOCK.presetLoad],
-    ['presetDelete', DOCK.presetDelete],
-    ['presetConfirm', DOCK.presetConfirm],
     ['presetCancel', DOCK.presetCancel],
     ['presetStatus', DOCK.presetStatus],
   ]);
@@ -1567,9 +1567,10 @@ try {
   // ------------------------------------------------ Phase 5: presets (geometry only, inline confirm).
   proofPhase = 'presets';
   await openLayoutDialogViaTabMenu(page);
-  await page.locator(DOCK.presetName).fill('R2-Essai');
-  await page.locator(DOCK.presetSave).click();
+  await saveLayout(page, 'R2-Essai');
   await expect(page.locator(DOCK.presetStatus)).not.toBeEmpty({ timeout: 10000 });
+  await expect(layoutCard(page, 'R2-Essai')).toHaveText('R2-Essai');
+  await expect(layoutCard(page, 'R2-Essai')).toHaveAttribute('aria-current', 'true');
   assert.equal(
     await page
       .locator(DOCK.presetStatus)
@@ -1624,19 +1625,19 @@ try {
     );
   }
   step('Removed manual-move form and data-dock-open buttons are absent from the dialog.');
-  // Overwrite with the same name: inline confirmation appears (never a native dialog).
-  await page.locator(DOCK.presetName).fill('R2-Essai');
-  await page.locator(DOCK.presetSave).click();
-  await expect(page.locator(DOCK.presetConfirm)).toBeVisible({ timeout: 10000 });
+  // Overwrite with the same name: asked in place (never a native dialog).
+  await saveLayout(page, 'R2-Essai');
+  await expect(page.locator(DOCK.presetSave)).toHaveText('Remplacer');
+  await expect(page.locator(DOCK.presetStatus)).toContainText('existe déjà');
   await page.locator(DOCK.presetCancel).click();
-  await expect(page.locator(DOCK.presetConfirm)).toBeHidden({ timeout: 10000 });
+  await expect(page.locator(DOCK.presetForm)).toBeHidden();
+  await expect(page.locator(DOCK.presetStatus)).toBeEmpty();
   presetsEnv = await storageEnvelope(page, PRESETS_KEY);
   assert.equal(presetsEnv.parsed.items.length, 1, 'Overwrite cancel must keep a single preset');
   step('Preset overwrite cancel keeps the stored preset (inline confirm, no native dialog).');
+  await saveLayout(page, 'R2-Essai');
   await page.locator(DOCK.presetSave).click();
-  await expect(page.locator(DOCK.presetConfirm)).toBeVisible({ timeout: 10000 });
-  await page.locator(DOCK.presetConfirm).click();
-  await expect(page.locator(DOCK.presetStatus)).not.toBeEmpty({ timeout: 10000 });
+  await expect(page.locator(DOCK.presetStatus)).toContainText('est enregistré');
   presetsEnv = await storageEnvelope(page, PRESETS_KEY);
   assert.equal(presetsEnv.parsed.items.length, 1, 'Overwrite confirm replaces in place (still one preset)');
   step('Preset overwrite confirm replaces the preset inline.');
@@ -1651,9 +1652,8 @@ try {
   await expect(page.locator(DOCK.dialog)).not.toBeVisible({ timeout: 10000 });
   await dragMoveToGroup(page, 'session', moveTarget.id);
   await openLayoutDialog(page);
-  await page.locator(DOCK.presetChoice).selectOption('R2-Essai');
-  await page.locator(DOCK.presetLoad).click();
-  await expect(page.locator(DOCK.presetStatus)).not.toBeEmpty({ timeout: 10000 });
+  await expect(layoutCard(page, 'R2-Essai')).not.toHaveAttribute('aria-current');
+  await useLayout(page, 'R2-Essai');
   signature = await layoutSignature(page);
   assert.deepEqual(
     signature.groups.map((group) => [group.id, group.tabs]).sort(),
@@ -1666,16 +1666,19 @@ try {
   assert.equal(starts.length, startsBeforeLoad, 'Preset load must not send (no new model runs)');
   assert.equal(cancellations, 0, 'Preset load must not cancel any run');
   step('Preset load restores geometry with zero sends, zero cancels, zero discards.');
-  // Delete: cancel keeps, confirm removes.
-  await page.locator(DOCK.presetChoice).selectOption('R2-Essai');
-  await page.locator(DOCK.presetDelete).click();
-  await expect(page.locator(DOCK.presetConfirm)).toBeVisible({ timeout: 10000 });
-  await page.locator(DOCK.presetCancel).click();
+  // Delete: the first press asks and leaving the button gives up, the second one removes.
+  await openLayoutDialog(page);
+  const removal = page.locator('.docking-card-delete');
+  await expect(removal).toHaveCount(1);
+  await removal.click();
+  await expect(removal).toHaveText('Supprimer');
+  await page.locator(DOCK.closeSettings).focus();
+  await expect(removal).toHaveText('');
   presetsEnv = await storageEnvelope(page, PRESETS_KEY);
   assert.equal(presetsEnv.parsed.items.length, 1, 'Delete cancel keeps the preset');
-  await page.locator(DOCK.presetDelete).click();
-  await expect(page.locator(DOCK.presetConfirm)).toBeVisible({ timeout: 10000 });
-  await page.locator(DOCK.presetConfirm).click();
+  await removal.click();
+  await removal.click();
+  await expect(removal).toHaveCount(0);
   presetsEnv = await storageEnvelope(page, PRESETS_KEY);
   assert.equal(presetsEnv.parsed.items.length, 0, 'Delete confirm removes the preset');
   step('Preset delete cancel/confirm behave inline with truthful storage state.');
@@ -1687,8 +1690,7 @@ try {
   await page.reload();
   await expect(page.locator('#connection-label')).toContainText('connecté', { timeout: 20000 });
   await openLayoutDialog(page);
-  await page.locator(DOCK.presetName).fill('R2-Après-Erreur');
-  await page.locator(DOCK.presetSave).click();
+  await saveLayout(page, 'R2-Après-Erreur');
   await expect(page.locator(DOCK.presetStatus)).not.toBeEmpty({ timeout: 10000 });
   presetsEnv = await storageEnvelope(page, PRESETS_KEY);
   assert.equal(presetsEnv?.parsed?.version, 1, 'Wrong-shape presets storage recovers on next save');
@@ -1710,8 +1712,7 @@ try {
     };
   });
   try {
-    await page.locator(DOCK.presetName).fill('R2-Quota');
-    await page.locator(DOCK.presetSave).click();
+    await saveLayout(page, 'R2-Quota');
     await expect(page.locator(DOCK.presetStatus)).not.toBeEmpty({ timeout: 10000 });
     assert.equal(
       await page

@@ -51,7 +51,7 @@ Sur une tablette ou un téléphone Android en contrôle complet, l’outil [Navi
 
 - **Sur le PC** : l’application Windows doit être ouverte. Elle peut rester réduite, et la page n’a pas besoin d’y être affichée.
 - **Depuis un lien** : appuyez longuement dessus, puis choisissez **Ouvrir dans le navigateur intégré**. Une adresse `localhost` de votre projet s’ouvre ainsi sur le PC, là où elle existe.
-- **Taille** : la page prend la taille de votre écran, puis retrouve celle du PC. Le clavier ne la change pas : la page remonte pour montrer le champ.
+- **Taille** : sur le Canvas, la page est aussi grande que sa fenêtre : agrandissez la fenêtre pour en voir plus. Ailleurs, elle prend la taille de l’écran, un peu réduite sur un téléphone. Quand vous partez, elle retrouve celle du PC. Le clavier ne la change pas : la page remonte pour montrer le champ.
 - **Un appareil à la fois.** Le dernier qui ouvre la page l’obtient. L’autre l’indique, avec **Afficher ici** pour la reprendre. Le PC aussi peut la reprendre.
 - **Vous ou l’agent** : mêmes règles que sur le PC. **Prendre la main** est à droite des onglets de page ; sur le Canvas, toucher la fenêtre suffit.
 - **Clavier** : il s’ouvre quand vous touchez un champ. Pour un champ qui ne l’ouvre pas, comme dans un cadre d’un autre site, utilisez le bouton **Clavier**. Les listes et les dates s’ouvrent avec le sélecteur de l’appareil.

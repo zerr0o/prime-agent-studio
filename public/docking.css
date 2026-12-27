@@ -32,6 +32,12 @@
     display: none;
   }
 }
+/* A wide window opens the Roadmap in a tab, or from the Session panel. */
+@media (min-width: 1081px) {
+  #open-roadmap {
+    display: none;
+  }
+}
 .workspace-body.is-docked {
   position: relative;
   overflow: hidden;
@@ -412,64 +418,235 @@
 :is(#dock-workspace, .canvas-window-live) .rm-content {
   min-height: 0;
 }
+/* Layout dialog: each layout is drawn as the workspace it gives. */
 .docking-settings {
-  width: 610px;
-  max-width: calc(100vw - 32px);
-  padding: 24px;
+  width: 640px;
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
 }
-.docking-heading {
+.docking-settings[open] {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 20px;
-  margin-bottom: 24px;
+  flex-direction: column;
 }
-.docking-heading h2 {
+.docking-settings > .modal-heading {
+  flex-shrink: 0;
   margin: 0;
+  padding: 21px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.docking-settings h2 {
   font-size: 19px;
+  letter-spacing: -0.35px;
 }
-.docking-mode {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  font-weight: 550;
+.docking-settings-body {
+  padding: 0 24px 24px;
+  overflow-y: auto;
 }
-.docking-mode input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
-}
-.docking-help {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
-}
-.docking-settings > .docking-help {
-  margin: 12px 0 24px;
-}
-.docking-controls {
+.docking-settings .settings-row {
+  gap: 22px;
+  padding: 20px 0;
   border: 0;
+}
+.docking-settings .settings-row label {
+  font-size: 12px;
+}
+.docking-settings p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.6;
+}
+#docking-layouts {
+  padding-top: 20px;
   border-top: 1px solid var(--line);
-  padding: 18px 0 0;
+}
+.docking-layout-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 20px 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.docking-card {
+  position: relative;
   min-width: 0;
 }
-.docking-controls legend {
+.docking-card-load {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border-radius: 9px;
+  text-align: left;
+}
+.docking-card-name {
+  display: block;
+  margin-top: 9px;
+  padding: 0 28px 1px 1px;
+  overflow: hidden;
   color: var(--muted);
-  padding-right: 10px;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.docking-controls:disabled {
-  opacity: 0.5;
+.docking-card-load:hover .docking-card-name,
+.docking-card-load[aria-current] .docking-card-name {
+  color: var(--text);
 }
-.docking-footer {
+.docking-drawing {
   display: flex;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--line);
+}
+.docking-card-load:hover .docking-drawing {
+  border-color: var(--accent);
+}
+.docking-card-load[aria-current] .docking-drawing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.docking-drawing-split,
+.docking-drawing-group {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.docking-drawing-split {
+  gap: 1px;
+}
+.docking-drawing-split[data-direction='column'],
+.docking-drawing-group {
+  flex-direction: column;
+}
+.docking-drawing-group {
+  overflow: hidden;
+  background: var(--bg);
+}
+.docking-drawing-group > .dock-tab-icon {
+  flex-shrink: 1;
+  min-height: 0;
+  margin: auto;
+  color: var(--muted);
+}
+.docking-drawing-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 3px;
+  height: 10px;
+  padding: 0 5px;
+  overflow: hidden;
+  background: var(--sidebar);
+}
+.docking-drawing-tabs > span {
+  flex: 0 1 15px;
+  height: 2px;
+  background: var(--line);
+}
+.docking-drawing-tabs > .is-active {
+  background: var(--accent);
+}
+.docking-card.is-new .docking-drawing {
+  border: 1px dashed var(--faint);
+  background: transparent;
+}
+.docking-card.is-new .docking-drawing > * {
+  opacity: 0.6;
+}
+.docking-card.is-new .dock-tab-icon {
+  display: none;
+}
+.docking-card.is-new .docking-card-name {
+  padding-right: 0;
+}
+.docking-new-mark {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 28px;
+  width: 30px;
+  height: 30px;
+  margin: auto;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.docking-new-mark svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.docking-card-load[aria-expanded='true'] .docking-card-name {
+  display: none;
+}
+.docking-card-load[aria-expanded='true'] .docking-new-mark {
+  inset: 0;
+}
+.docking-card-delete {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin-top: 24px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  height: 20px;
+  padding: 0 3px;
+  border-radius: 5px;
+  background: var(--surface-raised);
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0;
+}
+.docking-card-delete svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.docking-card:hover .docking-card-delete,
+.docking-card-delete:focus-visible,
+.docking-card-delete.is-asking {
+  opacity: 1;
+}
+@media (hover: none) {
+  .docking-card-delete {
+    opacity: 1;
+  }
+}
+.docking-card-delete:hover,
+.docking-card-delete.is-asking {
+  color: var(--red);
+}
+.docking-save-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px;
+  margin-top: 9px;
+}
+.docking-save-form input:not([type='checkbox']) {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.docking-save-form button {
+  padding: 6px 10px;
+}
+.docking-settings .docking-preset-status {
+  color: var(--text);
+  font-size: 12px;
+}
+.docking-preset-status:not(:empty) {
+  margin-top: 18px;
+}
+.docking-settings .docking-preset-status.is-error {
+  color: var(--red);
 }
 
 /* Context menus stay local to the workspace; content keeps its own right-click actions. */
@@ -499,8 +676,7 @@
   background: var(--surface);
   box-shadow: 0 8px 30px #0003;
 }
-.dock-menu[hidden],
-.docking-preset-confirmation[hidden] {
+.dock-menu[hidden] {
   display: none;
 }
 .dock-menu button {
@@ -533,61 +709,6 @@
   border: 0;
   border-top: 1px solid var(--line);
   margin: 5px 0;
-}
-.docking-presets {
-  border-top: 1px solid var(--line);
-  margin-top: 20px;
-  padding-top: 18px;
-}
-.docking-presets h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 550;
-}
-.docking-presets > label {
-  display: block;
-  color: var(--muted);
-  font-size: 11px;
-  margin: 13px 0 7px;
-}
-.docking-preset-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.docking-preset-row input,
-.docking-preset-row select {
-  flex: 1;
-  min-width: 120px;
-  width: auto;
-  margin: 0;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-}
-.docking-preset-confirmation {
-  padding: 12px;
-  margin-top: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-.docking-preset-confirmation p {
-  margin: 0 0 10px;
-  font-size: 12px;
-}
-.docking-preset-confirmation button + button {
-  margin-left: 8px;
-}
-.docking-preset-status {
-  min-height: 20px;
-  margin-bottom: 0;
-}
-.docking-preset-status.is-error {
-  color: var(--red);
 }
 /* Per-pane composer parity: same 44px send/stop base as #composer-form host,
    same grid toolbar (conversation-views.css), same focus border (styles.css),

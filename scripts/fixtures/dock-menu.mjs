@@ -13,6 +13,27 @@ export async function closeDockTab(page, tab) {
   await menu.locator(`[data-dock-close="${tab}"]`).click();
 }
 
+async function layoutDialog(page) {
+  const dialog = page.locator('#docking-settings');
+  if (!(await dialog.isVisible())) await page.locator('#open-docking').click();
+  return dialog;
+}
+/** The card of a saved layout, or of the default one. */
+export const layoutCard = (page, name = '') => page.locator(`.docking-card-load[data-layout="${name}"]`);
+/** Picking a layout applies it and closes the dialog. */
+export async function useLayout(page, name) {
+  const dialog = await layoutDialog(page);
+  await layoutCard(page, name).click();
+  await dialog.waitFor({ state: 'hidden' });
+}
+/** Names the layout on screen. A name already taken asks before replacing. */
+export async function saveLayout(page, name) {
+  await layoutDialog(page);
+  if (!(await page.locator('#docking-save-form').isVisible())) await page.locator('#docking-new-layout').click();
+  await page.locator('#docking-preset-name').fill(name);
+  await page.locator('#docking-save-layout').click();
+}
+
 export async function seedSelection(layoutDefault, context, selection, { docked = true } = {}) {
   await context.addInitScript(
     ({ sel, dockedMode, layout }) => {

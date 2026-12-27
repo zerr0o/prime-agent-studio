@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { createRoadmapFixture } from './fixtures/roadmap.mjs';
+import { createRoadmapFixture, openRoadmap } from './fixtures/roadmap.mjs';
 import { closeRoadmap, focusedComposer, focusedSendButton } from './fixtures/ui-fix-sidebar-helpers.mjs';
 
 const fixture = await createRoadmapFixture();
@@ -23,7 +23,7 @@ async function prepare(page) {
 async function open(page) {
   await prepare(page);
   await page.goto(fixture.url);
-  await page.locator('#open-roadmap').click();
+  await openRoadmap(page);
   await expect(panel(page)).toContainText('Rendre la calibration');
 }
 try {
@@ -73,7 +73,7 @@ try {
   await open(page2);
   // Opening the session link may hide the overlay (session navigation takes
   // focus); reopen to keep testing plan creation, not panel chrome.
-  if (await panel(page).isHidden()) await page.locator('#open-roadmap').click();
+  if (await panel(page).isHidden()) await openRoadmap(page);
   await panel(page).getByRole('button', { name: 'Ajouter un plan', exact: true }).click();
   const editor = page.locator('.rm-editor');
   await editor.getByLabel('Titre', { exact: true }).fill('Brouillon conservé');
@@ -279,7 +279,7 @@ try {
     mobile.on('pageerror', (e) => errors.push(e.message));
     await prepare(mobile);
     await mobile.goto(fixture.url);
-    await mobile.locator('#open-roadmap').click();
+    await openRoadmap(mobile);
     await expect(panel(mobile)).toContainText('Direction modifiée');
     await panel(mobile)
       .getByRole('button', { name: 'Fiabiliser le parcours de mesure', exact: true })
@@ -303,7 +303,7 @@ try {
   const english = await browser.newPage({ locale: 'en-US', viewport: { width: 1366, height: 900 } });
   await prepare(english);
   await english.goto(fixture.url);
-  await english.locator('#open-roadmap').click();
+  await openRoadmap(english);
   await expect(panel(english).getByRole('button', { name: 'Project', exact: true })).toBeVisible();
   await panel(english).getByRole('button', { name: 'Backlog', exact: true }).click();
   await expect(panel(english)).toContainText('Ideas and intentions');

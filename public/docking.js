@@ -20,15 +20,8 @@ import {
 import { isFreeBrowser } from './tool-views.js';
 import { placeViewportMenu } from './file-links.js';
 import { onPressOutside } from './press-outside.js';
-import {
-  MAX_PRESETS,
-  MAX_PRESET_NAME,
-  validatePresets,
-  createPresetLayout,
-  presetConversationCount,
-  presetToolNeeds,
-  applyPresetLayout,
-} from './docking-presets.js';
+import { presetConversationCount, presetToolNeeds, applyPresetLayout } from './docking-presets.js';
+import { createDockingSettings } from './docking-settings.js';
 
 const titles = {
   conversation: 'docking.conversation',
@@ -125,6 +118,7 @@ export function createDocking({
   onChange,
   onResize,
   toast,
+  icon,
   titleOf,
   onActivatePanel,
   onClosePanel,
@@ -202,190 +196,22 @@ export function createDocking({
   for (const id of panelIds()) rememberHome(id, panels[id]);
   if (stored !== null && !restored && !isRetiredLayout(stored)) toast?.(() => tr('docking.recovered'), true);
 
-  const dialog = el('dialog', 'modal docking-settings');
-  dialog.id = 'docking-settings';
-  dialog.setAttribute('aria-labelledby', 'docking-title');
-  const heading = el('header', 'docking-heading');
-  const title = el('h2', '', () => tr('docking.title'));
-  title.id = 'docking-title';
-  const done = button(
-    () => tr('ui.fermer'),
-    () => dialog.close(),
-    'secondary-button',
-  );
-  done.id = 'docking-close-settings';
-  heading.append(title, done);
-  const mode = el('label', 'docking-mode');
-  const toggle = el('input');
-  toggle.type = 'checkbox';
-  toggle.id = 'docking-toggle';
-  toggle.onchange = () => {
-    enabled = toggle.checked;
-    updateViewport();
-    persist();
-    refreshDialog();
-  };
-  mode.append(
-    toggle,
-    el('span', '', () => tr('docking.enable')),
-  );
-  const help = el('p', 'docking-help', () => tr('docking.help'));
-  const fields = el('fieldset', 'docking-controls');
-  // Agencement stays minimal: mode toggle + Reset + named presets below.
-  // No Panels legend: the red panel-buttons section was removed entirely.
-  // Panel opening and keyboard moves live in the tab context menu (real
-  // buttons, reachable from a tab by right-click, long press or keyboard).
-  const footer = el('footer', 'docking-footer');
-  const reset = button(
-    () => tr('docking.reset'),
-    () => commit(keepFree(createDefaultLayout())),
-    'secondary-button',
-  );
-  reset.id = 'docking-reset';
-  footer.append(
-    reset,
-    el('span', 'docking-help', () => tr('docking.local')),
-  );
-  fields.append(footer);
-  // Named layouts contain geometry and anonymous conversation slots, never session data.
-  let savedPresets = read('docking.presets', null);
-  // Ignore retired layouts without losing current presets in the same list.
-  if (Array.isArray(savedPresets?.items) && savedPresets.items.length <= MAX_PRESETS) {
-    const items = savedPresets.items.filter((item) => !isRetiredLayout(item?.layout));
-    savedPresets = { ...savedPresets, items };
-  }
-  let presets = validatePresets(savedPresets) || { version: 1, items: [] };
-  let pendingPreset = null;
-  const presetBox = el('section', 'docking-presets');
-  presetBox.append(
-    el('h3', '', () => tr('docking.presets')),
-    el('p', 'docking-help', () => tr('docking.presets_help')),
-  );
-  const saveRow = el('div', 'docking-preset-row');
-  const nameLabel = el('label', '', () => tr('docking.preset_name'));
-  const presetName = el('input');
-  presetName.id = 'docking-preset-name';
-  presetName.type = 'text';
-  presetName.maxLength = MAX_PRESET_NAME;
-  nameLabel.htmlFor = presetName.id;
-  const savePresetButton = button(() => tr('docking.save_layout'), savePreset, 'secondary-button');
-  savePresetButton.id = 'docking-save-layout';
-  saveRow.append(presetName, savePresetButton);
-  const loadRow = el('div', 'docking-preset-row');
-  const savedLabel = el('label', '', () => tr('docking.saved_layouts'));
-  const presetChoice = el('select');
-  presetChoice.id = 'docking-preset-choice';
-  savedLabel.htmlFor = presetChoice.id;
-  const loadPresetButton = button(() => tr('docking.load_layout'), loadPreset, 'secondary-button');
-  loadPresetButton.id = 'docking-load-layout';
-  const deletePresetButton = button(
-    () => tr('docking.delete_layout'),
-    () => {
-      const item = presets.items.find((item) => item.name === presetChoice.value);
-      if (item) askPreset('delete', item);
+  const settings = createDockingSettings({
+    opener,
+    returnTo: () => (viewport.matches ? opener : document.getElementById('toggle-details')),
+    icon,
+    tabIcon,
+    read,
+    write,
+    current: () => freePanels().reduce(closePanel, layout),
+    apply: useLayout,
+    onToggle: (value) => {
+      enabled = value;
+      updateViewport();
+      persist();
+      refreshDialog();
     },
-    'secondary-button',
-  );
-  deletePresetButton.id = 'docking-delete-layout';
-  loadRow.append(presetChoice, loadPresetButton, deletePresetButton);
-  const confirmation = el('div', 'docking-preset-confirmation');
-  confirmation.hidden = true;
-  const confirmationText = el('p');
-  const confirmPreset = button(
-    () => tr(pendingPreset?.kind === 'delete' ? 'docking.delete_layout' : 'docking.overwrite'),
-    () => {
-      const pending = pendingPreset;
-      cancelPreset();
-      if (!pending) return;
-      const items = presets.items.filter(
-        (item) => item.name.toLowerCase() !== pending.item.name.toLowerCase(),
-      );
-      if (pending.kind === 'save') items.push(pending.item);
-      storePresets(items, pending.kind === 'save' ? 'docking.saved' : 'docking.deleted', pending.item.name);
-      presetChoice.focus();
-    },
-    'primary-button',
-  );
-  confirmPreset.id = 'docking-preset-confirm';
-  const cancelPresetButton = button(
-    () => tr('ui.annuler'),
-    () => {
-      cancelPreset();
-      presetName.focus();
-    },
-    'secondary-button',
-  );
-  cancelPresetButton.id = 'docking-preset-cancel';
-  confirmation.append(confirmationText, confirmPreset, cancelPresetButton);
-  const presetStatus = el('p', 'docking-help docking-preset-status');
-  presetStatus.id = 'docking-preset-status';
-  presetStatus.setAttribute('role', 'status');
-  presetBox.append(nameLabel, saveRow, savedLabel, loadRow, confirmation, presetStatus);
-  fields.append(presetBox);
-  presetChoice.onchange = () => {
-    cancelPreset();
-    presetName.value = presetChoice.value;
-    refreshPresets();
-  };
-  presetName.oninput = cancelPreset;
-
-  function presetMessage(key, name = '', error = false) {
-    bindText(presetStatus, () => tr(key, { name }));
-    presetStatus.classList.toggle('is-error', error);
-  }
-  function refreshPresets() {
-    const chosen = presetChoice.value;
-    presetChoice.replaceChildren(
-      new Option(tr('docking.choose_layout'), ''),
-      ...presets.items.map((item) => new Option(item.name, item.name)),
-    );
-    if (presets.items.some((item) => item.name === chosen)) presetChoice.value = chosen;
-    loadPresetButton.disabled = deletePresetButton.disabled = !presetChoice.value;
-  }
-  function cancelPreset() {
-    pendingPreset = null;
-    confirmation.hidden = true;
-  }
-  function askPreset(kind, item) {
-    pendingPreset = { kind, item };
-    bindText(confirmationText, () =>
-      tr(kind === 'save' ? 'docking.confirm_overwrite' : 'docking.confirm_delete', { name: item.name }),
-    );
-    confirmPreset.textContent = tr(kind === 'save' ? 'docking.overwrite' : 'docking.delete_layout');
-    confirmation.hidden = false;
-    confirmPreset.focus();
-  }
-  function storePresets(items, message, name) {
-    const next = validatePresets({ version: 1, items });
-    if (!next || write('docking.presets', next) === false) {
-      presetMessage('docking.save_failed', '', true);
-      return;
-    }
-    presets = next;
-    refreshPresets();
-    if (presets.items.some((item) => item.name === name)) presetChoice.value = name;
-    refreshPresets();
-    presetMessage(message, name);
-  }
-  function savePreset() {
-    const name = presetName.value.trim();
-    if (!name) {
-      presetMessage('docking.name_required', '', true);
-      presetName.focus();
-      return;
-    }
-    const item = { name, layout: createPresetLayout(freePanels().reduce(closePanel, layout)) };
-    const existing = presets.items.find((item) => item.name.toLowerCase() === name.toLowerCase());
-    if (existing) {
-      askPreset('save', item);
-      return;
-    }
-    if (presets.items.length >= MAX_PRESETS) {
-      presetMessage('docking.preset_limit', '', true);
-      return;
-    }
-    storePresets([...presets.items, item], 'docking.saved', name);
-  }
+  });
   // Candidate tool instances of one kind, visible first, then parked
   // registry order (parent toolIdsOf may include parked metadata whose roots
   // are not mounted yet). toolPool narrows to mounted roots; the load path
@@ -403,25 +229,18 @@ export function createDocking({
   function toolPool(kind) {
     return toolCandidates(kind).filter((id) => panels[id]);
   }
-  async function loadPreset() {
-    const item = presets.items.find((item) => item.name === presetChoice.value);
-    if (!item) return;
-    cancelPreset();
-    const composer = document.getElementById('composer');
-    const focused = panelIds().find((id) => isConversationPanel(id) && panels[id].contains(composer));
-    const visible = groupsOf(layout)
-      .flatMap((group) => group.panels)
-      .filter(isConversationPanel);
-    const ids = [
-      ...new Set([focused, ...visible, ...panelIds().filter(isConversationPanel)].filter(Boolean)),
-    ];
-    const needed = presetConversationCount(item.layout);
+  /** Shows a saved layout with the conversations and tools at hand. False when it cannot. */
+  async function useLayout(saved) {
+    const placed = groupsOf(layout).flatMap((group) => group.panels);
+    const order = [...new Set([...placed, ...panelIds()])].filter((id) => isConversationPanel(id) && panels[id]);
+    const focused = order.find((id) => isFocusedPanel?.(id));
+    // The conversation in use stays on screen, and the others keep their order.
+    const needed = presetConversationCount(saved);
+    const kept = [...new Set([focused, ...order])].filter(Boolean).slice(0, needed);
+    const ids = order.filter((id) => kept.includes(id));
     while (ids.length < needed) {
       const id = await onCreateConversation?.({ activate: false });
-      if (!id || !panels[id] || ids.includes(id)) {
-        presetMessage('docking.load_failed', '', true);
-        return;
-      }
+      if (!id || !panels[id] || ids.includes(id)) return false;
       ids.push(id);
     }
     // Reuse visible/parked dynamic instances of matching kind first (locks
@@ -431,10 +250,9 @@ export function createDocking({
     // The CURRENT layout size never gates creation: the preset replaces
     // geometry, and final V4 validation enforces MAX_TOOL_PANELS on the
     // result (a valid 8-tool preset loads over a current 16-tool layout).
-    const needs = presetToolNeeds(item.layout);
     const toolIds = [];
     const used = new Set();
-    for (const kind of needs) {
+    for (const kind of presetToolNeeds(saved)) {
       let id = toolPool(kind).find((entry) => !used.has(entry));
       if (!id) {
         for (const candidate of toolCandidates(kind)) {
@@ -450,45 +268,28 @@ export function createDocking({
       }
       if (!id) {
         const fresh = await onCreateTool?.(kind);
-        if (!fresh || used.has(fresh)) {
-          presetMessage('docking.load_failed', '', true);
-          return;
-        }
+        if (!fresh || used.has(fresh)) return false;
         if (!panels[fresh]) {
           try {
             const node = onRestoreTool?.(fresh);
             if (node instanceof Element) registerPanel(fresh, node);
           } catch {}
         }
-        if (!panels[fresh]) {
-          presetMessage('docking.load_failed', '', true);
-          return;
-        }
+        if (!panels[fresh]) return false;
         id = fresh;
       }
       used.add(id);
       toolIds.push(id);
     }
-    const next = applyPresetLayout(item.layout, ids, toolIds);
-    if (!next) {
-      presetMessage('docking.load_failed', '', true);
-      return;
-    }
-    applyLayout(next);
-    const focusedPanel = groupsOf(layout)
+    const next = applyPresetLayout(saved, ids, toolIds);
+    if (!next) return false;
+    applyLayout(focused ? activatePanel(next, focused) : next);
+    const shown = groupsOf(layout)
       .map((group) => group.active)
-      .find(isConversationPanel);
-    if (focusedPanel) commit(layout, focusedPanel);
-    presetMessage('docking.loaded', item.name);
+      .filter(isConversationPanel);
+    if (shown.length) commit(layout, shown.includes(focused) ? focused : shown[0]);
+    return true;
   }
-  dialog.append(heading, mode, help, fields);
-  document.body.append(dialog);
-  opener.onclick = () => showSettings();
-  dialog.addEventListener('close', () => {
-    cancelPreset();
-    opener.setAttribute('aria-expanded', 'false');
-    (viewport.matches ? opener : document.getElementById('toggle-details')).focus({ preventScroll: true });
-  });
 
   const menu = el('div', 'dock-menu');
   menu.id = 'docking-context-menu';
@@ -652,13 +453,12 @@ export function createDocking({
       closeOthers,
       menuItem(
         () => tr('docking.title'),
-        finish(() => showSettings()),
+        finish(() => settings.show()),
       ),
       menuItem(
         () => tr('docking.save_layout'),
         finish(() => {
-          showSettings();
-          presetName.focus();
+          settings.show({ saving: true });
         }),
       ),
     );
@@ -760,18 +560,9 @@ export function createDocking({
     if (id && typeof id.then === 'function') id.then(attach, () => {});
     else attach(id);
   }
-  function showSettings() {
-    closeMenu();
-    refreshDialog();
-    if (!dialog.open) dialog.showModal();
-    opener.setAttribute('aria-expanded', 'true');
-  }
   function refreshDialog() {
-    toggle.checked = enabled;
-    toggle.disabled = !viewport.matches;
-    fields.disabled = !active;
     opener.classList.toggle('is-active', active);
-    refreshPresets();
+    settings.refresh({ enabled, available: viewport.matches, active });
   }
   function persist() {
     write('docking.layout', { ...layout, enabled });
@@ -793,14 +584,19 @@ export function createDocking({
       for (const node of panel.querySelectorAll(
         '.conversation-scroll, .inspector-content, .rm-content, .settings-panels, .settings-nav, textarea',
       ))
-        if (node.getClientRects().length) scroll.set(node, [node.scrollLeft, node.scrollTop]);
+        if (node.getClientRects().length) {
+          // A conversation read to its end stays there, whatever its new width or its new messages.
+          const followed =
+            node.matches('.conversation-scroll') && node.scrollHeight - node.scrollTop - node.clientHeight < 3;
+          scroll.set(node, [node.scrollLeft, followed ? Infinity : node.scrollTop]);
+        }
     }
   }
   function restoreScroll() {
     for (const [node, [left, top]] of scroll)
       if (node.getClientRects().length) {
         node.scrollLeft = left;
-        node.scrollTop = top;
+        node.scrollTop = Math.min(top, node.scrollHeight);
       }
   }
   function setSplitStyle(node, ratio, cachedSplitter = null) {
@@ -1282,7 +1078,7 @@ export function createDocking({
     // title and stream updates never change the shared conversation context.
     if (focusPanel) {
       onActivatePanel?.(focusPanel);
-      if (!dialog.open) focusTab(focusPanel);
+      if (!settings.open) focusTab(focusPanel);
     }
   }
   // index (optional) inserts a closed panel at that position of groupId.
@@ -1392,7 +1188,6 @@ export function createDocking({
       );
     }
     refreshToolStates();
-    if (dialog.open) refreshDialog();
   }
   // An independent browser is part of no saved layout, and none closes it: only its own
   // window ends its page and its sound.
@@ -1465,6 +1260,8 @@ export function createDocking({
     const next = enabled && !suspended && viewport.matches;
     if (next === active) return;
     rememberScroll();
+    // Conversations change place with the mode: the app puts each one back where it was read.
+    for (const node of scroll.keys()) if (node.matches('.conversation-scroll')) scroll.delete(node);
     onBeforeModeChange?.(next);
     active = next;
     workspace.classList.toggle('is-docked', active);
@@ -1494,8 +1291,6 @@ export function createDocking({
     const before = active;
     suspended = value;
     updateViewport();
-    // Conversations keep their own reading position, which can change meanwhile.
-    if (value) for (const node of scroll.keys()) if (node.matches('.conversation-scroll')) scroll.delete(node);
     return active !== before;
   }
   const escape = (event) => {

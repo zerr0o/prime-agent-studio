@@ -50,7 +50,8 @@ async function device({ width, height, state = {}, address = sandbox.device }) {
     const at = async (x, y) => {
       const box = await frame.boundingBox();
       const zoom = box.width / (await frame.evaluate((node) => node.offsetWidth));
-      return [box.x + x * zoom, box.y + y * zoom];
+      const by = zoom * (await panel.locator('video.browser-device').evaluate((node) => new DOMMatrix(node.style.transform).a));
+      return [box.x + x * by, box.y + y * by];
     };
     const middle = async (selector, id = sid) => {
       const box = await native.page(id).locator(selector).boundingBox();
@@ -63,7 +64,12 @@ async function device({ width, height, state = {}, address = sandbox.device }) {
       button: (action) => panel.locator(`[data-action="${action}"]`),
       shown: () => panel.evaluate((node) => node.querySelector('.browser-device-veil').hidden && !!node.querySelector('video.browser-device')?.checkVisibility()),
       note: () => panel.locator('.browser-empty p').innerText(),
-      size: () => panel.locator('.browser-stage').evaluate((node) => [node.offsetWidth, node.offsetHeight]),
+      // Of the page: that of its place, but never narrower than a new browser on the canvas.
+      size: () =>
+        panel.locator('.browser-stage').evaluate((node) => {
+          const more = Math.max(1, 560 / node.offsetWidth);
+          return [node.offsetWidth, node.offsetHeight].map((side) => Math.round(side * more));
+        }),
       async tap(selector, id) {
         const point = await middle(selector, id);
         await touch('touchStart', [point]);
@@ -81,7 +87,7 @@ async function device({ width, height, state = {}, address = sandbox.device }) {
   return { context, page, cdp, touch, inside };
 }
 const size = (id = sid) => native.page(id)?.evaluate(() => [innerWidth, innerHeight]);
-/** The page has the size of the place it has on the device. */
+/** The page has the size that its place on the device gives it. */
 const fits = (where, what) => until(async () => JSON.stringify(await size()) === JSON.stringify(await where.size()), true, what);
 const read = (selector) => native.page(sid).locator(selector).inputValue();
 
@@ -96,8 +102,8 @@ try {
   await phone.page.locator('#inspector-tab-browser').tap();
   await tool.go(site);
   await until(tool.shown, true);
-  await fits(tool, 'the page has the size of the screen');
-  ok('A page of the PC on a phone, at the size of its screen.');
+  await fits(tool, 'the page follows the screen');
+  ok('A page of the PC on a phone, reduced to its width.');
 
   await tool.button('take').tap();
   await until(async () => (await tool.button('take').getAttribute('data-owner')), 'user');
@@ -199,7 +205,7 @@ try {
   await here.getByText('Affiché sur un autre appareil').waitFor();
   await here.locator('[data-action="showHere"]').click();
   await until(tool.note, 'La page a été reprise sur le PC.');
-  await until(async () => (await size())[0] !== 389, true, 'the size of the PC');
+  await until(async () => (await size())[0] !== 560, true, 'the size of the PC');
   await tool.button('retry').tap();
   await until(tool.shown, true);
   await fits(tool);
@@ -357,7 +363,7 @@ try {
   const box = await window_.boundingBox();
   await flat.page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await until(nav.shown, true);
-  await fits(nav);
+  await until(async () => (await size())[0] - (await window_.evaluate((node) => node.clientWidth)), 0, 'the page is as large as its window');
   await wait(500);
   await until(() => sandbox.app.browserManager.state(sid).control, 'user');
   await nav.tap('#add');

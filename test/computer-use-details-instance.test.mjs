@@ -42,7 +42,7 @@ const scope = (ids) => {
 };
 
 test('one Computer Use controller paints independent Session details without rerouting controls', async (t) => {
-  const main = scope(['computer-use', 'allow-computer-use', 'computer-use-toggle', 'computer-use-status']);
+  const main = scope(['allow-computer-use', 'computer-use-stop']);
   const a = scope(detailIds),
     b = scope(detailIds);
   const previous = globalThis.document;
@@ -88,9 +88,10 @@ test('one Computer Use controller paints independent Session details without rer
   assert.equal(a('computer-use-action').textContent, 'Fixture action');
   assert.equal(b('computer-use-hotkey').textContent, 'Esc');
   assert.equal(main('allow-computer-use').checked, false, 'Toolbar still belongs to focused B');
+  assert.equal(main('computer-use-stop').hidden, false, 'Any conversation can stop the desktop');
   globalContext.projectOverview = true;
   ui.update();
-  assert.equal(main('computer-use').hidden, true);
+  assert.equal(main('computer-use-stop').hidden, false, 'The overview of a project too');
   assert.equal(
     a('computer-use-details').hidden,
     false,
@@ -112,7 +113,7 @@ test('one Computer Use controller paints independent Session details without rer
 });
 
 test('visible pinned details keep exactly one existing status poller alive', async (t) => {
-  const main = scope(['computer-use']);
+  const main = scope(['computer-use-stop']);
   const a = scope(detailIds);
   const previous = globalThis.document;
   globalThis.document = {
@@ -138,7 +139,7 @@ test('visible pinned details keep exactly one existing status poller alive', asy
       return { supported: true };
     },
     toast() {},
-    getContext: () => ({ projectCwd: '/B', projectOverview: true, online: true }),
+    getContext: () => ({ online: true }),
     getDetailTargets: () =>
       visible ? [{ getElement: a, getContext: () => ({ projectCwd: '/A', sessionId: 'a' }) }] : [],
   });
@@ -149,7 +150,7 @@ test('visible pinned details keep exactly one existing status poller alive', asy
   assert.equal(calls, 1);
   tick();
   await Promise.resolve();
-  assert.equal(calls, 2, 'Visible pin refreshes shared status while focused toolbar is hidden');
+  assert.equal(calls, 2, 'Visible pin refreshes shared status without an open project');
   visible = false;
   tick();
   await Promise.resolve();
@@ -159,7 +160,7 @@ test('visible pinned details keep exactly one existing status poller alive', asy
 });
 
 test('conversation changes retain desktop details but invalidate scoped controls and stale replies', async (t) => {
-  const main = scope(['computer-use', 'allow-computer-use', 'computer-use-toggle', 'computer-use-status']);
+  const main = scope(['allow-computer-use', 'computer-use-stop']);
   const pinned = scope(detailIds),
     following = scope(detailIds);
   const previous = globalThis.document;
@@ -216,7 +217,7 @@ test('conversation changes retain desktop details but invalidate scoped controls
   assert.equal(ui.status, null, 'Desktop display is not a scoped authorization cache');
   assert.equal(ui.shouldIncludeInRun(), false);
   assert.equal(main('allow-computer-use').checked, false);
-  assert.equal(main('computer-use-toggle').disabled, true);
+  assert.equal(main('allow-computer-use').disabled, true);
   assert.equal(await ui.setEnabled(true), false);
   assert.equal(await ui.stopComputer(), false);
 
@@ -234,7 +235,7 @@ test('conversation changes retain desktop details but invalidate scoped controls
   assert.equal(pinned('computer-use-owner').textContent, tr('computer.ownerMine'));
   assert.equal(pinned('computer-use-action').textContent, 'Known action');
   assert.equal(pinned('computer-use-hotkey').textContent, 'Esc');
-  assert.equal(main('computer-use-toggle').disabled, true);
+  assert.equal(main('allow-computer-use').disabled, true);
   assert.equal(ui.shouldIncludeInRun(), false);
 
   const recovered = ui.refresh();
@@ -263,7 +264,7 @@ test('conversation changes retain desktop details but invalidate scoped controls
 });
 
 test('scoped permission stays independent when another session holds the desktop', async (t) => {
-  const main = scope(['computer-use', 'allow-computer-use', 'computer-use-toggle', 'computer-use-status']);
+  const main = scope(['allow-computer-use', 'computer-use-stop']);
   const previous = globalThis.document;
   globalThis.document = {
     hidden: false,
@@ -318,7 +319,7 @@ test('scoped permission stays independent when another session holds the desktop
   assert.equal(ui.shouldIncludeInRun(), true);
 });
 
-test('busy desktop shows working and owner keeps the executing child identity', async (t) => {
+test('busy desktop can be stopped and owner keeps the executing child identity', async (t) => {
   const { normalizeComputerStatus, ownerDisplayName } = await import('../public/computer-use.js');
   const status = normalizeComputerStatus({
     supported: true,
@@ -343,7 +344,7 @@ test('busy desktop shows working and owner keeps the executing child identity', 
     'Agent session falls back to a short id',
   );
 
-  const main = scope(['computer-use', 'allow-computer-use', 'computer-use-toggle', 'computer-use-status']);
+  const main = scope(['allow-computer-use', 'computer-use-stop']);
   const previous = globalThis.document;
   globalThis.document = {
     hidden: false,
@@ -369,11 +370,7 @@ test('busy desktop shows working and owner keeps the executing child identity', 
   t.after(() => ui.destroy());
   await ui.refresh();
   assert.equal(ui.shouldIncludeInRun(), true, 'Busy foreign holder never blocks own permission');
-  assert.equal(
-    main('computer-use-status').textContent,
-    tr('computer.working'),
-    'Global busy shows working even with independent permission',
-  );
+  assert.equal(main('computer-use-stop').hidden, false, 'A desktop in use can always be stopped');
 });
 
 test('main send keeps the origin conversation model (Computer Use is permission only)', async () => {

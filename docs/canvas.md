@@ -8,7 +8,7 @@ Il fonctionne aussi dans la [PWA](pwa.md), sur [téléphone et tablette](#sur-t�
 
 ## Passer d’un mode à l’autre
 
-Le bouton **Canvas** est en haut à droite, à côté de **Roadmap**. Il devient **Fenêtres** dans le Canvas et reste au même endroit. Les conversations visibles des deux côtés glissent vers leur place en 250 ms. Toute action interrompt l’animation. Elle est absente si le système réduit les animations.
+Le bouton **Canvas** est en haut à droite. Il devient **Fenêtres** dans le Canvas et reste au même endroit. Les conversations visibles des deux côtés glissent vers leur place en 250 ms. Toute action interrompt l’animation. Elle est absente si le système réduit les animations.
 
 - À la première ouverture, le Canvas reprend les conversations ouvertes en onglets.
 - Ensuite, chaque mode garde sa disposition. Ouvrir, fermer ou déplacer dans l’un ne change pas l’autre.
@@ -69,7 +69,7 @@ Le bouton du Canvas est en haut à droite. Dans le Canvas, le menu latéral rest
 
 - Sur un écran tactile large, comme une tablette couchée, toucher deux fois garde la conversation dans le Canvas.
 - Pour ménager la mémoire, huit conversations restent vivantes à la fois. Les autres sont des miniatures jusqu’à ce que vous vous en approchiez.
-- Un Navigateur affiche sa page dès que vous touchez sa fenêtre. Ensuite, un doigt agit dans la page ; deux doigts zooment toujours le Canvas. Voir [le Navigateur du PC sur l’appareil](pwa.md#le-navigateur-du-pc-sur-lappareil).
+- Un Navigateur affiche sa page dès que vous touchez sa fenêtre. Ensuite, un doigt agit dans la page ; deux doigts zooment toujours le Canvas. La page est aussi grande que sa fenêtre, comme sur le PC : agrandissez la fenêtre pour en voir plus, puis pincez pour lire de près. Voir [le Navigateur du PC sur l’appareil](pwa.md#le-navigateur-du-pc-sur-lappareil).
 
 ## Ce qui s’affiche selon le zoom
 

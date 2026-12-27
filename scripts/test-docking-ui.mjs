@@ -14,7 +14,16 @@
 //   never forces hidden/classes/DOM state for visuals (reading refs through
 //   page.evaluate for identity comparison is allowed and is NOT UI forcing).
 
-import { openDockMenu, closeDockTab, seedSelection, manualDrag } from './fixtures/dock-menu.mjs';
+import {
+  openDockMenu,
+  closeDockTab,
+  layoutCard,
+  saveLayout,
+  seedSelection,
+  manualDrag,
+  useLayout,
+} from './fixtures/dock-menu.mjs';
+import { openRoadmap } from './fixtures/roadmap.mjs';
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
@@ -35,7 +44,6 @@ const DOCK = {
   dialog: '#docking-settings',
   toggle: '#docking-toggle',
   closeSettings: '#docking-close-settings',
-  reset: '#docking-reset',
   workspace: '#dock-workspace',
   dropPreview: '.dock-drop-preview',
   // Tab-bar drops show the insertion marker, not the zone preview
@@ -248,7 +256,6 @@ async function contractGaps(page) {
     ['dialog', DOCK.dialog],
     ['toggle', DOCK.toggle],
     ['closeSettings', DOCK.closeSettings],
-    ['reset', DOCK.reset],
     // NOTE: #dock-workspace is created lazily when the workspace activates
     // (default ON, no saved choice), so it is asserted after load, not in
     // this pre-activation probe. The tab context menu (#docking-context-menu
@@ -488,7 +495,7 @@ try {
 
   // Classic roadmap overlay opens on top, then closes again through the
   // normal UI (close button), restoring the classic inspector before opt-in.
-  await page.locator('#open-roadmap').click();
+  await openRoadmap(page);
   await expect(page.locator('#roadmap-panel')).toContainText('Fiabiliser le déplacement');
   step('Classic roadmap overlay opens with fixture content.');
   await page.locator('#roadmap-panel .rm-close').click();
@@ -517,7 +524,7 @@ try {
       'Docking UI contract not implemented yet. Missing selectors: ' +
         gaps.join(', ') +
         '. Needed: #open-docking (opens native #docking-settings dialog), #docking-toggle checkbox ' +
-        '(workspace on/off, default ON with no saved choice), #docking-close-settings, #docking-reset, ' +
+        '(workspace on/off, default ON with no saved choice), #docking-close-settings, ' +
         'tab context menu #docking-context-menu with #docking-add-menu (buttons[data-dock-add]) for ' +
         'keyboard-accessible Add Tab + Move/Split, ' +
         '#dock-workspace (active only >1080px) with .dock-group[data-dock-group] + ' +
@@ -543,8 +550,8 @@ try {
   await expectRefsStable(page, refState, 'opt-in');
   await expectScrollDetached(page, 'opt-in');
   await expectDefaultLayout(page, 'default');
-  // Persist through the normal UI (Reset commits), then pin the envelope.
-  await page.locator(DOCK.reset).click();
+  // Persist through the normal UI (the default layout commits), then pin the envelope.
+  await useLayout(page);
   const envelope = await storageEnvelope(page);
   assert.ok(envelope?.parsed, 'Docking layout envelope must be stored');
   assert.equal(envelope.parsed.version, 4, 'Envelope version must be 4');
@@ -552,8 +559,6 @@ try {
   assert.ok(envelope.parsed.root, 'Envelope must carry the layout root');
   await measureNodes(page, 'desktop-default');
   await page.screenshot({ path: await freshShot(SHOTS.desktopDefault), animations: 'disabled' });
-  await page.locator(DOCK.closeSettings).click();
-  await expect(page.locator(DOCK.dialog)).not.toBeVisible();
   step(
     'Opt-in enables desktop dock with default groups, 0.68 row ratio, roadmap active, persisted envelope.',
   );
@@ -905,15 +910,8 @@ try {
   );
   step('Ten roadmap tool instances mount through Add Tab (16-tool cap).');
   // Save the sixteen layout through the normal UI.
-  await page.locator('#open-docking').click();
-  await expect(page.locator(DOCK.dialog)).toBeVisible();
-  await page.locator('#docking-preset-name').fill('sixteen');
-  await page.locator('#docking-save-layout').click();
-  assert.equal(
-    await page.locator('#docking-preset-choice').inputValue(),
-    'sixteen',
-    'saved sixteen preset becomes the selected layout',
-  );
+  await saveLayout(page, 'sixteen');
+  await expect(layoutCard(page, 'sixteen')).toHaveAttribute('aria-current', 'true');
   await page.locator(DOCK.closeSettings).click();
   await expect(page.locator(DOCK.dialog)).not.toBeVisible();
   // Seed a valid 8-tool replacement preset (different kinds: files/agents
@@ -966,12 +964,7 @@ try {
   step('Reload restores parked tool instances with identical ids (no lock loss).');
   // Load the 8-tool replacement over the current 16-tool layout: deficits of
   // never-seen kinds must be created, never rejected against old geometry.
-  await page.locator('#open-docking').click();
-  await expect(page.locator(DOCK.dialog)).toBeVisible();
-  await page.locator('#docking-preset-choice').selectOption('eight');
-  await page.locator('#docking-load-layout').click();
-  await page.locator(DOCK.closeSettings).click();
-  await expect(page.locator(DOCK.dialog)).not.toBeVisible();
+  await useLayout(page, 'eight');
   const eightIds = (await toolTabsOf()).sort();
   assert.equal(eightIds.length, 8, 'eight replacement tool tabs mount over sixteen current');
   assert.ok(
@@ -981,22 +974,15 @@ try {
   assert.ok(eightIds.every((id) => !id.includes('seed-')), 'no seed nonce leaks into live ids');
   step('Valid 8-tool replacement preset loads over a 16-tool layout (deficits created).');
   // Round-trip back: the parked roadmap ids must be reused identically.
-  await page.locator('#open-docking').click();
-  await expect(page.locator(DOCK.dialog)).toBeVisible();
-  await page.locator('#docking-preset-choice').selectOption('sixteen');
-  await page.locator('#docking-load-layout').click();
-  await page.locator(DOCK.closeSettings).click();
-  await expect(page.locator(DOCK.dialog)).not.toBeVisible();
+  await useLayout(page, 'sixteen');
   assert.deepEqual(
     (await toolTabsOf()).sort(),
     sixteenIds,
     'loading sixteen reuses the parked roadmap ids (no duplicates minted)',
   );
   step('Preset round-trip reuses parked tool ids instead of minting new ones.');
-  // Reset to the default layout so later phases run on known geometry.
-  await page.locator('#open-docking').click();
-  await page.locator(DOCK.reset).click();
-  await page.locator(DOCK.closeSettings).click();
+  // Back to the default layout so later phases run on known geometry.
+  await useLayout(page);
   await expectDefaultLayout(page, 'presets-reset');
   await expectRefsStable(page, refStateTools, 'presets-reset');
 
@@ -1069,9 +1055,7 @@ try {
     );
     await page.waitForTimeout(800);
   }
-  await page.locator('#open-docking').click();
-  await page.locator(DOCK.reset).click();
-  await page.locator(DOCK.closeSettings).click();
+  await useLayout(page);
   await expectDefaultLayout(page, 'reset');
   await expectRefsStable(page, refStateClean, 'reset');
   step('Reset restores the default conversation/tools layout after rearrangement.');
@@ -1341,7 +1325,7 @@ try {
     await expect(roPage.locator('#messages')).toContainText('Synthèse disponible');
     await expect(roPage.locator('#composer')).toBeDisabled();
     step('Read-only remote PIN login works; the composer is disabled without attempting any send.');
-    await roPage.locator('#open-roadmap').click();
+    await openRoadmap(roPage);
     await expect(roPage.locator('#roadmap-panel')).toContainText('Fiabiliser le déplacement');
     const roChecks = roPage.locator('#roadmap-panel input[type="checkbox"]');
     if ((await roChecks.count()) === 0) {
@@ -1362,9 +1346,7 @@ try {
     await expect(roPage.locator(DOCK.dialog)).toBeVisible();
     await roPage.locator(DOCK.toggle).check();
     await expect(roPage.locator(DOCK.workspace)).toBeVisible();
-    await roPage.locator(DOCK.reset).click();
-    await roPage.locator(DOCK.closeSettings).click();
-    await expect(roPage.locator(DOCK.dialog)).not.toBeVisible();
+    await useLayout(roPage);
     await expectDefaultLayout(roPage, 'readonly-default');
     const roEnvelope = await storageEnvelope(roPage);
     assert.equal(roEnvelope?.parsed?.enabled, true, 'Read-only opt-in persists client-side');

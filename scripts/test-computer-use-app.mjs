@@ -167,20 +167,15 @@ try {
   await page.goto(url);
   await expect(page.locator('#connection-label')).not.toHaveText('Connexion…');
   await expect(page.locator('#project-list')).toContainText('Atelier');
-  await expect(page.locator('#computer-use')).toBeVisible();
-  await expect(page.locator('#computer-use-toggle')).toBeEnabled();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#computer-use-status')).toHaveCount(0);
-  report.push('Real header control visible, default off');
+  await expect(page.locator('#allow-computer-use')).toBeEnabled();
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
+  report.push('Real composer control visible, default off');
 
   // Draft activation on a new session sends computerUse true on the real route.
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#allow-computer-use')).toHaveAccessibleName('Autoriser le Computer Use');
   await page.locator('#allow-computer-use').click();
   await expect(page.locator('#allow-computer-use')).toBeChecked();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('title', 'Désactiver Computer Use');
   await page.locator('#composer').fill('Please use the desktop.');
   await page.locator('#send-button').click();
   await expect(page.locator('#stop-button')).toBeVisible();
@@ -188,7 +183,7 @@ try {
   if (draftBody?.computerUse !== true) throw new Error('draft send must carry computerUse true');
   if (draftBody?.computerUseBackend !== undefined)
     throw new Error('draft send must not carry a per-run backend, the server applies the global engine');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   // Permission only: no holder yet, so no global stop is offered and nothing
   // drives the desktop. The main model stays the conversation model.
   if (!draftBody?.model) throw new Error('draft send must carry the conversation model');
@@ -259,14 +254,14 @@ try {
   report.push('Fake native child holds the desktop: owner shown, stop offered');
   // Global stop is explicit and separate from the agent run.
   await page.locator('#computer-use-stop').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#computer-use-stop')).toBeHidden();
   if (!computerStopCalls.length) throw new Error('computer stop must call dedicated stop route');
   await expect(page.locator('#stop-button')).toBeVisible();
   report.push('Computer stop separate from agent stop');
   // Re-arm the session permission for the leak/return sections below.
-  await page.locator('#computer-use-toggle').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#allow-computer-use').click();
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   await expect(page.locator('#computer-use-owner')).toHaveText('Aucun');
   await expect(page.locator('#computer-use-stop')).toBeHidden();
   await page.locator('#stop-button').click();
@@ -277,7 +272,7 @@ try {
   if (app.computer._debug().prefs.length) throw new Error('permission neutralization must clear every grant');
   // Existing session toggle uses the mode route, then switching never leaks.
   await page.locator('#session-list').getByText('Session A', { exact: true }).click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#computer-use-backend-native')).toHaveCount(0);
   await page.locator('#open-settings').click();
   await page.locator('#settings-tab-tools').click();
@@ -316,8 +311,8 @@ try {
     }
     await route.continue();
   });
-  await page.locator('#computer-use-toggle').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#allow-computer-use').click();
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   if (!enableCalls.length) throw new Error('session enable must POST to the mode route');
   if (enableCalls[enableCalls.length - 1]?.backend !== undefined)
     throw new Error(
@@ -337,16 +332,14 @@ try {
   if (driverCalls.length) throw new Error('permission alone must not drive the desktop');
   report.push('Session enable posts no backend with no engine choice (no holder, no stop, no driving)');
   await page.locator('#session-list').getByText('Session B', { exact: true }).click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#allow-computer-use')).not.toBeChecked();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('title', 'Activer Computer Use');
   await page.locator('#composer').fill('Plain message without desktop.');
   await page.locator('#send-button').click();
   await expect(page.locator('#stop-button')).toBeVisible();
   const plainBody = runBodies[runBodies.length - 1];
   if (plainBody?.computerUse === true) throw new Error('session switch must not leak computerUse');
   if (plainBody?.computerUseBackend) throw new Error('session switch must not leak backend');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#computer-use-backend-native')).toHaveCount(0);
   report.push('Session switch never leaks computerUse into next run');
   await page.locator('#stop-button').click();
@@ -354,10 +347,10 @@ try {
 
   // Pref survives run end with no owner: returning keeps the pref armed while the backend stays unlocked.
   await page.locator('#session-list').getByText('Session A', { exact: true }).click();
-  await expect(page.locator('#computer-use-toggle')).toBeEnabled();
-  if ((await page.locator('#computer-use-toggle').getAttribute('aria-pressed')) !== 'true')
-    await page.locator('#computer-use-toggle').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#allow-computer-use')).toBeEnabled();
+  if (!(await page.locator('#allow-computer-use').isChecked()))
+    await page.locator('#allow-computer-use').click();
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   // No holder without a running child: owner stays empty while the pref arms runs.
   await expect(page.locator('#computer-use-owner')).toHaveText('Aucun');
   await expect(page.locator('#computer-use-backend-native')).toHaveCount(0);
@@ -369,12 +362,12 @@ try {
   if (prefBody?.computerUseBackend !== undefined)
     throw new Error('pref run must not carry a per-run backend, the server applies the global engine');
   await expect(page.locator('#stop-button')).toBeHidden({ timeout: 15000 });
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   await expect(page.locator('#computer-use-backend-native')).toHaveCount(0);
   await page.locator('#session-list').getByText('Plain message without desktop.', { exact: true }).click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await page.locator('#session-list').getByText('Run with desktop pref.', { exact: true }).click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   await page.locator('#composer').fill('Next send after return.');
   await page.locator('#send-button').click();
   await expect(page.locator('#stop-button')).toBeVisible();
@@ -388,7 +381,7 @@ try {
 
   // New session after a switch carries no stale opt-in.
   await page.keyboard.press('Control+n');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   report.push('No stale opt-in across sessions');
 
   const roSalt = 'd'.repeat(32);
@@ -409,9 +402,7 @@ try {
   await roPage.locator('#code').fill(roCode);
   await roPage.getByRole('button', { name: 'Ouvrir le studio' }).click();
   await roPage.locator('#session-list').getByText('Next send after return.', { exact: true }).click();
-  await expect(roPage.locator('#computer-use')).toBeVisible();
   await expect(roPage.locator('#allow-computer-use')).toBeDisabled();
-  await expect(roPage.locator('#computer-use-toggle')).toBeDisabled();
   await expect(roPage.locator('#computer-use-warning')).toContainText('Consultation seule');
   await expect(roPage.locator('#computer-use-backend-native')).toHaveCount(0);
   await roContext.close();
@@ -563,9 +554,9 @@ try {
   );
   await page.keyboard.press('Escape');
   await expect(page.locator('#settings-dialog')).toBeHidden();
-  if ((await page.locator('#computer-use-toggle').getAttribute('aria-pressed')) !== 'true')
-    await page.locator('#computer-use-toggle').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  if (!(await page.locator('#allow-computer-use').isChecked()))
+    await page.locator('#allow-computer-use').click();
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   await page.locator('#composer').fill('Run with the global Computer Use model.');
   await page.locator('#send-button').click();
   await expect(page.locator('#stop-button')).toBeVisible();
@@ -612,7 +603,7 @@ try {
   await expect(page.locator('#computer-use-stop')).toBeEnabled();
   // Global stop stays explicit and never stops the agent run.
   await page.locator('#computer-use-stop').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#computer-use-stop')).toBeHidden();
   if (!computerStopCalls.length) throw new Error('computer stop must call dedicated stop route');
   await expect(page.locator('#stop-button')).toBeVisible();
@@ -648,9 +639,9 @@ try {
     .locator('#session-list')
     .getByText('Plain run without desktop keeps its own model.', { exact: true })
     .click();
-  await expect(page.locator('#computer-use-toggle')).toBeEnabled();
-  if ((await page.locator('#computer-use-toggle').getAttribute('aria-pressed')) !== 'true')
-    await page.locator('#computer-use-toggle').click();
+  await expect(page.locator('#allow-computer-use')).toBeEnabled();
+  if (!(await page.locator('#allow-computer-use').isChecked()))
+    await page.locator('#allow-computer-use').click();
   await expect(page.locator('#allow-computer-use')).toBeChecked();
   // Permission only with no running child: no holder, no stop offered.
   await expect(page.locator('#computer-use-owner')).toHaveText('Aucun');
@@ -659,7 +650,7 @@ try {
   await page.keyboard.press('Escape');
   await expect(page.locator('#mobile-backdrop')).toBeHidden();
   await expect(page.locator('#toasts .toast')).toHaveCount(0);
-  await expect(page.locator('#computer-use-toggle')).toBeVisible();
+  await expect(page.locator('#allow-computer-use')).toBeVisible();
   await expect(page.locator('#computer-use-stop')).toBeHidden();
   await expect(page.locator('#allow-computer-use')).toBeVisible();
   await expect(page.locator('#computer-use-backend')).toHaveCount(0);
@@ -691,7 +682,7 @@ try {
     animations: 'disabled',
   });
   await page.setViewportSize({ width: 320, height: 844 });
-  await expect(page.locator('#computer-use-toggle')).toBeVisible();
+  await expect(page.locator('#allow-computer-use')).toBeVisible();
   await expect(page.locator('#computer-use-stop')).toBeHidden();
   await expect(page.locator('#computer-use-backend')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);

@@ -67,17 +67,23 @@ async function device({ width, height, state = {}, readOnly = false }) {
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
   const panel = page.locator('.browser-panel.is-device:visible').first();
   const frame = panel.locator('.browser-frame');
+  /** How much the page is reduced, and how far it is moved up. */
+  const drawn = (where = panel) =>
+    where.locator('video.browser-device').evaluate((node) => {
+      const { a, f } = new DOMMatrix(node.style.transform);
+      return [a, -f];
+    });
   /** Touches the page at `x`, `y`, in its own pixels. */
-  const tap = async (x, y) => {
-    const box = await frame.boundingBox();
-    const zoom = box.width / (await frame.evaluate((node) => node.offsetWidth));
-    const up = await panel.locator('video.browser-device').evaluate((node) => -new DOMMatrix(node.style.transform).f);
-    await touch('touchStart', [[box.x + x * zoom, box.y + (y - up) * zoom]]);
+  const tap = async (x, y, where = panel) => {
+    const [box, width] = [await where.locator('.browser-frame').boundingBox(), await where.locator('.browser-frame').evaluate((node) => node.offsetWidth)];
+    const zoom = box.width / width;
+    const [by, up] = await drawn(where);
+    await touch('touchStart', [[box.x + x * by * zoom, box.y + (y * by - up) * zoom]]);
     await page.waitForTimeout(30);
     await touch('touchEnd', []);
   };
   return {
-    ...{ context, page, cdp, touch, panel, frame, tap },
+    ...{ context, page, cdp, touch, panel, frame, drawn, tap },
     button: (action) => panel.locator(`[data-action="${action}"]`),
     note: () => panel.locator('.browser-empty p').innerText(),
     veil: () => panel.locator('.browser-device-veil').evaluate((node) => (node.hidden ? '' : node.textContent)),
@@ -106,10 +112,13 @@ try {
   await field.press('Enter');
   await until(phone.shown, true, 'the page is shown');
   const stage = () => phone.panel.locator('.browser-stage').evaluate((node) => [node.offsetWidth, node.offsetHeight]);
-  assert.deepEqual(await see((it) => it.size), await stage(), 'laid out for this screen');
+  const [across, down] = await stage();
+  assert.ok(across < 400);
+  assert.deepEqual(await see((it) => it.size), [560, Math.round((down * 560) / across)], 'as wide as a new browser on the canvas');
+  assert.ok(Math.abs((await see((it) => it.dpr)) - (2 * across) / 560) < 0.01, 'with the pixels of this screen, no more');
   assert.equal(await phone.button('refs').isVisible(), false);
   await phone.page.screenshot({ path: join(captures, 'phone-page.png') });
-  ok('Opened by hand, the tool shows the page, laid out for the screen. Nothing before.');
+  ok('Opened by hand, the tool shows the page, reduced to the width of a phone. Nothing before.');
 
   await phone.tap(100, 300);
   await phone.page.waitForTimeout(150);
@@ -117,7 +126,7 @@ try {
   assert.ok(await phone.button('take').evaluate((node) => node.classList.contains('browser-control-hint')));
   await phone.button('take').tap();
   await until(() => manager.state(sid).control, 'user');
-  const whole = await stage();
+  const whole = await see((it) => it.size);
   await field.focus();
   await phone.page.setViewportSize({ width: 390, height: 500 });
   await phone.page.waitForTimeout(700);
@@ -127,7 +136,8 @@ try {
   await phone.page.waitForTimeout(700);
   assert.deepEqual(await see((it) => [it.size, it.seen]), [whole, []]);
   await phone.tap(100, 300);
-  await until(() => see((it) => it.taps), [{ x: 100, y: 300 }]);
+  const touched = () => see((it) => it.taps.map(({ x, y }) => [Math.round(x), Math.round(y)]));
+  await until(touched, [[100, 300]]);
   ok('A touch waits for the hand to be taken, then lands on its exact point.');
 
   const box = await phone.frame.boundingBox();
@@ -138,7 +148,7 @@ try {
     await phone.page.waitForTimeout(16);
   }
   await phone.touch('touchEnd', []);
-  await until(() => see((it) => Math.round(it.scroll)), 200);
+  await until(() => see((it) => Math.round(it.scroll)), Math.round((200 * 560) / across));
   await see((it) => (it.scroll = 0));
   assert.equal(await phone.page.evaluate(() => scrollY), 0);
   ok('A finger scrolls the page, not the interface.');
@@ -195,8 +205,8 @@ try {
   await phone.page.waitForTimeout(700);
   assert.deepEqual(await see((it) => it.size), size, 'the page keeps its size');
   const [, room] = await stage();
-  const up = await phone.panel.locator('video.browser-device').evaluate((node) => -new DOMMatrix(node.style.transform).f);
-  assert.ok(size[1] - 20 - up <= room && size[1] - 80 - up >= 0, `the field is above the keyboard: ${[size, room, up]}`);
+  const [by, up] = await phone.drawn();
+  assert.ok((size[1] - 20) * by - up <= room && (size[1] - 80) * by - up >= 0, `the field is above the keyboard: ${[size, room, up]}`);
   await phone.page.screenshot({ path: join(captures, 'phone-keyboard.png') });
   await commit('un');
   await phone.page.keyboard.press('Enter');
@@ -233,7 +243,7 @@ try {
   const width = () => phone.panel.locator('video').evaluate((node) => node.style.width);
   await until(width, '843px', 'turned');
   await phone.tap(600, 60);
-  await until(() => see((it) => it.taps.at(-1)), { x: 600, y: 60 });
+  await until(async () => (await touched()).at(-1), [600, 60]);
   await phone.button('fullscreen').tap();
   const under = () => phone.panel.locator('.browser-stage').evaluate((node) => [innerWidth, innerHeight - Math.round(node.getBoundingClientRect().top)]);
   await until(async () => (await under())[1] < 330 && (await under())[1] > 270, true, 'its tabs and its address stay');
@@ -384,6 +394,48 @@ try {
   await until(() => [afar.ticketOf(sid), afar.ticketOf(free)], [undefined, undefined], 'the canvas is out of sight');
   await wide.context.close();
   ok('Out of sight, both go back to the computer.');
+
+  // On a phone, what a window holds is laid out for the screen, but not the page: it is as large as its window.
+  const layout = `${sandbox.url}/api/canvas`;
+  const { id, revision, entries } = await (await fetch(layout)).json();
+  const [key, { rev, value }] = Object.entries(entries).find(([, entry]) => entry.value?.w === 620 && entry.value.cwd);
+  const changes = [{ key, seen: rev, age: 0, value: { ...value, w: 1800, h: 1600 } }];
+  await fetch(layout, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, since: revision, changes }) });
+  const hand = await device({ width: 390, height: 844, state });
+  const nav = hand.page.locator('.canvas-window[data-item="nav"]');
+  await hand.page.waitForTimeout(1200);
+  await hand.page.evaluate(() => document.querySelector('#canvas-fit').click());
+  await hand.page.waitForTimeout(700);
+  // From afar, the first touch comes to the project; its name is in the middle.
+  for (const down of [0.5, 0.9]) {
+    const spot = await nav.boundingBox();
+    await hand.page.touchscreen.tap(spot.x + spot.width / 2, spot.y + spot.height * down);
+    await hand.page.waitForTimeout(900);
+  }
+  await until(() => nav.locator('.browser-frame').evaluate((node) => !node.hidden && !!node.querySelector('video')), true);
+  const inside = () => nav.evaluate((node) => node.clientWidth);
+  await until(async () => (await see((it) => it.size[0])) - (await inside()), 0);
+  assert.ok((await inside()) > 1790);
+  await hand.page.waitForTimeout(700);
+  assert.equal(await hand.page.locator('.canvas-world').getAttribute('data-level'), 'mid', 'in use, it is not far');
+  assert.ok(await nav.locator('.canvas-window-bar').isVisible());
+  await until(() => manager.state(sid).control, 'user');
+  await see((it) => (it.taps = []));
+  await hand.tap(900, 400, nav);
+  await until(async () => (await touched()).map(([x, y]) => Math.abs(x - 900) + Math.abs(y - 400) < 4), [true]);
+  await hand.page.screenshot({ path: join(captures, 'canvas-large.png') });
+  const corner = await nav.locator('.canvas-window-size').boundingBox();
+  const [right, bottom] = [corner.x + corner.width / 2, corner.y + corner.height / 2];
+  await hand.touch('touchStart', [[right, bottom]]);
+  for (let step = 1; step <= 10; step++) {
+    await hand.touch('touchMove', [[right - step * 12, bottom - step * 12]]);
+    await hand.page.waitForTimeout(16);
+  }
+  await hand.touch('touchEnd', []);
+  await until(async () => (await inside()) < 1400, true);
+  await until(async () => (await see((it) => it.size[0])) - (await inside()), 0);
+  await hand.context.close();
+  ok('On the canvas of a phone, the page is as large as its window, and follows it.');
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ checks, errors }));
 } finally {

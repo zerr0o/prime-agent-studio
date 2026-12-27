@@ -154,7 +154,9 @@ try {
   /** A touch on the page of the PC. */
   const tap = async (selector) => {
     const [box, frame] = [await page().locator(selector).boundingBox(), await there.locator('.browser-frame').boundingBox()];
-    await phone.touchscreen.tap(frame.x + box.x + 20, frame.y + box.y + box.height / 2);
+    // A phone shows it a little reduced.
+    const by = frame.width / (await page().evaluate(() => innerWidth));
+    await phone.touchscreen.tap(frame.x + (box.x + 20) * by, frame.y + (box.y + box.height / 2) * by);
   };
   const photo = { name: 'été : à la mer?.png', mimeType: 'image/png', buffer: Buffer.concat([Buffer.from('une photo '), Buffer.alloc(2_500_000, 'x')]) };
   let chooser = phone.waitForEvent('filechooser');

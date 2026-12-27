@@ -134,10 +134,6 @@ export function createComputerUse({ api, getContext, toast, getDetailTargets = n
     return false;
   }
 
-  function isOther() {
-    return Boolean(lastStatus?.owner) && !isMine();
-  }
-
   // Explicit global stop surface: mere scoped permission (enabled without an
   // owner) never shows a stop; only an actual holder, live action, or
   // pending/failed cleanup does. Multiple conversations may stay enabled
@@ -170,25 +166,9 @@ export function createComputerUse({ api, getContext, toast, getDetailTargets = n
   // surfaces. Their target changes the owner label, never the acting controls.
   const detailTargets = () =>
     getDetailTargets ? getDetailTargets() : [{ getElement: $, getContext: context }];
-  const shouldRefresh = () => isVisible() || detailTargets().some((target) => isVisible(target.getContext()));
-
-  // Independent permission display: own scoped enabled (isOn) outranks a
-  // foreign holder, and global busy always shows working so permission
-  // holders see the live action. Owner details still name the other holder.
-  function statusText() {
-    const ctx = context();
-    if (ctx.online === false) return tr('computer.offline');
-    if (lastStatus == null) return lastFetchError ? tr('computer.statusError') : tr('computer.loading');
-    if (lastStatus.supported === false) return tr('computer.unsupported');
-    if (lastStatus.cleanupFailed === true) return tr('computer.cleanupFailed');
-    if (stopBusy || busyAction) return tr('computer.working');
-    if (lastStatus.cleanupPending === true) return tr('computer.cleanupPending');
-    if (lastStatus.busy === true) return tr('computer.working');
-    if (isMine()) return tr('computer.onMine');
-    if (isOn()) return tr('computer.draftOn');
-    if (isOther()) return tr('computer.onOther', { value1: ownerDisplayName(lastStatus.owner) || '?' });
-    return tr('computer.off');
-  }
+  // The stop is offered wherever a project is open, its overview included.
+  const shouldRefresh = () =>
+    Boolean(context().projectCwd) || detailTargets().some((target) => isVisible(target.getContext()));
 
   function ownerText(ctx, status) {
     if (status == null) return '-';
@@ -235,62 +215,19 @@ export function createComputerUse({ api, getContext, toast, getDetailTargets = n
   }
 
   function update() {
-    const root = $('computer-use');
-    if (!root) return;
-    const ctx = context();
-    const visible = isVisible();
-    root.hidden = !visible;
     for (const target of detailTargets()) renderDetails(target.getElement, target.getContext());
-    if (!visible) return;
-    const known = lastStatus != null;
-    const supported = known ? lastStatus.supported !== false : true;
+    const ctx = context();
     const readOnly = ctx.readOnly === true;
     const online = ctx.online !== false;
-    const on = isOn();
-    const mine = isMine();
-    const controlDisabled =
-      readOnly || busyAction || stopBusy || !known || !supported || !online || isCleanupBlocked();
     const box = $('allow-computer-use');
-    if (box) {
-      if (box.checked !== on) box.checked = on;
-      box.disabled = controlDisabled;
-    }
-    const toggle = $('computer-use-toggle');
-    if (toggle) {
-      toggle.setAttribute('aria-pressed', String(on));
-      toggle.disabled = controlDisabled;
-      bindAttribute(toggle, 'title', () => (on ? tr('computer.toggleOff') : tr('computer.toggleOn')));
-      bindAttribute(toggle, 'aria-label', () => (on ? tr('computer.toggleOff') : tr('computer.toggleOn')));
-      toggle.classList.toggle('is-on', on);
-    }
-    const label = $('computer-use-label');
-    if (label) bindText(label, () => tr('computer.label'));
-    const dot = $('computer-use-dot');
-    if (dot) {
-      dot.classList.toggle('on', on);
-      dot.classList.toggle('other', !on && isOther());
-    }
-    const statusEl = $('computer-use-status');
-    if (statusEl) {
-      bindText(statusEl, () => statusText());
-      statusEl.dataset.state =
-        lastStatus == null
-          ? 'loading'
-          : !supported
-            ? 'unsupported'
-            : lastStatus.cleanupFailed === true || lastStatus.cleanupPending === true
-              ? 'cleanup'
-              : mine
-                ? 'mine'
-                : on
-                  ? 'draft'
-                  : isOther()
-                    ? 'other'
-                    : 'off';
+    if (box && isVisible()) {
+      const supported = lastStatus != null && lastStatus.supported !== false;
+      box.checked = isOn();
+      box.disabled = readOnly || busyAction || stopBusy || !supported || !online || isCleanupBlocked();
     }
     const stopBtn = $('computer-use-stop');
     if (stopBtn) {
-      const showStop = supported && known && !readOnly && hasController();
+      const showStop = Boolean(ctx.projectCwd) && !readOnly && hasController();
       stopBtn.hidden = !showStop;
       stopBtn.disabled = !showStop || stopBusy || !online;
       bindText(stopBtn, () => tr('computer.stop'));
@@ -475,8 +412,6 @@ export function createComputerUse({ api, getContext, toast, getDetailTargets = n
     started = true;
     const box = $('allow-computer-use');
     if (box) box.onchange = () => void setEnabled(box.checked);
-    const toggle = $('computer-use-toggle');
-    if (toggle) toggle.onclick = () => void setEnabled(!isOn());
     const stopBtn = $('computer-use-stop');
     if (stopBtn) stopBtn.onclick = () => void stopComputer();
     update();

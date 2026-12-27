@@ -158,42 +158,6 @@
   }
 }
 
-/* Per-conversation indicator in the conversation header. */
-.sync-header-state {
-  font-size: 10px;
-  line-height: 1.4;
-  white-space: nowrap;
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-radius: 20px;
-  padding: 4px 8px;
-  border: 1px solid transparent;
-}
-.sync-header-state[hidden] {
-  display: none;
-}
-.sync-header-state[data-state='synced'] {
-  color: var(--green);
-  border-color: #96bca530;
-  background: #96bca50a;
-}
-.sync-header-state[data-state='pending'] {
-  color: var(--amber);
-  border-color: #d9770630;
-  background: #d9770610;
-}
-.sync-header-state[data-state='checking'] {
-  color: var(--muted);
-  border-color: var(--line);
-  background: var(--surface);
-}
-.sync-header-state[data-state='excluded'] {
-  color: var(--faint);
-  border-color: var(--line-soft);
-  background: transparent;
-}
-
 /* Roadmap conflicts: amber warning lines with the kept file name. */
 .sync-roadmap-conflicts {
   display: grid;

@@ -18,13 +18,10 @@
   pointer-events: none;
 }
 .workspace.is-canvas > .workspace-header > :not(.header-actions),
-.workspace.is-canvas .header-actions > :not(#toggle-canvas, #canvas-autozoom) {
+.workspace.is-canvas .header-actions > :not(#toggle-canvas, #canvas-autozoom, #computer-use-stop) {
   visibility: hidden;
 }
-.workspace.is-canvas
-  .header-actions
-  > :is(#toggle-canvas, #canvas-autozoom, #computer-use:has(> #computer-use-stop:not([hidden]))) {
-  visibility: visible;
+.workspace.is-canvas .header-actions > :is(#toggle-canvas, #canvas-autozoom, #computer-use-stop) {
   pointer-events: auto;
 }
 
@@ -828,18 +825,14 @@
   .canvas-toggle-label {
     display: none;
   }
-  .workspace.is-canvas > .workspace-header {
-    grid-template-areas: 'menu actions';
-  }
   .workspace.is-canvas > .workspace-header > #toggle-sidebar {
     visibility: visible;
-    justify-self: start;
     border: 1px solid var(--line);
     background: var(--surface);
     pointer-events: auto;
   }
   .workspace.is-canvas > .workspace-header > .breadcrumb,
-  .workspace.is-canvas .header-actions > :not(#toggle-canvas, #canvas-autozoom, #computer-use:has(> #computer-use-stop:not([hidden]))) {
+  .workspace.is-canvas .header-actions > :not(#toggle-canvas, #canvas-autozoom, #computer-use-stop) {
     display: none;
   }
 }

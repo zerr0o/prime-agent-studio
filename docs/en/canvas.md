@@ -8,7 +8,7 @@ It also works in the [PWA](pwa.md), on a [phone or a tablet](#on-a-phone-or-a-ta
 
 ## Switch modes
 
-The **Canvas** button is at the top right, next to **Roadmap**. It becomes **Windows** on the canvas and stays in the same place. Conversations shown on both sides glide to their new place in 250 ms. Any action interrupts the animation. It is skipped when the system reduces motion.
+The **Canvas** button is at the top right. It becomes **Windows** on the canvas and stays in the same place. Conversations shown on both sides glide to their new place in 250 ms. Any action interrupts the animation. It is skipped when the system reduces motion.
 
 - The first time, the canvas starts with the conversations open in tabs.
 - After that, each mode keeps its own layout. Opening, closing or moving in one never changes the other.
@@ -69,7 +69,7 @@ The Canvas button is at the top right. On a phone, the side menu stays within re
 
 - On a wide touch screen, such as a tablet held sideways, a double tap keeps the conversation on the canvas.
 - To spare the memory, eight conversations stay live at a time. The others are thumbnails until you come closer.
-- A Browser shows its page as soon as you tap its window. After that, one finger acts in the page; two fingers still zoom the canvas. See [the browser of the PC on the device](pwa.md#the-browser-of-the-pc-on-the-device).
+- A Browser shows its page as soon as you tap its window. After that, one finger acts in the page; two fingers still zoom the canvas. The page is as large as its window, as on the PC: enlarge the window to see more of it, then pinch to read closely. See [the browser of the PC on the device](pwa.md#the-browser-of-the-pc-on-the-device).
 
 ## What each zoom level shows
 

@@ -3,7 +3,7 @@ import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { createRoadmapFixture } from './fixtures/roadmap.mjs';
+import { createRoadmapFixture, openRoadmap } from './fixtures/roadmap.mjs';
 
 // Isolated real routes/storage: no user's projects, live server or provider is accessed.
 const fixture = await createRoadmapFixture();
@@ -104,7 +104,7 @@ async function open({ locale = 'fr-FR', width = 1600, mobile = false, readOnly =
     });
   }
   await page.goto(fixture.url);
-  await page.locator('#open-roadmap').click();
+  await openRoadmap(page);
   await expect(panel(page)).toContainText('Fiabiliser le parcours de mesure');
   return page;
 }
@@ -176,7 +176,7 @@ try {
 
   const afterExternal = await stored();
   await closeRoadmap(page);
-  await page.locator('#open-roadmap').click();
+  await openRoadmap(page);
   await expect(parentToggle).toHaveAttribute('aria-expanded', 'false');
   await expect(summary.locator('.rm-description')).toBeVisible();
   await summary.locator('.rm-description-toggle').click();
@@ -228,13 +228,13 @@ try {
   expect(Math.abs((await scroll.evaluate((el) => el.scrollTop)) - scrollBefore)).toBeLessThanOrEqual(2);
   await page.keyboard.press('Escape');
   await expect(panel(page)).toBeHidden();
-  await expect(page.locator('#open-roadmap')).toBeFocused();
+  await expect(page.locator('#detail-project-roadmap')).toBeFocused();
   expect(await stored()).toBe(afterExternal);
   checks.push(
     'Expanded desktop view is modal; Escape first reduces, then closes, preserving scroll and restoring focus with no document writes.',
   );
 
-  await page.locator('#open-roadmap').click();
+  await openRoadmap(page);
   await panel(page).getByRole('button', { name: 'Agrandir la roadmap', exact: true }).click();
   await panel(page).getByRole('button', { name: 'Ajouter un plan', exact: true }).click();
   await expect(page.locator('.rm-editor')).toBeVisible();

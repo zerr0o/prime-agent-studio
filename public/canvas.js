@@ -617,7 +617,9 @@ export function createCanvas({
   }
   function paintCamera() {
     world.style.transform = `translate(${camera.x}px, ${camera.y}px) scale(${camera.z})`;
-    const nextLevel = levelFor(camera.z, level);
+    let nextLevel = levelFor(camera.z, level);
+    // Whole on the screen, a window in use is not far, however large it is.
+    if (nextLevel === 'far' && used && camera.z > closeUp(used).z * 0.9) nextLevel = 'mid';
     if (nextLevel !== level) world.dataset.level = level = nextLevel;
     const nextScale = textScale(camera.z, scale);
     if (nextScale !== scale) world.style.setProperty('--canvas-text', (scale = nextScale));

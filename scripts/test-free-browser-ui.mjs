@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createCanvasSandbox } from './canvas-sandbox.mjs';
+import { saveLayout, useLayout } from './fixtures/dock-menu.mjs';
 
 const root = await mkdtemp(join(tmpdir(), 'prime-free-browser-'));
 const sandbox = await createCanvasSandbox({ root });
@@ -144,19 +145,13 @@ try {
   // Saved layouts
   await row('demo-2-0').click();
   await settle();
-  await page.evaluate(() => {
-    document.querySelector('#docking-preset-name').value = 'essai';
-    document.querySelector('#docking-save-layout').click();
-  });
+  await saveLayout(page, 'essai');
   await settle(300);
   assert.ok(!JSON.stringify(await read('docking.presets')).includes('browser:free'));
-  await page.evaluate(() => {
-    document.querySelector('#docking-preset-choice').value = 'essai';
-    document.querySelector('#docking-load-layout').click();
-  });
+  await useLayout(page, 'essai');
   await settle();
   assert.equal(await button.count(), 1);
-  await page.evaluate(() => document.querySelector('#docking-reset').click());
+  await useLayout(page);
   await settle();
   assert.equal(await button.count(), 1);
   assert.deepEqual(ends(), []);
@@ -167,7 +162,7 @@ try {
   await settle(1400);
   await row('demo-1-0').click();
   await settle(1400);
-  const frame = await page.locator('.canvas-frame').first().boundingBox();
+  const frame = await page.locator('.canvas-frame', { hasText: 'Boutique en ligne' }).boundingBox();
   await page.mouse.click(frame.x + 12, frame.y + frame.height - 12, { button: 'right' });
   assert.deepEqual(
     await menu

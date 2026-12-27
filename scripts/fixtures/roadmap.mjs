@@ -5,6 +5,13 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
+/** Shows the Roadmap from what is on screen: its tab, the top bar of a narrow window, the Session panel. */
+export const openRoadmap = (page) =>
+  page
+    .locator('[data-dock-tab="roadmap"]:visible, #open-roadmap:visible, #detail-project-roadmap:visible')
+    .first()
+    .click();
+
 // Real Studio routes/storage, synthetic conversations and no provider calls.
 export async function createRoadmapFixture({ empty = false } = {}) {
   const calls = [];

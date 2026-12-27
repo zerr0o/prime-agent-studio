@@ -645,7 +645,7 @@ try {
     has: page.locator('.project-label', { hasText: 'Autre' }),
   });
   await expect(autreEntry.locator('.sync-badge')).toHaveCount(0);
-  // No per-row sync dots: readability comes from the header, folder badge and footer.
+  // No per-row sync dots: readability comes from the folder badge and footer.
   const pendingRow = page.locator('.session-row[data-session-id="sync-read-2"]');
   await expect(pendingRow).toBeVisible();
   await expect(pendingRow.locator('.sync-session-dot')).toHaveCount(0);
@@ -658,24 +658,25 @@ try {
   await expect(page.locator('#sync-form')).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Header indicator: background check on open, drafts kept, focus kept.
+  // Background check on open, drafts kept, focus kept.
   sessionCheckCalls = [];
   sessionCheckResponse = { state: 'pending', changed: false };
   await pendingRow.locator('.session-select').click();
   await expect(page.locator('#header-session')).toContainText('Conversation a envoyer');
-  await expect(page.locator('#sync-header-state')).toBeVisible();
   // The check runs in the background without blocking the conversation.
   await expect.poll(() => sessionCheckCalls.length).toBe(1);
   assert.equal(sessionCheckCalls[0].id, 'sync-read-2');
-  await expect(page.locator('#sync-header-state')).toContainText(/Modifications locales|V\u00e9rification/i, {
-    timeout: 10000,
-  });
-  await expect(page.locator('#sync-header-state')).toHaveAttribute('data-state', 'pending');
   await page.locator('#composer').fill('Brouillon a garder');
 
   // changed:true reloads through the existing path and refreshes the overview.
-  await sessionFile('sync-read-2', syncedCwd, 'Conversation a envoyer', 'Contenu distant plus recent');
-  sessionCheckResponse = { state: 'synced', changed: true };
+  // The other device's version arrives with the answer, once the old one is on screen.
+  const newer = page.getByText('Contenu distant plus recent').first();
+  sessionCheckHandler = async () => {
+    await page.waitForTimeout(800);
+    await expect(newer).toHaveCount(0);
+    await sessionFile('sync-read-2', syncedCwd, 'Conversation a envoyer', 'Contenu distant plus recent');
+    return { state: 'synced', changed: true };
+  };
   const overviewBefore = await page.evaluate(() =>
     fetch('/api/overview')
       .then((r) => r.json())
@@ -687,19 +688,18 @@ try {
   await page.locator('#header-project').click();
   await pendingRow.locator('.session-select').click();
   await expect.poll(() => sessionCheckCalls.length).toBe(2);
-  await expect(page.locator('#sync-header-state')).toContainText(/Synchronis\u00e9e|V\u00e9rification/i, {
-    timeout: 15000,
-  });
+  await expect(newer).toBeVisible({ timeout: 15000 });
+  sessionCheckHandler = null;
   await expect(page.locator('#composer')).toHaveValue('Brouillon a garder');
   assert.ok(overviewBefore >= 0);
 
-  // Excluded project: no check, explicit header state.
+  // Excluded project: no check.
   sessionCheckCalls = [];
   const offRow = page.locator('.session-row[data-session-id="sync-read-off"]');
   await expect(offRow).toBeVisible();
   await offRow.locator('.session-select').click();
-  await expect(page.locator('#sync-header-state')).toContainText(/projet exclu/i, { timeout: 10000 });
-  await expect(page.locator('#sync-header-state')).toHaveAttribute('data-state', 'excluded');
+  await expect(page.locator('#header-project')).toHaveText('Autre');
+  await page.waitForTimeout(300);
   assert.equal(sessionCheckCalls.length, 0);
 
   // Running progress in the footer and syncing badges.
@@ -749,9 +749,6 @@ try {
   await page.reload();
   await expect(page.locator('#sync-footer')).toContainText(/1 conversation.*envoyer/i, { timeout: 15000 });
   await pendingRow.locator('.session-select').click();
-  await expect(page.locator('#sync-header-state')).toContainText(/Modifications locales/i, {
-    timeout: 15000,
-  });
 
   // Shared poller: settings open plus global UI share one timer (no double GET).
   // Trigger a real run so the shared monitor switches to fast polling.
@@ -781,7 +778,6 @@ try {
   await page.keyboard.press('Escape');
   await expect(page.locator('#sync-footer')).toContainText(/conversation to send/i, { timeout: 10000 });
   await pendingRow.locator('.session-select').click();
-  await expect(page.locator('#sync-header-state')).toContainText(/Local changes/i, { timeout: 10000 });
   await page.locator('#open-settings').click();
   await page.locator('#settings-tab-sync').click();
   await expect(page.locator('#settings-tab-sync')).toHaveText('Sync');
@@ -968,16 +964,10 @@ try {
     animations: 'disabled',
   });
   await page.keyboard.press('Escape');
-  // Sidebar with badges and footer status, plus the header indicator.
+  // Sidebar with badges and footer status.
   await expect(page.locator('#sync-footer')).toBeVisible();
   await page.screenshot({
     path: 'test-results/sync-settings/sidebar-sync-fr.png',
-    animations: 'disabled',
-  });
-  await pendingRow.locator('.session-select').click();
-  await expect(page.locator('#sync-header-state')).toBeVisible();
-  await page.screenshot({
-    path: 'test-results/sync-settings/header-sync-fr.png',
     animations: 'disabled',
   });
   await page.locator('#open-settings').click();

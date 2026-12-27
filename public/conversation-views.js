@@ -174,6 +174,7 @@ export function createConversationViews(deps) {
     isReadOnly,
     getHostScrollState,
     restoreHostScrollState,
+    rememberReading,
     paintViewChrome,
     markSessionRead,
     welcomeProjectText,
@@ -279,6 +280,9 @@ export function createConversationViews(deps) {
         } catch {}
       }
     };
+    // What grows once drawn, as an image or the message box, leaves the end in sight.
+    const growth = new ResizeObserver(() => view.follow && (scroller.scrollTop = scroller.scrollHeight));
+    for (const node of [scroller, messages, questions]) growth.observe(node);
     bg.append(scroller, pillAnchor, runline);
     root.append(slot, bg);
     park.append(root);
@@ -590,9 +594,10 @@ export function createConversationViews(deps) {
   }
 
   function captureHostScroll(view) {
-    // Per-view scroll capture. The primary reads the host column; panes read
-    // their own scroller. Hidden scrollers report a reset scrollTop, so saved
-    // positions are only overwritten while the scroller still has layout.
+    // Per-view scroll capture. The primary, and without tabs the one in use, read
+    // the host column; panes read their own scroller. Hidden scrollers report a
+    // reset scrollTop, so saved positions are only overwritten while the scroller
+    // still has layout.
     if (!view) return;
     let snap = null;
     try {
@@ -600,7 +605,7 @@ export function createConversationViews(deps) {
     } catch {
       snap = null;
     }
-    if (!view.shell || view.id === PRIMARY_VIEW_ID) {
+    if (!view.shell || view.id === PRIMARY_VIEW_ID || !dockedActive) {
       if (snap) {
         const scroller = hostScroller();
         if (scroller && scroller.getClientRects().length) {
@@ -610,14 +615,15 @@ export function createConversationViews(deps) {
           view.follow = snap.follow !== false;
         }
       }
-      return;
+    } else {
+      // Panes own their scroller: top from layout-guarded read, follow maintained
+      // live by the pane scroll handler.
+      try {
+        const scroller = view.shell.scroller;
+        if (scroller && scroller.getClientRects().length) view.scrollTop = scroller.scrollTop;
+      } catch {}
     }
-    // Panes own their scroller: top from layout-guarded read, follow maintained
-    // live by the pane scroll handler.
-    try {
-      const scroller = view.shell.scroller;
-      if (scroller && scroller.getClientRects().length) view.scrollTop = scroller.scrollTop;
-    } catch {}
+    rememberReading?.(view);
   }
 
   function captureFocusedScroll() {
@@ -1017,7 +1023,7 @@ export function createConversationViews(deps) {
     // rebuild that (besides wasted work) detaches nodes under an in-flight
     // gesture — collapsing a text selection the user just formed. Rebinds
     // (bindFocused, new content) still clear explicitly.
-    if (view.id === PRIMARY_VIEW_ID) {
+    if (view.id === PRIMARY_VIEW_ID || !dockedActive) {
       try {
         restoreHostScrollState?.({ top: view.scrollTop || 0, follow: view.follow !== false });
       } catch {}
@@ -1312,7 +1318,7 @@ export function createConversationViews(deps) {
     // there, captured just before the switch by captureForModeChange.
     if (wasDocked !== dockedActive) {
       if (dockedActive) {
-        for (const view of views.values()) if (view.units && view.id !== PRIMARY_VIEW_ID) restoreDraftFor(view);
+        for (const view of views.values()) if (view.units) restoreDraftFor(view);
       } else restoreDraftFor(focused());
     }
   }
@@ -1321,7 +1327,9 @@ export function createConversationViews(deps) {
     const view = focused();
     if (!view) return;
     saveFocusedDraft();
-    captureHostScroll(view);
+    // In tabs, every conversation on screen has its place; otherwise, the one in use.
+    const shown = dockedActive ? visibleIds.map((id) => views.get(id)).filter(Boolean) : [];
+    for (const each of new Set([view, ...shown])) captureHostScroll(each);
   }
 
   function hostVisible() {

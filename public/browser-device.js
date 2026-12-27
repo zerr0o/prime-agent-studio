@@ -5,6 +5,8 @@ import { t as tr, bindText } from './i18n.js';
 import { choose, createKeyboard, createQueue, followFingers } from './browser-device-input.js';
 
 const SIZE = [200, 4000];
+// As wide as a new browser on the canvas: narrower, a page only shows its largest parts.
+const ROOMY = 560;
 // The computer says its image again every second: past that, nothing arrives anymore.
 const SILENT = 3500;
 const CONNECTING = 12000;
@@ -64,7 +66,19 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
   const own = () => stage.closest('.canvas-window');
   const used = () => !!own()?.classList.contains('is-used');
   const say = (...events) => link?.queue?.push(...events);
-  const wanted = () => ({ w: bounded(stage.offsetWidth), h: bounded(stage.offsetHeight), dpr: Math.min(4, Math.max(1, devicePixelRatio)) });
+  /** The size of the page. On the canvas, that of its window, as on the computer: a larger window
+      shows more of it. Elsewhere a phone, too narrow, shows it a little reduced. */
+  function wanted() {
+    const live = !document.fullscreenElement && stage.closest('.canvas-window-live');
+    const more = Math.max(1, live?.offsetWidth ? live.parentNode.clientWidth / live.offsetWidth : ROOMY / (stage.offsetWidth || ROOMY));
+    // Sharp as it is shown, and on the canvas, still when it is magnified twice.
+    const sharp = (devicePixelRatio / more) * (live ? 2 : 1);
+    return {
+      w: bounded(stage.offsetWidth * more),
+      h: bounded(stage.offsetHeight * more),
+      dpr: Math.max(1, Math.min(4, devicePixelRatio, sharp)),
+    };
+  }
   // Pixels of this interface for one of the page.
   const scale = () => (size ? stage.offsetWidth / size[0] : 1);
   const keyboard = createKeyboard(frame, { send: say, signal, changed: () => (place(), refresh()) });
@@ -339,7 +353,8 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
       say({ w, h, dpr });
     }, 250);
   }
-  new ResizeObserver(resized).observe(stage);
+  const room = new ResizeObserver(resized);
+  room.observe(stage);
   // Closed with the Back gesture, the keyboard says nothing: only the room it gives back does.
   let [across, down] = [visualViewport?.width, visualViewport?.height];
   visualViewport?.addEventListener(
@@ -405,7 +420,11 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
       watcher.disconnect();
       sight.disconnect();
       inUse = used();
-      if (own()) watcher.observe(own(), { attributes: true, attributeFilter: ['class'] });
+      if (own()) {
+        watcher.observe(own(), { attributes: true, attributeFilter: ['class'] });
+        // Laid out for the screen, what it holds may keep its size when the window changes.
+        room.observe(own());
+      }
       sight.observe(stage);
     },
     retry() {
@@ -445,6 +464,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
       life.abort();
       watcher.disconnect();
       sight.disconnect();
+      room.disconnect();
       clearInterval(pulse);
       for (const timer of [sizing, leaving, background]) clearTimeout(timer);
     },

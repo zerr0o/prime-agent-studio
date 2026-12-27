@@ -59,9 +59,6 @@ try {
     await expect(warning).toBeHidden();
     await expect(current).toHaveAttribute('data-setup-step', 'provider');
     await expect(page.locator('#roadmap-panel')).toBeHidden();
-    const doc = await fixture.app.roadmap.read(fixture.cwd);
-    await expect(page.locator('#roadmap-progress')).toHaveText(`${doc.progress.percent} %`);
-    await expect(page.locator('#open-roadmap')).toContainText('Roadmap');
     await page.screenshot({ path: `test-results/configuration/${locale}.png` });
     providers = ['test'];
     await page.reload();
@@ -79,31 +76,12 @@ try {
     await page.reload();
     await expect(current).toHaveAttribute('data-setup-step', 'provider');
     await expect(warning).toBeHidden();
-    if (locale === 'fr-FR') {
-      const updated = await fixture.app.roadmap.mutate(fixture.cwd, {
-        action: 'step.check',
-        expectedRevision: doc.revision,
-        planId: doc.plans[0].id,
-        stepId: doc.plans[0].steps[0].id,
-        done: false,
-      });
-      await expect(page.locator('#roadmap-progress')).toHaveText(`${updated.progress.percent} %`, {
-        timeout: 15000,
-      });
-    }
-    await page.evaluate(
-      (cwd) => localStorage.setItem('prime-studio.selection', JSON.stringify({ cwd })),
-      fixture.otherCwd,
-    );
-    await page.reload();
-    await expect(page.locator('#open-roadmap')).toBeEnabled();
-    await expect(page.locator('#roadmap-progress')).toBeHidden();
     await page.close();
   }
   expect(errors).toEqual([]);
   expect(fixture.calls).toEqual([]);
   console.log(
-    'Setup steps in new conversations, native defaults, closed roadmap progress and project changes verified in French and English; no model calls.',
+    'Setup steps in new conversations and native defaults verified in French and English; no model calls.',
   );
 } finally {
   await browser.close();

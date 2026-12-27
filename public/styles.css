@@ -927,15 +927,6 @@ a.sidebar-settings {
   width: 16px;
   height: 16px;
 }
-.session-state {
-  font-size: 10px;
-  color: var(--green);
-  border: 1px solid #96bca530;
-  background: #96bca50a;
-  border-radius: 20px;
-  padding: 4px 8px;
-  white-space: nowrap;
-}
 .mobile-menu {
   display: none;
 }
@@ -2954,10 +2945,10 @@ a.sidebar-settings {
     z-index: 50;
     transform: translateX(-100%);
     transition: transform 0.2s;
-    box-shadow: var(--shadow);
   }
   .sidebar.mobile-open {
     transform: translateX(0);
+    box-shadow: var(--shadow);
   }
   .mobile-backdrop {
     position: fixed;
@@ -2970,62 +2961,53 @@ a.sidebar-settings {
     display: flex;
   }
   .workspace-header {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas:
-      'menu crumb'
-      'actions actions';
-    column-gap: 9px;
-    row-gap: 6px;
-    height: auto;
+    height: 58px;
     min-height: 58px;
-    padding: 6px 13px;
-    align-items: center;
+    gap: 9px;
+    padding: 0 13px;
   }
-  .workspace-header > #toggle-sidebar {
-    grid-area: menu;
-  }
-  .workspace-header > .breadcrumb {
-    grid-area: crumb;
-  }
-  .workspace-header > .header-actions {
-    grid-area: actions;
-    justify-content: flex-end;
-    flex-wrap: nowrap;
-  }
-  /* Transient status badges take their own row only while syncing. */
-  .workspace-header > :not(#toggle-sidebar):not(.breadcrumb):not(.header-actions) {
-    grid-column: 1 / -1;
-  }
+  /* The title over its project leaves the actions on the same line. */
   .breadcrumb {
-    gap: 8px;
     flex: 1;
+    display: grid;
+    grid-template:
+      'history session' 17px
+      'history project' 16px / auto minmax(0, 1fr);
+    align-content: center;
+    align-self: stretch;
+    gap: 0 8px;
   }
-  .breadcrumb-icon {
+  .navigation-history {
+    grid-area: history;
+  }
+  .breadcrumb-icon,
+  .breadcrumb-separator {
     display: none;
   }
+  .breadcrumb #header-session {
+    grid-area: session;
+  }
   .breadcrumb #header-project {
-    max-width: 125px;
+    grid-area: project;
+    place-self: start;
+    max-width: 100%;
+    padding-bottom: 12px;
+    font-size: 11px;
   }
   .header-actions {
     gap: 3px;
-    flex-shrink: 1;
-    min-width: 0;
   }
   .header-actions .icon-button {
     width: 32px;
     height: 32px;
     border-radius: 8px;
   }
-  .header-actions .roadmap-button {
+  .header-actions .header-button {
     height: 32px;
     min-height: 32px;
     padding-top: 0;
     padding-bottom: 0;
     border-radius: 8px;
-  }
-  .session-state {
-    display: none;
   }
   .details-panel.mobile-open {
     top: 58px;
@@ -3117,10 +3099,6 @@ a.sidebar-settings {
   }
   .welcome-eyebrow {
     margin-bottom: 19px;
-  }
-  /* At 320 the Roadmap chip compacts to icon + progress; full name stays in aria/title. */
-  .header-actions .roadmap-label {
-    display: none;
   }
 }
 @media (max-height: 820px) and (min-width: 761px) {
@@ -4403,7 +4381,7 @@ a.sidebar-settings {
     display: none;
   }
 }
-.roadmap-button {
+.header-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -4418,19 +4396,15 @@ a.sidebar-settings {
   font-size: 12px;
   white-space: nowrap;
 }
-.roadmap-button:hover:not(:disabled) {
+.header-button:hover:not(:disabled) {
   border-color: var(--accent);
 }
-.roadmap-button > [data-icon] {
+.header-button > [data-icon] {
   display: inline-flex;
 }
-.roadmap-button svg {
+.header-button svg {
   width: 16px;
   height: 16px;
-}
-.roadmap-progress {
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
 }
 .configuration-warning {
   display: flex;

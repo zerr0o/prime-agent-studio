@@ -16,8 +16,8 @@
       "fr": "docs/roadmap.md",
       "en": "docs/en/roadmap.md",
       "reviewed": {
-        "fr": "0d27b6332667e88c6d2afd40f0160169a73a559ab25db1e7d2af15aa8c22dca4",
-        "en": "bb51359ebe66c390245ce962508d9983579182474101c30c932275689583cdc7"
+        "fr": "e321af5178a8b87ef4d4d8faf96ab93627b239a05b27ea51554cd7c71d9f5a68",
+        "en": "ee94875428f9daf3dbcc9aab458ea76baece24d72ba5e68c79c43d97753267ae"
       }
     },
     {
@@ -25,8 +25,8 @@
       "fr": "docs/desktop.md",
       "en": "docs/en/desktop.md",
       "reviewed": {
-        "fr": "3f99a942865d15723ec1136f52c6cc083f78f94ffc3690bba2ce2d1f60974951",
-        "en": "43a9e30af24d83ec3d17c4fff3e7f2075876cee91b435a2ed3be403764e92650"
+        "fr": "f1783b0a594fc3cdb256cae70a4231c9c570a6f057d93ea1e2e8e9dd8ff4324f",
+        "en": "a7a4eaf85c18502c33cb63e65db2fe73cd849506d9e02429bb6f248f31adbbfe"
       }
     },
     {
@@ -43,8 +43,8 @@
       "fr": "docs/changelog.md",
       "en": "docs/en/changelog.md",
       "reviewed": {
-        "fr": "31b07a81e23ae2f91bd483ace9abdfb5da21041869df9383d62948c1a3e06417",
-        "en": "afba0409a8f70a9fe0a82ab1e034f1bd013751f33c5161bd12219484b72039cd"
+        "fr": "6b574134362b0fb05116b76c5aa21d01d931ef90a2f02f25d88db252663b5268",
+        "en": "93d0c6a575f63fde48128b50889b73ccb7db19e2a646983e2ca59ebd963bbf34"
       }
     },
     {
@@ -79,8 +79,8 @@
       "fr": "docs/inspector.md",
       "en": "docs/en/inspector.md",
       "reviewed": {
-        "fr": "b3113f01560612be6e7ee6f350bc5df6e65e86096bcaa7b48793e21da5afc0d4",
-        "en": "72b39f086d826a3371ff08e38e71db34633cf538d35585f3987b4ad28ea145b0"
+        "fr": "86916d0a68bd124141ffbbef419c6355e483aa327222358f91ac3772cbef9a49",
+        "en": "7070cff3ce826c0f5f3dfb2e98c0c626afc3dca28685e19a5ce3533a1c2e205b"
       }
     },
     {
@@ -115,8 +115,8 @@
       "fr": "docs/pwa.md",
       "en": "docs/en/pwa.md",
       "reviewed": {
-        "fr": "0e9c1d3a454621ce2addeee7872bbc9611a93ac065574b851a5f9cb0a847c9c8",
-        "en": "91ac9856f56dc4fc8f55595c8f2a1696addc52df08624eb4526ae0785ce3a91e"
+        "fr": "fddeed516ac7d467221e81ee314a50cf87b2dfde9f613c1bc954b7d34619343a",
+        "en": "6df9cb7c002c21732e7e164854f07e28c09bf89e794c669c8ba149fe3099c5ec"
       }
     },
     {
@@ -178,8 +178,8 @@
       "fr": "docs/canvas.md",
       "en": "docs/en/canvas.md",
       "reviewed": {
-        "fr": "6825caf0e5ff0447fb0ccd2b5022096b778a1839ce505b1f35d4ffac25fffe3a",
-        "en": "9198fcab1ddadff38ecfd44869c6a50878d0d28f524b578928dae660a03a5296"
+        "fr": "f6717a3d2818b6848dd1dfcd0ff08c63a8c43ab10f8c35478b06de2f27a93d5b",
+        "en": "0ba599fad86fe5f87144fe6e0359de8b464a6168a2d62177e6c098f5d6cd9313"
       }
     }
   ]

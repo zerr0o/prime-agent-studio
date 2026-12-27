@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { createRoadmapFixture } from './fixtures/roadmap.mjs';
+import { createRoadmapFixture, openRoadmap } from './fixtures/roadmap.mjs';
 
 const fixture = await createRoadmapFixture();
 const browser = await launchStudioBrowser({ channel: 'chrome' });
@@ -25,7 +25,7 @@ try {
     fixture.cwd,
   );
   await page.goto(fixture.url);
-  await page.locator('#open-roadmap').click();
+  await openRoadmap(page);
   await expect(panel(page)).toContainText('Fiabiliser le parcours de mesure');
   await expect(panel(page).getByRole('button', { name: /Archivés \(\d+\)/ })).toBeVisible();
   await expect(panel(page).getByRole('button', { name: 'Archivés (0)' })).toBeVisible();

@@ -2,7 +2,7 @@
 
 **English** · [Français](../inspector.md) · [← Back to README](../../README.md)
 
-The panel button at the top right of the chat opens the workspace. It stays beside the conversation on desktop and fills the screen height on mobile. Closing the panel or a preview preserves the session and its draft.
+In classic mode, the panel button at the top right of the chat opens the workspace. It stays beside the conversation on desktop and fills the screen height on mobile. In the [dockable workspace](desktop.md#dockable-workspace--430), on by default on wide screens, Session, Agents and Files are tabs. Closing the panel or a preview preserves the session and its draft.
 
 ## Session
 

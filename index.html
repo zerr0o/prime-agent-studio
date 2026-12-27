@@ -188,40 +188,31 @@
             ><span id="header-session" data-i18n="ui.nouvelle_session">Nouvelle session</span>
           </div>
           <div class="header-actions">
-            <span id="sync-header-state" class="sync-header-state" role="status" hidden></span>
             <span id="sync-origin-state" class="sync-origin-state" role="img" hidden></span>
-            <span id="session-state" class="session-state" hidden></span>
-            <div id="computer-use" class="computer-use" hidden>
-              <button id="computer-use-toggle" class="computer-use-toggle" type="button" aria-pressed="false">
-                <span id="computer-use-dot" class="computer-use-dot" aria-hidden="true"></span
-                ><span id="computer-use-label" data-i18n="computer.label">Computer Use</span>
-              </button>
-              <button
-                id="computer-use-stop"
-                class="computer-use-stop"
-                type="button"
-                data-i18n="computer.stop"
-                hidden
-              >
-                Arrêter Computer Use
-              </button>
-            </div>
+            <button
+              id="computer-use-stop"
+              class="computer-use-stop"
+              type="button"
+              data-i18n="computer.stop"
+              hidden
+            >
+              Arrêter Computer Use
+            </button>
             <button
               id="open-roadmap"
-              class="roadmap-button"
+              class="icon-button"
+              type="button"
               aria-label="Roadmap du projet"
               title="Roadmap du projet"
               data-i18n-aria-label="roadmap.open"
               data-i18n-title="roadmap.open"
               aria-controls="roadmap-panel"
+              data-icon="map"
               disabled
-            >
-              <span data-icon="map" aria-hidden="true"></span><span class="roadmap-label">Roadmap</span
-              ><span id="roadmap-progress" class="roadmap-progress" hidden></span>
-            </button>
+            ></button>
             <button
               id="canvas-autozoom"
-              class="roadmap-button"
+              class="header-button"
               type="button"
               data-i18n-aria-label="canvas.autozoom_hint"
               data-i18n-title="canvas.autozoom_hint"
@@ -230,7 +221,7 @@
               <span data-icon="crosshair" aria-hidden="true"></span
               ><span class="canvas-toggle-label" data-i18n="canvas.autozoom">Zoom auto</span>
             </button>
-            <button id="toggle-canvas" class="roadmap-button canvas-toggle" type="button" aria-pressed="false">
+            <button id="toggle-canvas" class="header-button canvas-toggle" type="button" aria-pressed="false">
               <span class="for-canvas" data-icon="canvas" aria-hidden="true"></span
               ><span class="for-windows" data-icon="layout" aria-hidden="true"></span
               ><span class="canvas-toggle-label"
@@ -1549,6 +1540,69 @@
           <button id="skills-apply" class="primary-button" type="submit" data-i18n="skills.apply">Appliquer</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="docking-settings" class="modal docking-settings" aria-labelledby="docking-title">
+      <div class="modal-heading">
+        <h2 id="docking-title" data-i18n="docking.title">Agencement</h2>
+        <button
+          id="docking-close-settings"
+          class="icon-button"
+          type="button"
+          data-close-dialog
+          aria-label="Fermer"
+          data-i18n-aria-label="ui.fermer"
+          data-icon="x"
+        ></button>
+      </div>
+      <div class="docking-settings-body">
+        <div class="settings-row">
+          <div>
+            <label for="docking-toggle" data-i18n="docking.enable">Espace modulable</label>
+            <p data-i18n="docking.help">
+              Glissez un onglet au centre d’un panneau pour l’y ranger, ou sur un bord pour partager l’écran.
+            </p>
+          </div>
+          <input id="docking-toggle" class="switch" type="checkbox" role="switch" />
+        </div>
+        <section id="docking-layouts">
+          <p data-i18n="docking.layouts_help">
+            Choisissez un agencement, ou enregistrez le vôtre sur cet appareil. Aucune conversation n’est perdue.
+          </p>
+          <ul id="docking-layout-list" class="docking-layout-list">
+            <li id="docking-save-card" class="docking-card is-new">
+              <button
+                id="docking-new-layout"
+                class="docking-card-load"
+                type="button"
+                aria-expanded="false"
+                aria-controls="docking-save-form"
+                aria-label="Enregistrer l’agencement actuel"
+                data-i18n-aria-label="docking.save_layout"
+              >
+                <span class="docking-new-mark" data-icon="plus" aria-hidden="true"></span
+                ><span class="docking-card-name" data-i18n="docking.save_layout">Enregistrer l’agencement actuel</span>
+              </button>
+              <form id="docking-save-form" class="docking-save-form" novalidate hidden>
+                <input
+                  id="docking-preset-name"
+                  type="text"
+                  maxlength="64"
+                  autocomplete="off"
+                  placeholder="Nom de l’agencement"
+                  data-i18n-placeholder="docking.preset_name"
+                  aria-label="Nom de l’agencement"
+                  data-i18n-aria-label="docking.preset_name"
+                />
+                <button id="docking-save-layout" class="primary-button" type="submit">Enregistrer</button>
+                <button id="docking-preset-cancel" class="secondary-button" type="button" data-i18n="ui.annuler">
+                  Annuler
+                </button>
+              </form>
+            </li>
+          </ul>
+          <p id="docking-preset-status" class="docking-preset-status" role="status"></p>
+        </section>
+      </div>
     </dialog>
     <dialog id="settings-dialog" class="modal settings-modal" aria-labelledby="settings-title">
       <div class="modal-heading">

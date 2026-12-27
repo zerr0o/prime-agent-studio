@@ -47,6 +47,14 @@ export const MAX_PRESETS = 20;
 /** Maximum preset name length after trimming. */
 export const MAX_PRESET_NAME = 64;
 
+/** Whether two layouts put the same tabs in the same places, whichever is in front. */
+export function sameArrangement(a, b) {
+  const plan = (node) =>
+    node.kind === 'group' ? node.panels : [node.dir, node.ratio, plan(node.first), plan(node.second)];
+  const [first, second] = [a, b].map((layout) => JSON.stringify(plan(createPresetLayout(layout).root)));
+  return first === second;
+}
+
 const PRESET_KEYS = new Set(['name', 'layout']);
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 

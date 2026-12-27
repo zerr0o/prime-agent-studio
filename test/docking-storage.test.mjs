@@ -9,37 +9,47 @@ function start(layout = null, presets = null) {
   function element() {
     const node = {
       childNodes: [],
+      get firstChild() {
+        return this.childNodes[0];
+      },
+      children: [],
+      dataset: {},
+      style: {},
       classList: { toggle() {}, remove() {} },
       addEventListener() {},
       append() {},
+      prepend() {},
+      before(...siblings) {
+        this.previous = siblings;
+      },
       remove() {},
       replaceChildren(...children) {
         this.childNodes = children;
       },
+      querySelector() {},
       setAttribute() {},
       getAttribute() {},
+      focus() {},
+      showModal() {},
     };
     nodes.push(node);
     return node;
   }
+  const byId = (id) => nodes.find((node) => node.id === id) || Object.assign(element(), { id });
   globalThis.document = {
     body: element(),
     createElement: element,
+    createElementNS: element,
     createComment: element,
     createTextNode: element,
     querySelector: element,
-    getElementById: element,
+    getElementById: byId,
     addEventListener() {},
   };
   globalThis.window = { addEventListener() {} };
   globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
   globalThis.ResizeObserver = class {
     observe() {}
-  };
-  globalThis.Option = class {
-    constructor(text, value) {
-      this.value = value;
-    }
   };
   const panels = Object.fromEntries(
     groupsOf(createDefaultLayout()).flatMap((g) => g.panels.map((id) => [id, element()])),
@@ -52,12 +62,12 @@ function start(layout = null, presets = null) {
     panels,
     read: (key) => storage[key],
     write: (key, value) => writes.push([key, value]),
+    icon: element,
     toast: (message, error) => errors.push(error),
   });
   assert.equal(JSON.stringify(storage), before);
   assert.deepEqual(writes, []);
-  const byId = (id) => nodes.find((node) => node.id === 'docking-' + id);
-  return { layout: dock.getLayout(), toggle: byId('toggle'), byId, writes, errors };
+  return { layout: dock.getLayout(), toggle: byId('docking-toggle'), byId, writes, errors };
 }
 
 const old = (version) => ({
@@ -112,12 +122,10 @@ test('preset load skips only retired layouts and removes them on the next save',
   ]) {
     const { byId, errors, writes } = start(null, { version: 1, items });
     assert.deepEqual(errors, []);
-    assert.deepEqual(
-      byId('preset-choice').childNodes.map((option) => option.value),
-      ['', ...kept.map((item) => item.name)],
-    );
-    byId('preset-name').value = 'New';
-    byId('save-layout').onclick();
+    byId('open-docking').onclick();
+    assert.equal(byId('docking-save-card').previous.length, 1 + kept.length, 'The default layout, then the saved ones');
+    byId('docking-preset-name').value = 'New';
+    byId('docking-save-form').onsubmit({ preventDefault() {} });
     assert.equal(writes.length, 1);
     const [[key, saved]] = writes;
     assert.equal(key, 'docking.presets');

@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { createRoadmapFixture } from './fixtures/roadmap.mjs';
+import { createRoadmapFixture, openRoadmap } from './fixtures/roadmap.mjs';
 
 const fixture = await createRoadmapFixture();
 const browser = await launchStudioBrowser({ channel: 'chrome' });
@@ -29,7 +29,7 @@ try {
     fixture.cwd,
   );
   await page.goto(fixture.url);
-  await page.locator('#open-roadmap').click();
+  await openRoadmap(page);
   const panel = page.locator('#roadmap-panel');
   await panel.getByRole('button', { name: 'Fiabiliser le parcours de mesure', exact: true }).click();
   const first = panel.locator('.rm-plan').filter({ hasText: 'Fiabiliser le parcours de mesure' });
@@ -87,7 +87,7 @@ try {
     await page.setViewportSize({ width, height: 852 });
     // Narrow viewports hide the overlay panel on resize; reopen it (tab and
     // filter state persist in the roadmap instance).
-    if (await panel.isHidden()) await page.locator('#open-roadmap').click();
+    if (await panel.isHidden()) await openRoadmap(page);
     await expect(panel).toBeVisible();
     await filter.click();
     expect(await panel.evaluate((el) => el.scrollWidth <= innerWidth)).toBe(true);

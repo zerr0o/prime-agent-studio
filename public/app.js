@@ -175,6 +175,24 @@ function alignReading(view, anchor, frames = 0) {
   if (row) scroller.scrollTop += (row.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / drawnScale(scroller) - anchor.offset;
   if (frames) requestAnimationFrame(() => alignReading(view, anchor, frames - 1));
 }
+// Where each conversation was read, the last time another one took its place.
+const readings = new WeakMap();
+function rememberReading(view) {
+  const reading = readingPosition(view);
+  if (reading) readings.set(view, { top: view.scrollTop, height: historyScroller(view).scrollHeight, anchor: reading.anchor });
+}
+/** Puts a conversation back where it was read: at the same message, when it did not move since. */
+function backToReading(view, { top, follow } = { top: view.scrollTop, follow: view.follow }) {
+  if (follow) return;
+  const scroller = historyScroller(view);
+  const reading = readings.get(view);
+  const anchor = reading?.top === top && reading.anchor;
+  // Another width changes every height: close enough at first, for that message to be drawn.
+  if (anchor) top *= scroller.scrollHeight / reading.height;
+  if (scroller === $('conversation-scroll')) restoreHostScrollState({ top, follow });
+  else scroller.scrollTop = top;
+  if (anchor) requestAnimationFrame(() => alignReading(view, anchor, 6));
+}
 function captureCurrentHistoryScroll() {
   try {
     convViews?.captureFocusedScroll?.();
@@ -664,7 +682,6 @@ let archivesUI;
 let worktreesUI;
 let computerUseUI;
 let syncSnapshot = null;
-let syncCheckingId = null;
 let syncCheckGeneration = 0;
 let roadmapNavigationSequence = 0;
 const roadmapSummaries = new Map();
@@ -1561,26 +1578,19 @@ function applyPreferences() {
       ? tr('ui.entree_pour_envoyer_maj_entree_pour_un_saut_de_ligne')
       : tr('ui.ctrl_entree_pour_envoyer'),
   );
-  if (dockingUI?.active) {
-    const inspectorVisible = ['session', 'agents', 'files'].some((id) =>
-      dockingUI.visiblePanels().includes(id),
+  // In the modular workspace the panels are tabs, opened and closed on their own.
+  const details = $('toggle-details');
+  details.hidden = !!dockingUI?.active;
+  if (!details.hidden) {
+    const wide = innerWidth > 1080;
+    const open = wide ? prefs.details : $('details-panel').classList.contains('mobile-open');
+    $('details-panel').hidden = wide && !open;
+    details.setAttribute('aria-pressed', String(open));
+    bindAttribute(details, 'title', () =>
+      open ? tr('ui.masquer_le_panneau') : tr('ui.afficher_le_panneau_session_agents_et_fichiers'),
     );
-    $('toggle-details').setAttribute('aria-pressed', String(inspectorVisible));
-  } else if (innerWidth > 1080) {
-    $('details-panel').hidden = !prefs.details;
-    $('toggle-details').setAttribute('aria-pressed', String(prefs.details));
-  } else {
-    $('details-panel').hidden = false;
-    $('toggle-details').setAttribute(
-      'aria-pressed',
-      String($('details-panel').classList.contains('mobile-open')),
-    );
+    bindAttribute(details, 'aria-label', () => details.title);
   }
-  const open = $('toggle-details').getAttribute('aria-pressed') === 'true';
-  bindAttribute($('toggle-details'), 'title', () =>
-    open ? tr('ui.masquer_le_panneau') : tr('ui.afficher_le_panneau_session_agents_et_fichiers'),
-  );
-  bindAttribute($('toggle-details'), 'aria-label', () => $('toggle-details').title);
   updateToolPanels();
   try {
     dockingUI?.refreshTitles?.();
@@ -1769,9 +1779,8 @@ function updateComposer(view = null) {
   const viewSessionId = target?.sessionId ?? state.sessionId;
   const run = target ? runForView(target) : activeRun();
   const running = isRunning(run);
-  const isPrimaryTarget = !target || target.id === PRIMARY_VIEW_ID;
   const viewLoading = target ? !!target.loading : state.loading;
-  const viewOverview = isPrimaryTarget ? state.projectOverview : false;
+  const viewOverview = target ? inOverview(target) : state.projectOverview;
   const sendButton = node('send-button', 'send');
   const stopButton = node('stop-button', 'stop');
   const modelSelect = node('model-select', 'modelSelect');
@@ -1935,7 +1944,7 @@ function renderProjects() {
     sync: syncSnapshot,
   });
   renderSyncFooter();
-  renderSyncHeader();
+  renderSyncOrigin();
 }
 /** Those that wake by themselves, and those whose wake-ups are all paused. */
 function wakingSessions() {
@@ -2015,23 +2024,6 @@ function renderSyncFooter() {
   bindAttribute(node, 'aria-label', () => syncFooterInfo(getSyncSnapshot())?.text || info.text);
   bindAttribute(node, 'title', () => syncFooterInfo(getSyncSnapshot())?.text || info.text);
 }
-function syncHeaderInfo() {
-  const nodeId = state.sessionId;
-  if (!nodeId || state.projectOverview) return null;
-  if (state.readOnly) return null;
-  const snapshot = syncSnapshot;
-  if (!snapshot?.configured) return null;
-  const owner = state.projects.find((p) => (p.sessions || []).some((s) => s.id === nodeId));
-  if (owner && owner.sync === false) return { state: 'excluded', text: tr('sync.header_excluded') };
-  if (syncCheckingId === nodeId) return { state: 'checking', text: tr('sync.header_checking') };
-  if (snapshot.running) return { state: 'checking', text: tr('sync.header_checking') };
-  const map = snapshot.sessions || {};
-  const st = map[nodeId];
-  if (st === 'running') return { state: 'checking', text: tr('sync.header_running') };
-  if (st === 'pending') return { state: 'pending', text: tr('sync.header_pending') };
-  if (st === 'synced') return { state: 'synced', text: tr('sync.header_synced') };
-  return { state: 'pending', text: tr('sync.header_pending') };
-}
 function syncOriginInfo() {
   const nodeId = state.sessionId;
   if (!nodeId || state.projectOverview) return null;
@@ -2059,59 +2051,22 @@ function renderSyncOrigin() {
   bindAttribute(node, 'aria-label', () => tr('sync.origin_last_on', { value1: label }));
   bindAttribute(node, 'title', () => tr('sync.origin_last_on', { value1: label }));
 }
-function renderSyncHeader() {
-  const node = $('sync-header-state');
-  if (!node) {
-    renderSyncOrigin();
-    return;
-  }
-  const info = syncHeaderInfo();
-  if (!info) {
-    node.hidden = true;
-    renderSyncOrigin();
-    return;
-  }
-  node.hidden = false;
-  node.dataset.state = info.state;
-  bindText(node, () => syncHeaderInfo()?.text || info.text);
-  bindAttribute(node, 'aria-label', () => syncHeaderInfo()?.text || info.text);
-  bindAttribute(node, 'title', () => syncHeaderInfo()?.text || info.text);
-  renderSyncOrigin();
-}
 async function checkConversationSync(id, token) {
   if (!id) return;
   if (state.readOnly) return;
   const running = [...state.runs.values()].find((r) => r.sessionId === id && isRunning(r));
   if (running) return;
   const owner = state.projects.find((p) => (p.sessions || []).some((s) => s.id === id));
-  if (owner && owner.sync === false) {
-    renderSyncHeader();
-    return;
-  }
+  if (owner && owner.sync === false) return;
   const snapshot = getSyncSnapshot();
   if (snapshot && !snapshot.configured) return;
   const checkId = ++syncCheckGeneration;
-  syncCheckingId = id;
-  renderSyncHeader();
-  const clearCheck = () => {
-    if (checkId === syncCheckGeneration && syncCheckingId === id) syncCheckingId = null;
-  };
   try {
     const res = await api('/api/sync/session', { method: 'POST', body: { id } });
     if (token !== state.requestId || state.sessionId !== id || checkId !== syncCheckGeneration) return;
-    syncCheckingId = null;
+    if (res?.state === 'off' || res?.state === 'unconfigured') return;
     if (res?.state === 'synced' || res?.state === 'pending') patchSyncSession(id, res.state);
-    if (res?.state === 'busy') {
-      renderSyncHeader();
-      void refreshSyncNow();
-      return;
-    }
-    if (res?.state === 'off' || res?.state === 'unconfigured') {
-      renderSyncHeader();
-      return;
-    }
-    renderSyncHeader();
-    if (res?.changed) {
+    if (res?.changed && res.state !== 'busy') {
       await refreshOverview();
       if (token !== state.requestId || state.sessionId !== id) return;
       // A view that stopped being focused while the check ran must not paint
@@ -2140,18 +2095,9 @@ async function checkConversationSync(id, token) {
         renderNavigation();
         renderMessages();
       } catch {}
-      void refreshSyncNow();
-    } else {
-      void refreshSyncNow();
     }
-  } catch {
-    if (token === state.requestId && state.sessionId === id && checkId === syncCheckGeneration) {
-      syncCheckingId = null;
-      renderSyncHeader();
-    }
-  } finally {
-    clearCheck();
-  }
+    void refreshSyncNow();
+  } catch {}
 }
 function renderSessions() {
   renderProjects();
@@ -2438,8 +2384,6 @@ function renderDetails() {
   bindText($('welcome-project').lastElementChild, () =>
     welcomeProjectText(dockingUI?.active ? convViews?.byId(PRIMARY_VIEW_ID)?.projectCwd : state.projectCwd),
   );
-  $('session-state').hidden = !isRunning(run);
-  bindText($('session-state'), () => tr('ui.agent_en_cours'));
   if (toolViews) renderToolSession(toolViews.entries.get('session'));
   renderMissingProject($('conversation-scroll'), dockingUI?.active ? convViews.byId(PRIMARY_VIEW_ID)?.projectCwd : p?.cwd);
   if (dockingUI?.active) {
@@ -2462,8 +2406,7 @@ function renderNavigation() {
   archivesUI?.update();
   worktreesUI?.update();
   updateComposer();
-  if ($('open-roadmap')) $('open-roadmap').disabled = !state.projectCwd;
-  renderRoadmapSummary();
+  $('open-roadmap').disabled = !state.projectCwd;
   updateToolPanels();
 }
 marked.setOptions({ gfm: true, breaks: false });
@@ -2950,6 +2893,7 @@ convViews = createConversationViews({
   isReadOnly: () => !state.initialized || state.readOnly,
   getHostScrollState: () => getHostScrollState(),
   restoreHostScrollState: (saved) => restoreHostScrollState(saved),
+  rememberReading,
   onToast: (message, error) => toast(message, error),
   afterFocus: (view) => {
     const units = convViews?.liveUnits(view);
@@ -2961,6 +2905,7 @@ convViews = createConversationViews({
     updateComposer();
     if (view) ensureViewUnits(view);
     updateToolPanels();
+    if (view && !dockingUI?.active) backToReading(view);
   },
   mirrorToGlobal: (view) => {
     state.sessionId = view.sessionId;
@@ -3351,13 +3296,14 @@ function modelForView(view) {
   if (!view) return state.modelCatalogDefault || '';
   return tripleForView(view).model || state.modelCatalogDefault || '';
 }
+const inOverview = (view) => view === hostComposerView() && state.projectOverview;
 function imageContextFor(view) {
   return {
     key: convViews.imageKeyOf(view),
     available: state.attachmentsAvailable === true,
     disabled:
       state.readOnly ||
-      (view.id === PRIMARY_VIEW_ID && state.projectOverview) ||
+      inOverview(view) ||
       state.sending ||
       !view.projectCwd,
     input: state.models.find((model) => model.id === (modelForView(view) || state.modelCatalogDefault))
@@ -3383,7 +3329,7 @@ function commandsContextFor(view) {
     sessionId: runForView(view)?.sessionId || view.sessionId,
     running: isRunning(runForView(view)),
     readOnly: state.readOnly,
-    loading: !!view.loading || (view.id === PRIMARY_VIEW_ID && state.projectOverview),
+    loading: !!view.loading || inOverview(view),
     remote: state.remote,
   };
 }
@@ -3391,28 +3337,30 @@ function questionsContextFor(view) {
   return {
     run: runForView(view),
     readOnly: state.readOnly || !state.online,
-    hidden: view.id === PRIMARY_VIEW_ID ? state.projectOverview || !!view.loading : false,
+    hidden: view === hostComposerView() && (state.projectOverview || !!view.loading),
   };
 }
 function onComposerError(error) {
   toast(translateKnown(error.message) || String(error), true);
 }
-function makeImageComposer(view, roots) {
+// `viewOf` tells the conversation that a composer edits: the one of its pane, or
+// hostComposerView for the shared one, which can change with the window.
+function makeImageComposer(viewOf, roots) {
   return createImageComposer({
-    getContext: () => imageContextFor(view),
-    onChange: () => updateComposer(view),
+    getContext: () => imageContextFor(viewOf()),
+    onChange: () => updateComposer(viewOf()),
     onError: onComposerError,
     roots,
   });
 }
-function makeCommands(view, text, chipFactory, attachControls, input, images) {
+function makeCommands(viewOf, text, chipFactory, attachControls, input, images) {
   return createCommands({
     api,
-    getContext: () => commandsContextFor(view),
+    getContext: () => commandsContextFor(viewOf()),
     action: commandsAction,
     onChange: () => {
-      if (convViews?.isFocused(view.id)) saveDraft();
-      resizeComposer(input || $('composer'), view);
+      if (convViews?.isFocused(viewOf().id)) saveDraft();
+      resizeComposer(input || $('composer'), viewOf());
     },
     onError: onComposerError,
     hasAttachments: () => images?.hasImages() || false,
@@ -3422,25 +3370,25 @@ function makeCommands(view, text, chipFactory, attachControls, input, images) {
     ...(chipFactory ? { chipFactory } : {}),
   });
 }
-function makeLiveMessages(view, images, text, roots) {
+function makeLiveMessages(viewOf, images, text, roots) {
   return createLiveMessages({
     api,
     imageComposer: images,
-    getContext: () => liveContextFor(view),
-    onAccepted: ({ key, text: sent }) => convViews.acceptDraftFor(view, key, sent),
+    getContext: () => liveContextFor(viewOf()),
+    onAccepted: ({ key, text: sent }) => convViews.acceptDraftFor(viewOf(), key, sent),
     onSent: (_, { context }) => {
-      projectNavigation.sent(view.projectCwd, context.sessionId, context.runId);
+      projectNavigation.sent(viewOf().projectCwd, context.sessionId, context.runId);
       renderProjects();
-      if (convViews?.isFocused(view.id)) saveDraft();
-      resizeComposer(roots?.composer || $('composer'), view);
+      if (convViews?.isFocused(viewOf().id)) saveDraft();
+      resizeComposer(roots?.composer || $('composer'), viewOf());
     },
     onError: onComposerError,
     ...(roots ? { roots } : {}),
     ...(text ? { text } : {}),
   });
 }
-function makeQuestions(view, root) {
-  return createQuestions({ root, api, icon, getContext: () => questionsContextFor(view) });
+function makeQuestions(viewOf, root) {
+  return createQuestions({ root, api, icon, getContext: () => questionsContextFor(viewOf()) });
 }
 // Live per-view composer controllers. Primary keeps the singletons until the
 // enable commit; dynamic views build scoped units on docked focus/mount only,
@@ -3451,14 +3399,15 @@ function ensureViewUnits(view) {
   const nodes = view.composerNodes;
   if (!nodes?.textarea || !nodes?.form || !nodes?.send || !nodes?.stop) return null;
   const scope = createComposer(() => nodes.textarea);
-  const images = makeImageComposer(view, { form: nodes.form, textarea: nodes.textarea });
+  const viewOf = () => view;
+  const images = makeImageComposer(viewOf, { form: nodes.form, textarea: nodes.textarea });
   const text = {
     get: () => scope.composerText(),
     set: (value) => scope.setComposerText(value),
     select: (value, word) => scope.selectComposerCommand(value, word),
     insert: (item, opts) => scope.insertReference(item, opts),
   };
-  const live = makeLiveMessages(view, images, text, {
+  const live = makeLiveMessages(viewOf, images, text, {
     form: nodes.form,
     composer: nodes.textarea,
     send: nodes.send,
@@ -3466,14 +3415,14 @@ function ensureViewUnits(view) {
   });
   const attachControls = nodes.form.querySelector('[data-cvw="attach-controls"]');
   const commands = makeCommands(
-    view,
+    viewOf,
     text,
     () => scope.createChip(),
     attachControls || undefined,
     nodes.textarea,
     images,
   );
-  const questions = makeQuestions(view, view.shell.questions);
+  const questions = makeQuestions(viewOf, view.shell.questions);
   nodes.textarea.addEventListener('input', () => {
     saveDraft();
     resizeComposer(nodes.textarea);
@@ -3643,10 +3592,10 @@ function enableLiveComposers() {
   } catch {}
   const primary = convViews.byId(PRIMARY_VIEW_ID);
   if (!primary) return false;
-  imageComposer = makeImageComposer(primary, undefined);
-  commandsUI = makeCommands(primary, null, null, undefined, undefined, imageComposer);
-  liveMessagesUI = makeLiveMessages(primary, imageComposer);
-  questionsUI = makeQuestions(primary, $('interactive-questions'));
+  imageComposer = makeImageComposer(hostComposerView, undefined);
+  commandsUI = makeCommands(hostComposerView, null, null, undefined, undefined, imageComposer);
+  liveMessagesUI = makeLiveMessages(hostComposerView, imageComposer);
+  questionsUI = makeQuestions(hostComposerView, $('interactive-questions'));
   primary.units = {
     scope: null,
     text: {
@@ -6734,21 +6683,6 @@ inspectorUI = createInspector({
     $('toggle-details').focus();
   },
 });
-function renderRoadmapSummary() {
-  const doc = roadmapSummaries.get(normalizedPath(state.projectCwd));
-  const percent =
-    doc?.initialized && Number.isFinite(doc?.progress?.percent)
-      ? Math.max(0, Math.min(100, Math.round(doc.progress.percent)))
-      : null;
-  $('roadmap-progress').hidden = percent === null;
-  $('roadmap-progress').textContent = percent === null ? '' : `${percent} %`;
-  bindAttribute($('open-roadmap'), 'aria-label', () =>
-    percent === null ? tr('roadmap.open') : tr('roadmap.toolbarProgress', { percent }),
-  );
-  bindAttribute($('open-roadmap'), 'title', () =>
-    percent === null ? tr('roadmap.open') : tr('roadmap.toolbarProgress', { percent }),
-  );
-}
 
 function makeToolRoadmap(entry) {
   return createRoadmap({
@@ -6757,7 +6691,6 @@ function makeToolRoadmap(entry) {
       const context = toolContext(entry.id);
       if (!context.projectCwd || context.unavailable) return;
       roadmapSummaries.set(normalizedPath(context.projectCwd), doc);
-      renderRoadmapSummary();
     },
     api,
     toast,
@@ -6965,6 +6898,7 @@ const windowsUI = createDocking({
   read: readStorage,
   write: writeStorage,
   toast,
+  icon,
   titleOf: (id) => toolTitle(id) ?? convViews?.titleOf(id) ?? undefined,
   toolStateOf: toolLockState,
   onToggleToolLock: (id) => toolViews.toggleLock(id),
@@ -7083,6 +7017,13 @@ function syncWorkspace(moved = null) {
   const tools = !moved || moved.some((id) => toolKindOf(id));
   if (tools) syncDockingState();
   const modeChanged = convViews && convViews.isDocked() !== active;
+  // The column shows the primary conversation in tabs, the one in use otherwise.
+  const arriving = new Map();
+  if (modeChanged && state.initialized) {
+    const beside = active && !dockingUI.canvas ? visiblePanels.map(convViews.byId).filter(Boolean) : [convViews.focused()];
+    for (const view of [active ? convViews.byId(PRIMARY_VIEW_ID) : convViews.focused(), ...beside])
+      arriving.set(view, { top: view.scrollTop, follow: view.follow });
+  }
   convViews?.setDocked(active, visiblePanels, moved);
   if (active && convViews) {
     for (const id of panes) {
@@ -7095,10 +7036,13 @@ function syncWorkspace(moved = null) {
   // classic home stays hidden until undock restores it via prefs.details.
   if (active) $('details-panel').hidden = true;
   if (tools) applyPreferences();
+  const [column] = arriving.values();
+  if (column) followConversation = column.follow;
   if (active && state.initialized) {
     hydrateVisibleSessionViews(panes);
     if (panes.includes(PRIMARY_VIEW_ID)) renderHostPrimary();
-  }
+  } else if (column) renderMessages();
+  for (const [view, place] of arriving) backToReading(view, place);
   if (!moved) syncBrowserPanels();
   // The windows of the canvas keep their size, and what they hold.
   if (moved || !dockingUI.canvas) resizeDockedConversation(panes);
@@ -7491,7 +7435,7 @@ worktreesUI = createWorktreesUI({
 window.__primeWorktreesUI = Object.assign(worktreesUI, {
   ownerCwd: () => state.projectCwd,
 });
-imageComposer = makeImageComposer(convViews.byId(PRIMARY_VIEW_ID));
+imageComposer = makeImageComposer(hostComposerView);
 async function commandsAction(name, args) {
   if (!['model', 'effort', 'name'].includes(name) && args)
     throw new Error(tr('ui.ce_raccourci_du_studio_s_utilise_sans_argument'));
@@ -7504,7 +7448,7 @@ async function commandsAction(name, args) {
     case 'backlog':
       return showToolRoadmapFor(
         resolveToolTarget(null, toolSnapshot()),
-        $('open-roadmap'),
+        document.activeElement,
         name === 'backlog' ? 'backlog' : 'project',
       );
     case 'help':
@@ -7578,8 +7522,8 @@ async function commandsAction(name, args) {
   }
 }
 
-commandsUI = makeCommands(convViews.byId(PRIMARY_VIEW_ID), null, null, undefined, undefined, imageComposer);
-liveMessagesUI = makeLiveMessages(convViews.byId(PRIMARY_VIEW_ID), imageComposer);
+commandsUI = makeCommands(hostComposerView, null, null, undefined, undefined, imageComposer);
+liveMessagesUI = makeLiveMessages(hostComposerView, imageComposer);
 for (const key of ['project-order', 'session-order'])
   $(key).onchange = () => {
     savePreferences({ [key]: $(key).value });
@@ -7800,12 +7744,6 @@ $('custom-model-list').onclick = (event) => {
 $('toggle-sidebar').onclick = openSidebar;
 $('mobile-backdrop').onclick = closeSidebar;
 $('toggle-details').onclick = () => {
-  if (dockingUI?.active) {
-    const open = ['session', 'agents', 'files'].filter((id) => dockingUI.visiblePanels().includes(id));
-    if (open.length) open.forEach((id) => dockingUI.closePanel(id));
-    else dockingUI.openPanel('session');
-    return;
-  }
   if (innerWidth <= 1080) $('details-panel').classList.toggle('mobile-open');
   else prefs.details = !prefs.details;
   savePreferences({ details: prefs.details });
@@ -7939,7 +7877,7 @@ $('allow-shared-memories').onchange = () =>
     { sharedMemories: $('allow-shared-memories').checked },
     hostComposerView(),
   );
-questionsUI = makeQuestions(convViews.byId(PRIMARY_VIEW_ID), $('interactive-questions'));
+questionsUI = makeQuestions(hostComposerView, $('interactive-questions'));
 function changePreference(patch, { redraw = false } = {}) {
   savePreferences(patch);
   applyPreferences();
@@ -8059,7 +7997,7 @@ window.addEventListener('beforeunload', saveDraft);
 onLanguageChange(() => {
   if (!state.initialized) return;
   renderSyncFooter();
-  renderSyncHeader();
+  renderSyncOrigin();
   projectNavigation?.invalidate();
   applyAccessMode();
   applyPreferences();
@@ -8192,7 +8130,7 @@ subscribeSync((snapshot) => {
     renderProjects();
   }
   renderSyncFooter();
-  renderSyncHeader();
+  renderSyncOrigin();
 });
 enableLiveComposers();
 // The editor a view types into right now: its pane while docked, the shared

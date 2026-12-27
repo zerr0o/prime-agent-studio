@@ -36,7 +36,6 @@ try {
   await page.locator('#settings-tab-tools').click();
   await expect(page.locator('#computer-backend-label')).toHaveText('Computer Use');
   await expect(page.locator('[data-i18n="computer.toolsNote"]')).toContainText('Autorisation par conversation');
-  await expect(page.locator('#computer-use-label')).toHaveText('Computer Use');
   await page.locator('#settings-skills').click();
   await expect(page.locator('dialog.command-dialog[open]')).toBeVisible();
   await page.keyboard.press('Escape');

@@ -51,7 +51,7 @@ On an Android tablet or phone with full control, the [Browser](navigation.md#bro
 
 - **On the PC**: the Windows app must be open. It can stay minimized, and the page does not need to be shown there.
 - **From a link**: press and hold it, then choose **Open in the integrated browser**. A `localhost` address of your project then opens on the PC, where it exists.
-- **Size**: the page takes the size of your screen, then gets the one of the PC back. The keyboard does not change it: the page moves up to show the field.
+- **Size**: on the canvas, the page is as large as its window: enlarge the window to see more of it. Elsewhere, it takes the size of the screen, slightly reduced on a phone. When you leave, it gets the one of the PC back. The keyboard does not change it: the page moves up to show the field.
 - **One device at a time.** The last one to open the page gets it. The other one says so, with **Show here** to take it back. The PC can take it back too.
 - **You or the agent**: same rules as on the PC. **Take control** is at the right of the page tabs; on the canvas, touching the window is enough.
 - **Keyboard**: it opens when you tap a field. For a field that does not open it, such as one in a frame of another site, use the **Keyboard** button. Lists and dates open with the picker of the device.

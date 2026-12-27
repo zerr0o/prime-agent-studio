@@ -1,4 +1,4 @@
-// Isolated browser check for Computer Use toolbar. Fake API only, no live Studio server.
+// Isolated browser check for Computer Use controls. Fake API only, no live Studio server.
 import { expect } from '@playwright/test';
 import { launchStudioBrowser } from './fixtures/browser.mjs';
 import { createServer } from 'node:http';
@@ -15,14 +15,10 @@ const fixture = `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <link rel="stylesheet" href="/public/computer-use.css" />
+<style>[hidden] { display: none !important; }</style>
 </head>
 <body>
-<div id="computer-use" class="computer-use" hidden>
-<button id="computer-use-toggle" class="computer-use-toggle" type="button" aria-pressed="false">
-<span id="computer-use-dot" class="computer-use-dot" aria-hidden="true"></span><span id="computer-use-label">Computer Use</span>
-</button>
 <button id="computer-use-stop" class="computer-use-stop" type="button" hidden>Arreter le bureau</button>
-</div>
 <label class="questions-toggle"><input id="allow-computer-use" type="checkbox" /><span>Computer</span></label>
 <section id="computer-use-details" class="computer-use-details" hidden>
 <p id="computer-use-warning" class="computer-use-note"></p>
@@ -303,11 +299,8 @@ try {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(url);
-  await expect(page.locator('#computer-use')).toBeVisible();
-  await expect(page.locator('#computer-use-toggle')).toBeEnabled();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('title', 'Activer Computer Use');
-  await expect(page.locator('#computer-use-status')).toHaveCount(0);
+  await expect(page.locator('#allow-computer-use')).toBeEnabled();
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#computer-use-stop')).toBeHidden();
   await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#allow-computer-use')).toBeEnabled();
@@ -317,21 +310,19 @@ try {
 
   // Draft opt-in without session issues no POST.
   const beforeDraft = await postCount();
-  await page.locator('#computer-use-toggle').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('title', 'Désactiver Computer Use');
+  await page.locator('#allow-computer-use').click();
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   if ((await postCount()) !== beforeDraft) throw new Error('draft toggle must not POST');
   if ((await page.evaluate(() => window.__cu.shouldIncludeInRun())) !== true)
     throw new Error('draft should feed POST /api/runs');
   await expect(page.locator('#allow-computer-use')).toBeChecked();
   await page.locator('#allow-computer-use').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   if ((await postCount()) !== beforeDraft) throw new Error('draft checkbox must not POST');
   if ((await page.evaluate(() => window.__cu.shouldIncludeInRun())) !== false)
     throw new Error('cleared draft must not feed runs');
   await page.locator('#allow-computer-use').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   await page.screenshot({ path: join(shotDir, 'computer-use-draft.png') });
 
   // Session switch clears stale enabled state, no leak into the new session.
@@ -349,7 +340,7 @@ try {
     window.__mock.delayMs = 0;
   });
   await page.evaluate(() => window.__cu.refresh());
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   await expect(page.locator('#computer-use-owner')).toHaveText('Cette session');
   await page.evaluate(() => {
     window.__ctx.sessionId = 'sess-B';
@@ -363,10 +354,9 @@ try {
   }));
   if (duringSwitch.status !== null) throw new Error('switch must clear scoped status');
   if (duringSwitch.include !== false) throw new Error('no stale permission reuse during reload');
-  await expect(page.locator('#computer-use-toggle')).toBeDisabled();
+  await expect(page.locator('#allow-computer-use')).toBeDisabled();
   await expect(page.locator('#computer-use-warning')).not.toHaveText('Chargement');
   await expect(page.locator('#computer-use-owner')).toHaveText('Test Session', { timeout: 10000 });
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   if ((await page.evaluate(() => window.__cu.shouldIncludeInRun())) !== false)
     throw new Error('new session must not reuse old permission');
@@ -383,7 +373,7 @@ try {
     window.__mock.calls = [];
   });
   await page.evaluate(() => window.__cu.refresh());
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await page.evaluate(() => {
     window.__mock.delayMs = 400;
     window.__cu.setEnabled(true);
@@ -404,7 +394,7 @@ try {
   if (afterRace.enabled === true) throw new Error('stale POST must not arm new session');
   if (afterRace.sessB !== false) throw new Error('new session flag must stay off');
   if (afterRace.include !== false) throw new Error('new session must not reuse stale permission');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   // Permission-only semantics: the discarded stale enable never creates or
   // steals a controller, so no holder is shown for the new session.
   await expect(page.locator('#computer-use-owner')).toHaveText('Aucun');
@@ -418,11 +408,11 @@ try {
     window.__mock.calls = [];
     window.__cu.onSessionChange();
   });
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   if ((await page.evaluate(() => window.__cu.draftEnabled)) !== false)
     throw new Error('session switch must clear draft');
-  await page.locator('#computer-use-toggle').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#allow-computer-use').click();
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   // Permission only: enabling never auto-creates the controller. Owner stays
   // empty until a dedicated child takes the desktop, so no stop is offered yet.
   await expect(page.locator('#computer-use-owner')).toHaveText('Aucun');
@@ -464,7 +454,7 @@ try {
     window.__mock.delayMs = 0;
   });
   await page.waitForTimeout(900);
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   if (!(await page.evaluate(() => window.__mock.calls.some((c) => c.path === '/api/computer-use/stop'))))
     throw new Error('stop must call dedicated stop route');
   if (await page.evaluate(() => window.__mock.calls.some((c) => String(c.path || '').includes('/api/runs/'))))
@@ -488,8 +478,7 @@ try {
   });
   await page.evaluate(() => window.__cu.refresh());
   await expect(page.locator('#computer-use-owner')).toContainText('Other session');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('title', 'Activer Computer Use');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#computer-use-stop')).toBeVisible();
   await expect(page.locator('#computer-use-stop')).toBeEnabled();
   // Busy desktop stays displayed (live action) even with independent permission semantics.
@@ -507,7 +496,7 @@ try {
     throw new Error('enabling must never steal the other holder');
   if ((await page.evaluate(() => window.__cu.shouldIncludeInRun())) !== true)
     throw new Error('own scoped flag arms the run even with a foreign holder');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   if ((await page.evaluate(() => window.__cu.status?.busy)) !== true)
     throw new Error('global busy must stay visible with own permission');
   await expect(page.locator('#computer-use-action')).toContainText('click');
@@ -517,7 +506,7 @@ try {
     window.__ctx.sessionId = 'sess-B';
     window.__cu.onSessionChange();
   });
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   await expect(page.locator('#computer-use-owner')).toContainText('Other session');
   if ((await page.evaluate(() => window.__cu.status?.busy)) !== true)
     throw new Error('global busy must stay visible from the other session');
@@ -529,7 +518,7 @@ try {
     window.__ctx.sessionId = 'sess-A';
     window.__cu.onSessionChange();
   });
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   await expect(page.locator('#computer-use-owner')).toContainText('Other session');
   if ((await page.evaluate(() => window.__cu.status?.busy)) !== true)
     throw new Error('returning must keep global busy visible');
@@ -555,7 +544,6 @@ try {
     window.__ctx.readOnly = true;
     window.__cu.onSessionChange();
   });
-  await expect(page.locator('#computer-use-toggle')).toBeDisabled();
   await expect(page.locator('#allow-computer-use')).toBeDisabled();
   await expect(page.locator('#computer-use-stop')).toBeHidden();
   if ((await page.evaluate(() => window.__cu.setEnabled(true))) !== false)
@@ -568,7 +556,7 @@ try {
     window.__ctx.readOnly = false;
     window.__cu.onSessionChange();
   });
-  await expect(page.locator('#computer-use-toggle')).toBeEnabled();
+  await expect(page.locator('#allow-computer-use')).toBeEnabled();
 
   // Failed fetch shows an error, not a ready control.
   await page.evaluate(() => {
@@ -577,7 +565,6 @@ try {
     window.__cu.onSessionChange();
   });
   await expect(page.locator('#computer-use-warning')).toHaveText('Etat indisponible');
-  await expect(page.locator('#computer-use-toggle')).toBeDisabled();
   await expect(page.locator('#allow-computer-use')).toBeDisabled();
   if ((await page.evaluate(() => window.__cu.shouldIncludeInRun())) !== false)
     throw new Error('unknown status must not arm a run');
@@ -585,15 +572,14 @@ try {
     window.__mock.failGet = false;
     window.__cu.onSessionChange();
   });
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('title', 'Activer Computer Use');
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
 
   // Unsupported system is handled without crash.
   await page.evaluate(() => {
     window.__mock.supported = false;
   });
   await page.evaluate(() => window.__cu.refresh());
-  await expect(page.locator('#computer-use-toggle')).toBeDisabled();
+  await expect(page.locator('#allow-computer-use')).toBeDisabled();
   await expect(page.locator('#computer-use-warning')).toContainText('indisponible');
 
   // Failed shortcut registration warns without blocking activation.
@@ -603,7 +589,7 @@ try {
     window.__setController(null);
   });
   await page.evaluate(() => window.__cu.refresh());
-  await expect(page.locator('#computer-use-toggle')).toBeEnabled();
+  await expect(page.locator('#allow-computer-use')).toBeEnabled();
   await expect(page.locator('#computer-use-hotkey')).toContainText('indisponible');
   await expect(page.locator('#computer-use-hotkey')).not.toContainText('F10');
   if ((await page.evaluate(() => window.__cu.status?.hotkeyError)) !== 'fake registration failed')
@@ -622,13 +608,9 @@ try {
     window.__mock.calls = [];
   });
   await page.evaluate(() => window.__cu.onSessionChange());
-  await expect(page.locator('#computer-use-toggle')).toBeEnabled();
+  await expect(page.locator('#allow-computer-use')).toBeEnabled();
   await page.evaluate(() => window.__setLanguage('en'));
-  await expect(page.locator('#computer-use-label')).toHaveText('Computer Use');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('title', 'Enable Computer Use');
   await page.evaluate(() => window.__setLanguage('fr'));
-  await expect(page.locator('#computer-use-label')).toHaveText('Computer Use');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('title', 'Activer Computer Use');
 
   // Global engine in Preferences > Tools: names, one global PATCH, lock while on.
   await page.evaluate(() => {
@@ -669,13 +651,13 @@ try {
     window.__cp.refresh();
   });
 
-  // The header toggle carries no backend choice anymore.
+  // The permission carries no backend choice anymore.
   await expect(page.locator('#computer-use-backend-native')).toHaveCount(0);
   if ((await page.evaluate(() => window.__cu.shouldIncludeInRun())) !== false)
-    throw new Error('neutral header must not arm a run');
+    throw new Error('neutral permission must not arm a run');
 
   // Native availability keeps the enable flow: toggle arms a run, no engine PATCH.
-  await expect(page.locator('#computer-use-toggle')).toBeEnabled();
+  await expect(page.locator('#allow-computer-use')).toBeEnabled();
   const prefsPatchCount = () =>
     page.evaluate(
       () =>
@@ -686,17 +668,17 @@ try {
     page.evaluate(
       () => window.__mock.calls.filter((c) => c.path === '/api/computer-use' && c.method === 'POST').length,
     );
-  // A draft header toggle arms a run with no engine payload and no POST.
+  // A draft permission arms a run with no engine payload and no POST.
   await page.evaluate(() => window.__cp.refresh());
   const beforePrefs = await prefsPatchCount();
   const beforeCu = await cuPostCount();
-  await page.locator('#computer-use-toggle').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#allow-computer-use').click();
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
   if ((await page.evaluate(() => window.__cu.shouldIncludeInRun())) !== true)
     throw new Error('draft toggle must arm a run');
   if ((await cuPostCount()) !== beforeCu) throw new Error('draft toggle must not POST');
-  await page.locator('#computer-use-toggle').click();
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('#allow-computer-use').click();
+  await expect(page.locator('#allow-computer-use')).not.toBeChecked();
   if ((await prefsPatchCount()) !== beforePrefs) throw new Error('draft toggle must not PATCH');
 
   // Computer Use model defaults to the conversation model with image guidance.
@@ -828,11 +810,11 @@ try {
   if (helperCheck.backend !== 'native' || helperCheck.legacyBackend !== 'native')
     throw new Error('normalize must collapse any backend to native');
 
-  // Keyboard access: toggle remains a focusable button with pressed state.
-  await page.locator('#computer-use-toggle').focus();
-  await expect(page.locator('#computer-use-toggle')).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#computer-use-toggle')).toHaveAttribute('aria-pressed', 'true');
+  // Keyboard access.
+  await page.locator('#allow-computer-use').focus();
+  await expect(page.locator('#allow-computer-use')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.locator('#allow-computer-use')).toBeChecked();
 
   await page.evaluate(() => window.__cu.destroy());
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ').slice(0, 800)}`);

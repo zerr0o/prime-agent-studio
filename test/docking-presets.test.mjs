@@ -8,8 +8,16 @@ import {
   presetConversationCount,
   presetToolNeeds,
   applyPresetLayout,
+  sameArrangement,
 } from '../public/docking-presets.js';
-import { createDefaultLayout, validateLayout, groupsOf } from '../public/docking-layout.js';
+import {
+  activatePanel,
+  createDefaultLayout,
+  groupsOf,
+  movePanel,
+  resizeSplit,
+  validateLayout,
+} from '../public/docking-layout.js';
 
 const openPanels = (doc) => groupsOf(doc).flatMap((g) => g.panels);
 const payloadOf = (doc) => JSON.stringify(doc);
@@ -412,4 +420,17 @@ test('a browser preset retains primary placement and remaps extra browsers witho
   const restored = applyPresetLayout(preset, [], ['tool:browser:current']);
   assert.deepEqual(restored.root.panels, ['browser', 'tool:browser:current']);
   assert.equal(restored.root.active, 'tool:browser:current');
+});
+
+test('sameArrangement compares places and sizes, whatever the ids and the tab in front', () => {
+  const layout = createDefaultLayout();
+  const other = movePanel(layout, { panel: 'conv:abc', targetGroupId: 'conversation-group' });
+  assert.ok(sameArrangement(layout, activatePanel(layout, 'files')), 'another tab in front');
+  assert.ok(sameArrangement(other, createPresetLayout(other)), 'a layout and what is saved of it');
+  assert.ok(!sameArrangement(layout, other), 'one more conversation');
+  assert.ok(!sameArrangement(layout, resizeSplit(layout, 'main', 0.5)), 'another size');
+  assert.ok(
+    !sameArrangement(layout, movePanel(layout, { panel: 'files', targetGroupId: 'tools-group', zone: 'bottom' })),
+    'a panel elsewhere',
+  );
 });
