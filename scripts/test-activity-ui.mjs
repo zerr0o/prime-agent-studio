@@ -17,6 +17,8 @@ const browser = await launchStudioBrowser({ channel: 'chrome' });
 const errors = [];
 const step = (text) => console.log(`ok - ${text}`);
 const inMinutes = (minutes) => new Date(Date.now() + minutes * 60000).toISOString();
+// In five hours: with its date when the test runs in the evening.
+const laterToday = /Réveil (à|le) /;
 async function open(options = {}, url = sandbox.url, code = '') {
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1440, height: 900 }, ...options });
   if (code) await context.request.post(`${url}/lan/login`, { form: { code } });
@@ -133,7 +135,7 @@ try {
 
   await panel.locator('.activity-conversation').click();
   await expect(panel.locator('.activity-heading')).toHaveText('Cette conversation');
-  await expect(chip).toContainText('Réveil à ');
+  await expect(chip).toContainText(laterToday);
   step('The other conversations are listed below, and one press opens them');
 
   sandbox.programme(0, 2, { minutes: 10, instruction: 'Relis les journaux.\n\nPuis corrige.', nextRunAt: inMinutes(0) });
@@ -189,7 +191,7 @@ try {
   await phone.locator('.activity-chip:visible').tap();
   await dialog.locator('.activity-conversation').tap();
   await expect(dialog).toBeHidden();
-  await expect(phone.locator('.activity-chip:visible')).toContainText('Réveil à ');
+  await expect(phone.locator('.activity-chip:visible')).toContainText(laterToday);
   step('On a phone, it covers the conversation, with targets for the finger, and leaves for another one');
 
   const salt = 'e54d6dd09bb15f7c347b38b671472aa9';
