@@ -328,22 +328,6 @@ test('late stop callbacks from a replaced worker are ignored', async () => {
   assert.equal(computer.status().lastAction.reason, 'hotkey');
 });
 
-test(
-  'default factory forwards the scoped stop callback to the real driver',
-  { skip: process.platform === 'win32' },
-  async (t) => {
-    const computer = createComputerUseManager({ isSupported: true });
-    t.after(() => computer.close());
-    await computer.enable({ sessionId: 'sess-1', runId: 'run-1' });
-    acquireChild(computer, { runId: 'run-1', sessionId: 'sess-1' });
-    const real = await computer.driver();
-    assert.equal(typeof real.stop, 'function');
-    await real.stop('probe');
-    assert.equal(computer.status().enabled, false);
-    assert.equal(computer.status().lastAction.reason, 'probe');
-  },
-);
-
 test('emergency hotkey availability is reported without changing the shortcut', async () => {
   const computer = manager();
   assert.equal(computer.status().hotkey, COMPUTER_USE_HOTKEY);

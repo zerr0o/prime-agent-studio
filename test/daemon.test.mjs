@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { existsSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { createOwnedDaemon } from '../lib/daemon.mjs';
 import { agentEnvironment } from '../lib/engine.mjs';
 
@@ -134,6 +136,7 @@ test('a startup timeout cleans up the owned process and remains retryable', asyn
   assert.deepEqual(f.terminated, [51000]);
   await assert.rejects(f.daemon.ensureReady(), /ne répond pas/);
   assert.deepEqual(f.terminated, [51000, 51001]);
+  await f.daemon.close();
 });
 
 test('shutdown has a bounded fallback for the owned child when the supervisor hangs', async () => {
@@ -151,6 +154,17 @@ test('closing during startup prevents a ready result and cleans up the pending c
   await f.daemon.close();
   await pending;
   assert.deepEqual(f.terminated, [51000]);
+});
+
+test('elsewhere than on Windows, the socket has a folder of its own, for as long as the daemon runs', { skip: process.platform === 'win32' }, async () => {
+  const f = fixture();
+  const folder = dirname(f.daemon.socketPath);
+  assert.equal(existsSync(folder), false);
+  await f.daemon.ensureReady();
+  const { mode, uid } = statSync(folder);
+  assert.deepEqual([mode & 0o777, uid], [0o700, process.getuid()]);
+  await f.daemon.close();
+  assert.equal(existsSync(folder), false);
 });
 
 test('a supervisor exit allows a fresh owned generation in the same private namespace', async () => {

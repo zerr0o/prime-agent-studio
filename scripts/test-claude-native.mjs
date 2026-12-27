@@ -100,7 +100,7 @@ const history = () => readFile(join(agentHome, 'sessions', `${sessionId}.jsonl`)
 try {
   await goesOn('<<<x = 41\nprint(x)>>>');
   await goesOn('<<<print(x + 1)>>>');
-  await goesOn('<<<job = bash("ping -n 3 127.0.0.1")\nprint("left")>>>');
+  await goesOn('<<<job = bash("sleep 2")\nprint("left")>>>');
   await goesOn('And now?');
   await runtime.close();
   runtime = start();

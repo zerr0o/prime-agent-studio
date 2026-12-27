@@ -203,6 +203,7 @@ test('commit with a failing hook reports 409 and restores the index', async (t) 
   await writeFile(
     join(w1, '.git', 'hooks', 'pre-commit'),
     '#!/bin/sh\necho hook-blocked-marker >&2\nexit 1\n',
+    { mode: 0o755 },
   );
   await writeFile(join(w1, 'a.txt'), 'a-changed\n');
   await writeFile(join(w1, 'b.txt'), 'b-changed\n');

@@ -171,7 +171,8 @@ test('native folder resolution validates paths, types and existence without read
     { reference: 'https://example.com/path' },
     { reference: 'javascript:alert(1)' },
     { reference: 'data:text/plain,test' },
-    { reference: 'file:' },
+    // Elsewhere, the root of the disk.
+    ...(process.platform === 'win32' ? [{ reference: 'file:' }] : []),
     { cwd: folder, reference: 'bad\x00path' },
     { cwd: folder, reference: 'bad%00path' },
   ])

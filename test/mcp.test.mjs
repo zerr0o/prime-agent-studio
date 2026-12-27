@@ -14,6 +14,8 @@ import { createMcpService } from '../lib/mcp-service.mjs';
 import { createModelDefaultsStore } from '../lib/model-defaults.mjs';
 import { enginePython as python, wait } from './helpers.mjs';
 
+// Stopped by a signal, elsewhere than on Windows, it has no exit code.
+const ended = (child) => child.exitCode !== null || child.signalCode !== null;
 const kernelOnly = { skip: !existsSync(python) && 'The Python of the engine is not installed here' };
 async function until(fn) {
   for (let i = 0; i < 160; i++) {
@@ -399,7 +401,7 @@ test(
     });
     t.after(async () => {
       service.close();
-      await until(() => children.every((c) => c.exitCode !== null));
+      await until(() => children.every(ended));
     });
     await service.upsert({ name: 'oauth', config: { type: 'http', url: origin + '/mcp', oauth: true } });
     const row = await f.row('oauth'),
@@ -441,7 +443,7 @@ test(
     const callback = new URL(new URL(waiting.url).searchParams.get('redirect_uri'));
     service.cancel(cancelled.id);
     assert.equal(service.job(cancelled.id).status, 'cancelled');
-    await until(() => children.every((c) => c.exitCode !== null));
+    await until(() => children.every(ended));
     await assert.rejects(fetch(callback));
     assert.equal(exchanges, 1);
   },

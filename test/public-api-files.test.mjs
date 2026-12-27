@@ -799,9 +799,9 @@ test('factory and listing inputs are validated', async (t) => {
   assert.throws(() => createPublicApiFiles({}), TypeError);
   assert.throws(() => createPublicApiFiles({ machineId: 'm', protectedRoots: ['relative'] }), TypeError);
   const { svc } = await service(t);
-  await assert.rejects(svc.list({ sessionId: '', cwd: 'C:\\x', messages: [] }), { status: 400 });
+  await assert.rejects(svc.list({ sessionId: '', cwd: resolve('/x'), messages: [] }), { status: 400 });
   await assert.rejects(svc.list({ sessionId: 'sess-ok-1', cwd: 'relative', messages: [] }), { status: 400 });
-  await assert.rejects(svc.list({ sessionId: 'sess-ok-1', cwd: 'C:\\x' }), { status: 500 });
+  await assert.rejects(svc.list({ sessionId: 'sess-ok-1', cwd: resolve('/x') }), { status: 500 });
 });
 
 test('if-match and if-unmodified-since gate the body with 412 before any range', async (t) => {

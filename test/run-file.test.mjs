@@ -176,7 +176,7 @@ test(
   },
 );
 
-test('interpreter resolution never executes anything and reports plain paths', () => {
+test('interpreter resolution never executes anything and reports plain paths', { skip: process.platform !== 'win32' }, () => {
   const env = { SystemRoot: 'C:\\Windows', PATH: 'C:\\Python;D:\\tools' };
   const exists = (path) => path === 'C:\\Python\\py.exe';
   assert.equal(resolveRunnerInterpreter('py', { env, exists }), 'C:\\Python\\py.exe');
@@ -201,7 +201,7 @@ test('interpreter resolution never executes anything and reports plain paths', (
     assert.ok(RUNNER_PROGRAM[kind]?.trim(), kind);
 });
 
-test('script runner validates before touching the helper and stays hidden itself', async (t) => {
+test('script runner validates before touching the helper and stays hidden itself', { skip: process.platform !== 'win32' }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'prime-run-'));
   t.after(async () => {
     assert.equal(dirname(resolve(root)), resolve(tmpdir()));

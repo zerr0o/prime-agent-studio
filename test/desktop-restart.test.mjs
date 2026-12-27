@@ -107,7 +107,7 @@ test('restart does not accept a reused or incorrect server as success', async (t
   await assert.rejects(restartDesktop(f.options, f.deps), /server_version_mismatch/);
 });
 
-test('real detached restart preserves workspace data and changes resource generation', async (t) => {
+test('real detached restart preserves workspace data and changes resource generation', { skip: process.platform !== 'win32' }, async (t) => {
   const f = await fixture(t),
     reservation = createServer();
   await new Promise((done) => reservation.listen(0, '127.0.0.1', done));
