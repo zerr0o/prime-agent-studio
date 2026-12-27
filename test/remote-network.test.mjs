@@ -21,8 +21,11 @@ async function fixture(t) {
     finish,
     failHost;
   const gateways = [],
+    opened = [],
     topology = { value: interfaces() };
   const app = createApp({
+    // Not the real Explorer: it would show the parent of this folder once the test removes it.
+    openDirectory: async (path) => opened.push(path),
     initialCwd: cwd,
     agentHome: join(temp, 'agent'),
     sessionDir: join(temp, 'sessions'),
@@ -82,6 +85,7 @@ async function fixture(t) {
     change,
     cwd,
     gateways,
+    opened,
     topology,
     get cancellations() {
       return cancellations;
@@ -201,7 +205,8 @@ test('remote gateways forbid local settings APIs and permission changes revoke c
     (await remote('/api/remote-access/network', { channel: 'lan', enabled: false })).status,
     404,
   );
-  assert.notEqual((await remote('/api/system/logs', {})).status, 404);
+  assert.equal((await remote('/api/system/logs', {})).status, 200);
+  assert.deepEqual(f.opened, [join(f.app.remoteAccess.file, '..', 'logs')]);
   assert.equal((await f.change({ channel: 'permissions', readOnly: true })).status, 200);
   assert.equal((await remote('/api/bootstrap')).status, 401);
   cookie = (await login()).headers['set-cookie'][0].split(';')[0];
