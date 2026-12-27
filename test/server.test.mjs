@@ -427,10 +427,10 @@ async function fixture(t, extraOptions = {}) {
   async function run(body = {}) {
     return api('/api/runs', { method: 'POST', body: { cwd, message: 'Fixture prompt', ...body } });
   }
-  async function sse(runId, path = `/api/runs/${runId}/events`) {
+  async function sse(runId, path = `/api/runs/${runId}/events`, headers = {}) {
     return new Promise((done, reject) => {
       const events = [];
-      const req = request({ hostname: '127.0.0.1', port, path }, (response) => {
+      const req = request({ hostname: '127.0.0.1', port, path, headers }, (response) => {
         let pending = '';
         response.setEncoding('utf8');
         response.on('data', (chunk) => {
@@ -632,6 +632,61 @@ test('one connection follows several runs, each from where the page left it', as
   req.destroy();
   await until(() => app.runs.get(second).clients.size === 0);
   assert.equal((await api('/api/runs')).json.runs[0].status, 'running');
+});
+
+test('a page takes what it missed in one piece, and only the end of a long run', async (t) => {
+  const { app, runtime, run, sse } = await fixture(t);
+  const id = (await run()).json.id;
+  const [control] = runtime.controls;
+  const say = (role, text, timestamp) => {
+    control.emit({ kind: 'message_start', role });
+    control.emit({ kind: 'message', message: { role, text, timestamp } });
+  };
+  control.emit({ kind: 'session', sessionId: 'new-native-session' });
+  say('user', 'Request', 100);
+  for (let n = 1; n <= 4; n++) {
+    say('assistant', `Step ${n}`, 100 + n);
+    control.emit({ kind: 'tool_end', id: `t${n}`, result: 'r'.repeat(100_000) });
+  }
+  const alone = `/api/runs/${id}/events?after=`;
+  const shared = `/api/runs/events?runs=${id}:`;
+  const seen = {};
+  const streams = [];
+  for (const [name, path] of Object.entries({
+    recent: `${alone}0&replay=recent`,
+    whole: `${alone}0&replay=whole`,
+    nothing: `${alone}15&replay=recent`,
+    canvas: `${shared}0:recent`,
+    little: `${shared}9:recent`,
+    plain: `${alone}0`,
+  })) {
+    const stream = await sse(null, path);
+    streams.push(stream);
+    await until(() => stream.events.length);
+    seen[name] = stream.events;
+  }
+  const steps = ({ events }) => events.flatMap(({ message }) => message?.text ?? []);
+  assert.deepEqual([seen.recent.length, seen.recent[0].kind, seen.recent[0].truncated, seen.recent[0].from], [1, 'replay', true, 104]);
+  assert.deepEqual(steps(seen.recent[0]), ['Step 4']);
+  assert.equal(seen.recent[0].sessionId, 'new-native-session', 'announced before what is sent');
+  // All of it comes in pieces, each with its place: a connection that breaks goes on after the last one.
+  await until(() => seen.whole.length === 2);
+  assert.deepEqual(seen.whole.map(({ kind, truncated }) => [kind, truncated]), Array(2).fill(['replay', false]));
+  assert.deepEqual(seen.whole.flatMap(steps), ['Request', 'Step 1', 'Step 2', 'Step 3', 'Step 4']);
+  const rest = await sse(null, `${alone}0&replay=whole`, { 'Last-Event-ID': String(seen.whole[0].events.at(-1).seq) });
+  streams.push(rest);
+  await until(() => rest.events.length);
+  assert.deepEqual(rest.events[0].events, seen.whole[1].events);
+  assert.deepEqual([seen.nothing[0].truncated, seen.nothing[0].events], [false, []]);
+  assert.deepEqual(steps(seen.canvas[0]), ['Step 4']);
+  assert.deepEqual([seen.little[0].truncated, steps(seen.little[0])], [false, ['Step 3', 'Step 4']]);
+  assert.deepEqual(seen.plain.map(({ kind }) => kind).slice(0, 2), ['session', 'message_start'], 'as before for the others');
+  // Then live, one by one.
+  say('assistant', 'Step 5', 105);
+  await until(() => seen.recent.length === 3 && seen.canvas.length === 3);
+  assert.equal(seen.recent[2].message.text, 'Step 5');
+  for (const { req } of streams) req.destroy();
+  await until(() => app.runs.get(id).clients.size === 0);
 });
 
 test('simultaneous resumes lock one native session and terminal completion releases it', async (t) => {

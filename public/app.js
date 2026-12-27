@@ -49,6 +49,7 @@ import {
 import { renderFooterQuotas, refreshFooterQuotas } from './quota.js';
 import { createInspector, renderComposerGauge } from './inspector.js';
 import { fileLinkRenderer, bindFileLinks, createReferenceChecker } from './file-links.js';
+import { installWebLinkMenu } from './web-links.js';
 import { fetchFilePreviewSettings, onAllowOutsidePreviewChange } from './file-preview-settings.js';
 import { createSessionActivity } from './session-activity.js';
 import { parseAgentEnvelope } from './agent-messages.js';
@@ -3179,14 +3180,16 @@ function paintHostMessages(messages, stick, view) {
   if (!messages.length && !source.loading) {
     $('conversation-scroll').scrollTop = 0;
     $('scroll-bottom').hidden = true;
-  } else if (stick && !windowInfo?.anchorPreserved)
+  } else if (stick && !windowInfo?.anchorPreserved) {
+    // Now, so that no frame shows the top, then once everything has its size.
+    $('conversation-scroll').scrollTop = $('conversation-scroll').scrollHeight;
     // Re-check followConversation when the frame fires: the user may have scrolled up
     // between render and paint, and scrollBottom() itself would otherwise reattach.
     bottomScrollFrame = requestAnimationFrame(() => {
       bottomScrollFrame = 0;
       if (followConversation) scrollBottom();
     });
-  else $('scroll-bottom').hidden = state.projectOverview || atConversationBottom();
+  } else $('scroll-bottom').hidden = state.projectOverview || atConversationBottom();
 }
 function closeSidebar() {
   $('sidebar').classList.remove('mobile-open');
@@ -4195,7 +4198,8 @@ async function loadSessionIntoView(view) {
     if (h.id && !running) sessionActivity.observe(h);
     if (running) {
       current.viewRunId = running.id;
-      if (!running.initialized) initializeRun(running, current.history);
+      if (!running.initialized || awaitsReplay(running)) initializeRun(running, current.history);
+      else if (running.replayFrom) void loadRunStart(running);
       else running.base = historyBeforeRun(current.history, running);
       subscribe(running);
     }
@@ -4241,7 +4245,11 @@ async function loadSessionIntoView(view) {
 function historyBeforeRun(messages, run) {
   const since = (time) => messages.findIndex((m) => toTime(m.timestamp) >= time);
   let i;
-  if (run.replayFrom !== undefined) i = run.replayFrom === null ? -1 : since(run.replayFrom);
+  if (run.replayFrom === null) i = -1;
+  else if (run.replayFrom !== undefined)
+    // It begins with an answer of the agent, whose times follow each other. A message of the user that
+    // waited its turn has the time it was written at, before answers that are saved above it.
+    i = messages.findIndex((m) => m.role === 'assistant' && toTime(m.timestamp) >= toTime(run.replayFrom));
   else {
     const start = toTime(run.startedAt);
     i = messages.findIndex(
@@ -4251,13 +4259,21 @@ function historyBeforeRun(messages, run) {
   }
   return i < 0 ? messages : messages.slice(0, i);
 }
-/** Of a long run, the server only sends the end again: the saved conversation holds the rest. */
+const viewOfRun = (run) => convViews?.byRun(run.id) || historyOwner(run.sessionId);
+/** The server sent the end of a run only: the saved conversation holds the rest. */
 async function loadRunStart(run) {
-  const view = convViews?.byRun(run.id) || historyOwner(run.sessionId);
+  const view = viewOfRun(run);
   if (!view) return;
-  run.base = historyBeforeRun(view.history, run);
+  const base = historyBeforeRun(view.history, run);
+  // It was already saved up to there when the page read it: nothing is missing in between.
+  if (base.length < view.history.length) {
+    run.startMissing = false;
+    return void (run.base = base);
+  }
   const { sessionId, token } = view;
   const history = await loadRecentViewHistory(run.sessionId, view).catch(() => null);
+  // Without an answer, it is asked for again with the next overview.
+  run.startMissing = !history;
   if (!history || run.replayedDone || !historyBindingCurrent(view, sessionId, token)) return;
   acceptViewHistory(view, history);
   run.base = historyBeforeRun(view.history, run);
@@ -4350,17 +4366,49 @@ async function selectRun(run, opts) {
   closeSidebar();
   computerUseUI?.onSessionChange();
 }
+// The message of another agent starts a run too: the user wrote nothing.
+const requestOf = (run) =>
+  run.prompt ? [{ id: `${run.id}-user`, role: 'user', text: run.prompt, timestamp: run.startedAt, tools: [] }] : [];
+const awaitsReplay = (run) => run.replayFrom === null && !run.lastSeq;
 function initializeRun(run, history) {
   run.initialized = true;
-  run.base = historyBeforeRun(history, run);
-  // The message of another agent starts a run too: the user wrote nothing.
-  run.messages = run.prompt
-    ? [{ id: `${run.id}-user`, role: 'user', text: run.prompt, timestamp: run.startedAt, tools: [] }]
-    : [];
+  run.replayFrom = undefined;
+  const saved = historyBeforeRun(history, run).length < history.length;
+  // What is saved of it already shows how it goes, until the server sends the end.
+  run.replayFrom = null;
+  run.base = history;
+  run.messages = saved ? [] : requestOf(run);
   run.lastSeq = 0;
   run.currentMessage = null;
   run.initialUserEchoSeen = false;
-  run.replayFrom = undefined;
+}
+/** What the server sends first, drawn once: a run from its start, or only the end of a long one. */
+function applyReplay(run, { truncated, from, sessionId, events }) {
+  const whole = run.wholeReplay;
+  run.wholeReplay = false;
+  if (truncated && run.lastSeq && !whole && !historyViewFollowing(viewOfRun(run))) {
+    // The user reads further up: with everything in between, the place does not move.
+    run.wholeReplay = true;
+    run.source.close();
+    run.source = null;
+    return subscribe(run);
+  }
+  if (truncated) {
+    // What was said before, and that nothing else tells.
+    if (sessionId) applyRunEvent(run, { kind: 'session', sessionId });
+    goalPending.delete(run.id);
+  }
+  if (truncated || awaitsReplay(run)) {
+    run.replayFrom = truncated ? from : undefined;
+    run.base = historyBeforeRun([...run.base, ...run.messages], run);
+    run.messages = truncated ? [] : requestOf(run);
+    run.currentMessage = null;
+    // The first message to come is then a new one, not the request that began the run.
+    run.initialUserEchoSeen = truncated;
+  }
+  for (const event of events) applyRunEvent(run, event);
+  // Else the page is reading the conversation, and comes back to it.
+  if (truncated && !viewOfRun(run)?.loading) void loadRunStart(run);
 }
 function upsertSession(id, run) {
   projectNavigation.bindSession(run.id, id);
@@ -4494,8 +4542,8 @@ function applyRunEvent(run, e) {
             status: incoming.isError ? 'error' : 'done',
           });
       }
-      // The first message of what was sent again was still being written: its time is known now.
-      if (run.replayFrom === null && ['user', 'assistant'].includes(incoming.role)) {
+      // The first answer of what was sent again was still being written: its time is known now.
+      if (run.replayFrom === null && incoming.role === 'assistant') {
         run.replayFrom = toTime(incoming.timestamp);
         run.base = historyBeforeRun(run.base, run);
       }
@@ -4539,13 +4587,8 @@ function applyRunEvent(run, e) {
       goalPending.delete(run.id);
       renderNavigation();
       break;
-    case 'replay_truncated':
-      run.messages = [];
-      run.currentMessage = null;
-      // The first message to come is a new one, not the request that began the run.
-      run.initialUserEchoSeen = true;
-      run.replayFrom = e.from;
-      void loadRunStart(run);
+    case 'replay':
+      applyReplay(run, e);
       break;
     case 'done':
       for (const entry of toolViews?.entries.values() || [])
@@ -4601,7 +4644,7 @@ function syncCanvasStreams() {
     run.source?.close();
     if (!run.initialized) initializeRun(run, []);
   }
-  const from = runs.map((run) => `${run.id}:${run.lastSeq || 0}`).join();
+  const from = runs.map((run) => `${run.id}:${run.lastSeq || 0}:${replayOf(run)}`).join();
   const connection = new EventSource(`/api/runs/events?${new URLSearchParams({ runs: from })}`);
   const followed = () => runs.filter((run) => run.source === feed);
   // One agent that ends leaves the connection to the others.
@@ -4621,18 +4664,24 @@ function syncCanvasStreams() {
     setTimeout(() => lost.filter((run) => isRunning(run) && !run.source).forEach(streamLost), 1000);
   };
 }
+const replayOf = (run) => (run.wholeReplay ? 'whole' : 'recent');
 function subscribe(run) {
   if (run.source || run.replayedDone) return;
   if (dockingUI?.canvas) return syncCanvasStreams();
   if (!run.initialized) initializeRun(run, []);
-  const source = new EventSource(`/api/runs/${encodeURIComponent(run.id)}/events?after=${run.lastSeq || 0}`);
+  const replay = replayOf(run);
+  const query = new URLSearchParams({ after: run.lastSeq || 0, replay });
+  const source = new EventSource(`/api/runs/${encodeURIComponent(run.id)}/events?${query}`);
   run.source = source;
   source.onmessage = (event) => receiveRunEvent(run, event);
   source.onopen = () => streamOpened(run);
   source.onerror = () => {
-    if (isRunning(run)) return streamLost(run);
-    source.close();
-    run.source = null;
+    // By itself, the browser would ask again for the whole each time: the next overview opens another one.
+    if (!isRunning(run) || (replay === 'whole' && !run.wholeReplay)) {
+      source.close();
+      run.source = null;
+    }
+    if (isRunning(run)) streamLost(run);
   };
 }
 // While the canvas moves, what the agents write waits: drawing it would make the
@@ -5032,6 +5081,7 @@ function refreshOverview() {
           else state.runs.set(remote.id, remote);
         }
         for (const run of state.runs.values()) {
+          if (run.startMissing && !run.replayedDone) void loadRunStart(run);
           if (
             isRunning(run) &&
             !remoteRuns.some((r) => r.id === run.id) &&
@@ -5534,6 +5584,7 @@ async function finishBootstrap() {
     }
     state.projectOverview = Boolean(state.projectCwd && (selection.projectOverview ?? state.remote));
     state.initialized = true;
+    delete document.documentElement.dataset.opening;
     queueMicrotask(refreshSubscriptions);
     // Outside-preview default (global server pref): prefetch so file links
     // know their eligibility before Preferences is ever opened. Failure keeps
@@ -6578,7 +6629,7 @@ function createToolInstance(entry) {
     return { ui, root: ui.root };
   }
   if (entry.kind === 'media') {
-    const ui = createMediaPanel({ api, toast, check: availableMediaReference, onReference: item => insertMediaReference(item), getContext: () => toolContext(entry.id),
+    const ui = createMediaPanel({ api, toast, links: webLinks, check: availableMediaReference, onReference: item => insertMediaReference(item), getContext: () => toolContext(entry.id),
       openDocument: (ref, context) => inspectorUI?.openDocument(ref, context) });
     document.body.append(ui.root);
     return { ui, root: ui.root };
@@ -6815,9 +6866,9 @@ function endClosedBrowsers() {
 }
 
 // A fresh browser opens next to, not on top of, the user's conversation.
-function showBrowserForSession(sid) {
+function showBrowserForSession(sid, beside = true) {
   if (!sid || convViews?.focused()?.sessionId !== sid) return;
-  if (dockingUI?.canvas) return void toolForContext('browser', resolveToolTarget(null, toolSnapshot()), true);
+  if (dockingUI?.canvas) return void toolForContext('browser', resolveToolTarget(null, toolSnapshot()), beside);
   if (!dockingUI?.active) {
     if (innerWidth <= 1080) $('details-panel').classList.add('mobile-open');
     else if (!prefs.details) {
@@ -6837,6 +6888,21 @@ function showBrowserForSession(sid) {
     if (entry) openBeside(entry.id);
   }
 }
+// The page of a link opens in the browser of the conversation in use, which a dialog would hide.
+const webLinks = {
+  get browse() {
+    const view = convViews.focused();
+    const possible = view?.sessionId && !view.unavailable && state.online && showsPages(state.readOnly) &&
+      !state.readOnly && !document.querySelector('dialog:modal');
+    return possible && ((url) => {
+      browserPanelOpened(view.sessionId);
+      browserPanels.open(view.sessionId, url);
+      showBrowserForSession(view.sessionId, false);
+    });
+  },
+  copy: (url) => copyText(url, () => tr('links.copied')),
+};
+installWebLinkMenu(webLinks);
 /** With the other tools, or next to the conversation: never on top of it. */
 function openBeside(id) {
   const groups = groupsOf(dockingUI.getLayout());

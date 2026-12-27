@@ -51,6 +51,42 @@ test('past the limit, the rest starts with a message and says when', () => {
   assert.deepEqual(events.messages().at(-1), { role: 'assistant', text: 'assistant', timestamp: 106 });
 });
 
+test('a page that only needs the end gets it from the last whole answer', () => {
+  const events = createRunEvents();
+  say(events, 'user', 100, 'request');
+  for (let n = 1; n <= 6; n++) {
+    say(events, 'assistant', 100 + n);
+    events.add({ kind: 'tool_end', id: `t${n}`, result: 'r'.repeat(900) });
+  }
+  // The next one has no time yet: a page could not tell where it goes.
+  events.add({ kind: 'message_start', role: 'assistant' });
+  events.add({ kind: 'text', delta: 'He' });
+  const { truncated, from, entries } = events.since(0, 3000);
+  assert.deepEqual([truncated, from], [true, 106]);
+  assert.deepEqual(
+    entries.map(({ item }) => item.kind),
+    ['message_start', 'text', 'message', 'tool_end', 'message_start', 'text'],
+  );
+  // A page that has the start of it, or that lacks little, gets what it lacks.
+  const { seq } = entries[0].item;
+  for (const after of [seq, seq + 2]) assert.deepEqual(events.since(after, 100), events.since(after));
+  assert.equal(events.since(0, 1e6).truncated, false);
+});
+
+test('the end never starts with a message that waited its turn: it has the time it was written at', () => {
+  const events = createRunEvents();
+  say(events, 'user', 100, 'request');
+  for (let n = 1; n <= 6; n++) say(events, 'assistant', 100 + n, 'a'.repeat(900));
+  say(events, 'user', 102, 'written during the second answer');
+  events.add({ kind: 'message_start', role: 'assistant' });
+  const { from, entries } = events.since(0, 3000);
+  assert.equal(from, 106);
+  assert.deepEqual(
+    entries.flatMap(({ item }) => (item.kind === 'message' ? [item.message.timestamp] : [])),
+    [106, 102],
+  );
+});
+
 test('the message still being written has no time yet', () => {
   const events = createRunEvents(1000);
   say(events, 'user', 100);

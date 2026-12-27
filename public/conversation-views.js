@@ -384,7 +384,13 @@ export function createConversationViews(deps) {
     }
     const messages = viewMessages(view);
     if (view.shell.welcome)
-      view.shell.welcome.hidden = !!(messages.length || view.loading || view.unavailable);
+      view.shell.welcome.hidden = !!(
+        messages.length ||
+        view.loading ||
+        view.unavailable ||
+        // Not read yet: its messages are on their way.
+        (view.sessionId && !view.historyMeta)
+      );
     const windowInfo = view.renderer.render(view.shell.messages, messages, historyRenderOptions?.(view));
     if (windowInfo?.anchorPreserved) view.scrollTop = windowInfo.scrollTop;
     if (!messages.length && !view.loading) view.shell.scroller.scrollTop = 0;

@@ -830,6 +830,10 @@ export const messages = {
 
   'configuration.connect': { fr: 'Configurer un fournisseur', en: 'Configure a provider' },
   'configuration.choose': { fr: 'Choisir un modèle', en: 'Choose a model' },
+  'links.open': { fr: 'Ouvrir le lien', en: 'Open link' },
+  'links.open_inside': { fr: 'Ouvrir dans le navigateur intégré', en: 'Open in the integrated browser' },
+  'links.copy': { fr: 'Copier l’adresse du lien', en: 'Copy link address' },
+  'links.copied': { fr: 'Adresse copiée', en: 'Address copied' },
   'files.link_unavailable': {
     fr: 'Fichier introuvable dans le projet : {value1}',
     en: 'File not found in the project: {value1}',

@@ -12,7 +12,7 @@ function node(tag, cls, text) {
   return element;
 }
 
-export function createMediaPanel({ api, getContext, openDocument, onReference, toast, check }) {
+export function createMediaPanel({ api, getContext, openDocument, onReference, toast, check, links }) {
   const root = node('section', 'media-panel');
   root.hidden = true;
   const header = node('div', 'media-summary'),
@@ -123,7 +123,7 @@ export function createMediaPanel({ api, getContext, openDocument, onReference, t
         } else openDocument(item.path || item.name, { cwd: item.cwd, basePath: item.basePath });
       };
       tile.oncontextmenu = (event) =>
-        mediaMenu(event, tile, item, { api, context: getContext(), onReference, toast });
+        mediaMenu(event, tile, item, { api, context: getContext(), onReference, toast, links });
       if (filters.hidden) {
         const label = tile.lastChild;
         const meta = item.domain || (item.size ? `${Math.ceil(item.size / 1024)} KB` : item.path);

@@ -50,6 +50,7 @@ Le [mode Canvas](canvas.md#sur-téléphone-et-tablette) y fonctionne au doigt, a
 Sur une tablette ou un téléphone Android en contrôle complet, l’outil [Navigateur](navigation.md#onglet-navigateur) montre la vraie page du PC : vous la touchez, la faites défiler et y écrivez, avec le son. Il fonctionne dans **Espace de travail → Navigateur**, dans un onglet sur un grand écran, et sur le [Canvas](canvas.md#sur-téléphone-et-tablette), navigateur lié ou indépendant.
 
 - **Sur le PC** : l’application Windows doit être ouverte. Elle peut rester réduite, et la page n’a pas besoin d’y être affichée.
+- **Depuis un lien** : appuyez longuement dessus, puis choisissez **Ouvrir dans le navigateur intégré**. Une adresse `localhost` de votre projet s’ouvre ainsi sur le PC, là où elle existe.
 - **Taille** : la page prend la taille de votre écran, puis retrouve celle du PC. Le clavier ne la change pas : la page remonte pour montrer le champ.
 - **Un appareil à la fois.** Le dernier qui ouvre la page l’obtient. L’autre l’indique, avec **Afficher ici** pour la reprendre. Le PC aussi peut la reprendre.
 - **Vous ou l’agent** : mêmes règles que sur le PC. **Prendre la main** est à droite des onglets de page ; sur le Canvas, toucher la fenêtre suffit.
@@ -87,7 +88,7 @@ L’écran de reconnexion est disponible après une première ouverture réussie
 
 Les adresses HTTP, HTTPS et les différents navigateurs disposent de stockages séparés : les brouillons locaux ne sont pas transférés automatiquement entre eux. Les sessions enregistrées sur le PC restent communes.
 
-L’interface est relue depuis le serveur à l’ouverture ; aucun rechargement automatique n’est imposé pendant une session. Après une mise à jour du code serveur, redémarrez à la fin des exécutions puis rechargez l’application.
+À l’ouverture, l’interface vérifie ses fichiers sur le serveur et télécharge seulement ceux qui ont changé ; aucun rechargement automatique n’est imposé pendant une session. Après une mise à jour du code serveur, redémarrez à la fin des exécutions puis rechargez l’application.
 
 ## Passerelle et configuration
 

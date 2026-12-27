@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ClientRequest, request } from 'node:http';
-import { mkdtemp, mkdir, writeFile, appendFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, appendFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createApp } from '../server.mjs';
@@ -661,6 +661,26 @@ test('service-worker navigation can reload the landing page without exempting AP
     ).status,
     403,
   );
+});
+
+test('the files of the interface reach a device compressed, and only when they change', async (t) => {
+  const { api, authenticate, port } = await fixture(t);
+  const Cookie = await authenticate();
+  const url = `http://127.0.0.1:${port}/public/app.js`;
+  const file = await readFile(new URL('../public/app.js', import.meta.url));
+  const first = await fetch(url, { headers: { Cookie } });
+  assert.equal(first.headers.get('content-encoding'), 'gzip');
+  assert.ok(Number(first.headers.get('content-length')) < file.length / 2);
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()), file);
+  // Asked for at each opening: an update shows at the next one.
+  assert.equal(first.headers.get('cache-control'), 'no-cache');
+  const known = { 'If-None-Match': first.headers.get('etag') };
+  const again = await fetch(url, { headers: { Cookie, ...known } });
+  assert.deepEqual([again.status, await again.text()], [304, '']);
+  assert.equal((await api('/public/styles.css', { headers: { Cookie, ...known } })).status, 200, 'another content');
+  const plain = await api('/public/app.js', { headers: { Cookie } });
+  assert.deepEqual([plain.headers['content-encoding'], plain.text], [undefined, file.toString()]);
+  assert.equal((await api('/public/app.js', { headers: known })).status, 401, 'the code comes first');
 });
 
 test('LAN SSE streams promptly, resumes with Last-Event-ID, and disconnect preserves execution', async (t) => {

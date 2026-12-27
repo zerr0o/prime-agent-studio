@@ -203,6 +203,15 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
     if (state.control==='user' || borrowed) return native.send(events);
     if (press) await follow({x:press.at[0],y:press.at[1]});
   }
+  // The address of a link, until its page can be opened here.
+  let link=null;
+  async function openLink() {
+    if (!link || blocked() || !write()) return;
+    const {url,until}=link; link=null;
+    const next=Date.now()<until && await post('tab-new',{url});
+    // For the user to read: the agent has the page back as soon as it needs it.
+    if (next?.control==='agent' && !native.used) await post('control',{tabId:next.activeTab,control:'user',borrow:true},true);
+  }
   const refusal=document.createElement('div'), refusalText=document.createElement('p');
   refusal.className='browser-refusal'; refusal.setAttribute('role','status'); refusal.append(refusalText);
   bindText(refusalText,()=>tr('browser.agentInPage'));
@@ -307,7 +316,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
       for (const choice of ['once','always','deny']) button(approval,choice,null,() => post('approval',{id:p.id,choice}),true).disabled = ro;
       approval.dataset.id = p.id; approval.dataset.ro = String(ro);
     }
-    resize(); syncOverlay(); void follow();
+    resize(); syncOverlay(); void follow(); void openLink();
   }
   let readOnly, previousEligibility;
   function update() {
@@ -393,6 +402,12 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   return { root, sync(allowNative) { away=false; mountable=allowNative; update(); },
     /** Another device takes the page, or gives it back. */
     lend() { update(); paint(); },
+    /** Opens the page of a link in a new tab, wherever the browser was shown until then. */
+    open(asked) {
+      link=asked;
+      if (afar?.shows(sid)) afar.takeBack(sid); else if (native.reason) native.retry(sid);
+      update(); paint();
+    },
     /** Its page is shown in another panel, and will come back: nothing here is lost. */
     leave() {
       if (away) return;
@@ -419,7 +434,7 @@ export function chooseBrowserOwners(hosts, current = new Map(), preferred = null
 
 export function createBrowserPanels({ api, icon, toast, getContext, onPick, getBrowserSessionInfo=()=>null, onSelectBrowserSession, onPageState }) {
   const panels = new Map();
-  let owners = new Map(), visible = [], placed = [];
+  let owners = new Map(), visible = [], placed = [], link = null;
   const writable=()=>getContext().online && !getContext().readOnly;
   const shows=()=>showsPages(getContext().readOnly);
   const feed=createBrowserFeed(api), directory=createBrowserDirectory({api,feed,eligible:()=>visible.some(h=>!h.free) && writable(),changed:paintMenus});
@@ -472,12 +487,20 @@ export function createBrowserPanels({ api, icon, toast, getContext, onPick, getB
       const p=panels.get(id); p.viewer?.sync(!target.unavailable);
       if (p.showHere) p.showHere.disabled=!writable();
     }
-    directory.sync(); paintMenus();
+    directory.sync(); paintMenus(); openLink();
   }
+  function openLink() {
+    if (!link || !visibleFor(link.sessionId)) return;
+    const asked=link; link=null; if (Date.now()<asked.until) panels.get(owners.get(asked.sessionId)).viewer?.open(asked);
+  }
+  const visibleFor=sid=>visible.some(h=>h.id===owners.get(sid));
   function isConflict({id,sessionId,unavailable}) {
     return shows() && !!sessionId && !unavailable && owners.get(sessionId)!==id;
   }
-  return {sync,shows:sid=>visible.some(h=>h.id===owners.get(sid)),dispose() { sync([],null,[]); directory.dispose(); }};
+  return {sync,shows:visibleFor,
+    /** The page of a link, in the browser of a conversation: as soon as it is there, and never long after. */
+    open(sessionId,url) { link={sessionId,url,until:Date.now()+30000}; openLink(); },
+    dispose() { sync([],null,[]); directory.dispose(); }};
 }
 
 // One binding per editor: late replies must never paint a different conversation.

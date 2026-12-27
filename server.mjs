@@ -12,7 +12,7 @@ import { dirname, join, resolve, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { isDirectInvocation } from './scripts/launcher-common.mjs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createStore, HttpError, validateDirectory, cwdKey, validId } from './lib/store.mjs';
 import { parseHistoryLimit, pageHistoryMessages } from './lib/history-page.mjs';
 import { findMediaImage, mediaHistoryMessages } from './lib/media-history.mjs';
@@ -262,8 +262,11 @@ async function sendFileStream(req, res, method, file) {
 // it. Small payloads, errors, auth/host rejections and every other route keep
 // the plain json() path byte-identical: no ETag, no cache, no content change.
 const HISTORY_GZIP_MIN_BYTES = 2048;
+// What a page draws at once. Of a run that weighs more, it only needs the end: the saved conversation
+// has the rest.
+const REPLAY_PIECE = 256 * 1024;
 const gzipAsync = promisify(gzip);
-function acceptsHistoryGzip(value) {
+function acceptsGzip(value) {
   if (typeof value !== 'string' || !value) return false;
   let star = 0;
   for (const part of value.split(',')) {
@@ -291,7 +294,7 @@ async function historyJson(req, res, status, value) {
   if (
     status === 200 &&
     Buffer.byteLength(raw) >= HISTORY_GZIP_MIN_BYTES &&
-    acceptsHistoryGzip(req.headers['accept-encoding'])
+    acceptsGzip(req.headers['accept-encoding'])
   ) {
     const body = await gzipAsync(raw);
     if (res.destroyed) return;
@@ -302,6 +305,30 @@ async function historyJson(req, res, status, value) {
   if (res.destroyed) return;
   res.writeHead(status, headers);
   res.end(raw);
+}
+const packedFiles = new Map();
+/** A file of the interface, which weighs 3 MB in all: compressed, and not sent again to a device that has it. */
+async function sendInterfaceFile(req, res, method, file) {
+  const type =
+    MIME[extname(file)] ||
+    (extname(file) === '.mjs' ? 'text/javascript; charset=utf-8' : 'application/octet-stream');
+  let body = await readFile(file);
+  // Of its content, so that an update is seen whatever the date and the size of the file.
+  const tag = `W/"${createHash('sha256').update(body).digest('base64url')}"`;
+  const headers = { 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
+  if (req.headers['if-none-match'] === tag) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  if (/^text\//.test(type) && acceptsGzip(req.headers['accept-encoding'])) {
+    const known = packedFiles.get(file);
+    const packed = known?.tag === tag ? known : { tag, body: await gzipAsync(body) };
+    packedFiles.set(file, packed);
+    body = packed.body;
+    headers['Content-Encoding'] = 'gzip';
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': body.length });
+  res.end(method === 'HEAD' ? undefined : body);
 }
 
 export function createApp(options = {}) {
@@ -1599,15 +1626,34 @@ export function createApp(options = {}) {
     heartbeat.unref();
     res.on('close', () => clearInterval(heartbeat));
   }
-  /** What a client missed, then the rest as it comes. */
-  function follow(run, client, after, projectEvent) {
+  /** What a client missed, then the rest as it comes. A page asks for the first part in one piece, to
+   * draw it once: the `recent` end of it when it is long. Or for the `whole` of it, in several pieces: a
+   * connection that breaks goes on after the last one received. */
+  function follow(run, client, after, { projectEvent, replay } = {}) {
     if (!Number.isSafeInteger(after) || after < 0) after = 0;
-    const { truncated, from, entries } = run.events.since(after);
-    if (truncated) {
-      const marker = { kind: 'replay_truncated', sessionId: run.sessionId, from };
-      client.write(`data: ${JSON.stringify(projectEvent ? projectEvent(marker) : marker)}\n\n`);
+    const { truncated, from, entries } = run.events.since(after, replay === 'recent' ? REPLAY_PIECE : Infinity);
+    if (replay) {
+      const pieces = [[]];
+      let room = REPLAY_PIECE;
+      for (const { item, bytes } of entries) {
+        if (replay === 'whole' && bytes > room && pieces.at(-1).length) {
+          pieces.push([]);
+          room = REPLAY_PIECE;
+        }
+        room -= bytes;
+        pieces.at(-1).push(item);
+      }
+      for (const [index, events] of pieces.entries()) {
+        const head = index ? { truncated: false } : { truncated, from, sessionId: run.sessionId };
+        client.write(`id: ${events.at(-1)?.seq ?? after}\ndata: ${JSON.stringify({ kind: 'replay', ...head, events })}\n\n`);
+      }
+    } else {
+      if (truncated) {
+        const marker = { kind: 'replay_truncated', sessionId: run.sessionId, from };
+        client.write(`data: ${JSON.stringify(projectEvent ? projectEvent(marker) : marker)}\n\n`);
+      }
+      for (const { item, wire } of entries) client.write(streamWire(client, item, wire));
     }
-    for (const { item, wire } of entries) client.write(streamWire(client, item, wire));
     if (run.finished) client.end();
     else run.clients.add(client);
   }
@@ -1615,14 +1661,15 @@ export function createApp(options = {}) {
     if (projectEvent) eventProjections.set(res, projectEvent);
     openStream(res);
     res.on('close', () => run.clients.delete(res));
-    follow(run, res, Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0), projectEvent);
+    const after = Number(req.headers['last-event-id'] || url.searchParams.get('after') || 0);
+    follow(run, res, after, { projectEvent, replay: projectEvent ? null : url.searchParams.get('replay') });
   }
-  // Several runs on one connection, of the six a page has: `runs` lists `id:after`,
+  // Several runs on one connection, of the six a page has: `runs` lists `id:after:replay`,
   // and each event is named after its run.
   function subscribeAll(res, url) {
     openStream(res);
     for (const wanted of (url.searchParams.get('runs') || '').split(',').slice(0, 64)) {
-      const [id, after] = wanted.split(':');
+      const [id, after, replay] = wanted.split(':');
       const run = runs.get(id);
       if (!run) {
         if (/^[a-f0-9-]{1,64}$/.test(id)) res.write(`event: ${id}\ndata: {"kind":"unknown_run"}\n\n`);
@@ -1636,7 +1683,7 @@ export function createApp(options = {}) {
           return res.writableLength;
         },
       };
-      follow(run, client, Number(after || 0));
+      follow(run, client, Number(after || 0), { replay });
       res.on('close', () => run.clients.delete(client));
     }
   }
@@ -2710,14 +2757,7 @@ export function createApp(options = {}) {
         if (file) {
           if (!(await stat(file).catch(() => null))?.isFile())
             throw new HttpError(404, tr('server.fichier_introuvable'));
-          res.writeHead(200, {
-            'Content-Type':
-              MIME[extname(file)] ||
-              (extname(file) === '.mjs' ? 'text/javascript; charset=utf-8' : 'application/octet-stream'),
-            'Cache-Control': 'no-cache',
-          });
-          res.end(method === 'HEAD' ? undefined : await readFile(file));
-          return;
+          return await sendInterfaceFile(req, res, method, file);
         }
       }
       throw new HttpError(404, tr('server.route_introuvable'));

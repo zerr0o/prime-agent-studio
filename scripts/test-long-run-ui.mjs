@@ -16,17 +16,17 @@ for (const path of [cwd, sessionDir, dataDir]) await mkdir(path, { recursive: tr
 const sessionId = 'long-run';
 const file = join(sessionDir, `${sessionId}.jsonl`);
 let parentId = null;
-let clock = Date.now() - 3600000;
+let clock = 0;
 /** Saves a message, as the engine does before it announces it. */
-async function save(message) {
+async function save(message, at) {
   const id = randomUUID();
-  clock += 1000;
-  const saved = { ...message, timestamp: clock };
+  clock = Math.max(clock + 1, Date.now());
+  const saved = { ...message, timestamp: at || clock };
   await appendFile(file, `${JSON.stringify({ type: 'message', id, parentId, timestamp: new Date(clock).toISOString(), message: saved })}\n`);
   parentId = id;
   return saved;
 }
-await writeFile(file, `${JSON.stringify({ type: 'session', id: sessionId, cwd, version: 3, timestamp: new Date(clock).toISOString() })}\n`);
+await writeFile(file, `${JSON.stringify({ type: 'session', id: sessionId, cwd, version: 3, timestamp: new Date().toISOString() })}\n`);
 await save({ role: 'user', content: 'An older request' });
 await save({ role: 'assistant', provider: 'test', model: 'demo', stopReason: 'stop', content: [{ type: 'text', text: 'An older answer' }] });
 
@@ -41,12 +41,13 @@ const app = createApp({
     getModels: async () => ({ models: [{ id: 'test/demo', provider: 'test', name: 'Demo' }], default: { model: 'test/demo', thinking: '' } }),
     async start({ message, onEvent }) {
       const said = async (role, text, more = {}) => {
-        const { timestamp } = await save({ role, content: [{ type: 'text', text }, ...(more.content || [])], ...more.saved });
+        const { timestamp } = await save({ role, content: [{ type: 'text', text }, ...(more.content || [])], ...more.saved }, more.at);
         onEvent({ kind: 'message_start', role });
         onEvent({ kind: 'message', message: { role, text, timestamp, tools: [], ...more.event } });
       };
       agent = {
-        user: (text) => said('user', text),
+        /** `at`: a message that waited its turn keeps the time it was written at. */
+        user: (text, at) => said('user', text, { at }),
         /** One step: a sentence, and a tool whose output is large and comes in several times. */
         async step(name, size = 1_500_000) {
           const id = `call-${name}`;
@@ -117,7 +118,8 @@ try {
   await page.locator(`.session-row[data-session-id="${sessionId}"] .session-select`).first().click();
   const scroller = page.locator('#conversation-scroll');
   /** What the conversation says from top to bottom, read by scrolling: it loads and draws as one goes. */
-  const said = async () => {
+  const said = async (page) => {
+    const scroller = page.locator('#conversation-scroll');
     const lines = [];
     const read = async () => {
       const seen = (await page.locator('#messages').innerText())
@@ -143,7 +145,7 @@ try {
     return lines;
   };
   const lines = ['An older request', 'An older answer', 'The first request', ...steps.slice(0, 4), 'A second request', ...steps.slice(4)];
-  const shows = (more = []) => expect.poll(said, { timeout: 40000 }).toEqual([...lines, ...more]);
+  const shows = (more = [], on = page) => expect.poll(() => said(on), { timeout: 40000 }).toEqual([...lines, ...more]);
   await shows();
   ok('Opened late, a long run shows its beginning, read from the saved conversation, then what follows.');
 
@@ -168,6 +170,94 @@ try {
   await shows();
   ok('Back after a cut, nothing is missing and nothing is there twice.');
 
+  // Who reads further up keeps the place, whatever was missed.
+  await scroller.hover();
+  await page.mouse.wheel(0, -2500);
+  await page.waitForTimeout(500);
+  const place = () =>
+    page.locator('#messages').evaluate((root) => {
+      const { top } = root.closest('.conversation-scroll').getBoundingClientRect();
+      const row = [...root.querySelectorAll('.message')].find((node) => node.getBoundingClientRect().bottom > top + 40);
+      return [row.innerText.match(/Step[^\n]*/)?.[0], Math.round(row.getBoundingClientRect().top - top)];
+    });
+  const reading = await place();
+  assert.ok(reading[0]);
+  await context.setOffline(true);
+  app.server.closeAllConnections();
+  for (let n = 0; n < 3; n++) {
+    lines.push(`Step unseen ${n}`);
+    await agent.step(`unseen ${n}`);
+  }
+  const whole = page.waitForResponse((response) => /replay=whole/.test(response.url()), { timeout: 30000 });
+  await context.setOffline(false);
+  await whole;
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await place(), reading);
+  await shows();
+  ok('Back while reading further up, the place does not move, and what was missed is below.');
+
+  // A message that waited its turn is older than the answers saved above it: they stay, for who comes
+  // back and for who opens. If the conversation cannot be read then, it is asked for again.
+  const written = Date.now();
+  await scroller.evaluate((node) => (node.scrollTop -= 300));
+  await scroller.hover();
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(500);
+  await context.setOffline(true);
+  app.server.closeAllConnections();
+  for (let n = 0; n < 3; n++) {
+    lines.push(`Step meanwhile ${n}`);
+    await agent.step(`meanwhile ${n}`);
+  }
+  await agent.user('A new request that waited', written);
+  lines.push('A new request that waited');
+  agent.write('Being answered');
+  let asked = 0;
+  await page.route('**/api/history?*', (route) => (asked++ ? route.continue() : route.abort()));
+  await context.setOffline(false);
+  await expect.poll(() => asked, { timeout: 30000 }).toBeGreaterThan(1);
+  await shows(['Being answered']);
+  ok('A message that waited its turn hides nothing, even when the conversation is first out of reach.');
+
+  // On a phone, the end comes first: neither the beginning, nor what is in between, for one frame.
+  const pocket = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'fr-FR' });
+  await pocket.addInitScript((selection) => {
+    localStorage.setItem('prime-studio.selection', JSON.stringify(selection));
+    const seen = (window.seen = []);
+    requestAnimationFrame(function look() {
+      const node = document.querySelector('#conversation-scroll');
+      const box = node?.getBoundingClientRect();
+      const rows = [...(node?.querySelectorAll('.message') || [])].filter((row) => {
+        const { top, bottom, height } = row.getBoundingClientRect();
+        return height && top < box.bottom && bottom > box.top;
+      });
+      const shown = rows.length
+        ? rows.at(-1).innerText.match(/(?:An older|The first|A second|A new|Step|Being)[^\n]*/g)?.at(-1)
+        : document.querySelector('#conversation-loading')?.checkVisibility() ? 'loading' : document.querySelector('#welcome')?.checkVisibility() ? 'welcome' : 'nothing';
+      if (node && seen.at(-1) !== shown) seen.push(shown);
+      requestAnimationFrame(look);
+    });
+  }, { cwd, sessionId, projectOverview: false });
+  const phone = await pocket.newPage();
+  phone.on('pageerror', (error) => errors.push(String(error.stack || error)));
+  const network = await pocket.newCDPSession(phone);
+  await network.send('Network.enable');
+  await network.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: 2.5e6, uploadThroughput: 1e6 });
+  for (const open of [() => phone.goto(url), () => phone.reload()]) {
+    await open();
+    await expect.poll(() => phone.evaluate(() => window.seen.at(-1)), { timeout: 40000 }).toBe('Being answered');
+    await phone.waitForTimeout(800);
+    // The end as it is saved, then the answer that is being written.
+    const seen = await phone.evaluate(() => window.seen);
+    assert.deepEqual(seen.filter((line) => line !== 'A new request that waited'), ['loading', 'Being answered'], String(seen));
+  }
+  await shows(['Being answered'], phone);
+  await pocket.close();
+  ok('Opened again on a phone, it shows the end at once.');
+
+  await agent.wrote('Being answered, now whole');
+  lines.push('Being answered, now whole');
+  await shows();
   agent.end();
   await expect(page.locator('#stop-button')).toBeHidden();
   await shows();

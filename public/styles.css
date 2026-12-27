@@ -2245,6 +2245,15 @@ a.sidebar-settings {
   color: var(--muted);
   font-size: 12px;
 }
+[data-opening] #conversation-loading {
+  display: flex !important;
+}
+[data-opening] .welcome {
+  display: none;
+}
+[data-opening] .breadcrumb > :not(.navigation-history) {
+  visibility: hidden;
+}
 .scroll-bottom {
   position: absolute;
   /* Dynamic offset (viewport.js) keeps the pill above the composer frame

@@ -50,6 +50,7 @@ The [Canvas mode](canvas.md#on-a-phone-or-a-tablet) works there with your finger
 On an Android tablet or phone with full control, the [Browser](navigation.md#browser-tab) tool shows the real page of the PC: you touch it, scroll it and write in it, with its sound. It works in **Workspace → Browser**, in a tab on a large screen, and on the [canvas](canvas.md#on-a-phone-or-a-tablet), for a linked or an independent browser.
 
 - **On the PC**: the Windows app must be open. It can stay minimized, and the page does not need to be shown there.
+- **From a link**: press and hold it, then choose **Open in the integrated browser**. A `localhost` address of your project then opens on the PC, where it exists.
 - **Size**: the page takes the size of your screen, then gets the one of the PC back. The keyboard does not change it: the page moves up to show the field.
 - **One device at a time.** The last one to open the page gets it. The other one says so, with **Show here** to take it back. The PC can take it back too.
 - **You or the agent**: same rules as on the PC. **Take control** is at the right of the page tabs; on the canvas, touching the window is enough.
@@ -87,7 +88,7 @@ The reconnection screen becomes available after a first successful visit. If the
 
 HTTP and HTTPS addresses and different browsers have separate storage: local drafts are not transferred between them automatically. Sessions stored on the PC remain shared.
 
-The interface is read from the server when opened; no automatic reload is imposed during a session. After updating server code, restart once runs finish, then reload the application.
+When opened, the interface checks its files on the server and downloads only the ones that changed; no automatic reload is imposed during a session. After updating server code, restart once runs finish, then reload the application.
 
 ## Gateway and configuration
 

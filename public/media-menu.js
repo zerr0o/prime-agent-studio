@@ -1,9 +1,10 @@
 import { placeViewportMenu } from './file-links.js';
+import { webLinkActions } from './web-links.js';
 import { onPressOutside } from './press-outside.js';
 import { t as tr } from './i18n.js';
 
 let closeCurrent;
-export function mediaMenu(event, tile, item, { api, onReference, context, toast }) {
+export function mediaMenu(event, tile, item, { api, onReference, context, toast, links }) {
   event.preventDefault();
   event.stopPropagation();
   closeCurrent?.();
@@ -34,16 +35,20 @@ export function mediaMenu(event, tile, item, { api, onReference, context, toast 
     };
     menu.append(button);
   }
-  action(tr('ui.ouvrir'), () => tile.click());
-  action(
-    tr('ui.ouvrir_le_dossier'),
-    () =>
-      api('/api/projects/open', {
-        method: 'POST',
-        body: { cwd: item.cwd, reference: item.path, basePath: item.basePath || '' },
-      }),
-    !item.path || item.kind === 'link' || context.remote || context.readOnly,
-  );
+  if (item.kind === 'link')
+    for (const [label, run] of webLinkActions(item.url, () => tile.click(), links)) action(label(), run);
+  else {
+    action(tr('ui.ouvrir'), () => tile.click());
+    action(
+      tr('ui.ouvrir_le_dossier'),
+      () =>
+        api('/api/projects/open', {
+          method: 'POST',
+          body: { cwd: item.cwd, reference: item.path, basePath: item.basePath || '' },
+        }),
+      !item.path || context.remote || context.readOnly,
+    );
+  }
   action(tr('mediaPanel.reference'), () => onReference(item), context.readOnly);
   document.body.append(menu);
   placeViewportMenu(menu, event.clientX, event.clientY);

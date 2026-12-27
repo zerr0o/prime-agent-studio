@@ -136,13 +136,14 @@ function chunks(references) {
   return result;
 }
 
-// Shared message file menu, one document level popover reused by every bound
-// link. Long press on touch screens fires contextmenu in mobile browsers, so
+// The menu of a link, to a file or to a site: one document level popover reused by all
+// of them. Long press on touch screens fires contextmenu in mobile browsers, so
 // no separate gesture is needed. Keyboard access uses the ContextMenu key and
 // Shift+F10, like the inspector file rows.
 let linkMenu = null;
 let linkMenuInstalled = false;
 let linkMenuAnchor = null;
+let linkMenuPoint = [0, 0];
 const linkMenuEntry = new WeakMap();
 
 function ensureLinkMenu() {
@@ -155,8 +156,13 @@ function ensureLinkMenu() {
   if (!linkMenuInstalled) {
     linkMenuInstalled = true;
     onPressOutside(() => [linkMenu], closeLinkMenu);
-    document.addEventListener('scroll', () => closeLinkMenu(), true);
-    window.addEventListener('resize', () => closeLinkMenu());
+    // Not at each scroll: an agent that writes moves the conversation under an open menu.
+    document.addEventListener('wheel', ({ target }) => linkMenu.contains(target) || closeLinkMenu(), {
+      capture: true,
+      passive: true,
+    });
+    // It takes the focus: the keyboard of a phone closes, and gives its room back.
+    window.addEventListener('resize', () => linkMenu.hidden || placeViewportMenu(linkMenu, ...linkMenuPoint));
     document.addEventListener(
       'keydown',
       (event) => {
@@ -205,6 +211,7 @@ export function placeViewportMenu(menu, x, y) {
 }
 
 function placeLinkMenu(menu, x, y) {
+  linkMenuPoint = [x, y];
   menu.hidden = false;
   placeViewportMenu(menu, x, y);
   menu.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
@@ -215,10 +222,6 @@ function openLinkMenu(anchor, x, y) {
   if (!entry) return;
   const { reference, menu } = entry;
   const context = menu.context();
-  const items = ensureLinkMenu();
-  (anchor.closest('dialog[open]') || document.body).append(items);
-  items.replaceChildren();
-  items.setAttribute('aria-label', reference);
   const folderLabel = context.remote ? tr('ui.ouvrir_le_dossier_sur_le_pc') : tr('ui.ouvrir_le_dossier');
   const actions = [
     [
@@ -261,6 +264,15 @@ function openLinkMenu(anchor, x, y) {
       false,
     ],
   ];
+  showLinkMenu(anchor, reference, actions, x, y);
+}
+
+/** `actions`: each a label, what it does, and whether it is out of reach for now. */
+export function showLinkMenu(anchor, name, actions, x, y) {
+  const items = ensureLinkMenu();
+  (anchor.closest('dialog[open]') || document.body).append(items);
+  items.replaceChildren();
+  items.setAttribute('aria-label', name);
   for (const [label, run, disabled] of actions) {
     const item = document.createElement('button');
     item.type = 'button';
