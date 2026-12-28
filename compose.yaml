@@ -1,12 +1,12 @@
 # Prime Agent Studio on a server: docs/en/docker.md
+# An update brings its own version of this file. Your choices go in .env, and what you add in compose.override.yaml.
 name: prime-agent-studio
+x-image: &image ${STUDIO_IMAGE:-ghcr.io/zerr0o/prime-agent-studio:latest}
 services:
   studio:
-    build:
-      context: .
-      args:
-        PACKAGES: ${PACKAGES:-}
-    image: prime-agent-studio
+    image: *image
+    environment:
+      PRIME_STUDIO_IMAGE: *image
     ports:
       # Studio asks for no password here, and its agents run commands. Keep 127.0.0.1: an SSH tunnel leads to it.
       - 127.0.0.1:${STUDIO_PORT:-3088}:3088
@@ -15,13 +15,14 @@ services:
       - home:/home/node
       - projects:/projects
       - tailscale-status:/run/tailscale:ro
+      - updates:/run/updates
     restart: unless-stopped
     stop_grace_period: 20s
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     logging:
       driver: local
-  # With COMPOSE_PROFILES=tailscale in .env. It leads your devices to Studio, which asks for its access code.
+  # With "tailscale" in COMPOSE_PROFILES. It leads your devices to Studio, which asks for its access code.
   # It works without any right on the machine, and apart from the agents: they cannot reach your devices.
   tailscale:
     profiles: [tailscale]
@@ -50,6 +51,24 @@ services:
     security_opt: [no-new-privileges:true]
     logging:
       driver: local
+  # With "updates" in COMPOSE_PROFILES: the button that updates Studio. It commands Docker, so the whole server. It has
+  # no network, and stays apart from the agents: all they can leave it is a request to install the image above.
+  updater:
+    profiles: [updates]
+    image: docker:29.10.2-cli
+    environment:
+      STUDIO_IMAGE: *image
+    entrypoint: [sh, -c]
+    command:
+      - docker run --rm --network none --entrypoint cat "$$STUDIO_IMAGE" /app/docker/update.sh > /update.sh && exec sh /update.sh watch
+    network_mode: none
+    init: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - updates:/run/updates
+    restart: unless-stopped
+    logging:
+      driver: local
 configs:
   serve:
     content: |
@@ -62,3 +81,4 @@ volumes:
   projects:
   tailscale:
   tailscale-status:
+  updates:

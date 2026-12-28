@@ -25,6 +25,20 @@ export function createDesktopUpdates({
       ? getElement('settings-dialog')
       : document.getElementById('settings-dialog');
   const core = window.__PRIME_STUDIO_DESKTOP__ === true && window.__TAURI__?.core;
+  // The Studio of a server updates in another way, in the place of the remote one. A PC never loads it.
+  const server =
+    document.documentElement.hasAttribute('data-server') &&
+    import('./server-updates.js').then(({ createServerUpdates }) =>
+      createServerUpdates({
+        $,
+        api,
+        getContext,
+        primary,
+        renderNotes: renderNotesInto,
+        askConfirm,
+        openPane: openUpdatesPane,
+      }),
+    );
   const PRERELEASE_KEY = 'prime-studio.updates.includePrereleases';
   const readPrereleases = () => {
     try {
@@ -418,8 +432,8 @@ export function createDesktopUpdates({
     }, 1000);
   }
   async function refresh() {
-    const server = getContext().nativeFileOpen === false;
-    const remote = getContext().remote === true && !server;
+    if (server) return (await server).refresh();
+    const remote = getContext().remote === true;
     const native = Boolean(core) && !remote;
     clearRemoteTimer();
     $('browser').hidden = native || remote;
@@ -427,10 +441,6 @@ export function createDesktopUpdates({
     $('native').hidden = !native;
     if (!native) {
       if (remote) await refreshRemote();
-      else if (server) {
-        message('scope', 'updates.server_scope');
-        message('browser', 'updates.server');
-      }
       return;
     }
     schedulePoll();
@@ -518,7 +528,7 @@ export function createDesktopUpdates({
   let autoTimer = null,
     autoFlight = false;
   function syncBadge() {
-    if (!primary) return;
+    if (!primary || server) return;
     const badge = document.getElementById('update-available');
     if (!badge) return;
     const show = Boolean(version) && allowed();
@@ -720,6 +730,7 @@ export function createDesktopUpdates({
   $('remote-check').onclick = () => void refreshRemote({ force: true });
   const offLanguage = onLanguageChange(() => {
     render();
+    if (server) return void refresh();
     if ($('remote') && !$('remote').hidden) void refreshRemote();
   });
   render();

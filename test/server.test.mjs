@@ -97,8 +97,24 @@ test('server health and system settings report the packaged release version', as
   assert.equal((await api('/api/system')).json.studio, version);
 });
 
-test('without a password, only this machine and its private networks get an answer', async (t) => {
-  const { port } = await fixture(t);
+test('a server makes the folder of a new project from its name, and a PC shows nothing of a server', async (t) => {
+  const [server, pc] = await Promise.all([fixture(t, { desktop: false }), fixture(t, { desktop: true })]);
+  const add = ({ api }, cwd) => api('/api/projects', { method: 'POST', body: { cwd } });
+  const added = await add(server, 'New site');
+  assert.deepEqual([added.status, added.json.cwd], [201, join(server.cwd, 'New site')]);
+  assert.equal((await add(server, join(server.cwd, '..', 'elsewhere'))).status, 400, 'only beside the others');
+  assert.deepEqual(await readdir(server.cwd), ['New site']);
+
+  for (const cwd of ['New site', join(pc.cwd, 'New site')]) assert.equal((await add(pc, cwd)).status, 400);
+  assert.deepEqual(await readdir(pc.cwd), []);
+  const page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.equal((await pc.api('/')).text, page);
+  assert.match((await server.api('/')).text, /<html data-server /);
+  assert.equal((await pc.api('/api/bootstrap?light=1')).json.preferences.nativeFileOpen, true);
+});
+
+test('in a container, without a password, only this machine and its private networks get an answer', async (t) => {
+  const { port } = await fixture(t, { address: '0.0.0.0' });
   const from = (localAddress) =>
     new Promise((done, reject) => {
       const req = request({ hostname: '127.0.0.1', port, path: '/api/health', localAddress }, (response) => {

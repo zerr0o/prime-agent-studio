@@ -308,7 +308,7 @@ test('files of a device come by pieces, in order, and leave with their tab', asy
     const files = await uploads.files('t', 'c');
     assert.deepEqual(files.map((path) => basename(path)), Array.from({ length: 11 }, (_, index) => `${index}.txt`));
     assert.equal(await readFile(files[1], 'utf8'), 'abcd');
-    for (const [name, wanted] of [['..', '_'], ['a/..\\b?.png', 'a_.._b_.png'], ['nul.txt', '_nul.txt'], ['.env', '.env'], ['fin. ', 'fin'], ['é'.repeat(300), 'é'.repeat(127)], ['e'.repeat(300), 'e'.repeat(150)]]) {
+    for (const [name, wanted] of [['..', '_'], ['a/..\\b?.png', 'a_.._b_.png'], ['nul.txt', '_nul.txt'], ['.env', '.env'], ['fin. ', 'fin'], ['é'.repeat(300), 'é'.repeat(process.platform === 'win32' ? 150 : 127)], ['e'.repeat(300), 'e'.repeat(150)]]) {
       await uploads.write({ tab: 'u', chooser: name === '..' ? 'x' : wanted.slice(0, 9), index: 0, name, offset: 0 }, Buffer.from('1'));
       assert.equal(basename((await uploads.files('u', name === '..' ? 'x' : wanted.slice(0, 9)))[0]), wanted);
     }

@@ -5742,10 +5742,10 @@ function openProjectDialog() {
   selectProjectColor(colors, 'transparent');
   const syncInput = $('project-sync');
   if (syncInput) syncInput.checked = true;
-  const linux = state.projects.some((p) => p.cwd.startsWith('/'));
-  bindAttribute($('project-cwd'), 'placeholder', () =>
-    tr(linux ? 'example.projectPathServer' : 'example.projectPath'),
-  );
+  if (!state.nativeFileOpen) {
+    bindText($('project-intro'), () => tr('projects.server_intro'));
+    bindAttribute($('project-cwd'), 'placeholder', () => tr('example.projectPathServer'));
+  }
   $('project-error').hidden = true;
   $('project-browse').hidden = !state.directoryPickerAvailable;
   refreshProjectSyncSelect();
@@ -7661,9 +7661,10 @@ function openViewSkills(view) {
     },
   });
 }
-// Global settings have no project of their own: list the skills of the current one, or of another
-// when its folder is missing.
+// Global settings have no project of their own: list the skills of the current one. On a server, of
+// another when its folder is missing.
 const skillsCwd = () => {
+  if (state.nativeFileOpen) return state.projectCwd || state.projects?.[0]?.cwd;
   const present = state.projects.filter((p) => p.exists !== false);
   return (present.find((p) => samePath(p.cwd, state.projectCwd)) || present[0])?.cwd;
 };

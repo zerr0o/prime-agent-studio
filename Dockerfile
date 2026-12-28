@@ -1,27 +1,36 @@
 # Prime Agent Studio on a server: docs/en/docker.md
 ARG NODE=24.21.0-trixie-slim
 
-FROM node:${NODE} AS parts
+# Each version changes these files, and rarely what they install. Without that, a server would download it all again.
+FROM node:${NODE} AS packages
 WORKDIR /app
 COPY package.json package-lock.json ./
+RUN node -e 'for (const file of ["package.json", "package-lock.json"]) { const { version, scripts, ...data } = require("./" + file); if (data.packages) delete data.packages[""].version; fs.writeFileSync(file, JSON.stringify(data)); }'
+
+FROM node:${NODE} AS parts
+WORKDIR /app
+COPY --from=packages /app ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY scripts/prepare-engine.mjs scripts/
 RUN node -e "import('./scripts/prepare-engine.mjs').then(({ prepareEngine }) => prepareEngine('/app/engine'))"
 
 FROM node:${NODE}
-# The tools of the agents. They cannot install any themselves: PACKAGES adds some.
-ARG PACKAGES=
+# A new value brings the security updates of the system: the month, in .github/workflows/docker-image.yml.
+ARG SYSTEM=
+# The tools of the agents, who cannot install any for the whole system.
 RUN apt-get update \
+  && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends \
     build-essential ca-certificates curl file git jq less openssh-client patch procps \
-    python3 python3-venv ripgrep rsync tini unzip xz-utils zip $PACKAGES \
-  && rm -rf /var/lib/apt/lists/*
-COPY --from=parts /app /app
-COPY . /app
-RUN install -d -o node -g node /projects
+    python3 python3-venv ripgrep rsync tini unzip xz-utils zip \
+  && rm -rf /var/lib/apt/lists/* \
+  && install -d -o node -g node /projects
+COPY --link --from=parts /app /app
+COPY --link . /app
 ENV LANG=C.UTF-8 \
   PRIME_STUDIO_LISTEN=0.0.0.0 \
   PRIME_STUDIO_TAILSCALE=/run/tailscale \
+  PRIME_STUDIO_UPDATES=/run/updates \
   PRIME_AGENT_GUI_DATA_DIR=/home/node/.studio/data \
   PRIME_AGENT_GUI_KERNEL_ROOT=/home/node/.studio \
   PRIME_AGENT_GUI_INITIAL_CWD=/projects
@@ -29,5 +38,8 @@ ENV LANG=C.UTF-8 \
 USER node
 WORKDIR /projects
 EXPOSE 3088
-HEALTHCHECK --start-period=30s CMD curl -fsS http://127.0.0.1:3088/api/health || exit 1
+HEALTHCHECK --start-period=60s --start-interval=2s CMD curl -fsS http://127.0.0.1:3088/api/health || exit 1
 ENTRYPOINT ["tini", "--", "node", "/app/server.mjs"]
+LABEL org.opencontainers.image.source=https://github.com/zerr0o/prime-agent-studio
+ARG REVISION=
+ENV PRIME_STUDIO_REVISION=${REVISION}

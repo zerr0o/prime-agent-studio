@@ -25,7 +25,8 @@ import { createPublicApiAccess } from './lib/public-api-access.mjs';
 import { generateOpenApi } from './lib/public-api-contract.mjs';
 import { createPublicApi, isPublicApiPath, isPublicApiAdminPath, publicApiError } from './lib/public-api.mjs';
 import { createRemoteUpdates } from './lib/remote-updates.mjs';
-import { tailscaleSetupUrl } from './lib/tailscale-https.mjs';
+import { createServerUpdates } from './lib/server-updates.mjs';
+import { tailscaleSetupUrl, tailscaleSignInUrl } from './lib/tailscale-https.mjs';
 import { createModelConfigStore } from './lib/model-config.mjs';
 import { createPersonalInstructions } from './lib/personal-instructions.mjs';
 import { createModelDefaultsStore } from './lib/model-defaults.mjs';
@@ -339,9 +340,12 @@ export function createApp(options = {}) {
     options.agentHome || process.env.PRIME_AGENT_CODING_AGENT_DIR || join(homedir(), '.prime', 'agent');
   const sessionDir = options.sessionDir || process.env.PRIME_AGENT_SESSION_DIR || join(agentHome, 'sessions');
   const dataDir = options.dataDir || process.env.PRIME_AGENT_GUI_DATA_DIR || join(ROOT, '.local');
+  const initialCwd = options.initialCwd || process.env.PRIME_AGENT_GUI_INITIAL_CWD || ROOT;
   const desktop = options.desktop ?? HAS_DESKTOP;
   // The Studio of a server has its own icons: the same phone can hold it beside the one of a PC.
-  const icons = join(ROOT, 'assets', desktop ? '' : 'server');
+  const icons = desktop ? join(ROOT, 'assets') : join(ROOT, 'docker', 'icons');
+  // In its container, all addresses: compose.yaml publishes the port for the machine itself only.
+  const address = options.address || process.env.PRIME_STUDIO_LISTEN || '127.0.0.1';
   const voice = createVoice({ dataDir, agentHome, ...options.voice });
   const store =
     options.store ||
@@ -354,7 +358,7 @@ export function createApp(options = {}) {
           runtime.freeSessions?.((held) => held.sessionId === sid),
           wakeUps.pause(({ sessionId }) => sessionId === sid),
         ]),
-      initialCwd: options.initialCwd || process.env.PRIME_AGENT_GUI_INITIAL_CWD || ROOT,
+      initialCwd,
     });
   const votes = createVotes(dataDir);
   const canvasStore = createCanvasStore(dataDir);
@@ -387,11 +391,17 @@ export function createApp(options = {}) {
   const fileStore = createFileStore(join(dataDir, 'attachments'));
   const remoteAccess = createRemoteAccess({ dataDir });
   const publicApiAccess = options.publicApiAccess || createPublicApiAccess({ dataDir });
-  const remoteUpdates = createRemoteUpdates({
+  let remoteUpdates = createRemoteUpdates({
     dataDir,
     installedVersion: VERSION,
     getActiveRuns: () => activeRuns().length,
   });
+  if (!desktop)
+    remoteUpdates = createServerUpdates({
+      installedVersion: VERSION,
+      releases: remoteUpdates,
+      ...options.serverUpdates,
+    });
   const remoteNetwork = createRemoteNetwork({
     access: remoteAccess,
     publicApiAccess,
@@ -1739,7 +1749,10 @@ export function createApp(options = {}) {
     );
     try {
       // Nothing here asks who is there. Should the port of a container be open to the Internet, stop there.
-      if (!isGatewayPeerAllowed('127.0.0.1', req.socket.remoteAddress?.replace(/^::ffff:/, '')))
+      if (
+        address !== '127.0.0.1' &&
+        !isGatewayPeerAllowed('127.0.0.1', req.socket.remoteAddress?.replace(/^::ffff:/, ''))
+      )
         throw new HttpError(403, tr('server.acces_limite_au_reseau_prive_configure'));
       const host = req.headers.host || '';
       if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host))
@@ -2444,7 +2457,13 @@ export function createApp(options = {}) {
         return json(res, 200, result);
       }
       if ((method === 'POST' || method === 'PATCH') && path === '/api/projects') {
-        const result = await store.project(await readBody(req), method === 'PATCH');
+        const body = await readBody(req);
+        // On a server, a name is enough: the user has nothing else there to make a folder with.
+        if (!desktop && method === 'POST' && typeof body.cwd === 'string' && body.cwd.trim()) {
+          body.cwd = resolve(initialCwd, body.cwd.trim());
+          if (body.cwd.startsWith(initialCwd + sep)) await mkdir(body.cwd, { recursive: true }).catch(() => {});
+        }
+        const result = await store.project(body, method === 'PATCH');
         return json(res, method === 'POST' ? 201 : 200, result);
       }
       if (method === 'POST' && path === '/api/projects/pick-directory') {
@@ -2786,8 +2805,9 @@ export function createApp(options = {}) {
         res.end();
         return;
       }
+      const setupUrl = tailscaleSetupUrl(error.setupUrl) || tailscaleSignInUrl(error.setupUrl);
       json(res, error.status || 500, {
-        ...(tailscaleSetupUrl(error.setupUrl) ? { setupUrl: tailscaleSetupUrl(error.setupUrl) } : {}),
+        ...(setupUrl ? { setupUrl } : {}),
         error: error.status ? error.message : tr('server.une_erreur_interne_est_survenue') + error.message,
         ...(typeof error.code === 'string' &&
         (error.code.startsWith('roadmap_') ||
@@ -2854,6 +2874,7 @@ export function createApp(options = {}) {
   }
   return {
     server,
+    address,
     store,
     worktrees,
     worktreeRoutes,
@@ -2913,8 +2934,7 @@ if (isDirectInvocation(import.meta.url)) {
   await app.engineSettings.migrate().catch((error) => console.warn(`Legacy settings cleanup: ${error.message}`));
   // B2: replay-or-rollback pending .pastudio imports before accepting traffic.
   await app.projectArchives.recoverPending().catch(() => {});
-  // In its container, all addresses: compose.yaml publishes the port for the machine itself only.
-  app.server.listen(port, process.env.PRIME_STUDIO_LISTEN || '127.0.0.1', () => {
+  app.server.listen(port, app.address, () => {
     console.log(`Prime Agent Studio ${VERSION} — http://127.0.0.1:${port}`);
     void startNetwork();
     // The engine installs its Python the first time: not while the user waits for an answer.

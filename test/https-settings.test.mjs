@@ -172,12 +172,16 @@ test('in a container, Tailscale runs beside Studio: first its sign-in link, then
     enable = () => f.change({ channel: 'https', enabled: true });
   assert.deepEqual((await f.app.remoteNetwork.get()).channels.map(({ kind }) => kind), ['https']);
   assert.equal((await f.change({ channel: 'lan', enabled: true, host: '192.168.1.42' })).status, 400);
-  assert.match((await enable()).data.error, /COMPOSE_PROFILES=tailscale/);
+  assert.match((await enable()).data.error, /tailscale à COMPOSE_PROFILES/);
 
   const link = 'https://login.tailscale.com/a/1a2b3c4d';
   await says('status', { BackendState: 'NeedsLogin', AuthURL: link });
   const waiting = await enable();
   assert.deepEqual([waiting.status, waiting.data.setupUrl], [409, link]);
+
+  const { CertDomains, ...uncertified } = JSON.parse(await cli.run(['status']));
+  await says('status', uncertified);
+  assert.equal((await enable()).data.setupUrl, 'https://login.tailscale.com/admin/dns', 'no HTTPS in this network yet');
 
   await says('status', JSON.parse(await cli.run(['status'])));
   await says('serve', {});
@@ -196,7 +200,7 @@ test('in a container, Tailscale runs beside Studio: first its sign-in link, then
   // It stopped: what it had said remains.
   const before = new Date(Date.now() - 120000);
   await utimes(join(beside, 'status.json'), before, before);
-  assert.match((await tailscaleBeside(beside).verify(cli.origin, 3090)).error, /COMPOSE_PROFILES=tailscale/);
+  assert.match((await tailscaleBeside(beside).verify(cli.origin, 3090)).error, /tailscale à COMPOSE_PROFILES/);
 });
 
 test('HTTPS changes preserve an active run and the local server instance', async (t) => {

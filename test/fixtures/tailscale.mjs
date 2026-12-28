@@ -19,6 +19,7 @@ export function fakeTailscale() {
           BackendState: mode === 'offline' ? 'Stopped' : 'Running',
           Self: { DNSName: 'studio.taildemo.ts.net.' },
           CurrentTailnet: { MagicDNSEnabled: mode !== 'dns' },
+          CertDomains: ['studio.taildemo.ts.net'],
         });
       if (args[1] === 'status') return JSON.stringify(serve);
       if (mode === 'approval')

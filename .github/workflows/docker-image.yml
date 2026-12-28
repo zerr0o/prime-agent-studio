@@ -1,0 +1,118 @@
+name: Docker image
+# What servers install and update from: docs/en/docker.md. It follows a published version, and never changes a release:
+# the Windows application does not depend on it.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag to build, or main for a newer image of the same version
+        required: true
+        default: main
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: docker-image
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/zerr0o/prime-agent-studio
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+      revision: ${{ steps.source.outputs.revision }}
+      amd64: ${{ steps.push.outputs.amd64 }}
+      arm64: ${{ steps.push.outputs.arm64 }}
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.21.0'
+          cache: npm
+      - name: Read the version
+        id: source
+        run: |
+          version=$(jq -r .version package.json)
+          echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - name: Prepare the engine and its Python for the tests
+        run: npm run setup:runtime
+      - run: node --test --test-concurrency=2 test/*.test.mjs
+      - run: npm run check
+      - name: Build
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+          REVISION: ${{ steps.source.outputs.revision }}
+        run: |
+          docker buildx create --use
+          # Unchanged layers come from the previous image: a server only downloads the others.
+          cat > build.sh << 'EOF'
+          docker buildx build . --provenance=false --cache-from "type=registry,ref=$IMAGE:cache-$ARCH" \
+            --build-arg "REVISION=$REVISION" --build-arg "SYSTEM=$(date -u +%Y-%m)" \
+            --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$REVISION" "$@"
+          EOF
+          sh build.sh --load --tag studio
+      - name: Install it, then update it, for real
+        run: sudo sh scripts/test-server-install.sh studio
+      - name: Push
+        id: push
+        env:
+          VERSION: ${{ steps.source.outputs.version }}
+          REVISION: ${{ steps.source.outputs.revision }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          sh build.sh --metadata-file image.json --cache-to "type=registry,ref=$IMAGE:cache-$ARCH,mode=max" \
+            --output "type=image,name=$IMAGE,push=true,push-by-digest=true,name-canonical=true"
+          echo "$ARCH=$(jq -r '."containerimage.digest"' image.json)" >> "$GITHUB_OUTPUT"
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Give both images one name
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          REVISION: ${{ needs.build.outputs.revision }}
+          AMD64: ${{ needs.build.outputs.amd64 }}
+          ARM64: ${{ needs.build.outputs.arm64 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          set -- --tag "$IMAGE:$VERSION"
+          # A beta is never "latest", and an older version never takes the place of a newer one.
+          case $VERSION in *-beta.*) channels=beta ;; *) channels='latest beta' ;; esac
+          for channel in $channels; do
+            current=$(docker buildx imagetools inspect --raw "$IMAGE:$channel" 2> /dev/null |
+              jq -r '.annotations["org.opencontainers.image.version"] // empty' || true)
+            newest=$(printf '%s\n' "$current" "$VERSION" | sed 's/-/~/' | sort -V | tail -n 1)
+            [ "$newest" != "$(echo "$VERSION" | sed 's/-/~/')" ] || set -- "$@" --tag "$IMAGE:$channel"
+          done
+          # Studio reads these two there: lib/server-updates.mjs.
+          docker buildx imagetools create "$@" \
+            --annotation "index:org.opencontainers.image.version=$VERSION" \
+            --annotation "index:org.opencontainers.image.revision=$REVISION" \
+            --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.description=Prime Agent Studio on a server" \
+            "$IMAGE@$AMD64" "$IMAGE@$ARM64"

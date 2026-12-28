@@ -1252,9 +1252,35 @@ export const messages = {
     en: 'Open Studio in the Windows application to install an update or restart its server.',
   },
   'updates.server_scope': { fr: 'Studio sur un serveur', en: 'Studio on a server' },
-  'updates.server': {
-    fr: 'Sur le serveur, dans le dossier de Studio : git pull, puis docker compose up -d --build. Vos comptes et vos conversations restent en place.',
-    en: 'On the server, in the Studio folder: git pull, then docker compose up -d --build. Your accounts and conversations stay in place.',
+  'updates.server_current': { fr: 'Studio est à jour.', en: 'Studio is up to date.' },
+  'updates.server_image': {
+    fr: 'Une image plus récente de la version {version} est disponible, avec un système à jour.',
+    en: 'A newer image of version {version} is available, with an up-to-date system.',
+  },
+  'updates.server_confirm_note': {
+    fr: 'La nouvelle version se télécharge pendant que vos agents travaillent. Dès qu’ils ont fini, Studio redémarre et redemande votre code d’accès. Si elle ne démarre pas, la version précédente revient.',
+    en: 'The new version downloads while your agents work. As soon as they are done, Studio restarts and asks for your access code again. If it does not start, the previous version comes back.',
+  },
+  'updates.server_downloading': {
+    fr: 'Téléchargement de la nouvelle version…',
+    en: 'Downloading the new version…',
+  },
+  'updates.server_waiting': {
+    fr: 'La nouvelle version est prête. Studio redémarrera dès que vos agents auront fini.',
+    en: 'The new version is ready. Studio will restart as soon as your agents are done.',
+  },
+  'updates.server_installing': {
+    fr: 'Studio redémarre. Cette page revient toute seule.',
+    en: 'Studio is restarting. This page comes back by itself.',
+  },
+  'updates.server_failed': {
+    fr: 'La mise à jour n’a pas abouti. Vous gardez la version précédente. {detail}',
+    en: 'The update did not complete. You keep the previous version. {detail}',
+  },
+  'updates.server_interrupted': { fr: 'Elle a été interrompue.', en: 'It was interrupted.' },
+  'updates.server_no_updater': {
+    fr: 'Le service de mise à jour ne tourne pas sur ce serveur. Ajoutez updates à COMPOSE_PROFILES dans le fichier .env de Studio, puis relancez docker compose up -d.',
+    en: 'The update service is not running on this server. Add updates to COMPOSE_PROFILES in the .env file of Studio, then run docker compose up -d again.',
   },
   'updates.app_version': { fr: 'Application installée', en: 'Installed application' },
   'updates.server_version': { fr: 'Serveur en cours', en: 'Running server' },
@@ -1646,8 +1672,12 @@ export const messages = {
     en: 'Connect Tailscale on this PC before enabling HTTPS.',
   },
   'https.not_started': {
-    fr: 'Tailscale ne tourne pas sur ce serveur. Ajoutez COMPOSE_PROFILES=tailscale au fichier .env de Studio, relancez docker compose up -d, puis réessayez.',
-    en: 'Tailscale is not running on this server. Add COMPOSE_PROFILES=tailscale to the .env file of Studio, run docker compose up -d again, then retry.',
+    fr: 'Tailscale ne tourne pas sur ce serveur. Ajoutez tailscale à COMPOSE_PROFILES dans le fichier .env de Studio, relancez docker compose up -d, puis réessayez.',
+    en: 'Tailscale is not running on this server. Add tailscale to COMPOSE_PROFILES in the .env file of Studio, run docker compose up -d again, then retry.',
+  },
+  'https.certificates': {
+    fr: 'Sur la page DNS de Tailscale, activez MagicDNS et HTTPS Certificates, puis réessayez.',
+    en: 'On the DNS page of Tailscale, enable MagicDNS and HTTPS Certificates, then retry.',
   },
   'https.sign_in': {
     fr: 'Connectez cette machine à votre réseau Tailscale, puis réessayez.',
@@ -4953,10 +4983,6 @@ export const messages = {
     fr: 'Le port {value1} est déjà utilisé. Ouvrez http://127.0.0.1:{value2} ou définissez PORT.',
     en: 'Port {value1} is already in use. Open http://127.0.0.1:{value2} or set PORT.',
   },
-  'server.dossier_introuvable': {
-    fr: 'Le dossier {value1} est introuvable ou inaccessible.',
-    en: 'The folder {value1} was not found or cannot be accessed.',
-  },
   'server.ce_dossier_est_introuvable_ou_inaccessible': {
     fr: 'Ce dossier est introuvable ou inaccessible.',
     en: 'This folder was not found or cannot be accessed.',
@@ -5797,9 +5823,10 @@ export const messages = {
     fr: 'C:\\Users\\vous\\Projets\\mon-projet',
     en: 'C:\\Users\\you\\Projects\\my-project',
   },
-  'example.projectPathServer': {
-    fr: '/projects/mon-projet',
-    en: '/projects/my-project',
+  'example.projectPathServer': { fr: 'mon-projet', en: 'my-project' },
+  'projects.server_intro': {
+    fr: 'Donnez un nom de dossier. S’il n’existe pas encore, Studio le crée dans /projects. Vous pourrez ensuite demander à l’agent d’y cloner un dépôt.',
+    en: 'Give the name of a folder. If it does not exist yet, Studio creates it in /projects. You can then ask the agent to clone a repository there.',
   },
   'example.provider': {
     fr: 'ex. opencode',

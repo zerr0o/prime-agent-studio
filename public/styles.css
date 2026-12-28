@@ -227,7 +227,7 @@ p {
   width: 30px;
   height: 30px;
 }
-/* On a server, as on its icon: assets/server/prime-agent.svg. */
+/* On a server, as on its icon: docker/icons/prime-agent.svg. */
 [data-server] .brand-mark {
   background: #292737;
   color: #b7b2e7;
