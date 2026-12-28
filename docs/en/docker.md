@@ -2,88 +2,120 @@
 
 [Français](../docker.md) · **English** · [← Back to the README](../../README.md)
 
-With Docker, Studio and its agents run on a Linux server and carry on when your PC is off. You find them in your browser. This is **experimental**: first read [what is still missing](#what-is-still-missing).
-
-## Before you start
-
-- A Linux server, x86-64 or Arm64, with Docker and Docker Compose. Allow 4 GB of memory and 10 GB of disk, plus the room for your projects.
-- **Keep this server for Studio.** The agents run commands there, and your accounts are stored there. The container keeps them apart from the rest of the server, without being an absolute protection.
-- **Never publish its port on the Internet.** At this address, Studio asks for no password: whoever reaches it commands your agents. It is only open on the server itself, and you get there through an SSH tunnel. For your other devices, use [Tailscale](#open-studio-on-your-devices), which goes through an access code.
+Studio and its agents run on a Linux server and carry on when your PC is off. You find them in the browser of all your devices. This version is **experimental**: also read [what is still missing](#what-is-still-missing).
 
 ## Install
 
-On the server:
+You need:
+
+- **A new Linux server**, x86-64 or Arm64, for example a VPS with Ubuntu 24.04. Allow 4 GB of memory and 10 GB of disk, plus the room for your projects.
+- **A [Tailscale](https://tailscale.com) account**, free for personal use. It links your devices to the server through a private address. Nothing is open to the Internet.
+
+**1. Connect to the server.** On your PC, open **Terminal** and type, with the address your host gave you:
 
 ```bash
-git clone https://github.com/zerr0o/prime-agent-studio.git
-cd prime-agent-studio
-docker compose up -d --build
+ssh root@server-address
 ```
 
-The first build downloads the engine and the tools of the agents. After that, Studio starts again with the server.
-
-## Open Studio
-
-On your PC, open the tunnel and leave it open:
+**2. Paste this line.** It installs Docker if it is missing, then Studio:
 
 ```bash
-ssh -N -L 4088:127.0.0.1:3088 user@server-address
+curl -fsSL https://raw.githubusercontent.com/zerr0o/prime-agent-studio/main/docker/install.sh | sh
 ```
 
-Then open [127.0.0.1:4088](http://127.0.0.1:4088). Port 4088 leaves 3088 to the Studio of your PC. Closing the tunnel does not stop the agents.
+**3. Open the links it shows**, or their QR code with your phone. The first one adds the server to your Tailscale network. If your network has no HTTPS addresses yet, a second one leads to the page where you enable them. The installation then goes on by itself.
 
-## Open Studio on your devices
+**4. Write down the address and the access code.** On each device, install [Tailscale](https://tailscale.com/download) with the same account, then open the address. It looks like `https://studio.your-network.ts.net`.
 
-With [Tailscale](https://tailscale.com), you open Studio on your PC, your phone or your tablet without a tunnel, at a private HTTPS address. Nothing is published on the Internet.
+In Studio, then connect a [provider](providers.md) and create your first project.
 
-1. On the [DNS](https://login.tailscale.com/admin/dns) page of Tailscale, check that **MagicDNS** and **HTTPS Certificates** are on.
-2. On the server, write `COMPOSE_PROFILES=tailscale` in the `.env` file of the Studio folder, then run `docker compose up -d`.
-3. In Studio, opened through the tunnel, go to **Preferences → Remote access** and turn on **Tailscale HTTPS**. The first time, **Open Tailscale** adds the server to your network. Then come back and click **Retry**.
-4. Write down the access code, shown only once. Open the address, or its QR code, on a device connected to Tailscale.
-
-The address looks like `https://studio.your-network.ts.net`. On a phone, you can also [install Studio as an app](pwa.md#install-on-each-device). Its icon has the colors of Studio, inverted, so that you do not mistake it for the one of your PC.
-
+- **On a phone**, [install Studio as an application](pwa.md#install-on-each-device). Its icon has the colors of Studio, inverted, so that you do not mistake it for the one of your PC.
 - **After 180 days**, Tailscale asks by default to connect the server again. To avoid it, open [your machines](https://login.tailscale.com/admin/machines) and choose **Disable key expiry** in the menu of `studio`.
-- **The agents stay apart**: Tailscale runs in its own container. They cannot use it to reach your other devices.
-
-## Connect an account
-
-Paste an API key as you would on the PC. For a subscription account, the page ends on a `localhost` address that does not open: copy that whole address and paste it into Studio, in the field that it offers. See [Providers](providers.md).
+- **To repair the installation**, or to see the address again, run the same line. It never erases anything.
 
 ## Your projects
 
 They live in the `/projects` folder of the server.
 
-- **Add a project**: in the conversation of the `projects` project, ask the agent to clone your repository. Then **New project**, with the address `/projects/repository-name`.
+- **New project**: give a name, and Studio creates the folder. Then ask the agent to clone your repository there.
 - **Private repository**: create a key with `docker compose exec studio ssh-keygen -t ed25519`, then add to your Git account what `docker compose exec studio cat /home/node/.ssh/id_ed25519.pub` shows.
-- **Other tools**: the agents cannot install system packages. Write them in a `.env` file, for example `PACKAGES=php-cli golang`, then run `docker compose up -d --build` again.
+- **Subscription account**: the sign-in page ends on a `localhost` address that does not open. Copy that whole address and paste it in Studio, in the field it offers.
 
 ## Update
 
-Wait until the agents are done, because Studio restarts:
+**Update available** appears next to **Preferences**. Open **Preferences → Updates**, then **Update Studio**.
 
-```bash
-git pull
-docker compose up -d --build
+The new version downloads while your agents work. Studio restarts as soon as they are done, and asks for your access code again. If it does not start, the previous version comes back. Your accounts, your conversations and your projects stay in place.
+
+## Useful commands
+
+On the server, always from the Studio folder: `cd /opt/prime-agent-studio`.
+
+| To | Command |
+| --- | --- |
+| Change the access code | `docker compose exec studio node /app/docker/setup.mjs code` |
+| Read the logs | `docker compose logs --tail 50 studio` |
+| Stop, then start again | `docker compose stop`, then `docker compose up -d` |
+| Update without the button | `docker compose pull`, then `docker compose up -d` |
+| Erase everything, **projects and accounts included** | `docker compose down -v` |
+
+The folder holds two files. Each update replaces `compose.yaml`, unless you have changed it. Your choices go in `.env`:
+
+- `COMPOSE_PROFILES=tailscale,updates`: what runs beside Studio. Without `updates`, the update button goes away.
+- `STUDIO_IMAGE=ghcr.io/zerr0o/prime-agent-studio:beta`: to follow beta versions too.
+
+After a change, run `docker compose up -d`.
+
+### Add tools
+
+The agents have Git, Python, Node.js and what it takes to compile, and they install the rest in their folder. They cannot add packages to the system. For that, create `compose.override.yaml` next to `compose.yaml`:
+
+```yaml
+services:
+  studio:
+    image: studio-with-my-tools
+    build:
+      dockerfile_inline: |
+        FROM ghcr.io/zerr0o/prime-agent-studio:latest
+        USER root
+        RUN apt-get update && apt-get install -y php-cli golang
+        USER node
 ```
 
-Your accounts, your conversations and your projects stay in place.
+Then run `docker compose up -d --build`. Updates keep your tools.
 
-## Back up
+### Back up
 
 Everything is in two volumes, `home` and `projects`. Studio is stopped during the copy:
 
 ```bash
 docker compose stop
 docker compose run --rm -T --entrypoint tar studio cz -C / home/node projects > studio.tar.gz
-docker compose start
+docker compose up -d
 ```
 
-This file contains your accounts: keep it somewhere safe. The connection to Tailscale is not in it: do it again on a new server. To put it back, on this server or another one, replace the second command with `docker compose run --rm -T --entrypoint tar studio xz -C / < studio.tar.gz`.
+This file contains your accounts: keep it somewhere safe. To put it back, on this server or another one, replace the second command with `docker compose run --rm -T --entrypoint tar studio xz -C / < studio.tar.gz`. The connection to Tailscale is not in it: on another server, the installation makes it again.
+
+## Without Tailscale
+
+End the installation line with `sh -s -- tunnel` instead of `sh`. You then open Studio through an SSH tunnel, to leave open on your PC:
+
+```bash
+ssh -N -L 4088:127.0.0.1:3088 root@server-address
+```
+
+Studio is at [127.0.0.1:4088](http://127.0.0.1:4088). Closing the tunnel does not stop the agents.
+
+## Security
+
+- **Keep this server for Studio.** The agents run commands there, and your accounts are stored there. The container keeps them apart from the rest of the server, without being an absolute protection.
+- **Never publish port 3088 on the Internet.** At this address, Studio asks for no password. It is only open on the server itself; Tailscale goes through another port, with the access code.
+- **Tailscale runs apart.** The agents cannot use it to reach your other devices.
+- **The update service commands Docker**, so the whole server. It runs apart, without a network. All the agents can do is ask it to install the official version.
 
 ## What is still missing
 
-- A public address, without Tailscale or a tunnel.
-- The [integrated browser](navigation.md#browser-tab), which needs the Windows application.
+- The [built-in browser](navigation.md#browser-tab), which needs the Windows application.
 - [Computer Use](computer-use.md), for Windows only.
+- A public address, without Tailscale or a tunnel.
 - A button to clone a repository or browse the folders of the server.

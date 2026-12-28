@@ -4,6 +4,10 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
+## On a server
+
+- **Studio on a Linux server (experimental)**: one line installs Studio and its agents, which carry on when your PC is off. You find them on all your devices through a private address, and a button installs new versions. The Windows application 6.0.0 does not change. See [Studio on a server](docker.md).
+
 ## 6.0.0
 
 - **The engine is included**: Studio runs with **Prime Agent 0.10.10**, shipped in the installer. There are no more components to download or repair. On the first start, the engine installs its Python by itself.

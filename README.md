@@ -79,6 +79,8 @@ This is not a sandbox or a per-click approval flow. Screenshots go to the select
 
 **From your phone:** open Studio over a trusted local network or private Tailscale connection, or install its PWA. Choose consultation or full control. Conversations open at the latest messages, and you can download a complete file. The host PC must stay on to run agents. [Mobile access](docs/en/lan.md) · [PWA and notifications](docs/en/pwa.md)
 
+**On a server (experimental):** one line installs Studio and its agents on a Linux server. They carry on when your PC is off, and you find them on all your devices. [On a server](docs/en/docker.md)
+
 **Between PCs:** optionally sync conversations and Roadmaps through **your own Cloudflare R2 bucket**, with content encrypted before upload. Retrieve uploaded work even when the source PC is offline. This does not sync project folders or move running agents between machines. Configure it in **Preferences → Sync**.
 
 ## Connect external tools

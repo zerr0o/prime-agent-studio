@@ -62,6 +62,14 @@ Le Studio sert directement les fichiers du dépôt. Pour travailler pendant des 
 
 `npm run test:settings` vérifie la navigation, le focus, les changements réseau, le QR, les langues et les largeurs 390/320 px. `test/remote-network.test.mjs` vérifie la conservation du PIN, les échecs, les révisions concurrentes, les permissions et les agents toujours actifs. Les tests utilisent uniquement des données temporaires et des ports loopback. Définissez `PRIME_STUDIO_TEST_BROWSER=chrome` pour Chrome à la place d’Edge dans les tests d’interface concernés.
 
+## Version pour serveur
+
+Le code est le même que celui de l’application Windows. Sans bureau (Linux sans écran), `createApp` a `desktop: false`, `bootstrap` annonce `nativeFileOpen: false` et la page porte `data-server` : tout ce qui est propre à un serveur dépend de l’un des trois. Sur un PC, rien ne doit en paraître ; `test/server.test.mjs` et `test/pwa.test.mjs` le vérifient. Le dossier `docker/`, `Dockerfile` et `compose.yaml` ne sont pas dans l’installateur Windows.
+
+`.github/workflows/docker-image.yml` construit l’image quand une release est publiée, sans modifier cette release : les tests sous Linux x86-64 et Arm64, une vraie installation suivie de vraies mises à jour (`scripts/test-server-install.sh`), puis l’envoi sur `ghcr.io`. Une version stable prend les étiquettes `latest` et `beta`, une bêta seulement `beta`. Lancez-le à la main sur `main` pour publier une image plus récente de la même version. Pour essayer vos changements : `docker build -t studio-essai .`, puis `STUDIO_IMAGE=studio-essai docker compose up -d`.
+
+`lib/server-updates.mjs` compare la révision de l’image à celle du registre et laisse une demande vide dans un dossier partagé. `docker/update.sh`, dans un autre conteneur, est seul à commander Docker.
+
 ## Vérifications
 
 ```powershell

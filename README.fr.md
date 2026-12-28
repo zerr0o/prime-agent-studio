@@ -79,6 +79,8 @@ Ce n’est ni un environnement isolé ni une validation clic par clic. Les captu
 
 **Depuis votre téléphone :** ouvrez Studio sur un réseau local de confiance ou une connexion privée Tailscale, ou installez sa PWA. Choisissez la consultation ou le contrôle complet. Les conversations s’ouvrent sur les derniers messages et vous pouvez télécharger un fichier complet. Le PC hôte doit rester allumé pour exécuter les agents. [Accès mobile](docs/lan.md) · [PWA et notifications](docs/pwa.md)
 
+**Sur un serveur (expérimental) :** une ligne installe Studio et ses agents sur un serveur Linux. Ils continuent quand votre PC est éteint, et vous les retrouvez sur tous vos appareils. [Sur un serveur](docs/docker.md)
+
 **Entre PC :** synchronisez, si vous le souhaitez, conversations et Roadmaps dans **votre propre bucket Cloudflare R2**, avec un contenu chiffré avant l’envoi. Retrouvez les travaux déjà envoyés même si le PC source est éteint. Cela ne synchronise pas les dossiers de projet et ne déplace pas les agents actifs entre machines. Réglez cette option dans **Préférences → Synchronisation**.
 
 ## Connectez vos outils externes

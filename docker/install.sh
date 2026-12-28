@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs Prime Agent Studio on a Linux server: docs/en/docker.md
-#   curl -fsSL https://raw.githubusercontent.com/zerr0o/prime-agent-studio/main/docker/install.sh | sudo sh
+#   curl -fsSL https://raw.githubusercontent.com/zerr0o/prime-agent-studio/main/docker/install.sh | sh
 # After "sh -s --": "fr" for messages in French, "tunnel" to do without Tailscale.
 # Run it again to repair Studio, or to see its address. It never erases anything.
 set -eu

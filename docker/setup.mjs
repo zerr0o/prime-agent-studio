@@ -72,8 +72,8 @@ if (code)
   );
 else
   say(
-    'Votre code d’accès ne change pas. Pour en avoir un autre :\n  cd /opt/prime-agent-studio && sudo docker compose exec studio node /app/docker/setup.mjs fr code',
-    'Your access code stays the same. To get another one:\n  cd /opt/prime-agent-studio && sudo docker compose exec studio node /app/docker/setup.mjs code',
+    'Votre code d’accès ne change pas. Pour en avoir un autre :\n  cd /opt/prime-agent-studio && docker compose exec studio node /app/docker/setup.mjs fr code',
+    'Your access code stays the same. To get another one:\n  cd /opt/prime-agent-studio && docker compose exec studio node /app/docker/setup.mjs code',
   );
 say(
   '\nSur chaque appareil, installez Tailscale (https://tailscale.com/download) avec le même compte,\npuis ouvrez cette adresse. La première ouverture peut prendre une minute.',
