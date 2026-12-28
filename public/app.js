@@ -7661,8 +7661,12 @@ function openViewSkills(view) {
     },
   });
 }
-// Global settings have no project of their own: list the skills of the current one.
-const skillsCwd = () => state.projectCwd || state.projects?.[0]?.cwd;
+// Global settings have no project of their own: list the skills of the current one, or of another
+// when its folder is missing.
+const skillsCwd = () => {
+  const present = state.projects.filter((p) => p.exists !== false);
+  return (present.find((p) => samePath(p.cwd, state.projectCwd)) || present[0])?.cwd;
+};
 const presetEditor = createPresetEditor({ $, state, api, openModelPicker, icon, autosave: modelAutosave, applyStudioPreferences, skillPicker, skillsCwd });
 const paintDefaultSkills = setupSkillsField($('default-main-skills'), {
   icon,

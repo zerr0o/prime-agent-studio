@@ -4945,6 +4945,10 @@ export const messages = {
     fr: 'Le port {value1} est déjà utilisé. Ouvrez http://127.0.0.1:{value2} ou définissez PORT.',
     en: 'Port {value1} is already in use. Open http://127.0.0.1:{value2} or set PORT.',
   },
+  'server.dossier_introuvable': {
+    fr: 'Le dossier {value1} est introuvable ou inaccessible.',
+    en: 'The folder {value1} was not found or cannot be accessed.',
+  },
   'server.ce_dossier_est_introuvable_ou_inaccessible': {
     fr: 'Ce dossier est introuvable ou inaccessible.',
     en: 'This folder was not found or cannot be accessed.',

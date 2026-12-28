@@ -68,4 +68,6 @@ test('the resources of a folder are read once for a burst of requests, and again
   assert.ok(catalog.commands.some((command) => command.name === 'skill:notes'));
   assert.equal(reads, 2);
   await assert.rejects(createCommandService().list({ cwd }), { status: 503 });
+  const renamed = resolve('renamed-by-an-agent');
+  await assert.rejects(service.list({ cwd: renamed }), ({ status, message }) => status === 400 && message.includes(renamed));
 });
