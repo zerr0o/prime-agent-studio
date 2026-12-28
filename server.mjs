@@ -345,7 +345,8 @@ export function createApp(options = {}) {
   // The Studio of a server has its own icons: the same phone can hold it beside the one of a PC.
   const icons = desktop ? join(ROOT, 'assets') : join(ROOT, 'docker', 'icons');
   // In its container, all addresses: compose.yaml publishes the port for the machine itself only.
-  const address = options.address || process.env.PRIME_STUDIO_LISTEN || '127.0.0.1';
+  const address =
+    options.address || (process.platform !== 'win32' && process.env.PRIME_STUDIO_LISTEN) || '127.0.0.1';
   const voice = createVoice({ dataDir, agentHome, ...options.voice });
   const store =
     options.store ||

@@ -816,6 +816,8 @@ const prefs = {
   modelFavorites: [],
   ...readStorage('preferences', {}),
 };
+// Known at once, unlike what the server says of itself later. Never on a PC.
+const onServer = document.documentElement.hasAttribute('data-server');
 const state = {
   projects: [],
   projectCwd: null,
@@ -5742,7 +5744,7 @@ function openProjectDialog() {
   selectProjectColor(colors, 'transparent');
   const syncInput = $('project-sync');
   if (syncInput) syncInput.checked = true;
-  if (!state.nativeFileOpen) {
+  if (onServer) {
     bindText($('project-intro'), () => tr('projects.server_intro'));
     bindAttribute($('project-cwd'), 'placeholder', () => tr('example.projectPathServer'));
   }
@@ -5900,7 +5902,7 @@ function openProjectMenu(cwd, anchor) {
   const linkItem = $('project-menu').querySelector('[data-project-action="link"]');
   if (linkItem) linkItem.hidden = state.readOnly || p.sync === false || !getSyncSnapshot()?.configured;
   const openItem = $('project-menu').querySelector('[data-project-action="open"]');
-  if (!state.nativeFileOpen) openItem.hidden = true;
+  if (onServer) openItem.hidden = true;
   openItem.disabled = p.exists === false;
   const terminalButton = $('project-menu').querySelector('[data-project-action="terminal"]');
   if (terminalButton) {
@@ -7664,7 +7666,7 @@ function openViewSkills(view) {
 // Global settings have no project of their own: list the skills of the current one. On a server, of
 // another when its folder is missing.
 const skillsCwd = () => {
-  if (state.nativeFileOpen) return state.projectCwd || state.projects?.[0]?.cwd;
+  if (!onServer) return state.projectCwd || state.projects?.[0]?.cwd;
   const present = state.projects.filter((p) => p.exists !== false);
   return (present.find((p) => samePath(p.cwd, state.projectCwd)) || present[0])?.cwd;
 };
