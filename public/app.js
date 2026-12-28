@@ -96,6 +96,7 @@ import { createVoiceUI } from './voice.js';
 import { createQuestions } from './questions.js';
 import { createComputerUse } from './computer-use.js';
 import { createBrowserPanels, endBrowser, paintBrowserOption, renderBrowserTool, showsPages } from './browser.js';
+import { habits } from './browser-device.js';
 import { onPressOutside } from './press-outside.js';
 import { createPushSettings } from './push.js';
 import {
@@ -1735,31 +1736,38 @@ function browserPanelClosed(sid) {
 function browserPanelOpened(sid) {
   if (suppressedBrowserSessions.delete(sid)) writeStorage(suppressKey,[...suppressedBrowserSessions]);
 }
+const serverBrowser=document.documentElement.dataset.server==='browser';
 let watchedBrowserSid=null, watchStarted=0, probing=false;
 function browserWatchTarget() {
   const view=convViews?.focused(), sid=view?.sessionId;
-  return window.__PRIME_STUDIO_DESKTOP__===true && !document.hidden && state.online && !state.readOnly &&
-    sid && !view.loading && !view.unavailable && !browserPanels.shows(sid) && !suppressedBrowserSessions.has(sid) ? sid : null;
+  // A page can wait for the user of a server, while its command runs.
+  const wanted=window.__PRIME_STUDIO_DESKTOP__===true ? !suppressedBrowserSessions.has(sid) : serverBrowser && isRunning(runForView(view));
+  return wanted && !document.hidden && state.online && !state.readOnly &&
+    sid && !view.loading && !view.unavailable && !browserPanels.shows(sid) ? sid : null;
 }
 function syncBrowserPanels() {
   if (!convViews || !state.initialized) return;
   browserPanels.sync(getVisibleBrowserHosts(), null, placedPanels());
   const sid=browserWatchTarget();
-  if (sid!==watchedBrowserSid) { watchedBrowserSid=sid; watchStarted=Date.now(); }
+  // The clock of a server is not the one of this device: what it says first is where it starts.
+  if (sid!==watchedBrowserSid) { watchedBrowserSid=sid; watchStarted=serverBrowser ? 0 : Date.now(); }
 }
 async function probeBrowserOpen() {
   const sid=watchedBrowserSid, started=watchStarted;
   if (!sid || probing || browserWatchTarget()!==sid) return;
   probing=true;
   try {
-    const {agentOpenedAt}=await api(`/api/browser/state?${new URLSearchParams({sessionId:sid,presence:'1'})}`);
-    if (started===watchStarted && browserWatchTarget()===sid && agentOpenedAt>=started) {
+    const {agentOpenedAt,waiting}=await api(`/api/browser/state?${new URLSearchParams({sessionId:sid,presence:'1',...habits()})}`);
+    if (started!==watchStarted || browserWatchTarget()!==sid) return;
+    // On a phone, the page would take the place of the conversation: only for one that waits for the user.
+    const beside=!serverBrowser || started && innerWidth>1080 && !suppressedBrowserSessions.has(sid);
+    if (waiting || beside && agentOpenedAt>=started) {
       watchStarted=agentOpenedAt+1; showBrowserForSession(sid);
-    }
+    } else if (!started) watchStarted=agentOpenedAt+1;
   } catch { /* Offline; check again only while this conversation is focused. */ }
   finally { probing=false; }
 }
-if (window.__PRIME_STUDIO_DESKTOP__===true) {
+if (window.__PRIME_STUDIO_DESKTOP__===true || serverBrowser) {
   setInterval(probeBrowserOpen,1500);
   document.addEventListener('visibilitychange',syncBrowserPanels);
 }

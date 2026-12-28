@@ -43,8 +43,8 @@
       "fr": "docs/changelog.md",
       "en": "docs/en/changelog.md",
       "reviewed": {
-        "fr": "3e32907f1df37b57e0d03af557f86d044148e228a49ea88b2cc02baf0d4d7607",
-        "en": "723a15795432fe3adf8d0e8a115d52a18a6aea4158b51c0d8480c94b70bf7883"
+        "fr": "f36863562de53ffff849e06866f14cb005f9131e5b4969ecb47d3448a4b5f621",
+        "en": "97fa06ce9f29c5dba23ba1bd1de56fe01b46b5357665a3779c2f0c4792e8dd4f"
       }
     },
     {
@@ -70,8 +70,8 @@
       "fr": "docs/development.md",
       "en": "docs/en/development.md",
       "reviewed": {
-        "fr": "f9de06519c0ce710f5f57f59431da95262a9b9d16f08e8308efc24f610fec2dc",
-        "en": "fdf853ca591dec8d9ebe1123de413c9f1d5e1db582d274e33ab357157074da51"
+        "fr": "081a46f60b92ea2684efaf1b09028f06f1f8bce807c0a4b664f8aa8aed2213bc",
+        "en": "84d06dc0f7730c62fd78c9f0e5f427551e3d45964c3d7ec609b3765193228e98"
       }
     },
     {
@@ -133,8 +133,8 @@
       "fr": "docs/navigation.md",
       "en": "docs/en/navigation.md",
       "reviewed": {
-        "fr": "03ac6c16f282dd809c5346bc1b51802509a4462b60726cbc00cec1a18a748394",
-        "en": "4262c0aa697a34d04152ee57c1b3306699bfc156f7c84c543d3b10f0416703b9"
+        "fr": "53761014c532a3dfd6656761fa9130fe3cd9aeb9bdfb9cf6a095eff98feceeb8",
+        "en": "8e0e83c82d019e69c59ac511df95a20c2985525ad8c8c0d652890cea4814d701"
       }
     },
     {
@@ -187,8 +187,8 @@
       "fr": "docs/docker.md",
       "en": "docs/en/docker.md",
       "reviewed": {
-        "fr": "963304b7b48197d4be2dba9c4c41efb0f7043780a1c0b9785e83f4a7a73a0503",
-        "en": "065ed1f0f09db40e9acbd8c2cf7a51f00ca58db84c22e400ea75a0f6b13d9569"
+        "fr": "2684a0e36301ecc770e60de1a61c44839c3510dbff814a35ccc159668fb61cfb",
+        "en": "a90cf87bfb8d71fc0427de8325c84993113e629063aa00797825cc83b95dc397"
       }
     }
   ]

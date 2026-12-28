@@ -2,7 +2,7 @@ import { browserOrigin, LOCAL_FILES, normalizeBrowserAddress } from './browser-a
 import { createBrowserDirectory, createBrowserFeed, createBrowserSessionMenu } from './browser-session-menu.js';
 import { createNativePane, nativeCore } from './browser-native.js';
 import { createAfar } from './browser-afar.js';
-import { createDevicePane, seesPages } from './browser-device.js';
+import { createDevicePane, seesPages, soundless } from './browser-device.js';
 import { createSiteTools } from './browser-site.js';
 import { t as tr, bindText, bindAttribute } from './i18n.js';
 
@@ -138,7 +138,7 @@ export function createBrowserViewer({ api, getContext, icon, toast, onPick, free
   const actions = ['back','forward','reload'].map((action,i) => button(nav, action,
     ['arrow-left','arrow-right','refresh'][i], () => post('navigate', { action, tabId:state.activeTab })));
   nav.append(field.parentElement);
-  const mute = (free || remote) && button(nav,'mute','speaker',()=>remote && !state.muted ? native.mute() : post('mute',{muted:!state.muted}));
+  const mute = !soundless && (free || remote) && button(nav,'mute','speaker',()=>remote && !state.muted ? native.mute() : post('mute',{muted:!state.muted}));
   // A field of the page in a frame of another site is not known here: its keyboard is asked for.
   const keys = remote && button(nav,'keyboard','keyboard',()=>native.keyboard());
   if (keys) keys.onmousedown=e=>e.preventDefault();

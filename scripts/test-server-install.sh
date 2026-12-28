@@ -51,6 +51,24 @@ expect "the installation leaves two files and a folder" "$(ls -A | tr '\n' ' ')"
 expect "Studio answers" "$(build) $(health)" "first healthy"
 expect "to the machine" "$(from host http://127.0.0.1:3088/api/health)" 200
 expect "and not to its neighbors" "$(from prime-agent-studio_default http://studio:3088/api/health)" 403
+# What an agent has running, that the user opens in the browser of Studio.
+in_studio mkdir /tmp/site
+docker compose cp "$here/scripts/fixtures/server-page.html" studio:/tmp/site/index.html 2> /dev/null
+docker compose exec -d studio python3 -m http.server -d /tmp/site 8000 < /dev/null
+browse() {
+  docker run --rm --network host -v "$here/scripts:/scripts:ro" --entrypoint node "$image" \
+    /scripts/test-server-browser.mjs http://127.0.0.1:3088 http://localhost:8000 "$1"
+}
+expect "a page of the server shows on a device" "$(browse new)" "shown, new"
+expect "whose site remembers it, once the browser was stopped" \
+  "$(docker compose restart browser 2> /dev/null && browse back)" "shown, back"
+docker compose cp "$here/scripts/fixtures/server-model.mjs" studio:/tmp/model.mjs 2> /dev/null
+docker compose exec -d studio node /tmp/model.mjs < /dev/null
+in_studio sh -c 'sleep 1; curl -q -s http://127.0.0.1:3088/api/runs -H "Content-Type: application/json" \
+  -d "{\"cwd\":\"/projects\",\"message\":\"Sign in\",\"model\":\"test/one\"}" > /dev/null
+  for _ in $(seq 1 120); do [ ! -s /tmp/said ] || break; sleep 1; done'
+expect "a command of an agent opens a page for the user" "$(in_studio grep -c 'Opened in the browser' /tmp/said)" 1
+expect "the browser has no network" "$(docker compose exec -T browser curl -q -m 3 -s http://studio:3088 < /dev/null || echo $?)" 6
 in_studio sh -c 'echo kept > /projects/file && echo kept > ~/file'
 expect "the agents cannot speak for the updater" "$(in_studio sh -c 'echo x > /run/updates/status.json' 2>&1 | grep -c denied)" 1
 

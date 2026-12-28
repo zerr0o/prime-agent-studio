@@ -41,6 +41,24 @@ They live in the `/projects` folder of the server.
 - **Private repository**: create a key with `docker compose exec studio ssh-keygen -t ed25519`, then add to your Git account what `docker compose exec studio cat /home/node/.ssh/id_ed25519.pub` shows.
 - **Subscription account**: the sign-in page ends on a `localhost` address that does not open. Copy that whole address and paste it in Studio, in the field it offers.
 
+## The browser
+
+The [built-in browser](navigation.md#browser-tab) runs on the server, and its pages show on the device you have in hand: with the mouse and the keyboard on a computer, with your fingers on a phone.
+
+- **Sign in to an account**: when a command of the agent opens a page, for example `gh auth login`, this page appears beside the conversation. Sign in there, and the command goes on.
+- **You stay signed in** to your sites, project by project, after an update too.
+- **`localhost` is the server**: open there what your agents have running.
+- **The agent can use it**, as on a PC, if you allow it under the message field.
+- **Files**: what you download lands on the server, then **Save to this device** gives it to you. A file of your device can also be attached to a page.
+
+It takes almost no memory as long as no page is open, then about 250 MB, and more for heavy pages. A page that nobody uses for an hour closes; a button opens it again.
+
+Three differences with the browser of a PC:
+
+- **There is no sound.**
+- **Passkeys do not work.** Choose another way to sign in, for example your password.
+- **Some sites ask for one more check** the first time, because they see the address of your host.
+
 ## Update
 
 **Update available** appears next to **Preferences**. Open **Preferences → Updates**, then **Update Studio**.
@@ -94,7 +112,7 @@ docker compose run --rm -T --entrypoint tar studio cz -C / home/node projects > 
 docker compose up -d
 ```
 
-This file contains your accounts: keep it somewhere safe. To put it back, on this server or another one, replace the second command with `docker compose run --rm -T --entrypoint tar studio xz -C / < studio.tar.gz`. The connection to Tailscale is not in it: on another server, the installation makes it again.
+This file contains your accounts: keep it somewhere safe. The sites open in the browser are not in it: on another server, you will sign in to them again. To put it back, on this server or another one, replace the second command with `docker compose run --rm -T --entrypoint tar studio xz -C / < studio.tar.gz`. The connection to Tailscale is not in it: on another server, the installation makes it again.
 
 ## Without Tailscale
 
@@ -111,11 +129,11 @@ Studio is at [127.0.0.1:4088](http://127.0.0.1:4088). Closing the tunnel does no
 - **Keep this server for Studio.** The agents run commands there, and your accounts are stored there. The container keeps them apart from the rest of the server, without being an absolute protection.
 - **Never publish port 3088 on the Internet.** At this address, Studio asks for no password. It is only open on the server itself; Tailscale goes through another port, with the access code.
 - **Tailscale runs apart.** The agents cannot use it to reach your other devices.
+- **The browser runs apart**, without a direct network and without access to your projects or to the accounts of Studio. What it asks for goes through Studio. An agent that you trust with it can act on the sites where you are signed in.
 - **The update service commands Docker**, so the whole server. It runs apart, without a network. All the agents can do is ask it to install the official version.
 
 ## What is still missing
 
-- The [built-in browser](navigation.md#browser-tab), which needs the Windows application.
 - [Computer Use](computer-use.md), for Windows only.
 - A public address, without Tailscale or a tunnel.
 - A button to clone a repository or browse the folders of the server.

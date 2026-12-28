@@ -7,6 +7,7 @@ services:
     image: *image
     environment:
       PRIME_STUDIO_IMAGE: *image
+      PRIME_STUDIO_BROWSER: /run/browser
     ports:
       # Studio asks for no password here, and its agents run commands. Keep 127.0.0.1: an SSH tunnel leads to it.
       - 127.0.0.1:${STUDIO_PORT:-3088}:3088
@@ -16,10 +17,34 @@ services:
       - projects:/projects
       - tailscale-status:/run/tailscale:ro
       - updates:/run/updates
+      - browser-in:/run/browser/in
+      - browser-out:/run/browser/out:ro
     restart: unless-stopped
     stop_grace_period: 20s
     # A runaway command of an agent must not freeze the whole server.
     pids_limit: 8192
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: local
+  # The browser of Studio, for you and for the agents. It has no network, and sees neither the projects nor the accounts:
+  # Studio brings it the pages, and takes what they give.
+  browser:
+    image: *image
+    entrypoint: [tini, --, node, /app/docker/browser.mjs]
+    network_mode: none
+    volumes:
+      # Its cookies: the sites where you are connected.
+      - browser:/home/node
+      - browser-in:/run/browser/in:ro
+      - browser-out:/run/browser/out
+    healthcheck:
+      disable: true
+    shm_size: 1gb
+    # When the server lacks memory, this goes first, and comes back.
+    oom_score_adj: 500
+    restart: unless-stopped
+    pids_limit: 4096
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     logging:
@@ -86,3 +111,6 @@ volumes:
   tailscale:
   tailscale-status:
   updates:
+  browser:
+  browser-in:
+  browser-out:

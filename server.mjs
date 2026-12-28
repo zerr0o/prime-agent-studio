@@ -72,6 +72,7 @@ import { createRoadmapSessionResolver } from './lib/roadmap-session.mjs';
 import { createComputerUseManager, modelSupportsImages } from './lib/computer-use.mjs';
 import { createSessionGate } from './lib/session-creation.mjs';
 import { createStudioBrowser } from './lib/browser-studio.mjs';
+import { chromiumBeside, createChromium } from './lib/browser-chromium.mjs';
 import { createFreePages } from './lib/browser-free.mjs';
 import { createComputerUseBridge } from './lib/computer-use-bridge.mjs';
 import { createProjectArchives } from './lib/project-archives.mjs';
@@ -310,6 +311,7 @@ async function historyJson(req, res, status, value) {
   res.writeHead(status, headers);
   res.end(raw);
 }
+const peerOf = (req) => req.socket.remoteAddress?.replace(/^::ffff:/, '');
 /** In a container, the address by which the machine that runs it comes in. */
 function containerHost() {
   try {
@@ -488,7 +490,18 @@ export function createApp(options = {}) {
     readEdges,
     includeModel: true,
   });
-  const browser = createStudioBrowser({ store, runs, pushEvent, askBeforeNewDomain: async () => (await store.getStudioPreferences?.())?.askBeforeNewDomain === true, connectNative: options.connectNative, freePages: createFreePages(join(dataDir, 'independent-browsers.json')), uploadsFolder: join(dataDir, 'browser-uploads'), openDirectory: options.openDirectory || openDirectory, protectedPorts: () => [server.address()?.port, ...remoteNetwork.listenerPorts(), 9222, 9223].filter(Boolean) });
+  // On a server, for want of the Windows application.
+  const chromium =
+    options.chromium ||
+    (!desktop && process.env.PRIME_STUDIO_BROWSER
+      ? createChromium({
+          link: chromiumBeside(process.env.PRIME_STUDIO_BROWSER),
+          downloads: join(homedir(), 'Downloads'),
+          memory: join(dataDir, 'browser-habits.json'),
+          field: readFile(join(ROOT, 'src-tauri', 'src', 'native_field.js'), 'utf8'),
+        })
+      : undefined);
+  const browser = createStudioBrowser({ store, runs, pushEvent, chromium, askBeforeNewDomain: async () => (await store.getStudioPreferences?.())?.askBeforeNewDomain === true, connectNative: options.connectNative, freePages: createFreePages(join(dataDir, 'independent-browsers.json')), uploadsFolder: join(dataDir, 'browser-uploads'), openDirectory: options.openDirectory || openDirectory, protectedPorts: () => [server.address()?.port, ...remoteNetwork.listenerPorts(), 9222, 9223].filter(Boolean) });
   const computerBridge =
     options.computerBridge ||
     createComputerUseBridge({
@@ -603,7 +616,8 @@ export function createApp(options = {}) {
         const run = [...runs.values()].find((run) => run.sessionId === sessionId && run.status === 'running');
         return browser.tool(action, { ownerId: run?.id, rootSessionId: sessionId }, params, signal);
       },
-      computerTool: (...args) => computerBridge.call(...args),
+      showPage: chromium && browser.show,
+      computerTool: desktop && ((...args) => computerBridge.call(...args)),
       openConversation,
       onSessionWoken: (session) => void followSession(session),
       onWakeUps: wakeUps.note,
@@ -1759,10 +1773,7 @@ export function createApp(options = {}) {
     );
     try {
       // Nothing here asks who is there: in a container, only the machine itself comes in, never its neighbors.
-      if (
-        address !== '127.0.0.1' &&
-        !['127.0.0.1', containerHost()].includes(req.socket.remoteAddress?.replace(/^::ffff:/, ''))
-      )
+      if (address !== '127.0.0.1' && !['127.0.0.1', containerHost()].includes(peerOf(req)))
         throw new HttpError(403, tr('server.acces_limite_au_reseau_prive_configure'));
       const host = req.headers.host || '';
       if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host))
@@ -2684,7 +2695,7 @@ export function createApp(options = {}) {
       // Computer Use: session-scoped real desktop lease. Enabling needs a
       // selected existing session or the current run. Disable/stop only
       // clear desktop input, never the agent run or the server.
-      if (path.startsWith('/api/browser/')) return await browser.http({ path, method, url, req, res, json, readBody, sendFile: (file) => sendFileStream(req, res, method, file) });
+      if (path.startsWith('/api/browser/')) return await browser.http({ path, method, url, req, res, json, readBody, tunnel: !!chromium && peerOf(req) === containerHost(), sendFile: (file) => sendFileStream(req, res, method, file) });
       if (method === 'GET' && path === '/api/computer-use') {
         return json(
           res,
@@ -2743,7 +2754,8 @@ export function createApp(options = {}) {
         let file, edit;
         if (path === '/' || path === '/index.html') {
           file = join(ROOT, 'index.html');
-          if (!desktop) edit = (html) => Buffer.from(html.toString().replace('<html ', '<html data-server '));
+          const server = chromium ? '<html data-server="browser" ' : '<html data-server ';
+          if (!desktop) edit = (html) => Buffer.from(html.toString().replace('<html ', server));
         } else if (path === '/api-docs' || path === '/api-docs/') file = join(ROOT, 'public', 'api-docs.html');
         else if (path === '/openapi-v1.json') {
           res.writeHead(200, {

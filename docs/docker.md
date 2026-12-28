@@ -41,6 +41,24 @@ Ils vivent dans le dossier `/projects` du serveur.
 - **Dépôt privé** : créez une clé avec `docker compose exec studio ssh-keygen -t ed25519`, puis ajoutez à votre compte Git ce qu’affiche `docker compose exec studio cat /home/node/.ssh/id_ed25519.pub`.
 - **Compte par abonnement** : la page de connexion finit sur une adresse `localhost` qui ne s’ouvre pas. Copiez cette adresse en entier et collez-la dans Studio, dans le champ proposé.
 
+## Le navigateur
+
+Le [navigateur intégré](navigation.md#onglet-navigateur) tourne sur le serveur, et ses pages s’affichent sur l’appareil que vous avez en main : à la souris et au clavier sur un ordinateur, au doigt sur un téléphone.
+
+- **Se connecter à un compte** : quand une commande de l’agent ouvre une page, par exemple `gh auth login`, cette page apparaît à côté de la conversation. Connectez-vous-y, et la commande continue.
+- **Vous restez connecté** à vos sites, projet par projet, aussi après une mise à jour.
+- **`localhost` est le serveur** : ouvrez-y ce que vos agents font tourner.
+- **L’agent peut s’en servir**, comme sur un PC, si vous l’autorisez sous le champ de message.
+- **Fichiers** : ce que vous téléchargez arrive sur le serveur, puis **Enregistrer sur cet appareil** vous le donne. Un fichier de votre appareil peut aussi être joint à une page.
+
+Il ne prend presque pas de mémoire tant qu’aucune page n’est ouverte, puis environ 250 Mo, et plus pour les grosses pages. Une page que personne n’utilise pendant une heure se ferme ; un bouton la rouvre.
+
+Trois différences avec le navigateur d’un PC :
+
+- **Il n’y a pas de son.**
+- **Les clés d’accès (passkeys) ne marchent pas.** Choisissez une autre façon de vous connecter, par exemple le mot de passe.
+- **Certains sites demandent une vérification de plus** à la première connexion, car ils voient l’adresse de votre hébergeur.
+
 ## Mettre à jour
 
 **Mise à jour disponible** s’affiche à côté de **Préférences**. Ouvrez **Préférences → Mise à jour**, puis **Mettre à jour Studio**.
@@ -94,7 +112,7 @@ docker compose run --rm -T --entrypoint tar studio cz -C / home/node projects > 
 docker compose up -d
 ```
 
-Ce fichier contient vos comptes : gardez-le en lieu sûr. Pour le remettre en place, sur ce serveur ou un autre, remplacez la deuxième commande par `docker compose run --rm -T --entrypoint tar studio xz -C / < studio.tar.gz`. La connexion à Tailscale n’y est pas : sur un autre serveur, l’installation la refait.
+Ce fichier contient vos comptes : gardez-le en lieu sûr. Les sites ouverts dans le navigateur n’y sont pas : sur un autre serveur, vous vous y reconnecterez. Pour le remettre en place, sur ce serveur ou un autre, remplacez la deuxième commande par `docker compose run --rm -T --entrypoint tar studio xz -C / < studio.tar.gz`. La connexion à Tailscale n’y est pas : sur un autre serveur, l’installation la refait.
 
 ## Sans Tailscale
 
@@ -111,11 +129,11 @@ Studio est à l’adresse [127.0.0.1:4088](http://127.0.0.1:4088). Fermer le tun
 - **Réservez ce serveur à Studio.** Les agents y exécutent des commandes, et vos comptes y sont enregistrés. Le conteneur les sépare du reste du serveur, sans être une protection absolue.
 - **Ne publiez jamais le port 3088 sur Internet.** À cette adresse, Studio ne demande aucun mot de passe. Elle n’est ouverte que sur le serveur lui-même ; Tailscale passe par un autre port, avec le code d’accès.
 - **Tailscale tourne à part.** Les agents ne peuvent pas s’en servir pour atteindre vos autres appareils.
+- **Le navigateur tourne à part**, sans réseau direct et sans accès à vos projets ni aux comptes de Studio. Ce qu’il demande passe par Studio. Un agent à qui vous le confiez peut agir sur les sites où vous êtes connecté.
 - **Le service de mise à jour commande Docker**, donc tout le serveur. Il tourne à part, sans réseau. Les agents peuvent seulement lui demander d’installer la version officielle.
 
 ## Ce qui manque encore
 
-- Le [navigateur intégré](navigation.md#onglet-navigateur), qui demande l’application Windows.
 - [Computer Use](computer-use.md), réservé à Windows.
 - Une adresse publique, sans Tailscale ni tunnel.
 - Un bouton pour cloner un dépôt ou parcourir les dossiers du serveur.

@@ -49,7 +49,7 @@ download() {
   say downloading
   beat $box/status.json &
   beating=$!
-  if [ "$(df -Pk / | awk 'END { print $4 }')" -lt 2000000 ]; then
+  if [ "$(df -Pk / | awk 'END { print $4 }')" -lt 3000000 ]; then
     say failed disk
   else
     # Docker can forget an image as soon as another one takes its name.

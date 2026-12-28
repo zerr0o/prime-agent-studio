@@ -107,7 +107,7 @@ test('an update cut by a restart of the server, and an updater that stopped, are
   const full = (await f.updates.metadata()).request;
   assert.deepEqual([cut.status, full.status], ['failed', 'failed']);
   assert.match(cut.detail, /interrompue/);
-  assert.match(full.detail, /2 Go/);
+  assert.match(full.detail, /3 Go/);
   await utimes(join(f.folder, 'alive'), before, before);
   assert.deepEqual((await f.updates.metadata()).desktop, { alive: false });
 });

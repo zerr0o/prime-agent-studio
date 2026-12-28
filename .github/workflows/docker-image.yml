@@ -62,6 +62,10 @@ jobs:
         run: npm run setup:runtime
       - run: node --test --test-concurrency=2 test/*.test.mjs
       - run: npm run check
+      - name: Use the browser of a server, from the interface
+        # The machine has a Chrome for this one only.
+        if: matrix.arch == 'amd64'
+        run: node scripts/test-server-browser-ui.mjs
       - name: Build
         env:
           VERSION: ${{ steps.source.outputs.version }}

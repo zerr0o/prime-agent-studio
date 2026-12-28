@@ -21,10 +21,16 @@ const HIDDEN = 20000;
 // A field that is not asked for by a touch opens no keyboard.
 const ASKED = 2500;
 
+// A server is only reached through its address, and is also used from a computer. A PC never loads this.
+const server = globalThis.document?.documentElement?.dataset?.server === 'browser' && import('./browser-server.js');
 /** Another device than the computer that has the pages, and one that can show them. A web browser
     of that computer cannot: nothing would tell it from an agent. */
 export const seesPages = () =>
-  window.__PRIME_STUDIO_DESKTOP__ !== true && document.documentElement.dataset.remote === 'true' && typeof RTCPeerConnection === 'function';
+  !!server || window.__PRIME_STUDIO_DESKTOP__ !== true && document.documentElement.dataset.remote === 'true' && typeof RTCPeerConnection === 'function';
+/** The sound of a page stays on its server. */
+export const soundless = !!server;
+/** The sites that a server opens answer in the language of its user, and tell their time. */
+export const habits = () => server && { languages: navigator.languages.join(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
 let viewer;
 const bounded = (size) => Math.round(Math.min(SIZE[1], Math.max(SIZE[0], size)));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -225,7 +231,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
     try {
       const { w, h, dpr } = wanted();
       asked = [w, h, dpr].join();
-      const given = await ask('open', { viewer, w, h, dpr });
+      const given = await ask('open', { viewer, w, h, dpr, ...habits(), ...(server && { touch: matchMedia('(pointer: coarse)').matches }) });
       holder = viewer;
       if (!current()) return giveBack(given.ticket, session);
       ticket = given.ticket;
@@ -244,8 +250,8 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
     }
   }
   async function connect(offer, current) {
-    const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
-    const node = document.createElement('video');
+    const pc = server ? new (await server).ServerPeer({ sessionId: sid, ticket, frame }) : new RTCPeerConnection({ bundlePolicy: 'max-bundle' });
+    const node = pc.screen || document.createElement('video');
     node.className = 'browser-device';
     Object.assign(node, { playsInline: true, disablePictureInPicture: true, disableRemotePlayback: true });
     const stream = (node.srcObject = new MediaStream());
@@ -301,6 +307,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
   function follow(field) {
     settle();
     const recent = lastTap && performance.now() - lastTap.at < ASKED;
+    const typed = recent && !lastTap.mouse;
     if (field && 'value' in field) {
       if (keyboard.open) keyboard.hide();
       if (!recent) return say({ value: null });
@@ -312,7 +319,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
     written = field;
     // Asked for by hand over a field that is not known here, the keyboard stays.
     if (!field) return before && keyboard.open && keyboard.hide();
-    if (recent) {
+    if (typed) {
       keyboard.show(field);
       lastTap.at = 0;
     } else if (keyboard.open) keyboard.update(field);
@@ -333,6 +340,15 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
       if (x >= left && x <= left + w && y >= top && y <= top + h) keyboard.show(written);
     },
   });
+  if (server)
+    void server.then(({ followMouse }) =>
+      followMouse(frame, {
+        ...{ point, signal, send: say },
+        may: () => !phase && may(),
+        refused: (at) => phase || refused(at),
+        aimed: (at) => (lastTap = { ...at, at: performance.now(), mouse: true }),
+      }),
+    );
 
   // -------------------------------------------------------------- size, sight
   function resized() {

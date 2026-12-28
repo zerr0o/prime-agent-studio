@@ -24,10 +24,18 @@ RUN apt-get update \
     build-essential ca-certificates curl file git jq less openssh-client patch procps \
     python3 python3-venv ripgrep rsync tini unzip xz-utils zip \
   && rm -rf /var/lib/apt/lists/* \
-  && install -d -o node -g node /projects
+  && install -d -o node -g node /projects /run/browser/in /run/browser/out \
+  && printf '#!/bin/sh\nexec node /app/docker/open.mjs "$@"\n' > /usr/local/bin/xdg-open \
+  && chmod +x /usr/local/bin/xdg-open
+# The browser of Studio, with the letters of every language.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+    chromium fonts-droid-fallback fonts-liberation fonts-noto-color-emoji fonts-noto-core \
+  && rm -rf /var/lib/apt/lists/*
 COPY --link --from=parts /app /app
 COPY --link . /app
 ENV LANG=C.UTF-8 \
+  BROWSER=xdg-open \
   PRIME_STUDIO_LISTEN=0.0.0.0 \
   PRIME_STUDIO_TAILSCALE=/run/tailscale \
   PRIME_STUDIO_UPDATES=/run/updates \

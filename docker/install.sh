@@ -64,7 +64,7 @@ main() {
       stop "Il faut au moins 5 Go libres sur le disque." "This needs at least 5 GB of free disk space."
     image=$(sed -n 's/^STUDIO_IMAGE=//p' .env)
     image=${image:-ghcr.io/zerr0o/prime-agent-studio:latest}
-    say "Téléchargement de Studio (environ 400 Mo)…" "Downloading Studio (about 400 MB)…"
+    say "Téléchargement de Studio (environ 600 Mo)…" "Downloading Studio (about 600 MB)…"
     docker pull -q "$image" > /dev/null
     # The copy tells later whether the user has changed the other one: docker/update.sh.
     docker run --rm --network none --entrypoint cat "$image" /app/compose.yaml > .studio/compose.yaml

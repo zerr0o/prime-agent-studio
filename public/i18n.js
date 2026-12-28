@@ -1,4 +1,4 @@
-import { languages, resolveLanguage, formatMessage, knownMessage } from './i18n-core.js';
+import { languages, messages, resolveLanguage, formatMessage, knownMessage } from './i18n-core.js';
 export { languages };
 const STORAGE_KEY = 'prime-studio.language';
 let preference = 'auto';
@@ -13,7 +13,10 @@ const bound = new WeakMap();
 const references = new WeakMap();
 const collected = new FinalizationRegistry((reference) => bindings.delete(reference));
 export const getLanguage = () => language;
-export const t = (key, params) => formatMessage(key, params, language);
+// On a server, some messages have their own words: those of a PC speak of the PC.
+const onServer = !!globalThis.document?.documentElement?.hasAttribute?.('data-server');
+export const t = (key, params) =>
+  formatMessage(onServer && messages[`${key}.server`] ? `${key}.server` : key, params, language);
 export const translateKnown = (text) =>
   knownMessage(typeof text === 'function' ? evaluate(text) : text, language);
 export const onLanguageChange = (callback) => {

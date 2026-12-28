@@ -7,6 +7,7 @@ Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-
 ## On a server
 
 - **Studio on a Linux server (experimental)**: one line installs Studio and its agents, which carry on when your PC is off. You find them on all your devices through a private address, and a button installs new versions. The Windows application 6.0.0 does not change. See [Studio on a server](docker.md).
+- **Browser on the server**: the built-in browser works on a server too, with the mouse, the keyboard and your fingers. When a command of the agent asks you to sign in to an account, the page appears beside the conversation. See [the browser](docker.md#the-browser).
 
 ## 6.0.0
 

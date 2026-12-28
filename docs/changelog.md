@@ -7,6 +7,7 @@ Les changements par version. Retrouvez les installateurs et les archives du code
 ## Sur un serveur
 
 - **Studio sur un serveur Linux (expérimental)** : une ligne installe Studio et ses agents, qui continuent quand votre PC est éteint. Vous les retrouvez sur tous vos appareils par une adresse privée, et un bouton installe les nouvelles versions. L’application Windows 6.0.0 ne change pas. Voir [Studio sur un serveur](docker.md).
+- **Navigateur sur le serveur** : le navigateur intégré fonctionne aussi sur un serveur, à la souris, au clavier et au doigt. Quand une commande de l’agent demande de se connecter à un compte, la page apparaît à côté de la conversation. Voir [le navigateur](docker.md#le-navigateur).
 
 ## 6.0.0
 

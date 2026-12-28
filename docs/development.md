@@ -70,6 +70,8 @@ Le code est le même que celui de l’application Windows. Sans bureau (Linux sa
 
 `lib/server-updates.mjs` compare le numéro de construction de l’image à celui du registre et laisse une demande vide dans un dossier partagé. `docker/update.sh`, dans un autre conteneur, est seul à commander Docker.
 
+Le navigateur suit le même gestionnaire que sous Windows, `lib/browser.mjs`. `lib/browser-chromium.mjs` y remplace l’application, avec les mêmes commandes et les mêmes événements : il pilote Chromium par CDP, que `docker/browser.mjs` lance dans un conteneur sans réseau. Les deux conteneurs partagent `/run/browser` : `in`, où seul Studio écrit, et `out`, où seul le navigateur écrit. `lib/browser-screen.mjs` envoie les images de la page à l’appareil et reçoit ses gestes, que `public/browser-server.js` lit et écrit. Les commandes qui ouvrent une page trouvent `docker/open.mjs` sous le nom `xdg-open`. `node scripts/test-server-browser-ui.mjs` essaie l’ensemble avec le Chrome de votre machine, sans conteneur ; `scripts/test-server-browser.mjs` essaie un Studio installé.
+
 ## Vérifications
 
 ```powershell

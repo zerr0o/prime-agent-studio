@@ -1,0 +1,9 @@
+<!doctype html>
+<title>Page</title>
+<input autofocus oninput="document.title = this.value" />
+<script>
+  // Its title says what a device cannot know otherwise: scripts/test-server-browser.mjs.
+  const known = document.cookie.includes('known') ? 'back' : 'new';
+  document.cookie = 'known=1; max-age=99999';
+  document.title = [Intl.DateTimeFormat().resolvedOptions().timeZone, navigator.language, known].join(' ');
+</script>

@@ -239,7 +239,7 @@ function createScriptedRuntime(sessionDir) {
   return runtime;
 }
 
-export async function createCanvasSandbox({ root, port = 0, agents = 0, connectNative }) {
+export async function createCanvasSandbox({ root, port = 0, agents = 0, ...options }) {
   const agentHome = join(root, 'agent');
   const sessionDir = join(agentHome, 'sessions');
   const dataDir = join(root, 'studio');
@@ -310,7 +310,7 @@ export async function createCanvasSandbox({ root, port = 0, agents = 0, connectN
     initialCwd: folder(PROJECTS[0][0]),
     desktopRoot: '',
     runtime,
-    connectNative,
+    ...options,
   });
   if (fresh)
     for (const [name, color] of [...PROJECTS].reverse())

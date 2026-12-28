@@ -12,6 +12,7 @@
 !runtime
 !scripts
 !server.mjs
+!src-tauri/src/native_field.js
 scripts/fixtures
 scripts/test-*
 **/__pycache__

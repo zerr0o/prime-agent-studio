@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PNG_BASE64 } from '../scripts/fixtures/pixel.mjs';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
 import { execFile } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, readdir, realpath, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createApp } from '../server.mjs';
+import { createChromium } from '../lib/browser-chromium.mjs';
 import { commandCatalog } from '../lib/commands.mjs';
 import { cwdKey } from '../lib/store.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -111,6 +113,38 @@ test('a server makes the folder of a new project from its name, and a PC shows n
   assert.equal((await pc.api('/')).text, page);
   assert.match((await server.api('/')).text, /<html data-server /);
   assert.equal((await pc.api('/api/bootstrap?light=1')).json.preferences.nativeFileOpen, true);
+});
+
+test('the browser of a server is for the devices of the user, and its agents have only their own tools', async (t) => {
+  const link = { watch: (changed) => changed(true), close() {}, forget() {} };
+  const chromium = createChromium({ link, downloads: tmpdir(), memory: join(tmpdir(), 'none', 'habits.json') });
+  const { api } = await fixture(t, { desktop: false, chromium });
+  assert.match((await api('/')).text, /<html data-server="browser" /);
+  const body = { sessionId: `_free-${'a'.repeat(32)}`, viewer: 'b'.repeat(32), w: 800, h: 600, dpr: 1 };
+  assert.equal((await api('/api/browser/afar-open', { method: 'POST', body })).status, 403);
+});
+
+test('a command that opens a page finds the browser of its conversation', async (t) => {
+  const asked = [];
+  const tools = createServer(async (req, res) => {
+    let text = '';
+    for await (const part of req) text += part;
+    asked.push([req.headers.authorization, JSON.parse(text)]);
+    res.end(JSON.stringify(/refused/.test(text) ? { error: 'Not now.' } : { result: 'Shown.' }));
+  });
+  await new Promise((done) => tools.listen(0, '127.0.0.1', done));
+  t.after(() => tools.close());
+  const open = (url, env = { PRIME_STUDIO_TOOLS: `${tools.address().port}:secret`, RLM_SESSION_ID: 'one' }) =>
+    new Promise((done) => {
+      const script = fileURLToPath(new URL('../docker/open.mjs', import.meta.url));
+      execFile(process.execPath, [script, url], { env: { SystemRoot: process.env.SystemRoot, ...env } }, (error, _out, said) => done([error?.code || 0, said]));
+    });
+  assert.equal((await open('https://github.com/login/device'))[0], 0);
+  const request = { session: 'one', tool: 'browser_show', arguments: { url: 'https://github.com/login/device' } };
+  assert.deepEqual(asked, [['Bearer secret', request]]);
+  assert.match((await open('https://refused.example')).join(' '), /^1 Not now\./);
+  for (const refused of [open('/projects/page.html'), open('https://example.com', {})]) assert.equal((await refused)[0], 1);
+  assert.equal(asked.length, 2);
 });
 
 test('in a container, without a password, only the machine itself gets an answer', async (t) => {
