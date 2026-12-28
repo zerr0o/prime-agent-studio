@@ -4,10 +4,12 @@
 
 Changes by version. See [GitHub releases](https://github.com/zerr0o/prime-agent-studio/releases) for installers and source archives.
 
-## On a server
+## 6.0.1
 
-- **Studio on a Linux server (experimental)**: one line installs Studio and its agents, which carry on when your PC is off. You find them on all your devices through a private address, and a button installs new versions. The Windows application 6.0.0 does not change. See [Studio on a server](docker.md).
+- **Studio on a Linux server (experimental)**: one line installs Studio and its agents, which carry on when your PC is off. You find them on all your devices through a private address, and a button installs new versions. Nothing changes on your PC. See [Studio on a server](docker.md).
 - **Browser on the server**: the built-in browser works on a server too, with the mouse, the keyboard and your fingers. When a command of the agent asks you to sign in to an account, the page appears beside the conversation. See [the browser](docker.md#the-browser).
+- **Media viewer**: a picture or a video taller than the window was cut off at the bottom. It now shows whole.
+- **Skills**: in the Preferences, their list showed an error when the folder of the current project was gone. It now shows those of another project.
 
 ## 6.0.0
 
