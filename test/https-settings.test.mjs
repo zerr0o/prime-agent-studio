@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
-import { createTailscaleHttps, tailscaleSetupUrl } from '../lib/tailscale-https.mjs';
+import { mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createTailscaleHttps, tailscaleBeside, tailscaleSetupUrl } from '../lib/tailscale-https.mjs';
 import { fakeTailscale } from './fixtures/tailscale.mjs';
 import { preferencesFixture } from '../scripts/preview-preferences.mjs';
 
-async function fixture(t) {
-  const f = await preferencesFixture();
+async function fixture(t, options) {
+  const f = await preferencesFixture(options);
   t.after(() => f.close());
   const change = async (body) => {
     const response = await fetch(f.url + '/api/remote-access/network', {
@@ -74,6 +76,7 @@ test('approval and MagicDNS steps return only validated links and preserve exist
     'https://login.tailscale.com:8443/f/serve',
     'javascript:alert(1)',
     'https://login.tailscale.com/admin/machines',
+    'https://login.tailscale.com/a/1a2b/other',
   ])
     assert.equal(tailscaleSetupUrl(value), null);
 });
@@ -158,6 +161,42 @@ test('a matching proxy without a TLS listener is not reported as active', async 
   assert.ok((await service.verify(cli.origin, 3090)).error);
   const change = await service.prepare(3090);
   await assert.rejects(change.activate(), { status: 409 });
+});
+
+test('in a container, Tailscale runs beside Studio: first its sign-in link, then its address and nothing else', async (t) => {
+  const beside = await mkdtemp(join(tmpdir(), 'studio-beside-'));
+  t.after(() => rm(beside, { recursive: true, force: true }));
+  const f = await fixture(t, { beside }),
+    cli = fakeTailscale(),
+    says = (name, value) => writeFile(join(beside, `${name}.json`), JSON.stringify(value)),
+    enable = () => f.change({ channel: 'https', enabled: true });
+  assert.deepEqual((await f.app.remoteNetwork.get()).channels.map(({ kind }) => kind), ['https']);
+  assert.equal((await f.change({ channel: 'lan', enabled: true, host: '192.168.1.42' })).status, 400);
+  assert.match((await enable()).data.error, /COMPOSE_PROFILES=tailscale/);
+
+  const link = 'https://login.tailscale.com/a/1a2b3c4d';
+  await says('status', { BackendState: 'NeedsLogin', AuthURL: link });
+  const waiting = await enable();
+  assert.deepEqual([waiting.status, waiting.data.setupUrl], [409, link]);
+
+  await says('status', JSON.parse(await cli.run(['status'])));
+  await says('serve', {});
+  assert.equal((await enable()).status, 409, 'it does not lead here yet');
+  assert.equal((await f.app.remoteAccess.get()).configured, false);
+  await says('serve', {
+    TCP: { 443: { HTTPS: true } },
+    Web: { 'studio.taildemo.ts.net:443': { Handlers: { '/': { Proxy: 'http://studio:3090' } } } },
+  });
+  const ready = await enable();
+  assert.equal(ready.status, 200);
+  assert.match(ready.data.generatedCode, /^[0-9]{8}$/);
+  const [{ status, url, host, fixedPort }] = ready.data.channels;
+  assert.deepEqual([status, url, host, fixedPort], ['active', cli.origin, '0.0.0.0', true]);
+
+  // It stopped: what it had said remains.
+  const before = new Date(Date.now() - 120000);
+  await utimes(join(beside, 'status.json'), before, before);
+  assert.match((await tailscaleBeside(beside).verify(cli.origin, 3090)).error, /COMPOSE_PROFILES=tailscale/);
 });
 
 test('HTTPS changes preserve an active run and the local server instance', async (t) => {

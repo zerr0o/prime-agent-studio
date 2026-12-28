@@ -14,12 +14,51 @@ services:
       # Accounts, conversations, settings, and what the agents install.
       - home:/home/node
       - projects:/projects
+      - tailscale-status:/run/tailscale:ro
     restart: unless-stopped
     stop_grace_period: 20s
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     logging:
       driver: local
+  # With COMPOSE_PROFILES=tailscale in .env. It leads your devices to Studio, which asks for its access code.
+  # It works without any right on the machine, and apart from the agents: they cannot reach your devices.
+  tailscale:
+    profiles: [tailscale]
+    image: tailscale/tailscale:v1.106.6
+    environment:
+      TS_HOSTNAME: studio
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_AUTH_ONCE: "true"
+      # The time to open the link that connects it.
+      TS_BOOT_TIMEOUT: 1h
+      TS_SERVE_CONFIG: /etc/studio/serve.json
+    configs:
+      - source: serve
+        target: /etc/studio/serve.json
+    volumes:
+      - tailscale:/var/lib/tailscale
+      - tailscale-status:/status
+    healthcheck:
+      # Tells Studio its state and its address: lib/tailscale-https.mjs.
+      test: >-
+        cd /status && tailscale status --json --peers=false > new && mv new status.json &&
+        tailscale serve status --json > new && mv new serve.json
+      interval: 10s
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: local
+configs:
+  serve:
+    content: |
+      {
+        "TCP": { "443": { "HTTPS": true } },
+        "Web": { "$${TS_CERT_DOMAIN}:443": { "Handlers": { "/": { "Proxy": "http://studio:3090" } } } }
+      }
 volumes:
   home:
   projects:
+  tailscale:
+  tailscale-status:

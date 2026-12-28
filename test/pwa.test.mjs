@@ -112,6 +112,7 @@ test('PWA origin accepts only an exact HTTPS Tailscale hostname on a loopback ga
   ])
     assert.throws(() => validatePwaOrigin(bad));
   assert.throws(() => createLanGateway({ host: '100.100.1.20', config, publicOrigin: origin }), /loopback/);
+  assert.throws(() => createLanGateway({ host: '0.0.0.0', config }), /privée/, 'all addresses: only behind Tailscale');
 });
 test('install resources are public and correctly typed; all session data still requires login', async (t) => {
   const { api } = await fixture(t);

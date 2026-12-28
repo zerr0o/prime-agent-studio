@@ -7,7 +7,7 @@ import { createLanGateway } from '../lib/lan.mjs';
 import { createTailscaleHttps } from '../lib/tailscale-https.mjs';
 import { fakeTailscale } from '../test/fixtures/tailscale.mjs';
 
-export async function preferencesFixture({ runtime } = {}) {
+export async function preferencesFixture({ runtime, beside } = {}) {
   const temp = await mkdtemp(join(tmpdir(), 'prime-preferences-preview-'));
   const cwd = join(temp, 'Projet de démonstration'),
     agentHome = join(temp, 'agent');
@@ -30,7 +30,8 @@ export async function preferencesFixture({ runtime } = {}) {
     },
     openDirectory: async () => {},
     networkOptions: {
-      httpsService: createTailscaleHttps({ run: tailscale.run }),
+      beside,
+      httpsService: beside ? undefined : createTailscaleHttps({ run: tailscale.run }),
       interfaces: () => ({
         'Wi-Fi': [{ family: 'IPv4', internal: false, address: '192.168.1.42' }],
         Ethernet: [{ family: 'IPv4', internal: false, address: '192.168.10.42' }],

@@ -418,7 +418,8 @@ export function createDesktopUpdates({
     }, 1000);
   }
   async function refresh() {
-    const remote = getContext().remote === true;
+    const server = getContext().nativeFileOpen === false;
+    const remote = getContext().remote === true && !server;
     const native = Boolean(core) && !remote;
     clearRemoteTimer();
     $('browser').hidden = native || remote;
@@ -426,7 +427,7 @@ export function createDesktopUpdates({
     $('native').hidden = !native;
     if (!native) {
       if (remote) await refreshRemote();
-      else if (getContext().nativeFileOpen === false) {
+      else if (server) {
         message('scope', 'updates.server_scope');
         message('browser', 'updates.server');
       }

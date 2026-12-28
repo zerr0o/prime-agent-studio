@@ -1645,6 +1645,14 @@ export const messages = {
     fr: 'Connectez Tailscale sur ce PC avant d’activer HTTPS.',
     en: 'Connect Tailscale on this PC before enabling HTTPS.',
   },
+  'https.not_started': {
+    fr: 'Tailscale ne tourne pas sur ce serveur. Ajoutez COMPOSE_PROFILES=tailscale au fichier .env de Studio, relancez docker compose up -d, puis réessayez.',
+    en: 'Tailscale is not running on this server. Add COMPOSE_PROFILES=tailscale to the .env file of Studio, run docker compose up -d again, then retry.',
+  },
+  'https.sign_in': {
+    fr: 'Connectez cette machine à votre réseau Tailscale, puis réessayez.',
+    en: 'Connect this machine to your Tailscale network, then retry.',
+  },
   'https.magicdns': {
     fr: 'Activez MagicDNS dans les paramètres DNS de Tailscale, puis réessayez.',
     en: 'Enable MagicDNS in Tailscale DNS settings, then retry.',

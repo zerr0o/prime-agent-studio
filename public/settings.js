@@ -314,7 +314,7 @@ export function createSettings({
           card.append(p);
         }
         if (channel.enabled && channel.status === 'error') card.append(button('https.retry', () => apply()));
-        card.append(details);
+        if (!channel.fixedPort) card.append(details);
       }
       content.append(card);
     }

@@ -8,7 +8,7 @@ Avec Docker, Studio et ses agents tournent sur un serveur Linux et continuent qu
 
 - Un serveur Linux x86-64 ou Arm64, avec Docker et Docker Compose. Prévoyez 4 Go de mémoire et 10 Go de disque, plus la place de vos projets.
 - **Réservez ce serveur à Studio.** Les agents y exécutent des commandes et vos comptes y sont enregistrés. Le conteneur les sépare du reste du serveur, sans être une protection absolue.
-- **Ne publiez jamais son port sur Internet.** À cette adresse, Studio ne demande aucun mot de passe : qui l’atteint commande vos agents. Elle n’est ouverte que sur le serveur lui-même, et vous y venez par un tunnel SSH.
+- **Ne publiez jamais son port sur Internet.** À cette adresse, Studio ne demande aucun mot de passe : qui l’atteint commande vos agents. Elle n’est ouverte que sur le serveur lui-même, et vous y venez par un tunnel SSH. Pour vos autres appareils, utilisez [Tailscale](#ouvrir-studio-sur-vos-appareils), qui passe par un code d’accès.
 
 ## Installer
 
@@ -31,6 +31,20 @@ ssh -N -L 4088:127.0.0.1:3088 utilisateur@adresse-du-serveur
 ```
 
 Puis ouvrez [127.0.0.1:4088](http://127.0.0.1:4088). Le port 4088 laisse le 3088 au Studio de votre PC. Fermer le tunnel n’arrête pas les agents.
+
+## Ouvrir Studio sur vos appareils
+
+Avec [Tailscale](https://tailscale.com), vous ouvrez Studio sur votre PC, votre téléphone ou votre tablette sans tunnel, à une adresse HTTPS privée. Rien n’est publié sur Internet.
+
+1. Sur la page [DNS](https://login.tailscale.com/admin/dns) de Tailscale, vérifiez que **MagicDNS** et **HTTPS Certificates** sont activés.
+2. Sur le serveur, écrivez `COMPOSE_PROFILES=tailscale` dans le fichier `.env` du dossier de Studio, puis lancez `docker compose up -d`.
+3. Dans Studio, ouvert par le tunnel, allez dans **Préférences → Accès distant** et activez **Tailscale HTTPS**. La première fois, **Ouvrir Tailscale** ajoute le serveur à votre réseau. Revenez ensuite cliquer sur **Réessayer**.
+4. Notez le code d’accès, affiché une seule fois. Ouvrez l’adresse, ou son QR code, sur un appareil connecté à Tailscale.
+
+L’adresse ressemble à `https://studio.votre-reseau.ts.net`. Sur un téléphone, vous pouvez aussi [installer Studio comme une application](pwa.md#installer-sur-chaque-appareil).
+
+- **Au bout de 180 jours**, Tailscale redemande par défaut de connecter le serveur. Pour l’éviter, ouvrez [vos machines](https://login.tailscale.com/admin/machines) et choisissez **Disable key expiry** dans le menu de `studio`.
+- **Les agents restent à part** : Tailscale tourne dans son propre conteneur. Ils ne peuvent pas s’en servir pour atteindre vos autres appareils.
 
 ## Connecter un compte
 
@@ -65,11 +79,11 @@ docker compose run --rm -T --entrypoint tar studio cz -C / home/node projects > 
 docker compose start
 ```
 
-Ce fichier contient vos comptes : gardez-le en lieu sûr. Pour le remettre en place, sur ce serveur ou un autre, remplacez la deuxième commande par `docker compose run --rm -T --entrypoint tar studio xz -C / < studio.tar.gz`.
+Ce fichier contient vos comptes : gardez-le en lieu sûr. La connexion à Tailscale n’y est pas : refaites-la sur un nouveau serveur. Pour le remettre en place, sur ce serveur ou un autre, remplacez la deuxième commande par `docker compose run --rm -T --entrypoint tar studio xz -C / < studio.tar.gz`.
 
 ## Ce qui manque encore
 
-- L’accès par un mot de passe, donc depuis un téléphone ou sans tunnel.
+- Une adresse publique, sans Tailscale ni tunnel.
 - Le [navigateur intégré](navigation.md#onglet-navigateur), qui demande l’application Windows.
 - [Computer Use](computer-use.md), réservé à Windows.
 - Un bouton pour cloner un dépôt ou parcourir les dossiers du serveur.

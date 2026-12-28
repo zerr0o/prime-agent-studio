@@ -47,6 +47,9 @@ test('Tailscale CGNAT bounds are exact and remain separate from LAN addresses', 
     assert.equal(isGatewayPeerAllowed(host, address), false, address);
   }
   assert.equal(isGatewayPeerAllowed(host, '127.0.0.1'), true);
+  // In a container: another one beside it, never a device nor the Internet.
+  for (const [address, allowed] of [['172.18.0.3', true], [host, false], ['203.0.113.5', false]])
+    assert.equal(isGatewayPeerAllowed('0.0.0.0', address), allowed, address);
 });
 
 async function temporary(t) {

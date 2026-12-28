@@ -21,6 +21,7 @@ COPY . /app
 RUN install -d -o node -g node /projects
 ENV LANG=C.UTF-8 \
   PRIME_STUDIO_LISTEN=0.0.0.0 \
+  PRIME_STUDIO_TAILSCALE=/run/tailscale \
   PRIME_AGENT_GUI_DATA_DIR=/home/node/.studio/data \
   PRIME_AGENT_GUI_KERNEL_ROOT=/home/node/.studio \
   PRIME_AGENT_GUI_INITIAL_CWD=/projects
