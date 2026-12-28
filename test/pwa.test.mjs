@@ -30,7 +30,7 @@ async function temporary(t) {
   await mkdir(join(dir, '.local'));
   return dir;
 }
-async function fixture(t, permissions = {}) {
+async function fixture(t, permissions = {}, options = {}) {
   const dir = await temporary(t);
   await Promise.all([mkdir(join(dir, 'sessions')), mkdir(join(dir, 'agent'))]);
   const app = createApp({
@@ -50,6 +50,7 @@ async function fixture(t, permissions = {}) {
         throw new Error('No agents in this test.');
       },
     },
+    ...options,
   });
   await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
   const gateway = createLanGateway({
@@ -151,6 +152,26 @@ test('install resources are public and correctly typed; all session data still r
   ])
     assert.equal((await api(path)).status, 401, path);
   assert.equal((await api('/manifest.webmanifest', { method: 'POST' })).status, 401);
+});
+test('the Studio of a server has its own icon everywhere, that an installed app finds at another address', async (t) => {
+  const [pc, server] = await Promise.all([fixture(t, {}, { desktop: true }), fixture(t, {}, { desktop: false })]);
+  for (const path of [...PWA_PUBLIC_PATHS].filter((path) => /^\/assets\/|\.ico$/.test(path))) {
+    const [own, other] = await Promise.all([server.api(path), pc.api(path)]);
+    assert.deepEqual([own.status, own.headers['content-type']], [200, other.headers['content-type']], path);
+    assert.notDeepEqual(own.data, other.data, path);
+  }
+  const icons = async ({ api }) => JSON.parse((await api('/manifest.webmanifest')).text).icons;
+  const known = (await icons(pc)).map(({ src }) => src);
+  for (const { src, sizes } of await icons(server)) {
+    assert.ok(!known.includes(src), src);
+    const { status, data } = await server.api(src);
+    assert.equal(status, 200, src);
+    if (sizes !== 'any') assert.equal(data.readUInt32BE(16), parseInt(sizes, 10), src);
+  }
+  for (const [studio, marked] of [[pc, false], [server, true]]) {
+    const cookie = (await studio.login()).headers['set-cookie'][0].split(';')[0];
+    assert.equal(/^<!doctype html>\s*<html data-server /.test((await studio.api('/', { headers: { cookie } })).text), marked);
+  }
 });
 test('HTTPS keeps secure access cookies, full-control permissions and exact Host/Origin checks', async (t) => {
   const { api, login, dir } = await fixture(t);

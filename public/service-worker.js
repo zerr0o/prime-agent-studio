@@ -1,4 +1,4 @@
-const CACHE = 'prime-studio-pwa-v5';
+const CACHE = 'prime-studio-pwa-v6';
 // The machine list must open at once, even when this PC is off or slow to answer.
 const LAUNCHER = '/public/machines.html';
 // Fetched by the machine list only when a QR code is read, then kept for offline use.
@@ -140,6 +140,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(text.title, {
       body: text.body,
+      icon: '/assets/prime-agent-192.png',
       tag: kind === 'question' ? `prime-question-${target.sessionId || 'studio'}` : `prime-turn-${target.runId || target.sessionId || 'studio'}`,
       renotify: kind === 'question',
       silent: false,

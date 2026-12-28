@@ -311,11 +311,11 @@ async function historyJson(req, res, status, value) {
 }
 const packedFiles = new Map();
 /** A file of the interface, which weighs 3 MB in all: compressed, and not sent again to a device that has it. */
-async function sendInterfaceFile(req, res, method, file) {
+async function sendInterfaceFile(req, res, method, file, edit = (body) => body) {
   const type =
     MIME[extname(file)] ||
     (extname(file) === '.mjs' ? 'text/javascript; charset=utf-8' : 'application/octet-stream');
-  let body = await readFile(file);
+  let body = edit(await readFile(file));
   // Of its content, so that an update is seen whatever the date and the size of the file.
   const tag = `W/"${createHash('sha256').update(body).digest('base64url')}"`;
   const headers = { 'Content-Type': type, 'Cache-Control': 'no-cache', ETag: tag, Vary: 'Accept-Encoding' };
@@ -339,6 +339,9 @@ export function createApp(options = {}) {
     options.agentHome || process.env.PRIME_AGENT_CODING_AGENT_DIR || join(homedir(), '.prime', 'agent');
   const sessionDir = options.sessionDir || process.env.PRIME_AGENT_SESSION_DIR || join(agentHome, 'sessions');
   const dataDir = options.dataDir || process.env.PRIME_AGENT_GUI_DATA_DIR || join(ROOT, '.local');
+  const desktop = options.desktop ?? HAS_DESKTOP;
+  // The Studio of a server has its own icons: the same phone can hold it beside the one of a PC.
+  const icons = join(ROOT, 'assets', desktop ? '' : 'server');
   const voice = createVoice({ dataDir, agentHome, ...options.voice });
   const store =
     options.store ||
@@ -1828,7 +1831,7 @@ export function createApp(options = {}) {
         const basePreferences = {
           attachments: true,
           inspector: true,
-          nativeFileOpen: HAS_DESKTOP,
+          nativeFileOpen: desktop,
           providers: true,
           directoryPicker: process.platform === 'win32',
           openTerminal: process.platform === 'win32',
@@ -2708,9 +2711,11 @@ export function createApp(options = {}) {
         }
       }
       if (method === 'GET' || method === 'HEAD') {
-        let file;
-        if (path === '/' || path === '/index.html') file = join(ROOT, 'index.html');
-        else if (path === '/api-docs' || path === '/api-docs/') file = join(ROOT, 'public', 'api-docs.html');
+        let file, edit;
+        if (path === '/' || path === '/index.html') {
+          file = join(ROOT, 'index.html');
+          if (!desktop) edit = (html) => Buffer.from(html.toString().replace('<html ', '<html data-server '));
+        } else if (path === '/api-docs' || path === '/api-docs/') file = join(ROOT, 'public', 'api-docs.html');
         else if (path === '/openapi-v1.json') {
           res.writeHead(200, {
             'Content-Type': 'application/json; charset=utf-8',
@@ -2737,12 +2742,18 @@ export function createApp(options = {}) {
         else if (path === '/vendor/hljs.js')
           file = join(ROOT, 'node_modules', '@highlightjs', 'cdn-assets', 'es', 'highlight.min.js');
         else if (path.startsWith('/vendor/hljs-') && path.endsWith('.js')) file = hljsExtraFile(path);
-        else if (path === '/favicon.ico') file = join(ROOT, 'assets', 'prime-agent.ico');
+        else if (path === '/favicon.ico') file = join(icons, 'prime-agent.ico');
         else if (path === '/manifest.webmanifest') {
           const locale = requestLanguage(req.headers, url.searchParams.get('lang'));
           const manifest = JSON.parse(await readFile(join(ROOT, 'public', 'manifest.webmanifest'), 'utf8'));
           manifest.lang = locale;
           manifest.description = tr('pwa.description', {}, locale);
+          // An address that follows the image: an app already installed only looks for a new icon when it changes.
+          if (!desktop)
+            for (const icon of manifest.icons) {
+              const image = await readFile(join(icons, icon.src.slice('/assets/'.length)));
+              icon.src += `?${createHash('sha256').update(image).digest('hex').slice(0, 8)}`;
+            }
           res.writeHead(200, {
             'Content-Type': 'application/manifest+json',
             'Cache-Control': 'no-cache',
@@ -2759,11 +2770,13 @@ export function createApp(options = {}) {
           const base = resolve(ROOT, 'assets');
           file = resolve(ROOT, '.' + decodeURIComponent(path));
           if (!file.startsWith(base + sep)) throw new HttpError(404, tr('server.fichier_introuvable'));
+          const icon = /^\/assets\/(prime-agent[\w-]*\.(?:png|svg))$/.exec(path);
+          if (icon) file = join(icons, icon[1]);
         }
         if (file) {
           if (!(await stat(file).catch(() => null))?.isFile())
             throw new HttpError(404, tr('server.fichier_introuvable'));
-          return await sendInterfaceFile(req, res, method, file);
+          return await sendInterfaceFile(req, res, method, file, edit);
         }
       }
       throw new HttpError(404, tr('server.route_introuvable'));

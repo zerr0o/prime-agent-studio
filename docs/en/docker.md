@@ -41,7 +41,7 @@ With [Tailscale](https://tailscale.com), you open Studio on your PC, your phone 
 3. In Studio, opened through the tunnel, go to **Preferences → Remote access** and turn on **Tailscale HTTPS**. The first time, **Open Tailscale** adds the server to your network. Then come back and click **Retry**.
 4. Write down the access code, shown only once. Open the address, or its QR code, on a device connected to Tailscale.
 
-The address looks like `https://studio.your-network.ts.net`. On a phone, you can also [install Studio as an app](pwa.md#install-on-each-device).
+The address looks like `https://studio.your-network.ts.net`. On a phone, you can also [install Studio as an app](pwa.md#install-on-each-device). Its icon has the colors of Studio, inverted, so that you do not mistake it for the one of your PC.
 
 - **After 180 days**, Tailscale asks by default to connect the server again. To avoid it, open [your machines](https://login.tailscale.com/admin/machines) and choose **Disable key expiry** in the menu of `studio`.
 - **The agents stay apart**: Tailscale runs in its own container. They cannot use it to reach your other devices.

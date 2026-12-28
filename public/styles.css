@@ -227,6 +227,12 @@ p {
   width: 30px;
   height: 30px;
 }
+/* On a server, as on its icon: assets/server/prime-agent.svg. */
+[data-server] .brand-mark {
+  background: #292737;
+  color: #b7b2e7;
+  box-shadow: inset 0 0 0 1px #b7b2e773;
+}
 .brand-name {
   font-size: 26px;
   font-weight: 650;
