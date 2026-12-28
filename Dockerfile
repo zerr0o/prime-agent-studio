@@ -38,8 +38,10 @@ ENV LANG=C.UTF-8 \
 USER node
 WORKDIR /projects
 EXPOSE 3088
-HEALTHCHECK --start-period=60s --start-interval=2s CMD curl -fsS http://127.0.0.1:3088/api/health || exit 1
+# -q: the agents can write the settings of curl.
+HEALTHCHECK --start-period=60s --start-interval=2s --timeout=10s CMD curl -q -fsS http://127.0.0.1:3088/api/health || exit 1
 ENTRYPOINT ["tini", "--", "node", "/app/server.mjs"]
 LABEL org.opencontainers.image.source=https://github.com/zerr0o/prime-agent-studio
-ARG REVISION=
-ENV PRIME_STUDIO_REVISION=${REVISION}
+# Tells two images of the same version apart: lib/server-updates.mjs.
+ARG BUILD=
+ENV PRIME_STUDIO_BUILD=${BUILD}

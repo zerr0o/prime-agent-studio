@@ -22,6 +22,13 @@ async function api(path, body) {
   return data;
 }
 const revision = async () => (await api('')).revision;
+/** Another name in the network, as after a move to another server: what was open has to close first. */
+async function close() {
+  const { channels, ...access } = await api('/network');
+  if (!channels[0].enabled || channels[0].status === 'active') return false;
+  await api('/network', { channel: 'https', enabled: false, revision: access.revision });
+  return true;
+}
 
 /** What only the user can do, on the site of Tailscale. */
 async function explain({ message, setupUrl }) {
@@ -40,6 +47,7 @@ async function explain({ message, setupUrl }) {
   say('J’attends…', 'Waiting…');
 }
 
+say('Connexion à Tailscale…', 'Connecting to Tailscale…');
 let access, current, since, shown;
 while (!access)
   try {
@@ -51,7 +59,8 @@ while (!access)
       since = Date.now();
     }
     // Tailscale takes a few seconds to start, and to follow each choice: only what lasts is worth a word.
-    if (what !== shown && (error.setupUrl || Date.now() - since > 45000)) {
+    if (what !== shown && (error.setupUrl || Date.now() - since > 20000)) {
+      if (!error.setupUrl && (await close())) continue;
       await explain(error);
       shown = what;
     }

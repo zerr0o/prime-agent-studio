@@ -113,7 +113,7 @@ test('a server makes the folder of a new project from its name, and a PC shows n
   assert.equal((await pc.api('/api/bootstrap?light=1')).json.preferences.nativeFileOpen, true);
 });
 
-test('in a container, without a password, only this machine and its private networks get an answer', async (t) => {
+test('in a container, without a password, only the machine itself gets an answer', async (t) => {
   const { port } = await fixture(t, { address: '0.0.0.0' });
   const from = (localAddress) =>
     new Promise((done, reject) => {
@@ -125,7 +125,7 @@ test('in a container, without a password, only this machine and its private netw
       req.end();
     });
   assert.equal(await from('127.0.0.1'), 200);
-  assert.equal(await from('127.0.0.2'), 403, 'neither of the two');
+  assert.equal(await from('127.0.0.2'), 403, 'not another one');
 });
 
 test('retired model choices are rejected for messages and defaults without switching to a paid model', async (t) => {

@@ -17,7 +17,7 @@ You need:
 ssh root@server-address
 ```
 
-**2. Paste this line.** It installs Docker if it is missing, then Studio:
+**2. Paste this line.** It installs Docker if it is missing, then Studio. If you are not `root`, replace `sh` with `sudo sh`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/zerr0o/prime-agent-studio/main/docker/install.sh | sh
@@ -56,10 +56,10 @@ On the server, always from the Studio folder: `cd /opt/prime-agent-studio`.
 | Change the access code | `docker compose exec studio node /app/docker/setup.mjs code` |
 | Read the logs | `docker compose logs --tail 50 studio` |
 | Stop, then start again | `docker compose stop`, then `docker compose up -d` |
-| Update without the button | `docker compose pull`, then `docker compose up -d` |
+| Update without the button | `docker compose exec studio touch /run/updates/request/now` |
 | Erase everything, **projects and accounts included** | `docker compose down -v` |
 
-The folder holds two files. Each update replaces `compose.yaml`, unless you have changed it. Your choices go in `.env`:
+Each update replaces `compose.yaml`, unless you have changed it. Your choices go in `.env`:
 
 - `COMPOSE_PROFILES=tailscale,updates`: what runs beside Studio. Without `updates`, the update button goes away.
 - `STUDIO_IMAGE=ghcr.io/zerr0o/prime-agent-studio:beta`: to follow beta versions too.
@@ -76,7 +76,7 @@ services:
     image: studio-with-my-tools
     build:
       dockerfile_inline: |
-        FROM ghcr.io/zerr0o/prime-agent-studio:latest
+        FROM ${STUDIO_IMAGE:-ghcr.io/zerr0o/prime-agent-studio:latest}
         USER root
         RUN apt-get update && apt-get install -y php-cli golang
         USER node

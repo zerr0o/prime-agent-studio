@@ -1278,6 +1278,10 @@ export const messages = {
     en: 'The update did not complete. You keep the previous version. {detail}',
   },
   'updates.server_interrupted': { fr: 'Elle a été interrompue.', en: 'It was interrupted.' },
+  'updates.server_disk': {
+    fr: 'Il faut au moins 2 Go libres sur le disque du serveur.',
+    en: 'The server needs at least 2 GB of free disk space.',
+  },
   'updates.server_no_updater': {
     fr: 'Le service de mise à jour ne tourne pas sur ce serveur. Ajoutez updates à COMPOSE_PROFILES dans le fichier .env de Studio, puis relancez docker compose up -d.',
     en: 'The update service is not running on this server. Add updates to COMPOSE_PROFILES in the .env file of Studio, then run docker compose up -d again.',

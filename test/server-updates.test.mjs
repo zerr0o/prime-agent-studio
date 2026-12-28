@@ -14,7 +14,7 @@ async function fixture(t, options) {
   const f = {
     folder,
     asked: [],
-    image: { version: '6.1.0', revision: 'new' },
+    image: { version: '6.1.0', build: 'new' },
     time: Date.now(),
     says: (step, detail = '') => writeFile(join(folder, 'status.json'), JSON.stringify({ step, detail })),
     beats: () => writeFile(join(folder, 'alive'), ''),
@@ -24,7 +24,7 @@ async function fixture(t, options) {
   f.updates = createServerUpdates({
     installedVersion: '6.0.0',
     image: 'ghcr.io/zerr0o/prime-agent-studio:latest',
-    revision: 'old',
+    build: 'old',
     folder,
     releases: { metadata: async () => ({ installed: '6.0.0', published: { version: '6.1.0', notes: 'News' } }) },
     now: () => f.time,
@@ -38,7 +38,7 @@ async function fixture(t, options) {
         f.image && {
           annotations: {
             'org.opencontainers.image.version': f.image.version,
-            'org.opencontainers.image.revision': f.image.revision,
+            'prime-agent-studio.build': f.image.build,
           },
         },
       );
@@ -81,10 +81,10 @@ test('a server installs what its registry has, through the updater and one reque
 test('the same version can come back in a newer image, and the image that runs is never an update', async (t) => {
   const f = await fixture(t);
   await f.beats();
-  f.image = { version: '6.0.0', revision: 'rebuilt' };
+  f.image = { version: '6.0.0', build: 'rebuilt' };
   let found = await f.updates.metadata();
   assert.deepEqual([found.newer, found.published], [true, { version: '6.0.0', notes: '' }]);
-  f.image = { version: '6.0.0', revision: 'old' };
+  f.image = { version: '6.0.0', build: 'old' };
   assert.equal((await f.updates.metadata()).newer, true, 'not asked again so soon');
   assert.equal((await f.updates.metadata({ force: true })).newer, false);
   await assert.rejects(f.updates.requestUpdate({ confirmed: true }), { status: 409 });
@@ -102,7 +102,12 @@ test('an update cut by a restart of the server, and an updater that stopped, are
   await f.says('waiting');
   const before = new Date(Date.now() - 2 * MINUTE);
   await utimes(join(f.folder, 'status.json'), before, before);
-  assert.equal((await f.updates.metadata()).request.status, 'failed');
+  const cut = (await f.updates.metadata()).request;
+  await f.says('failed', 'disk');
+  const full = (await f.updates.metadata()).request;
+  assert.deepEqual([cut.status, full.status], ['failed', 'failed']);
+  assert.match(cut.detail, /interrompue/);
+  assert.match(full.detail, /2 Go/);
   await utimes(join(f.folder, 'alive'), before, before);
   assert.deepEqual((await f.updates.metadata()).desktop, { alive: false });
 });

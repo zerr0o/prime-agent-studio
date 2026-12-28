@@ -66,9 +66,9 @@ Studio serves repository files directly. Use a separate worktree when sessions a
 
 The code is the same as the one of the Windows application. Without a desktop (Linux without a screen), `createApp` has `desktop: false`, `bootstrap` says `nativeFileOpen: false` and the page carries `data-server`: everything meant for a server depends on one of the three. On a PC, none of it must show; `test/server.test.mjs` and `test/pwa.test.mjs` check it. The `docker/` folder, `Dockerfile` and `compose.yaml` are not in the Windows installer.
 
-`.github/workflows/docker-image.yml` builds the image when a release is published, without changing that release: the tests on Linux x86-64 and Arm64, a real installation followed by real updates (`scripts/test-server-install.sh`), then the upload to `ghcr.io`. A stable version takes the `latest` and `beta` tags, a beta only `beta`. Run it by hand on `main` to publish a newer image of the same version. To try your changes: `docker build -t studio-test .`, then `STUDIO_IMAGE=studio-test docker compose up -d`.
+`.github/workflows/docker-image.yml` builds the image when a release is published, without changing that release: the tests on Linux x86-64 and Arm64, a real installation followed by real updates (`scripts/test-server-install.sh`), then the upload to `ghcr.io`. A stable version takes the `latest` and `beta` tags, a beta only `beta`. Run it by hand on a tag to make its image again with an up-to-date system. To try your changes: `docker build -t studio-test .`, then `STUDIO_IMAGE=studio-test docker compose up -d`.
 
-`lib/server-updates.mjs` compares the revision of the image with the one of the registry, and leaves an empty request in a shared folder. `docker/update.sh`, in another container, is the only one to command Docker.
+`lib/server-updates.mjs` compares the build number of the image with the one of the registry, and leaves an empty request in a shared folder. `docker/update.sh`, in another container, is the only one to command Docker.
 
 ## Checks
 

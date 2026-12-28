@@ -7,17 +7,19 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Tag to build, or main for a newer image of the same version
+        description: Tag to build again, for example v6.1.0. Everything in it goes to the servers
         required: true
-        default: main
         type: string
 permissions:
   contents: read
 concurrency:
-  group: docker-image
+  group: docker-image-${{ inputs.ref || github.ref_name }}
   cancel-in-progress: false
 env:
   IMAGE: ghcr.io/zerr0o/prime-agent-studio
+  REF: ${{ inputs.ref || github.ref_name }}
+  # Tells two images of the same version apart: the second one can bring a newer system.
+  BUILD: ${{ github.run_id }}
 jobs:
   build:
     strategy:
@@ -52,6 +54,7 @@ jobs:
         run: |
           version=$(jq -r .version package.json)
           echo "$version" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$'
+          case $REF in v[0-9]*) [ "$REF" = "v$version" ] ;; esac
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - run: npm ci
@@ -65,10 +68,12 @@ jobs:
           REVISION: ${{ steps.source.outputs.revision }}
         run: |
           docker buildx create --use
+          # The system is updated every month, and each time this is run by hand.
+          if [ "$GITHUB_EVENT_NAME" = release ]; then date -u +%Y-%m; else date -u +%Y-%m-%d; fi > system
           # Unchanged layers come from the previous image: a server only downloads the others.
           cat > build.sh << 'EOF'
           docker buildx build . --provenance=false --cache-from "type=registry,ref=$IMAGE:cache-$ARCH" \
-            --build-arg "REVISION=$REVISION" --build-arg "SYSTEM=$(date -u +%Y-%m)" \
+            --build-arg "BUILD=$BUILD" --build-arg "SYSTEM=$(cat system)" \
             --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$REVISION" "$@"
           EOF
           sh build.sh --load --tag studio
@@ -104,15 +109,16 @@ jobs:
           # A beta is never "latest", and an older version never takes the place of a newer one.
           case $VERSION in *-beta.*) channels=beta ;; *) channels='latest beta' ;; esac
           for channel in $channels; do
-            current=$(docker buildx imagetools inspect --raw "$IMAGE:$channel" 2> /dev/null |
-              jq -r '.annotations["org.opencontainers.image.version"] // empty' || true)
+            docker buildx imagetools inspect --raw "$IMAGE:$channel" > current 2> error || grep -q 'not found' error
+            current=$(jq -r '.annotations["org.opencontainers.image.version"] // empty' current)
             newest=$(printf '%s\n' "$current" "$VERSION" | sed 's/-/~/' | sort -V | tail -n 1)
             [ "$newest" != "$(echo "$VERSION" | sed 's/-/~/')" ] || set -- "$@" --tag "$IMAGE:$channel"
           done
-          # Studio reads these two there: lib/server-updates.mjs.
+          # Studio reads the version and the build there: lib/server-updates.mjs.
           docker buildx imagetools create "$@" \
             --annotation "index:org.opencontainers.image.version=$VERSION" \
             --annotation "index:org.opencontainers.image.revision=$REVISION" \
+            --annotation "index:prime-agent-studio.build=$BUILD" \
             --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --annotation "index:org.opencontainers.image.description=Prime Agent Studio on a server" \
             "$IMAGE@$AMD64" "$IMAGE@$ARM64"

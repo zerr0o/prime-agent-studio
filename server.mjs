@@ -7,7 +7,7 @@ import { createMetrics, metricsProjectId } from './lib/metrics.mjs';
 import { createServer } from 'node:http';
 import { isModelAvailabilityError } from './lib/model-availability.mjs';
 import { readFile, stat, mkdir } from 'node:fs/promises';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, extname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -62,7 +62,7 @@ import { openFile as openLocalFile, fileLaunchMode } from './lib/open-file.mjs';
 import { createRunEvents } from './lib/run-events.mjs';
 import { runFile as runLocalFile } from './lib/run-file.mjs';
 import { createSessionInspector } from './lib/session-inspector.mjs';
-import { isGatewayPeerAllowed, sanitizeInspectorForReadOnly } from './lib/lan.mjs';
+import { sanitizeInspectorForReadOnly } from './lib/lan.mjs';
 import { createKnowledge } from './lib/knowledge.mjs';
 import { createRoadmapService } from './lib/roadmap.mjs';
 import { getStudioMachineId } from './lib/studio-identity.mjs';
@@ -309,6 +309,15 @@ async function historyJson(req, res, status, value) {
   if (res.destroyed) return;
   res.writeHead(status, headers);
   res.end(raw);
+}
+/** In a container, the address by which the machine that runs it comes in. */
+function containerHost() {
+  try {
+    const routes = readFileSync('/proc/net/route', 'utf8').split('\n').map((line) => line.split('\t'));
+    return Buffer.from(routes.find(([, to]) => to === '00000000')[2], 'hex').reverse().join('.');
+  } catch {
+    return null;
+  }
 }
 const packedFiles = new Map();
 /** A file of the interface, which weighs 3 MB in all: compressed, and not sent again to a device that has it. */
@@ -1749,10 +1758,10 @@ export function createApp(options = {}) {
       "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     );
     try {
-      // Nothing here asks who is there. Should the port of a container be open to the Internet, stop there.
+      // Nothing here asks who is there: in a container, only the machine itself comes in, never its neighbors.
       if (
         address !== '127.0.0.1' &&
-        !isGatewayPeerAllowed('127.0.0.1', req.socket.remoteAddress?.replace(/^::ffff:/, ''))
+        !['127.0.0.1', containerHost()].includes(req.socket.remoteAddress?.replace(/^::ffff:/, ''))
       )
         throw new HttpError(403, tr('server.acces_limite_au_reseau_prive_configure'));
       const host = req.headers.host || '';
