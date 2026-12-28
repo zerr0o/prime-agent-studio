@@ -387,6 +387,21 @@ try {
   await page.keyboard.press('Escape');
   await expect(viewer).toBeHidden();
 
+  // Before any zoom, the whole picture is there, whatever its shape.
+  for (const [width, height] of [[900, 4000], [4000, 900]]) {
+    const hidden = await page.evaluate(async ([width, height]) => {
+      const { openMediaViewer } = await import('/public/media-viewer.js');
+      const canvas = Object.assign(document.createElement('canvas'), { width, height });
+      const { element, close } = openMediaViewer([{ url: canvas.toDataURL(), name: 'shape.png', kind: 'image' }]);
+      const image = element.querySelector('img');
+      await image.decode();
+      const [inner, outer] = [image, element.querySelector('.media-viewer-frame')].map((node) => node.getBoundingClientRect());
+      close();
+      return Math.max(outer.top - inner.top, inner.bottom - outer.bottom, outer.left - inner.left, inner.right - outer.right);
+    }, [width, height]);
+    assert.ok(hidden <= 0, `${width} x ${height}: ${hidden} px are cut off`);
+  }
+
   // A slow history response must not block opening or decoding the selected photo.
   const historyGate = Promise.withResolvers();
   let historyRequested = false;

@@ -83,6 +83,8 @@
   position: absolute;
   inset: 0;
   display: grid;
+  /* As large as the frame, never as the media: otherwise its max-height would limit nothing. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   overflow: hidden;
   padding: 10px;
