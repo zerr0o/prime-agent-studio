@@ -141,6 +141,30 @@ try {
   await until('a list is chosen here', () => inside('document.getElementById("size").value'), 'Grand');
   ok('Wheel, right click and lists.');
 
+  // With the keyboard still in the page, as when the user drags the edge of the panel.
+  await pc.page.mouse.click(...(await pc.place('name')));
+  await until('the keyboard is in the page', () => inside('document.activeElement.id'), 'name');
+  const same = (one, other) => Math.abs(one / other - 1) < 0.02;
+  for (const viewport of [{ width: 2560, height: 800 }, { width: 1440, height: 900 }]) {
+    await pc.page.setViewportSize(viewport);
+    await until('the page takes the shape of its panel', async () => {
+      const { width, height } = await pc.frame.boundingBox();
+      return same(await inside('innerWidth / innerHeight'), width / height);
+    });
+    await until('its image is not stretched', () =>
+      pc.panel.locator('.browser-device').evaluate((node) => Math.abs(node.offsetWidth / node.offsetHeight / (node.videoWidth / node.videoHeight) - 1) < 0.02),
+    );
+    // Where the user sees it, whatever the panel believes.
+    for (const id of ['secret', 'name']) {
+      const box = await pc.frame.boundingBox();
+      const by = box.width / (await inside('innerWidth'));
+      const [x, y] = await inside(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return [r.x + 60, r.y + r.height / 2]; })()`);
+      await pc.page.mouse.click(box.x + x * by, box.y + y * by);
+      await until('a click lands where it is made', () => inside('document.activeElement.id'), id);
+    }
+  }
+  ok('A page follows the size of its panel.');
+
   await pc.page.mouse.click(...(await pc.place('go')));
   await until('the window of the connection is a tab', () => state().title, 'Connexion');
   assert.equal(state().tabs.length, 2);

@@ -31,6 +31,7 @@ export const seesPages = () =>
 export const soundless = !!server;
 /** The sites that a server opens answer in the language of its user, and tell their time. */
 export const habits = () => server && { languages: navigator.languages.join(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+const fingers = () => matchMedia('(pointer: coarse)').matches;
 let viewer;
 const bounded = (size) => Math.round(Math.min(SIZE[1], Math.max(SIZE[0], size)));
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -231,7 +232,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
     try {
       const { w, h, dpr } = wanted();
       asked = [w, h, dpr].join();
-      const given = await ask('open', { viewer, w, h, dpr, ...habits(), ...(server && { touch: matchMedia('(pointer: coarse)').matches }) });
+      const given = await ask('open', { viewer, w, h, dpr, ...habits(), ...(server && { touch: fingers() }) });
       holder = viewer;
       if (!current()) return giveBack(given.ticket, session);
       ticket = given.ticket;
@@ -361,7 +362,7 @@ export function createDevicePane({ stage, frame, api, fresh, may, refused, refre
       if (next === asked) return;
       if (!link?.queue) return resized();
       // A keyboard takes room on the screen, not in the page. Turned, the device closes its own.
-      if (document.activeElement?.matches('input, textarea, [contenteditable]')) {
+      if ((!server || fingers()) && document.activeElement?.matches('input, textarea, [contenteditable]')) {
         if (keyboard.open && asked.split(',')[0] !== String(w)) keyboard.hide();
         return;
       }
